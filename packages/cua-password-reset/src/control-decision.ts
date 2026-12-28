@@ -28,6 +28,43 @@ function layer(x: number[], offset: number, width: number, activate = true) {
   return activate ? out.map(Math.tanh) : out;
 }
 
+const allowed = {
+  change: ["new", "current", "save"],
+  login: ["password", "identifier", "login"],
+  request: ["identifier", "request"],
+};
+
+function kindsFor(action: Goal) {
+  if (action === "identifier") return ["email", "text"];
+  return ["new", "current", "password"].includes(action)
+    ? ["password"]
+    : ["button", "link"];
+}
+
+// What the network picked still has to be a control this task may use: empty,
+// named in words the model knows, and not one that cancels or signs out.
+function permitted(task: Task, action: Goal, target: Control | undefined) {
+  if (
+    !target ||
+    target.filled ||
+    !target.label.trim() ||
+    target.label.length > 200 ||
+    /\b(cancel|delete|remove|discard|abort|logout|back|stop|disable|unknown)\b|sign out|log out/i.test(
+      target.label,
+    )
+  )
+    return false;
+  const known = target.label
+    .toLowerCase()
+    .match(/[a-z]+/g)
+    ?.some((w) => model.tokens.includes(w));
+  return (
+    known === true &&
+    allowed[task].includes(action) &&
+    kindsFor(action).includes(target.kind)
+  );
+}
+
 // The network scores all (element, verb) pairs jointly against a stop
 // logit. No selectors, expected action, recipe position or values enter it.
 function predict(task: Task, page: readonly Control[]) {
@@ -79,37 +116,7 @@ function predict(task: Task, page: readonly Control[]) {
   if (!best || best.score < 2 || best.score - (choices[1]?.score ?? 0) < 1)
     return null;
   const { index, action } = best;
-  const target = page[index];
-  if (
-    !target ||
-    target.filled ||
-    !target.label.trim() ||
-    target.label.length > 200 ||
-    /\b(cancel|delete|remove|discard|abort|logout|back|stop|disable|unknown)\b|sign out|log out/i.test(
-      target.label,
-    )
-  )
-    return null;
-  if (
-    !target.label
-      .toLowerCase()
-      .match(/[a-z]+/g)
-      ?.some((w) => model.tokens.includes(w))
-  )
-    return null;
-  const allowed = {
-    change: ["new", "current", "save"],
-    login: ["password", "identifier", "login"],
-    request: ["identifier", "request"],
-  };
-  if (!allowed[task].includes(action)) return null;
-  const kinds =
-    action === "identifier"
-      ? ["email", "text"]
-      : ["new", "current", "password"].includes(action)
-        ? ["password"]
-        : ["button", "link"];
-  if (!kinds.includes(target.kind)) return null;
+  if (!permitted(task, action, page[index])) return null;
   return { index, action, score: best.score };
 }
 
