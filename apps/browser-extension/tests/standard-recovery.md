@@ -8,7 +8,7 @@ origin and have no query or fragment. Existing explicit profiles still work.
 This mode requires a compatible Host. The loopback test Host uses
 `@standard-form` in the selector slot for the form operations. This token
 authorizes local discovery within an approved profile and is never evaluated
-as CSS. The production Host has not been updated or deployed as part of
+as CSS. The Rust Host now validates the signed recipe. No deployment is part of
 this test. The Host still specifies the operation order. The embedded
 `reset-cua/deepsets-int8-v1` policy makes control decisions locally from
 structured form observations. It does not interpret screenshots.
