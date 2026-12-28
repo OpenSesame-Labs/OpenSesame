@@ -12,6 +12,7 @@ import { appendStatusNotice, dismissNotice, listNotices } from "../notices.js";
 import {
   listVaultResetRuns,
   setVaultResetRunPhase,
+  subscribeVaultResetRuns,
   vaultResetRunFor,
 } from "./vault-run-tracker.js";
 
@@ -43,11 +44,18 @@ export function takeoverRoute(agentRunId: string): string {
   return `/runs/${encodeURIComponent(agentRunId)}`;
 }
 
+function activeRuns() {
+  return listVaultResetRuns().filter(
+    (record) =>
+      record.runId && record.phase !== "failed" && record.phase !== "done",
+  );
+}
+
 export async function syncResetRunNotices(
   deps: ResetRunNoticeDeps,
   signal?: AbortSignal,
 ): Promise<void> {
-  const tracked = listVaultResetRuns().filter((record) => record.runId);
+  const tracked = activeRuns();
   if (tracked.length === 0 || signal?.aborted) return;
   let runs: AgentRunView[];
   try {
@@ -57,8 +65,7 @@ export async function syncResetRunNotices(
   }
   for (const record of tracked) {
     if (signal?.aborted) return;
-    if (record.runId && record.phase !== "failed")
-      await syncOne(deps, record, runs, signal);
+    await syncOne(deps, record, runs, signal);
   }
 }
 
@@ -82,7 +89,7 @@ async function syncOne(
       setVaultResetRunPhase(record.scope, record.itemId, "in-progress", null);
     return;
   }
-  await settleFromJob(deps, record, agentRun, signal);
+  await settleFromJob(deps, record, signal);
 }
 
 function parkNotice(record: TrackedRecord, agentRun: AgentRunView): void {
@@ -110,7 +117,6 @@ function parkNotice(record: TrackedRecord, agentRun: AgentRunView): void {
 async function settleFromJob(
   deps: ResetRunNoticeDeps,
   record: TrackedRecord,
-  agentRun: AgentRunView | null,
   signal?: AbortSignal,
 ): Promise<void> {
   const jobId = record.runId;
@@ -141,28 +147,31 @@ async function settleFromJob(
   }
 }
 
-/** Poll the Host until stopped. Overlapping syncs are skipped. */
+/** Wake on local handoff. Only outstanding jobs need a Host fallback. */
 export function startResetRunNoticeBridge(
   deps: ResetRunNoticeDeps,
   intervalMs = 5_000,
 ): () => void {
-  let stopped = false;
-  let inFlight = false;
   const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let inFlight = false;
   const tick = async () => {
-    if (stopped || inFlight) return;
+    clearTimeout(timer);
+    if (controller.signal.aborted || inFlight || !activeRuns().length) return;
     inFlight = true;
     try {
       await syncResetRunNotices(deps, controller.signal);
     } finally {
       inFlight = false;
+      if (!controller.signal.aborted && activeRuns().length)
+        timer = setTimeout(tick, intervalMs);
     }
   };
+  const unsubscribe = subscribeVaultResetRuns(() => void tick());
   void tick();
-  const timer = setInterval(() => void tick(), intervalMs);
   return () => {
-    stopped = true;
+    unsubscribe();
     controller.abort();
-    clearInterval(timer);
+    clearTimeout(timer);
   };
 }
