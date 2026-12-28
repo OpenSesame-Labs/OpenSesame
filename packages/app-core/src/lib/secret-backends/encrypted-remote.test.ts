@@ -6,12 +6,6 @@ import {
   restoreVaultFromSecretBackend,
 } from "./backup-transfer.js";
 import {
-  openRemoteStore,
-  remoteEncryptionKey,
-  remoteStore,
-  sealRemoteStore,
-} from "./encrypted-remote-codec.js";
-import {
   EncryptedRemoteConflictError,
   createEncryptedRemoteBackend,
 } from "./encrypted-remote.js";
@@ -25,7 +19,13 @@ import {
   independentSeal,
   initialStore,
 } from "./encrypted-remote.test-support.js";
-import { runtimePassword } from "./runtime.test-support.js";
+import {
+  openRemoteStore,
+  remoteEncryptionKey,
+  remoteStore,
+  sealRemoteStore,
+} from "./encrypted-remote-codec.js";
+
 const closes: (() => Promise<void>)[] = [];
 const operations: Promise<unknown>[] = [];
 afterEach(async () => {
@@ -214,7 +214,7 @@ it("actual owner lock and same-tomb unlock rejects the held response and all lat
   operations.push(rejected);
   await f.entered.promise;
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   f.release.resolve();
   await rejected;
   expect(session.signal?.aborted).toBe(true);
@@ -349,7 +349,7 @@ it("duplicate identities, unknown ciphertext envelope fields and malformed canon
     remoteEncryptionKey(`${ENCRYPTION_KEY.slice(0, -1)} `),
   ).rejects.toThrow();
 });
-it("backs up through the common port and cold-restores into a different PIN vault without adopting its identity", async () => {
+it("backs up through the common port and cold-restores into a different passkey vault without adopting its identity", async () => {
   const f = await setup();
   const sourcePin = "73918426";
   await vaultStore.enrollPin(sourcePin);
@@ -384,9 +384,7 @@ it("backs up through the common port and cold-restores into a different PIN vaul
   await expect(
     restoreVaultFromSecretBackend(cold, backup.id, targetPin),
   ).rejects.toThrow();
-  expect(await restoreVaultFromSecretBackend(cold, backup.id, sourcePin)).toBe(
-    1,
-  );
+  expect(await restoreVaultFromSecretBackend(cold, backup.id, null)).toBe(1);
   await backend.disconnect(cold.session);
   vaultStore.lock();
   await expect(vaultStore.unlockWithPin(sourcePin)).rejects.toThrow();

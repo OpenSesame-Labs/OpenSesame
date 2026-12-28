@@ -122,7 +122,7 @@ it("cold loads the same sealed native credential without a second credential sto
     AZURE_FIXTURE_TOKEN,
   );
 });
-it("backs up real PIN-protected ciphertext, reads it back and restores through the importer", async () => {
+it("backs up real passkey-protected ciphertext, reads it back and restores through the importer", async () => {
   await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
   await vaultStore.enrollPin("83619472");
   await vaultStore.removePassword();
@@ -141,12 +141,7 @@ it("backs up real PIN-protected ciphertext, reads it back and restores through t
   await vaultStore.trashItem(source.id);
   await vaultStore.purgeItem(source.id);
   expect(
-    await restoreVaultFromSecretBackend(
-      handle,
-      saved.id,
-      "83619472",
-      vaultStore,
-    ),
+    await restoreVaultFromSecretBackend(handle, saved.id, null, vaultStore),
   ).toBe(1);
   expect(vaultStore.getSnapshot().items).toEqual(
     expect.arrayContaining([

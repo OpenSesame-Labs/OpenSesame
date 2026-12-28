@@ -6,14 +6,14 @@ import {
   restoreVaultFromSecretBackend,
 } from "./backup-transfer.js";
 import {
+  type BitwardenNativeConfiguration,
+  createBitwardenNativeBackend,
+} from "./bitwarden-native.js";
+import {
   NATIVE_LIMITS,
   NATIVE_PASSWORD,
   nativeHttpFixture,
 } from "./bitwarden-native-http.test-support.js";
-import {
-  type BitwardenNativeConfiguration,
-  createBitwardenNativeBackend,
-} from "./bitwarden-native.js";
 import { runtimeFixture, runtimePassword } from "./runtime.test-support.js";
 
 it.each([false, true])(
@@ -74,11 +74,7 @@ it.each([false, true])(
         restoreVaultFromSecretBackend(open, reference.id, "wrong-password"),
       ).rejects.toThrow();
       expect(
-        await restoreVaultFromSecretBackend(
-          open,
-          reference.id,
-          runtimePassword,
-        ),
+        await restoreVaultFromSecretBackend(open, reference.id, null),
       ).toBe(1);
       expect(vaultStore.getSnapshot().items).toEqual(
         expect.arrayContaining([
@@ -87,11 +83,7 @@ it.each([false, true])(
         ]),
       );
       expect(
-        await restoreVaultFromSecretBackend(
-          open,
-          reference.id,
-          runtimePassword,
-        ),
+        await restoreVaultFromSecretBackend(open, reference.id, null),
       ).toBe(0);
     } finally {
       await backend.disconnect(session);
