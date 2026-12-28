@@ -18,45 +18,44 @@ export type FormAction = {
 );
 export type Observation = StandardField[] | "wait" | "stop" | "ok";
 
-export function pfStandard(
+type Control = HTMLButtonElement | HTMLInputElement;
+type FormReader = (
   url: string,
   task: FormTask,
-  action?: FormAction,
-): Observation {
-  if (document.URL !== url || window.top !== window) return "stop";
-  const forms = Array.from(document.forms).filter((form) =>
-    Array.from(form.elements).some(
-      (el) => el instanceof HTMLInputElement && el.type === "password",
-    ),
-  );
-  if (!forms.length) return "wait";
-  const form = forms[0];
-  if (
-    forms.length !== 1 ||
-    !(form instanceof HTMLFormElement) ||
-    form.method !== "post" ||
-    form.target ||
-    form.action !== url ||
-    document.body.innerText.match(
-      /\b(captcha|passkey|one.time code|verification code)\b/i,
-    )
-  )
-    return "stop";
-  const nodes: (HTMLButtonElement | HTMLInputElement)[] = [];
-  const fields: StandardField[] = [];
-  for (const field of Array.from(form.elements)) {
-    if (field instanceof HTMLFieldSetElement) continue;
-    const input = field instanceof HTMLInputElement;
-    if (input && field.type === "hidden") continue;
-    if (!input && !(field instanceof HTMLButtonElement)) return "stop";
-    if (
-      field.form !== form ||
-      !form.contains(field) ||
-      field.hasAttribute("formaction") ||
-      field.hasAttribute("formtarget") ||
-      field.hasAttribute("formmethod")
-    )
-      return "stop";
+) =>
+  | { form: HTMLFormElement; nodes: Control[]; fields: StandardField[] }
+  | "wait"
+  | "stop";
+
+declare global {
+  interface Window {
+    /** Set by `pfFormReader`, in the extension's isolated world only. */
+    opensesameForm?: FormReader;
+  }
+}
+
+/** Inject before every `pfStandard`: a page without it is not read or changed. */
+export function pfFormReader(): void {
+  const onlyForm = (url: string) => {
+    const forms = Array.from(document.forms).filter((form) =>
+      Array.from(form.elements).some(
+        (el) => el instanceof HTMLInputElement && el.type === "password",
+      ),
+    );
+    if (!forms.length) return "wait";
+    const form = forms[0];
+    return forms.length === 1 &&
+      form instanceof HTMLFormElement &&
+      form.method === "post" &&
+      !form.target &&
+      form.action === url &&
+      !document.body.innerText.match(
+        /\b(captcha|passkey|one.time code|verification code)\b/i,
+      )
+      ? form
+      : "stop";
+  };
+  const labelOf = (field: Control) => {
     const labelledBy = field
       .getAttribute("aria-labelledby")
       ?.trim()
@@ -64,112 +63,141 @@ export function pfStandard(
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ")
       .trim();
-    const label = (
+    return (
       labelledBy ||
       field.getAttribute("aria-label") ||
       field.labels?.[0]?.textContent ||
-      (input ? field.placeholder : field.textContent) ||
+      (field instanceof HTMLInputElement
+        ? field.placeholder
+        : field.textContent) ||
       ""
     ).trim();
-    if (!label || label.length > 200) return "stop";
-    if (
-      field.type === "button" &&
-      /^(?:help|show password|hide password)$/i.test(label)
-    )
-      continue;
-    if (
-      !field.getClientRects().length ||
-      getComputedStyle(field).visibility !== "visible" ||
-      field.closest("[inert],[hidden],[aria-hidden=true]")
-    )
-      return "stop";
-    if (input) {
-      if (field.readOnly) return "stop";
-      if (field.type === "password") {
-        if (
-          field.autocomplete !==
-          (task === "login" ? "current-password" : "new-password")
-        )
-          return "stop";
-      } else if (
-        task !== "login" ||
-        !["email", "text"].includes(field.type) ||
-        field.autocomplete !== "username"
-      )
-        return "stop";
-    } else if (field.type !== "submit") return "stop";
-    nodes.push(field);
-    fields.push({
+  };
+  const known = (form: HTMLFormElement, field: Control, label: string) =>
+    field.form === form &&
+    form.contains(field) &&
+    !field.matches("[formaction],[formtarget],[formmethod]") &&
+    label.length > 0 &&
+    label.length <= 200;
+  const visible = (field: Control) =>
+    field.getClientRects().length > 0 &&
+    getComputedStyle(field).visibility === "visible" &&
+    !field.closest("[inert],[hidden],[aria-hidden=true]");
+  const expected = (field: Control, task: FormTask) => {
+    if (field instanceof HTMLButtonElement) return field.type === "submit";
+    if (field.readOnly) return false;
+    if (field.type === "password")
+      return (
+        field.autocomplete ===
+        (task === "login" ? "current-password" : "new-password")
+      );
+    return (
+      task === "login" &&
+      ["email", "text"].includes(field.type) &&
+      field.autocomplete === "username"
+    );
+  };
+  const describe = (field: Control, label: string): StandardField => {
+    const input = field instanceof HTMLInputElement;
+    return {
       kind: input ? field.type : "button",
       label,
       autocomplete: input ? field.autocomplete : "",
       filled: input && field.value.length > 0,
       disabled: field.matches(':disabled,[aria-disabled="true"]'),
-    });
-  }
-  const buttons = fields.filter((f) => f.kind === "button");
-  const passwords = fields.filter((f) => f.kind === "password");
-  if (
-    buttons.length !== 1 ||
-    !passwords.length ||
-    passwords.length > 2 ||
-    (task === "login" && (fields.length !== 3 || passwords.length !== 1))
-  )
-    return "stop";
-  if (fields.some((f) => f.kind !== "button" && f.disabled)) return "wait";
-  if (!action) return fields;
-  const el = nodes[action.index];
-  if (
-    !el ||
-    fields.length !== action.expected.length ||
-    fields.some((f, i) => {
-      const other = action.expected[i];
-      return (
-        !other ||
-        other.kind !== f.kind ||
-        other.autocomplete !== f.autocomplete ||
-        other.label !== f.label ||
-        other.filled !== f.filled ||
-        other.disabled !== f.disabled
-      );
-    })
-  )
-    return "stop";
-  if (action.type === "check") {
-    return task === "change" &&
-      nodes.every(
-        (n) => !(n instanceof HTMLInputElement) || n.value === action.value,
+    };
+  };
+  window.opensesameForm = (url, task) => {
+    if (document.URL !== url || window.top !== window) return "stop";
+    const form = onlyForm(url);
+    if (!(form instanceof HTMLFormElement)) return form;
+    const nodes: Control[] = [];
+    const fields: StandardField[] = [];
+    for (const field of Array.from(form.elements)) {
+      if (field.matches("fieldset,input[type=hidden]")) continue;
+      if (
+        !(field instanceof HTMLInputElement) &&
+        !(field instanceof HTMLButtonElement)
       )
-      ? "ok"
-      : "stop";
-  }
-  if (action.type === "click") {
+        return "stop";
+      const label = labelOf(field);
+      if (!known(form, field, label)) return "stop";
+      const helper = /^(?:help|show password|hide password)$/i.test(label);
+      if (field.type === "button" && helper) continue;
+      if (!visible(field) || !expected(field, task)) return "stop";
+      nodes.push(field);
+      fields.push(describe(field, label));
+    }
+    return { form, nodes, fields };
+  };
+}
+
+export function pfStandard(
+  url: string,
+  task: FormTask,
+  action?: FormAction,
+): Observation {
+  // The document can be replaced after the reader is injected. Nothing has been
+  // read or pressed then, so the caller may look again.
+  const read = window.opensesameForm?.(url, task) ?? "wait";
+  if (read === "stop" || read === "wait") return read;
+  const { form, nodes, fields } = read;
+  const inputs = fields.filter((f) => f.kind !== "button");
+  const complete = () => {
+    const passwords = inputs.filter((f) => f.kind === "password").length;
+    if (fields.length - inputs.length !== 1) return false;
+    return task === "login"
+      ? inputs.length === 2 && passwords === 1
+      : passwords === 1 || passwords === 2;
+  };
+  if (!complete()) return "stop";
+  if (inputs.some((f) => f.disabled)) return "wait";
+  if (!action) return fields;
+  const same = (f: StandardField, other?: StandardField) =>
+    other?.kind === f.kind &&
+    other.autocomplete === f.autocomplete &&
+    other.label === f.label &&
+    other.filled === f.filled &&
+    other.disabled === f.disabled;
+  const holds = (value: (input: HTMLInputElement) => string | undefined) =>
+    nodes.every(
+      (n) => !(n instanceof HTMLInputElement) || n.value === value(n),
+    );
+  const click = (el: Control, candidate: string, username?: string) => {
     if (
       !(el instanceof HTMLButtonElement) ||
       fields.some((f) => f.disabled || (f.kind !== "button" && !f.filled)) ||
       !form.checkValidity() ||
-      nodes.some(
-        (node) =>
-          node instanceof HTMLInputElement &&
-          node.value !==
-            (node.type === "password" ? action.candidate : action.username),
-      )
+      !holds((input) => (input.type === "password" ? candidate : username))
     )
       return "stop";
     el.click();
     return "ok";
-  }
-  if (!(el instanceof HTMLInputElement) || el.value || !action.value)
+  };
+  const fill = (el: Control, value: string) => {
+    if (!(el instanceof HTMLInputElement) || el.value || !value) return "stop";
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    if (!setter) return "stop";
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return el.value === value ? "ok" : "stop";
+  };
+  const el = nodes[action.index];
+  if (
+    !el ||
+    fields.length !== action.expected.length ||
+    !fields.every((f, i) => same(f, action.expected[i]))
+  )
     return "stop";
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )?.set;
-  if (!setter) return "stop";
-  setter.call(el, action.value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-  return el.value === action.value ? "ok" : "stop";
+  if (action.type === "check")
+    return task === "change" && holds(() => action.value) ? "ok" : "stop";
+  if (action.type === "click")
+    return click(el, action.candidate, action.username);
+  return fill(el, action.value);
 }
 
 export function pfAccount(url: string, username: string) {

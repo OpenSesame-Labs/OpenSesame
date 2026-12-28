@@ -1,5 +1,5 @@
 import { chromium, expect, test } from "@playwright/test";
-import { pfAccount, pfStandard } from "../runner/standard-page";
+import { pfAccount, pfFormReader, pfStandard } from "../runner/standard-page";
 
 declare global {
   interface Window {
@@ -24,7 +24,7 @@ test("native controls reject stale fields, unsafe forms and false success pages"
     const install = async (html: string) => {
       await page.setContent(html);
       await page.addScriptTag({
-        content: `globalThis.standardCheck=(${pfStandard.toString()});globalThis.accountCheck=(${pfAccount.toString()});`,
+        content: `(${pfFormReader.toString()})();globalThis.standardCheck=(${pfStandard.toString()});globalThis.accountCheck=(${pfAccount.toString()});`,
       });
     };
     const input =
@@ -66,6 +66,12 @@ test("native controls reject stale fields, unsafe forms and false success pages"
       };
     }, url);
     expect(safe).toEqual({ outcome: "stop", empty: true });
+    await install(form(""));
+    const unread = await page.evaluate((url) => {
+      window.opensesameForm = undefined;
+      return window.standardCheck(url, "change");
+    }, url);
+    expect(unread).toBe("wait");
     for (const [html, ok] of [
       ["<p>person@example.test</p><button>Sign out</button>", true],
       ["<p>other@example.test</p><button>Sign out</button>", false],
