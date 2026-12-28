@@ -201,6 +201,12 @@ describe("the custody steps", () => {
       outcome: "sealed",
       backed_up: true,
     });
+    expect(await step({ step: "promote_candidate", handle })).toMatchObject({
+      outcome: "failed",
+    });
+    const ctx = { origin: RP, runId: "run:1" };
+    expect(await r.vault.beginSubmission(ctx)).toBe(true);
+    expect(await r.vault.confirmForm(ctx, handle)).toBe(true);
     expect(await step({ step: "promote_candidate", handle })).toEqual({
       outcome: "done",
     });

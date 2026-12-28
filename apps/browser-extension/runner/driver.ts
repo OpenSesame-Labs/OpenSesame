@@ -101,6 +101,12 @@ async function assertPresent(
   return presence(names[state]);
 }
 
+/** The last check before a press: consent still stands, and the journal knows. */
+const submissionGate = (d: DriverDeps) => async () =>
+  !!d.recheckAfterReview &&
+  (await d.recheckAfterReview()) &&
+  (await d.vault.beginSubmission(ctxOf(d)));
+
 async function submit(
   selector: string,
   d: DriverDeps,
@@ -110,7 +116,7 @@ async function submit(
     selector,
     "save",
     undefined,
-    d.recheckAfterReview,
+    submissionGate(d),
   );
   moved(d.epoch);
   return pressed ? done() : failed("no_such_element");
@@ -194,7 +200,7 @@ async function standardAct(
     url,
     action,
     value,
-    d.recheckAfterReview,
+    submissionGate(d),
   );
   if (action === "check") return presence(ok ? "Present" : "Mismatch");
   moved(d.epoch);
