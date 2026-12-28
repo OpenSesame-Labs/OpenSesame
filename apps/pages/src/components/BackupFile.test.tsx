@@ -394,6 +394,7 @@ it.each(["lock", "reset"])(
     expect(await backupFile.run(scope, "refresh")).toBe(
       action === "lock" ? "synced" : "off",
     );
-    await backupFile.run(scope, "stop");
+    if (action === "lock") vi.stubGlobal("indexedDB", {});
+    expect(await backupFile.run(scope, "stop")).toBe("off");
   },
 );

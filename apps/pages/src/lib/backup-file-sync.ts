@@ -140,8 +140,8 @@ export const fileBindings = {
     return transact("readwrite", (store) => store.put({ handle, sealed }, key));
   },
   async remove(key: string) {
-    session.delete(key);
-    if (maybeIndexedDatabases())
+    if (session.delete(key)) return;
+    if (await storageKey())
       await transact("readwrite", (store) => store.delete(key));
   },
 };
