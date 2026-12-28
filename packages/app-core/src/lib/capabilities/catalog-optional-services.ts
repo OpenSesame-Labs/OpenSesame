@@ -197,8 +197,8 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   ),
   optional(
     "telemetry.external",
-    "External telemetry",
-    "Send anonymous usage and error telemetry to an operator-configured collector.",
+    "Usage reports",
+    "Share screen types, clicks, errors and timing for replay. The recipient sees your IP address.",
     {
       egress: [
         {

@@ -266,11 +266,15 @@ export async function heldWithdrawal(
   );
 }
 
-export function bindBackupFixture(fixture: {
-  provider: AbortController;
-  transport: NativeProviderTransport;
-  close: () => Promise<void>;
-}) {
+export function bindBackupFixture(
+  fixture: {
+    provider: AbortController;
+    transport: NativeProviderTransport;
+    close: () => Promise<void>;
+    bindConsent?: () => () => void;
+  },
+  oauth = true,
+) {
   const test = createTestContext();
   const ctx = {
     ...test.ctx,
@@ -280,10 +284,12 @@ export function bindBackupFixture(fixture: {
   const activation = createActivation(ctx, "connectors.external");
   bindNativeRuntime(ctx, activation);
   bindNativeApiRuntime(activation);
-  bindNativeOAuthRuntime(activation);
+  if (oauth) bindNativeOAuthRuntime(activation);
+  const releaseConsent = fixture.bindConsent?.();
 
   return async () => {
     cleanup();
+    releaseConsent?.();
     activation.dispose();
     await setActiveProject("personal");
     vaultStore.loadActiveProjectScope();
