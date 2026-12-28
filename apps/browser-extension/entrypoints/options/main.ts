@@ -220,6 +220,8 @@ function readForm(form: HTMLFormElement): CredentialForm {
     username: field("username"),
     password: field("password"),
     loginUrl: field("loginUrl"),
+    changeUrl: field("changeUrl"),
+    accountUrl: field("accountUrl"),
     usernameSelector: field("usernameSelector"),
     passwordSelector: field("passwordSelector"),
     submitSelector: field("submitSelector"),
