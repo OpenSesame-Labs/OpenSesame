@@ -266,7 +266,7 @@ export function ConnectionsSection() {
         configureHint={
           connectConfigured
             ? "Authorize this connector to use it from this device."
-            : "This deployment has no Connect relay — set VITE_CONNECT_CALLBACK_BASE to enable OAuth."
+            : "Sign-in for this service isn’t set up here. Ask your administrator for help."
         }
         flash={flash}
         rememberOffer={rememberOffer}
@@ -313,7 +313,7 @@ export function ConnectionsSection() {
         message={
           online
             ? null
-            : "This browser is offline. Nothing on this page can be read or changed until it reconnects."
+            : "Reconnect to the internet to view or change connections."
         }
       />
 

@@ -214,7 +214,9 @@ describe("ConnectionsSection gallery", () => {
     bundledRef.current = keyed;
     embeddedCatalogSeams.bundledProviders = keyed;
     renderAt("/connections");
-    await expectInTray("Connection sealing is not available yet");
+    await expectInTray(
+      "Ask your administrator to finish setup before saving a connection.",
+    );
   });
 
   it("lists unfinished connections under Needs attention", async () => {
