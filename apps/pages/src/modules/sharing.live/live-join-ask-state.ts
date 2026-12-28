@@ -92,6 +92,23 @@ function askReadiness(held: LiveLink | null, fields: AskFields) {
   };
 }
 
+/** An open vault to join from. Stops between steps once the draft has closed. */
+async function openVaultToJoin(
+  store: ReturnType<typeof useVaultStore>,
+  vaultStatus: Exclude<VaultStatus, "unlocked">,
+  name: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (vaultStatus === "locked") {
+    // The locked vault stays on this device.
+    await sealNewVault(name, { shareKey: false });
+    if (signal.aborted) return;
+  }
+  await store.createWithPasskey(signal);
+  if (signal.aborted) return;
+  await ensureOwnerPerson(store.activeTomb(), name);
+}
+
 /** What the joiner has typed, and the ask it adds up to. */
 export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const store = useVaultStore();
@@ -108,15 +125,8 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     const signal = joinDraftSignal();
     const stillWanted = () => !signal.aborted;
     try {
-      if (vaultStatus === "locked") {
-        // The locked vault stays on this device.
-        await sealNewVault(cleanedName, { shareKey: false });
-        if (!stillWanted()) return;
-      }
       if (vaultStatus !== "unlocked") {
-        await store.createWithPasskey(signal);
-        if (!stillWanted()) return;
-        await ensureOwnerPerson(store.activeTomb(), cleanedName);
+        await openVaultToJoin(store, vaultStatus, cleanedName, signal);
         if (!stillWanted()) return;
       }
       const trust = await liveUiSeams.joinTrust(cleanText(fields.peerTrust));
