@@ -3,6 +3,7 @@ import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-record
 import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { bindNativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
 import { configureNativeS3 } from "@opensesame/app-core/lib/native-s3.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { nativeS3BackupFixture } from "@opensesame/app-core/lib/test/native-s3-backup-fixtures.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
@@ -16,13 +17,12 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sealWithPasskey } from "../passkey-backup.test-support.js";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
 
 let fixture: Awaited<ReturnType<typeof nativeS3BackupFixture>>;
 let unbind: () => void;
 beforeEach(async () => {
-  fixture = await nativeS3BackupFixture("vault %/nested/");
+  fixture = await nativeS3BackupFixture("vault %/nested/", sealRuntimeVault);
   unbind = bindNativeProviderTransport(fixture.transport);
 });
 afterEach(async () => {
@@ -52,7 +52,6 @@ async function submitBackup() {
 }
 
 it("mounts shared controls on the saved native bucket and really encrypts, uploads, reads back and imports", async () => {
-  await sealWithPasskey();
   const item = createItem("secret", "Mounted native source");
   item.value = "native-mounted-plaintext-canary";
   await vaultStore.saveItem(item);
