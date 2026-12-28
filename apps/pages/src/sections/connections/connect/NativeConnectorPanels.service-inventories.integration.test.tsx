@@ -18,79 +18,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { serviceInventories as catalogContracts } from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
-
-const catalogContracts: PrimaryContract[] = [
-  {
-    id: "brevo",
-    name: "Brevo",
-    origin: "https://api.brevo.com",
-    headers: { "api-key": primaryKey },
-    parameters: {},
-    verifyPath: "/v3/account",
-    verifyReply: { email: "owned@example.test" },
-    readPath: "/v3/contacts/lists?limit=20&offset=0",
-    reply: {
-      lists: [
-        { id: 53, name: "Production contacts", contacts: ["private-contact"] },
-      ],
-      count: 1,
-    },
-    action: "List contact lists",
-    operation: "provider.contact-lists.read",
-    resultLabel: "Showing 1 contact lists from first page",
-  },
-  {
-    id: "sendgrid",
-    name: "SendGrid",
-    origin: "https://api.sendgrid.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/v3/scopes",
-    verifyReply: { scopes: [] },
-    readPath: "/v3/marketing/lists?page_size=20",
-    reply: {
-      result: [
-        {
-          id: "abc12312-x3y4-1234-abcd-123qwe456rty",
-          name: "Newsletter",
-          contact_count: 50,
-        },
-      ],
-      _metadata: { count: 21, next: "https://private-webhook.example" },
-    },
-    action: "List marketing lists",
-    operation: "provider.marketing-lists.read",
-    resultLabel: "Showing 1 marketing lists from first page",
-  },
-  {
-    id: "launchdarkly",
-    name: "LaunchDarkly",
-    origin: "https://app.launchdarkly.com",
-    authorization: primaryKey,
-    parameters: {},
-    verifyPath: "/api/v2/caller-identity",
-    verifyReply: { tokenName: "Owned inventory" },
-    readPath: "/api/v2/projects?limit=20&offset=0",
-    reply: {
-      items: [
-        {
-          key: "project-owned",
-          name: "Production",
-          environments: [{ apiKey: "private-sdk-key" }],
-        },
-      ],
-      totalCount: 21,
-    },
-    action: "List projects",
-    operation: "provider.projects.read",
-    resultLabel: "Showing 1 projects from first page",
-  },
-];
 
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
