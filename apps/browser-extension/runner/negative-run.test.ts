@@ -157,6 +157,8 @@ describe("a settle that never arrived", () => {
     );
     await Promise.all([first, r.runner.tick()]);
     // A submit is the step that must not run twice.
+    for (const selector of ["#current", "#new", "#confirm"])
+      await r.browser.main?.fill(selector, "synthetic-filled");
     const settle = r.host.settle.bind(r.host);
     r.host.settle = async () => {
       throw new Error("network down");
