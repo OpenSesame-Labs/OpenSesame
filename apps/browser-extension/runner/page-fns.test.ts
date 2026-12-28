@@ -2,6 +2,7 @@ import type { BoundaryValue } from "@opensesame/os-domain";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import {
+  pfBoard,
   pfControl,
   pfFill,
   pfLayout,
@@ -379,4 +380,21 @@ describe("login helpers around a Continue button", () => {
       inPage(form(extra)).call(pfControl, "#go", RP, ["#u", "#p"]),
     ).toBeNull();
   });
+});
+
+describe("origin checks before observing controls", () => {
+  for (const read of [pfBoard, pfControl]) {
+    it(`rejects foreign origins in ${read.name} before querying the document`, () => {
+      const { doc, call } = inPage('<button id="go">Go</button>');
+      const queries = vi.spyOn(doc, "querySelectorAll");
+      expect(
+        call<[string, string], ReturnType<typeof read>>(
+          read,
+          "#go",
+          "https://other.example",
+        ),
+      ).toBeNull();
+      expect(queries).not.toHaveBeenCalled();
+    });
+  }
 });

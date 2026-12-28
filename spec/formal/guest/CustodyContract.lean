@@ -174,7 +174,7 @@ the document only in a window of the run's origin; `fill` writes and `submit`
 presses only there, and `fill` writes only if the origin still matches after focus. -/
 
 inductive Win | same | other | none deriving DecidableEq, Repr
-inductive PageFn | waitFor | fill | presence | submit | layout | readDom | mask | unmask | control | board deriving DecidableEq, Repr
+inductive PageFn | waitFor | fill | presence | submit | layout | readDom | mask | unmask deriving DecidableEq, Repr
 
 def pageReads (w : Win) : Bool := w == .same
 def pageActs (f : PageFn) (w : Win) (moved : Bool) : Bool := w == .same && (f == .submit || (f == .fill && !moved))
@@ -238,7 +238,7 @@ def main : IO Unit := do
       IO.println s!"{if c then "directory" else "vercel"}\t{",".intercalate os}\t{"/".intercalate vaults}"
   for s in [Stored.missing, .valid, .badJson, .badShape, .oversize, .otherKey] do
     IO.println s!"local\t{nm (s)}\t{match readDir s with | none => "refused" | some e => b e}\t{b (commitWrites s)}"
-  for f in [PageFn.waitFor, .fill, .presence, .submit, .layout, .readDom, .mask, .unmask, .control, .board] do
+  for f in [PageFn.waitFor, .fill, .presence, .submit, .layout, .readDom, .mask, .unmask] do
     for w in [Win.same, .other, .none] do for m in [false, true] do
       IO.println s!"page\t{nm (f)}\t{nm (w)}\t{b m}\t{b (pageReads w)}\t{b (pageActs f w m)}"
 

@@ -22,7 +22,7 @@ existing test seams (`guestAuthDependencies`, host ports, `kvSeams`,
 | GUEST-V1 header and promotion | `publishOriginalHeader`, `promoteGuestVault`, `deleteGuestFileInTurn` | `scratch_never_gets_header`, `promotion_header_last`, `interrupted_promotion_has_no_header`, `promotion_header_only_when_complete`, `deletion_journals_before_unlink` | 10 publication, 13 promotion (each durable write interrupted before or after it lands) and 5 deletion (each guarded effect interrupted) cases |
 | CONN-S1 | `syncConnectorDirectory`, `sealPendingConnectorDirectory` (`connector-directory.ts`); `armVercelConnectAuth`, `hydrateVercelConnectAuth` (`vercel-connect-session.ts`) | `staged_credential_never_crosses_sessions` (via the inductive invariant `dstep_inv`) | 1,155 directory and 1,349 Vercel traces: every enabled sequence of up to six steps of stage, seal or hydrate, write completes or fails, lock, unlock; pending, armed and sealed credentials compared after each step |
 | LOCAL-D1 | `readLocalDirectory`, `commitLocalDirectoryUnderLock` (`local-directory.ts`) | `undecryptable_directory_never_empty`, `refused_directory_never_rewritten` | 6 cases: missing, valid, bad JSON, bad shape, oversize, sealed under another key; the ciphertext is unchanged after a refusal |
-| EXT-O1 | `page-fns.ts` page functions | `off_origin_page_untouched`, `moved_origin_never_filled` | 60 cases: 10 functions × same, other or no window × focus moving the origin; DOM reads and writes counted |
+| EXT-O1 | `page-fns.ts` page functions | `off_origin_page_untouched`, `moved_origin_never_filled` | 48 cases: 8 functions × same, other or no window × focus moving the origin; DOM reads and writes counted |
 
 Run `npm run verify:guest-formal` (Lean 4.24.0). It checks the 27 obligations
 in `required-theorems.lean`, audits axioms (only `propext` and `Quot.sound`),
@@ -76,4 +76,4 @@ cross-frame, redirect-race and engine origin semantics are not modelled.
 - `packages/app-core/src/lib/connector-directory.ts`: `adc8a49011d8b108964039970b82cad5d2878868`
 - `packages/app-core/src/lib/vercel-connect-session.ts`: `4d745742f8e3cd33b0d20c0f4218ed13d73c352e`
 - `packages/app-core/src/lib/local-directory.ts`: `14cc3ccb76b5a83917b5ec11d3d84c8fa224d4ee`
-- `apps/browser-extension/runner/page-fns.ts`: `ed19757c90bd2dc83fc621f54f91da6d04469855`
+- `apps/browser-extension/runner/page-fns.ts`: `bb00d9d457dd2610ccc24c29247de4ad8722d816`
