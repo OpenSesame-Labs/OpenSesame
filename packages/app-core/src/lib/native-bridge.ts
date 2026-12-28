@@ -155,14 +155,9 @@ export function bridgeOAuthAdvice(
     connectorBridgeTable.find((row) => row.providerId === id)?.tenants ?? [];
   if (literal.length === 0 && tenants.length === 0) return null;
   const named = [...literal, ...tenants];
-  const where = tenants.length
-    ? literal.length
-      ? "at its own hosts and at your tenant"
-      : "at your own tenant"
-    : "at its own hosts";
   return {
     hosts: named,
-    text: `This provider's OAuth servers refuse web pages ${where}, so a page cannot read the token exchange or the account check there. With the optional connector bridge installed, switched on for this site and allowed for ${named.join(", ")}${tenants.length ? " (type your tenant host first and it appears in the bridge)" : ""}, those requests go through it. Your client secret stays sealed in your vault and is sent only to those hosts, and the bridge keeps nothing.`,
+    text: `Enable the connector bridge for this site and ${named.join(", ")}. ${tenants.length ? "Enter your tenant address first. " : ""}Only these services receive your client secret. The bridge saves nothing.`,
   };
 }
 
@@ -199,7 +194,9 @@ export async function askBridgeFor(
 
 function headerPairs(headers: Headers): HeaderPair[] {
   const pairs: HeaderPair[] = [];
-  headers.forEach((value, name) => pairs.push([name, value]));
+  headers.forEach((value, name) => {
+    pairs.push([name, value]);
+  });
   return pairs;
 }
 
