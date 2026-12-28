@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { listen, resetSite } from "./reset-site";
+import { rotationHost } from "./rotation-host";
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
@@ -16,6 +17,10 @@ export async function resetFixture(
       ? (site.standard as { login: string; change: string; account: string })
       : undefined;
   const handle = `candidate:${crypto.randomUUID()}`;
+  const executor =
+    standard && process.env.ROTATION_HOST === "rust"
+      ? await rotationHost(standard.change, site.needConfirm, handle)
+      : null;
   const requests = [
     { step: "navigate", url: `${origin}/change` },
     { step: "wait_for", selector: "[name=new]" },
@@ -88,7 +93,7 @@ export async function resetFixture(
         return send({
           run_id: run.id,
           seq,
-          request: requests[seq],
+          request: executor?.request() ?? requests[seq],
           secrets_returned: false,
           claim_expires_at: run.expires_at,
         });
@@ -110,7 +115,18 @@ export async function resetFixture(
         });
       case `/api/v1/agent/runs/fixture/steps/${seq}/outcome`: {
         const { outcome: o } = JSON.parse(body);
-        mark(`${seq}-${requests[seq]?.step}`);
+        const step = executor?.request()?.step ?? requests[seq]?.step;
+        mark(`${seq}-${step}`);
+        if (executor) {
+          const completed = await executor.answer(o).catch(() => false);
+          if (
+            completed === false ||
+            (seq + 1 === requests.length) !== (completed === true)
+          )
+            failure = `failed ${step}`;
+          else seq++;
+          return send({ status: "settled" });
+        }
         if (
           o.outcome !== expected[seq] ||
           o.backed_up === false ||
@@ -136,10 +152,12 @@ export async function resetFixture(
     times,
     status: () => ({
       seq,
+      executor: executor ? "rotation-web" : undefined,
       failure,
       ...site.metrics(),
     }),
     close() {
+      executor?.close();
       site.close();
       host.close();
     },
