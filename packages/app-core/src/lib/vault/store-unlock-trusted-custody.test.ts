@@ -5,7 +5,6 @@ import { signOut } from "../session-exit.js";
 import { trustedUnlockSeams } from "../trusted-unlock.js";
 import { readFile } from "../vfs.js";
 import { vaultStore } from "./store.js";
-import { PASSWORD } from "./store-ops.fixture.js";
 import {
   MARKER,
   MARKER_PATH,
@@ -84,7 +83,7 @@ describe("signing out while trusted contacts are being asked", () => {
     fixture.store.lock();
     vaultStore.lock();
     vaultStore.rehydrate();
-    await vaultStore.unlock(PASSWORD);
+    await vaultStore.unlockWithPasskey();
     await vaultStore.confirmTotp(await fixture.code());
     vi.spyOn(identitySeams, "endSession").mockImplementation(() => {});
     vi.spyOn(federationSeams, "clearSession").mockImplementation(() => {});

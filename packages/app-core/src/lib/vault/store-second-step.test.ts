@@ -1,9 +1,9 @@
-import { WrongPasswordError, createItem } from "@opensesame/vault-core";
 import {
+  WrongPasswordError,
   accountTotp,
+  createItem,
   parseTotp,
   totpCode,
-  unwrapRawVaultKeyFromPassword,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
@@ -16,13 +16,13 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
 import { sealAuthenticatedManifest } from "./protection/manifest-auth.js";
 import { type SentCode, remoteCodeSeams } from "./remote-code.js";
 import { SELF_AUTHENTICATOR_TITLE } from "./self-authenticator.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import { randomTotpSecret } from "./unlock-methods.js";
 
-const PASSWORD = "correct horse battery staple";
 const stores: VaultStore[] = [];
 
 function newStore(): VaultStore {
@@ -112,7 +112,7 @@ describe("second steps by email or text, and recovery codes", () => {
 
   it("turns an email code on only once the first code matches, and asks for one at unlock", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const sent = await store.beginCodeEnrollment("email", "tyler@example.com");
     expect(sent.to).toBe("t•••@example.com");
     expect(store.getSnapshot().header?.unlocks?.email).toBeUndefined();
@@ -131,7 +131,7 @@ describe("second steps by email or text, and recovery codes", () => {
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     expect(reopened.getSnapshot().status).toBe("locked");
     const challenge = await reopened.requestSecondStepCode("email");
@@ -149,7 +149,7 @@ describe("second steps by email or text, and recovery codes", () => {
 
   it("closes an unconfirmed enrollment on lock and on cancel", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await store.beginCodeEnrollment("sms", "+14155550142");
     store.cancelCodeEnrollment();
     await expect(store.confirmCodeEnrollment("123456")).rejects.toThrow(
@@ -157,7 +157,7 @@ describe("second steps by email or text, and recovery codes", () => {
     );
     await store.beginCodeEnrollment("sms", "+14155550142");
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await expect(store.confirmCodeEnrollment("123456")).rejects.toThrow(
       /Send a code first/,
     );
@@ -165,7 +165,7 @@ describe("second steps by email or text, and recovery codes", () => {
 
   it("makes recovery codes only beside a second step, and spends each once", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await expect(store.generateRecoveryCodes()).rejects.toThrow(/second step/);
     await enrollTotp(store);
     const codes = await store.generateRecoveryCodes();
@@ -182,7 +182,7 @@ describe("second steps by email or text, and recovery codes", () => {
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     await expect(reopened.redeemRecoveryCode("zzzz-zzzz")).rejects.toThrow(
       WrongPasswordError,
@@ -198,7 +198,7 @@ describe("second steps by email or text, and recovery codes", () => {
     reopened.lock();
 
     const again = newStore();
-    await again.unlock(PASSWORD);
+    await again.unlockWithPasskey();
     await expect(again.redeemRecoveryCode(codes[3] ?? "")).rejects.toThrow(
       WrongPasswordError,
     );
@@ -208,7 +208,7 @@ describe("second steps by email or text, and recovery codes", () => {
 
   it("drops the recovery codes with the last second step, and keeps them beside another", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await enrollTotp(store);
     const sent = await store.beginCodeEnrollment("email", "tyler@example.com");
     await store.confirmCodeEnrollment(identity.codeFor(sent.challengeId) ?? "");
@@ -221,7 +221,7 @@ describe("second steps by email or text, and recovery codes", () => {
     expect(store.getSnapshot().header?.unlocks?.email).toBeUndefined();
     store.lock();
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });
@@ -252,7 +252,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
 
   it("registers a login entry for itself when the gate is enrolled", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const secret = await enrollTotp(store);
     const item = selfItem(store);
     expect(selfItemId(store)).toBe(item?.id);
@@ -265,7 +265,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
 
   it("does not adopt a same-titled entry whose seed differs", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const own = createItem("account", SELF_AUTHENTICATOR_TITLE);
     own.methods = [
       {
@@ -284,19 +284,19 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
   });
 
   it("supplies the code itself at unlock, asking nothing", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await enrollTotp(store);
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
     expect(selfItem(reopened)).toBeDefined();
@@ -304,14 +304,14 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
 
   it("asks for the code once the entry is trashed, and does not resurrect it", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const secret = await enrollTotp(store);
     const selfId = selfItemId(store);
     await store.trashItem(selfId);
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     await reopened.confirmTotp(await totpCode(parseTotp(secret)));
     expect(reopened.getSnapshot().status).toBe("unlocked");
@@ -322,7 +322,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
 
   it("supplies the code again once the entry is restored", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await enrollTotp(store);
     const selfId = selfItemId(store);
     await store.trashItem(selfId);
@@ -330,14 +330,14 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
   });
 
   it("registers itself for a gate sealed before the marker existed", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const secret = await enrollTotp(store);
     await store.trashItem(selfItemId(store));
     store.lock();
@@ -349,7 +349,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
     const header = JSON.parse(stored);
     header.unlocks.totp.selfItemId = undefined;
     // An actual pre-binding header has no full-factor digest to invalidate.
-    const root = await unwrapRawVaultKeyFromPassword(header, PASSWORD);
+    const root = await testVaultKey(header);
     try {
       const { factorConfiguration: _binding, ...legacy } = header.protection;
       header.protection = await sealAuthenticatedManifest(root, legacy);
@@ -359,7 +359,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
     kvSet(tombFileKey(PERSONAL_TOMB, HEADER_PATH), JSON.stringify(header));
 
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     await reopened.confirmTotp(await totpCode(parseTotp(secret)));
     expect(reopened.getSnapshot().status).toBe("unlocked");
@@ -372,7 +372,7 @@ describe("the vault as its own authenticator (ADR 0113)", () => {
 
   it("trashes the entry when the gate is removed", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await enrollTotp(store);
     const selfId = selfItemId(store);
     await store.removeTotp();
