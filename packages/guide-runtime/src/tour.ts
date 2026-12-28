@@ -55,7 +55,10 @@ type Wake =
   | { readonly kind: "aborted" };
 
 type Raced =
-  Wake | { readonly kind: "observed" } | { readonly kind: "elapsed" };
+  | Wake
+  | { readonly kind: "relit" }
+  | { readonly kind: "observed" }
+  | { readonly kind: "elapsed" };
 
 /** Delivers a person's command to the step that is listening, if any. */
 export function postTourCommand(run: TourRun, command: TourCommand): void {
@@ -94,6 +97,7 @@ async function raceWith(
   run: TourRun,
   observe: ((signal: AbortSignal) => Promise<void>) | null,
   patienceMs: number | null,
+  missing: GuideBeat["target"] = null,
 ): Promise<Raced> {
   const listener = listen(run);
   const side = new AbortController();
@@ -104,6 +108,16 @@ async function raceWith(
         () => ({ kind: "observed" }) as const,
         () => ({ kind: "aborted" }) as const,
       ),
+    );
+  }
+  if (missing !== null) {
+    sides.push(
+      host.ports.targets
+        .observe(missing, "appear", side.signal, { allowOffscreen: true })
+        .then(
+          () => ({ kind: "relit" }) as const,
+          () => ({ kind: "aborted" }) as const,
+        ),
     );
   }
   if (patienceMs !== null) {
@@ -317,13 +331,12 @@ async function holdBeat(
       beat.present < 0 ? beat.start : beat.present,
     );
     const target = missing && !holds ? beat.target : null;
-    const observe = watchStep(ports, until, target, holds, nextTarget);
-    const raced = await raceWith(host, run, observe, null);
-    if (target === null) {
+    const observe = watchStep(ports, until, holds, nextTarget);
+    const raced = await raceWith(host, run, observe, null, target);
+    if (target === null || raced.kind !== "relit") {
       if (mustRecheck(ports, until, holds, raced, mountedCounts)) continue;
       return raced;
     }
-    if (raced.kind !== "observed") return raced;
     // A control that returns should be lit again and its action observed;
     // treating its appearance as the action would skip a required step.
     const entry = await lightTarget(ctx, beat, target);

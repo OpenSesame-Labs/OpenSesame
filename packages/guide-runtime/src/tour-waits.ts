@@ -87,15 +87,9 @@ function observeWhenLost(
 export function watchStep(
   ports: GuideRuntimePorts,
   wait: WaitInstruction | null,
-  missing: GuideTargetId | null,
   holds: boolean,
   nextTarget: GuideTargetId | null,
 ): ((signal: AbortSignal) => Promise<void>) | null {
-  if (missing !== null)
-    return (signal) =>
-      ports.targets.observe(missing, "appear", signal, {
-        allowOffscreen: true,
-      });
   if (wait === null) return null;
   if (
     !holds &&

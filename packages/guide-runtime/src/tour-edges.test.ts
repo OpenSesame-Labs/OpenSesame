@@ -46,6 +46,7 @@ function harness(
   const routes = createFakeRoutes(ROUTES, "/vault");
   const targets = createFakeTargets(TARGETS, mounted);
   const renderer = createRecordingRenderer();
+  const state = createFakeState([["vault.unlocked", true]]);
   const runtime = createGuideRuntime({
     renderer,
     targets: {
@@ -54,13 +55,13 @@ function harness(
         !offscreen.includes(target) && targets.isVisible(target),
     },
     routes,
-    state: createFakeState([["vault.unlocked", true]]),
+    state,
     clock,
   });
   const settle = async () => {
     await clock.advance(0);
   };
-  return { clock, renderer, routes, runtime, settle, targets };
+  return { clock, renderer, routes, runtime, settle, state, targets };
 }
 
 describe("tour mode edges", () => {
@@ -233,7 +234,7 @@ describe("tour mode edges", () => {
     h.runtime.cancel("user");
   });
 
-  it("keeps a completed state wait navigable after its control disappears", async () => {
+  it("tracks completion while the highlighted control is missing", async () => {
     const h = harness();
     void h.runtime.start(
       program([
@@ -266,7 +267,13 @@ describe("tour mode edges", () => {
       degraded: true,
       action: false,
     });
+    h.state.set("vault.unlocked", false);
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.action).toBe(true);
     h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.step).toBe(1);
+    h.state.set("vault.unlocked", true);
     await h.settle();
     expect(h.runtime.snapshot().tour?.kind).toBe("close");
   });
