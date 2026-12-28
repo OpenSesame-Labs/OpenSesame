@@ -299,6 +299,8 @@ describe("VaultKeyProtectionPanel", () => {
       useVault: () => ({
         header: {
           ...base,
+          wrap: undefined,
+          kdf: undefined,
           unlocks: overlapCast({ totp: {}, recovery: {} }),
         },
         guest: false,
@@ -317,14 +319,14 @@ describe("VaultKeyProtectionPanel", () => {
     expect(sheet.textContent).not.toMatch(/re-enroll passkey\/PIN/);
   });
 
-  it("says nothing else is removed when the password is the only protector", () => {
+  it("explains migration for an existing password-only vault", () => {
     render(<VaultKeyProtectionPanel />);
     fireEvent.click(
       screen.getByRole("button", { name: "Rotate compromised vault key" }),
     );
     expect(
       screen.getByRole("dialog", { name: "Rotate" }).textContent,
-    ).toContain("nothing else");
+    ).toContain("remove the master password");
   });
 
   it("calls supplied action props", () => {

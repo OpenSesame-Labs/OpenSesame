@@ -1,4 +1,11 @@
 import {
+  PERSONAL_PROJECT_ID,
+  projectSeams,
+} from "@opensesame/app-core/lib/projects.js";
+import { headerHolding } from "@opensesame/app-core/lib/vault/protection/held-wraps.test-support.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
+import {
   cleanup,
   fireEvent,
   render,
@@ -8,13 +15,6 @@ import {
 } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import {
-  PERSONAL_PROJECT_ID,
-  projectSeams,
-} from "@opensesame/app-core/lib/projects.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { VaultsPanel } from "./VaultsPanel.js";
@@ -133,7 +133,30 @@ describe("Settings → Vaults", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("offers to share the open vault's key, and says what that buys", async () => {
+  it.each([
+    { password: true },
+    { pin: true },
+    { password: true, passkey: true },
+  ])("never shares a typed wrap %j", (held) => {
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({
+        ...vaultStore.getSnapshot(),
+        status: "unlocked",
+        header: headerHolding(held),
+      }),
+    });
+    render(<VaultsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    expect(screen.queryByRole("radiogroup", { name: "Key" })).toBeNull();
+  });
+  it("offers to share a passkey-only vault's key", async () => {
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({
+        ...vaultStore.getSnapshot(),
+        status: "unlocked",
+        header: headerHolding({ passkey: true }),
+      }),
+    });
     status.current = "unlocked";
     render(<VaultsPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
@@ -141,9 +164,7 @@ describe("Settings → Vaults", () => {
       screen.getByText("with this vault's key, no extra prompt"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Its own key" }));
-    expect(
-      screen.getByText("with a passkey, PIN or password of its own"),
-    ).toBeTruthy();
+    expect(screen.getByText("with a passkey of its own")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "This vault's key" }));
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Side" },
