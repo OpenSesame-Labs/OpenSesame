@@ -115,13 +115,20 @@ describe("TakeoverPanel", () => {
 
   it("shows no controls for a closed run", async () => {
     const client = fakeClient("agent_driving");
+    vi.useFakeTimers();
     client.getRun.mockResolvedValue({
       id: "run-9",
       control_state: "agent_driving",
       closed_at: "2026-10-28T00:00:00Z",
     });
     renderPanel(client);
-    await screen.findByText(/The agent is driving/u);
+    await act(async () => {});
+    expect(screen.getByText(/The agent is driving/u)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(client.getRun).toHaveBeenCalledTimes(1);
+    expect(client.listHookRecords).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -167,6 +174,7 @@ describe("TakeoverPanel", () => {
     const verify = await screen.findByRole("button", {
       name: "Verify to control",
     });
+    expect(client.listHookRecords).not.toHaveBeenCalled();
     fireEvent.click(verify);
     await waitFor(() => expect(client.authenticate).toHaveBeenCalled());
     expect(
