@@ -119,7 +119,7 @@ export async function walkSetupCeremony(page, check, snap) {
   check(
     (await page
       .getByRole("tab", { name: "Features", selected: true })
-      .count()) === 1 && tabs.join(",") === "Features",
+      .count()) === 1 && tabs.join(",") === "features",
     `setup opens on the capabilities tab alone (${tabs.join(", ")})`,
   );
   check(
