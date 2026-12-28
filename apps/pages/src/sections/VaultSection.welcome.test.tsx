@@ -29,7 +29,7 @@ function welcome(path: string) {
 }
 
 /**
- * The buffer beside the list said "nothing sealed yet" inside Trash and
+ * The buffer beside the list said "nothing saved yet" inside Trash and
  * every empty filter — Certificates with a login beside it included.
  */
 describe("the buffer states what the list beside it holds", () => {
@@ -43,7 +43,7 @@ describe("the buffer states what the list beside it holds", () => {
   it("says the trash is empty rather than that nothing is sealed", () => {
     vault.current = { items: [makeAccount()] };
     expect(welcome("/vault?f=trash")).toBe("trash is empty");
-    expect(screen.queryByText("nothing sealed yet")).toBeNull();
+    expect(screen.queryByText("nothing saved yet")).toBeNull();
     expect(document.querySelector(".buffer__keys")?.textContent).toBe(
       "r restore · X delete · ? keys",
     );

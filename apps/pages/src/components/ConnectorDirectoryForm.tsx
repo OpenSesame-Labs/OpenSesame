@@ -46,7 +46,7 @@ function synced(record: ConnectorDirectory, sealed: boolean): string {
   const noun = count === 1 ? "connector" : "connectors";
   const then = sealed
     ? ""
-    : " They are sealed into the vault the moment you sign in or continue as a guest.";
+    : " Sign in or continue as a guest to save them in your vault.";
   return `${count} ${noun} found at ${where}.${then}`;
 }
 

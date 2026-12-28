@@ -134,11 +134,11 @@ export function CatalogPanel({
           <>
             <FailureNotice
               id="connections:sealing"
-              title="Connection sealing"
+              title="Save connection"
               tone="warn"
               message={
                 sealKeyMissing
-                  ? "Connection sealing is not available yet on this deployment. Ask an operator to finish setup, then try again."
+                  ? "Ask your administrator to finish setup before saving a connection."
                   : null
               }
             />
