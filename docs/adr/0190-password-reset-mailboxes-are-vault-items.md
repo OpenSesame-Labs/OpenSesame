@@ -100,16 +100,14 @@ would read (JMAP over TLS). Another protocol is kept as written. An item edited
 outside the form can still carry an address the reader cannot use; the scan names
 it in the tray like any other mailbox it cannot read.
 
-### 5. A reset message is announced once; the Host is asked with an origin only
+### 5. Check reset mail only at the person’s request
 
-Each minute, for each readable mailbox that some login names, the scan reads
-the last two hours, matches reset messages to logins (`matchResetMail`), tells
-the person once in the tray, and — when the website password-reset ceremony is
-reachable — asks the Host to rotate that origin. What leaves for the Host is
-the https origin; the link, which carries the token, never does. A ledger
-(`password-reset-handled.v1`) of digests keeps a message from being announced or
-handed on twice, across reloads and tabs. A mailbox that cannot be read raises
-one notice that names it and the reason in a word; reading it again clears it.
+During an active reset the person can request a single check of the mailbox
+linked to that login. Require an unlocked vault and approved capability.
+Stop if the run ends or access changes. Never schedule a mailbox scan.
+A matching message tells the person to review their inbox. Keep links, codes
+and message contents out of the Host and the notice. A message cannot start
+another rotation.
 
 ## What this does not do
 
@@ -132,10 +130,9 @@ one notice that names it and the reason in a word; reading it again clears it.
 ## Consequences
 
 - A mailbox can be recorded with the server it really has (IMAP included) and
-  starts being read the day a reader for it exists.
+  can be checked when a reader is available.
 - The reset list no longer lives outside the vault; there is one place a
   mailbox is configured, shown, shared and deleted.
-- The scan polls a person's own mail server once a minute per bound mailbox,
-  only while the capability is approved and the vault is open.
+- An enabled integration makes zero idle mailbox requests.
 - `ResetMailMatch` carries a message id, so a second reset message for the same
   login and site is acted on rather than swallowed by the first.
