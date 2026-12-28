@@ -333,7 +333,7 @@ if (process.argv.includes("--browser")) {
           await page.locator(".vault").waitFor();
         }
         const share = page.getByRole("checkbox", {
-          name: "Share diagnostic timelines",
+          name: "Share how I use the app",
         });
         await expect(share).toBeChecked();
         await expect(page.getByRole("dialog")).toContainText(
@@ -363,10 +363,11 @@ if (process.argv.includes("--browser")) {
         await page.keyboard.press("g");
         await page.keyboard.press("s");
         await page.getByRole("link", { name: "Features", exact: true }).click();
-        const toggle = page.getByRole("switch", {
-          name: "Telemetry",
-          exact: true,
-        });
+        const section = page.locator("#feature-telemetry");
+        const toggle = section.getByRole("switch");
+        await expect(toggle).toHaveAccessibleName(
+          await section.locator("#feature-telemetry-title").innerText(),
+        );
         if (choice !== "apply") {
           await expect(toggle).toHaveAttribute("aria-checked", "false");
           assert.deepEqual(store.list(), []);
