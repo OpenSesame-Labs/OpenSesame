@@ -24,14 +24,14 @@ import {
   vfsSeams,
   writeFile,
 } from "../../vfs.js";
+
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { type PasskeyCeremony, unlockMethodsSeams } from "../unlock-methods.js";
 import { ProtectionError } from "./errors.js";
 
 /**
  * A vault with no master password is never given one by a rotation (ADR
- * 0180): it is re-keyed under a new passkey, or a PIN where the browser
- * cannot make one, and a refused ceremony leaves it exactly as it was.
+ * 0180): it is re-keyed under a new passkey, and a refused ceremony leaves it exactly as it was.
  */
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
@@ -143,18 +143,19 @@ describe("rotating the vault key of a vault with no master password", () => {
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });
 
-  it("re-keys a PIN vault under a new PIN, and the old one stops opening it", async () => {
+  it("rotates to a fresh passkey and retires the old PIN", async () => {
     const store = newStore();
-    await store.createWithPin(OLD_PIN);
+    await store.createWithPasskey();
+    await store.enrollPin(OLD_PIN);
     await store.protection.ensureProtectionProjected();
-    await store.protection.rotateCompromisedRoot({ pin: NEW_PIN });
+    await store.protection.rotateCompromisedRoot({ passkey: true });
     expect(store.getSnapshot().header?.wrap).toBeUndefined();
     store.lock();
 
     const stale = newStore();
     await expect(stale.unlockWithPin(OLD_PIN)).rejects.toThrow();
     const reopened = newStore();
-    await reopened.unlockWithPin(NEW_PIN);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });
 
@@ -163,7 +164,6 @@ describe("rotating the vault key of a vault with no master password", () => {
     const before = store.getSnapshot().header;
     store.lock();
     await store.unlockWithPasskey();
-    // A passkey vault holds no password, so a PIN is the typed road here.
     await expect(
       store.protection.rotateCompromisedRoot({ pin: "11111111" }),
     ).rejects.toThrow();
@@ -181,9 +181,9 @@ describe("rotating the vault key of a vault with no master password", () => {
     ).rejects.toBeInstanceOf(ProtectionError);
   });
 
-  it("refuses a PIN rotation on a vault that holds a password, too", async () => {
+  it("refuses a strong PIN for rotation", async () => {
     const store = newStore();
-    await store.create("correct horse battery staple");
+    await store.createWithPasskey();
     await store.protection.ensureProtectionProjected();
     const before = store.getSnapshot().header;
     await expect(
@@ -192,12 +192,12 @@ describe("rotating the vault key of a vault with no master password", () => {
     expect(store.getSnapshot().header).toEqual(before);
   });
 
-  it("refuses a passkey rotation on a vault that holds a password, which it would drop", async () => {
+  it("refuses a combined passkey and PIN request", async () => {
     const store = newStore();
-    await store.create("correct horse battery staple");
+    await store.createWithPasskey();
     await store.protection.ensureProtectionProjected();
     await expect(
-      store.protection.rotateCompromisedRoot({ passkey: true }),
+      store.protection.rotateCompromisedRoot({ passkey: true, pin: NEW_PIN }),
     ).rejects.toBeInstanceOf(ProtectionError);
   });
 });
@@ -205,32 +205,35 @@ describe("rotating the vault key of a vault with no master password", () => {
 describe("the files of a vault survive a rotation of its key", () => {
   it("opens a sealed settings file again after the vault is relocked", async () => {
     const store = newStore();
-    await store.createWithPin(OLD_PIN);
+    await store.createWithPasskey();
+    await store.enrollPin(OLD_PIN);
     const bytes = new Uint8Array([7, 7, 7, 1, 2, 3]);
     await writeFile(PERSONAL_TOMB, "settings/probe", bytes);
     await store.protection.ensureProtectionProjected();
-    await store.protection.rotateCompromisedRoot({ pin: NEW_PIN });
+    await store.protection.rotateCompromisedRoot({ passkey: true });
     // Still readable in the session that rotated.
     expect(await readFile(PERSONAL_TOMB, "settings/probe")).toEqual(bytes);
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlockWithPin(NEW_PIN);
+    await reopened.unlockWithPasskey();
     expect(await readFile(PERSONAL_TOMB, "settings/probe")).toEqual(bytes);
   });
 
-  it("opens them for a vault that proves its password, too", async () => {
+  it("preserves them if a password rotation is refused", async () => {
     const password = "correct horse battery staple";
     const store = newStore();
-    await store.create(password);
+    await store.createWithPasskey();
     const bytes = new Uint8Array([9, 8, 7]);
     await writeFile(PERSONAL_TOMB, "settings/probe", bytes);
     await store.protection.ensureProtectionProjected();
-    await store.protection.rotateCompromisedRoot({ password });
+    await expect(
+      store.protection.rotateCompromisedRoot({ password }),
+    ).rejects.toThrow(/passkey/);
     store.lock();
 
     const reopened = newStore();
-    await reopened.unlock(password);
+    await reopened.unlockWithPasskey();
     expect(await readFile(PERSONAL_TOMB, "settings/probe")).toEqual(bytes);
   });
 });
@@ -259,7 +262,8 @@ describe("a rotation that fails part-way puts the vault back", () => {
 
   async function pinVaultWithFile(bytes: Uint8Array): Promise<VaultStore> {
     const store = newStore();
-    await store.createWithPin(OLD_PIN);
+    await store.createWithPasskey();
+    await store.enrollPin(OLD_PIN);
     await writeFile(PERSONAL_TOMB, "settings/probe", bytes);
     await store.protection.ensureProtectionProjected();
     return store;
@@ -278,7 +282,7 @@ describe("a rotation that fails part-way puts the vault back", () => {
     const store = await pinVaultWithFile(bytes);
     failWritesTo("/header");
     await expect(
-      store.protection.rotateCompromisedRoot({ pin: NEW_PIN }),
+      store.protection.rotateCompromisedRoot({ passkey: true }),
     ).rejects.toThrow(/disk full/);
     // The session that failed still reads what it had.
     expect(await readFile(PERSONAL_TOMB, "settings/probe")).toEqual(bytes);
@@ -291,7 +295,7 @@ describe("a rotation that fails part-way puts the vault back", () => {
     const store = await pinVaultWithFile(bytes);
     failWritesTo("/index");
     await expect(
-      store.protection.rotateCompromisedRoot({ pin: NEW_PIN }),
+      store.protection.rotateCompromisedRoot({ passkey: true }),
     ).rejects.toThrow(/disk full/);
     store.lock();
     await stillOpensWithTheOldPin(bytes);
@@ -302,11 +306,12 @@ it("refuses file-backed root rotation without locking the current session", asyn
   const restore = await installFileBackedVfs(makeMemorySecretFiles());
   try {
     const store = newStore();
-    await store.createWithPin(OLD_PIN);
+    await store.createWithPasskey();
+    await store.enrollPin(OLD_PIN);
     await store.protection.ensureProtectionProjected();
     const before = store.getSnapshot().header;
     await expect(
-      store.protection.rotateCompromisedRoot({ pin: NEW_PIN }),
+      store.protection.rotateCompromisedRoot({ passkey: true }),
     ).rejects.toThrow(/cannot atomically rotate/i);
     expect(store.getSnapshot().status).toBe("unlocked");
     expect(store.getSnapshot().header).toEqual(before);
