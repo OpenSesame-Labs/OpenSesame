@@ -1,6 +1,6 @@
 /** Native partner presets spend their configured credentials through shared adapters. */
 import { expect } from "@playwright/test";
-import { PIN, unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 export async function extraNativeFlows({
   page,
@@ -70,7 +70,7 @@ export async function extraNativeFlows({
       (request) => request.path === sessionPath,
     ).length;
     await page.reload({ waitUntil: "networkidle" });
-    await unlockWithPin(page);
+    await unlockWithPasskey(page);
     await configured(page, provider);
     await expect(
       page.getByRole("img", { name: "Connected", exact: true }).first(),
@@ -143,8 +143,9 @@ export async function coldNativeSignIn({
       exact: true,
     })
     .click();
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await waitOpen(page);
   check(
     better.requests.filter(

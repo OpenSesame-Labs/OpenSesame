@@ -45,7 +45,7 @@ import {
 } from "./lib/at-rest-envelope-format.mjs";
 import "./lib/expect-timeout.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import {
   deviceManagementOn,
   pairByLink,
@@ -58,6 +58,7 @@ import {
   mintAndJoin,
   removeAndRevoke,
 } from "./lib/tailnet-devices-steps.mjs";
+
 const out =
   process.env.TAILNET_DEVICES_OUT ??
   fs.mkdtempSync(path.join(os.tmpdir(), "tailnet-devices-"));
@@ -89,7 +90,7 @@ try {
     device: { viewport: { width: 1280, height: 900 } },
   });
   const page = owner.page;
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await deviceManagementOn(page, base);
   await pairByLink(page, base, stack.pairLink("manage", "Ops laptop"));
   const rows = page
@@ -129,7 +130,11 @@ try {
     .split("\n");
   if (!rest.every(isLogRestEnvelope))
     throw new Error("TD-AUDIT: the audit trail rests in the clear");
-  if (kept.includes(minted) || kept.includes(stack.apiToken) || /tskey-/.test(kept))
+  if (
+    kept.includes(minted) ||
+    kept.includes(stack.apiToken) ||
+    /tskey-/.test(kept)
+  )
     throw new Error("TD-AUDIT: a key or credential is in the daemon's state");
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
   if (stored.includes("tskey-")) throw new Error("TD-AUDIT: key in storage");
@@ -140,7 +145,7 @@ try {
   const phone = await stack.browserPage({
     device: phoneContext({ width: 390, height: 844 }),
   });
-  await sealWithPin(phone.page);
+  await sealLocalOnly(phone.page);
   await deviceManagementOn(phone.page, base);
   await pairByLink(phone.page, base, stack.pairLink("read", "Help desk phone"));
   const phoneRows = phone.page
