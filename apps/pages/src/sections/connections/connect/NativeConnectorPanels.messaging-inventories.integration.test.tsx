@@ -19,73 +19,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { messagingInventories as catalogContracts } from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
 
-const catalogContracts: PrimaryContract[] = [
-  {
-    id: "messagebird",
-    name: "MessageBird",
-    origin: "https://rest.messagebird.com",
-    authorization: `AccessKey ${primaryKey}`,
-    headers: { accept: "application/json" },
-    verifyHeaders: {},
-    parameters: {},
-    verifyPath: "/balance",
-    verifyReply: { amount: 10, type: "prepaid", currency: "EUR" },
-    readPath: "/messages?limit=20&offset=0",
-    reply: {
-      offset: 0,
-      limit: 20,
-      count: 1,
-      totalCount: 21,
-      items: [
-        {
-          id: "message-owned",
-          direction: "mt",
-          body: "private-body",
-          originator: "private-phone",
-          recipients: { items: ["private-phone"] },
-          price: { amount: 50 },
-        },
-      ],
-      links: { next: "https://private-webhook.example" },
-    },
-    action: "List messages",
-    operation: "provider.messages.read",
-    resultLabel: "Showing 1 messages from first page",
-  },
-  {
-    id: "telegram",
-    name: "Telegram",
-    origin: "https://api.telegram.org",
-    headers: { accept: "application/json" },
-    verifyHeaders: {},
-    parameters: {},
-    verifyPath: `/bot${encodeURIComponent(primaryKey)}/getMe`,
-    verifyReply: {
-      ok: true,
-      result: { id: 42, username: "OwnedBot", is_bot: true },
-    },
-    readPath: `/bot${encodeURIComponent(primaryKey)}/getMyCommands`,
-    reply: {
-      ok: true,
-      result: [
-        {
-          command: "help",
-          description: "Help & reference",
-          private: "private-body",
-        },
-      ],
-    },
-    action: "List default bot commands",
-    operation: "provider.bot-commands.read",
-    resultLabel: "Showing 1 of 1 returned default bot commands",
-  },
-];
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
 afterEach(async () => {
