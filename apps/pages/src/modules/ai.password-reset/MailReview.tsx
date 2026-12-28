@@ -77,7 +77,10 @@ export function uniqueDestination(
   const destinations = new Set<string>();
   for (const message of messages) {
     if (message.mailbox !== mailbox.address) continue;
-    const candidates = message.text.match(/https:\/\/[^\s<>"']+/g) ?? [];
+    const links = /https:\/\/[^\s<>"']+/g;
+    const candidates = message.text.match(links) ?? [];
+    const subject = message.subject.replace(links, " ");
+    const context = message.text.replace(links, " ");
     for (const raw of candidates) {
       try {
         const url = new URL(raw.replace(/[),.;]+$/, ""));
@@ -85,13 +88,7 @@ export function uniqueDestination(
         const matches = matchResetMail(
           [mailbox],
           [{ id: "review", resetEmailId: mailbox.id, uris: [site] }],
-          [
-            {
-              ...message,
-              subject: message.subject.replace(/https:\/\/[^\s<>"']+/g, ""),
-              text: url.href,
-            },
-          ],
+          [{ ...message, subject, text: `${context} ${url.href}` }],
         );
         if (matches.length) destinations.add(url.href);
       } catch {
@@ -122,44 +119,10 @@ export function MailReview({
   const request = reviewRequest(fragment, Date.now());
   const item = vaultStore.getSnapshot().items.find((i) => i.id === mailbox.id);
   if (!item || !mailbox.readable) return null;
-  const sites = new Set(
-    accountsBoundTo(vaultStore.getSnapshot().items, mailbox.id)
-      .flatMap((a) => a.uris.map((u) => originOf(u.uri)))
-      .filter((site) => site && activeRun(mailbox, site)),
-  );
   const run = request && activeRun(mailbox, request.site);
-  if (!request || !run)
-    return (
-      <>
-        {Array.from(
-          sites,
-          (site) =>
-            site && (
-              <button
-                type="button"
-                key={site}
-                onClick={() => {
-                  const active = activeRun(mailbox, site);
-                  if (active)
-                    location.hash = new URLSearchParams({
-                      site,
-                      reviewed: String(Date.now()),
-                      since: String(
-                        Math.max(
-                          Date.now() - 119000,
-                          Date.parse(active.updatedAt),
-                        ),
-                      ),
-                    }).toString();
-                }}
-              >
-                Review reset for {site}
-              </button>
-            ),
-        )}
-      </>
-    );
-  const { site, since } = request;
+  if (!request || !run) return reviewButtons(mailbox);
+  const { site } = request;
+  const since = Math.max(request.since, Date.parse(run.startedAt));
   const { runId, itemId, scope } = run;
   const active = () => {
     const r = activeRun(mailbox, site);
@@ -173,7 +136,8 @@ export function MailReview({
     );
   };
   async function read() {
-    if (!item || busy || !active()) return;
+    if (!item || busy) return;
+    if (!active()) return setFragment("");
     const connection = connectionOf(item);
     if (!connection) return setStatus("Check the saved mail server and login.");
     setBusy(true);
@@ -209,5 +173,40 @@ export function MailReview({
       </button>
       <span role="status">{status}</span>
     </div>
+  );
+}
+
+function reviewButtons(mailbox: ResetMailbox) {
+  const sites = new Set(
+    accountsBoundTo(vaultStore.getSnapshot().items, mailbox.id)
+      .flatMap((a) => a.uris.map((u) => originOf(u.uri)))
+      .filter((site) => site && activeRun(mailbox, site)),
+  );
+  return (
+    <>
+      {Array.from(
+        sites,
+        (site) =>
+          site && (
+            <button
+              type="button"
+              key={site}
+              onClick={() => {
+                const active = activeRun(mailbox, site);
+                if (!active) return;
+                const now = Date.now();
+                const start = Date.parse(active.startedAt);
+                location.hash = new URLSearchParams({
+                  site,
+                  reviewed: String(now),
+                  since: String(Math.max(now - 119000, start)),
+                }).toString();
+              }}
+            >
+              Review reset for {site}
+            </button>
+          ),
+      )}
+    </>
   );
 }

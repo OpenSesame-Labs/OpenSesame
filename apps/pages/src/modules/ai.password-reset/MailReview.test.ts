@@ -26,15 +26,12 @@ it("only accepts fresh review requests for an exact secure origin", () => {
 });
 it("never confuses origins or mailboxes and stops on ambiguous messages", () => {
   const link = `${site}/reset/example`;
-  expect(uniqueDestination(mailbox, site, [mail(link)])).toBe(link);
-  expect(
-    uniqueDestination(mailbox, site, [mail(link), mail(`${link}2`)]),
-  ).toBeUndefined();
-  expect(
-    uniqueDestination(mailbox, site, [
-      { ...mail(link), mailbox: "other@example.com" },
-    ]),
-  ).toBeUndefined();
+  const pick = (...messages: ReturnType<typeof mail>[]) =>
+    uniqueDestination(mailbox, site, messages);
+  expect(pick(mail(link))).toBe(link);
+  expect(pick(mail(link), mail(`${link}2`))).toBeUndefined();
+  const other = { ...mail(link), mailbox: "other@example.com" };
+  expect(pick(other)).toBeUndefined();
   for (const raw of [
     `${site}/about`,
     `${site}:8443/reset/test`,
@@ -42,7 +39,7 @@ it("never confuses origins or mailboxes and stops on ambiguous messages", () => 
     "https://test@account.example/reset",
     "http://account.example/reset",
   ])
-    expect(uniqueDestination(mailbox, site, [mail(raw)])).toBeUndefined();
+    expect(pick(mail(raw))).toBeUndefined();
 });
 
 it("retains subject hints and strips enclosing punctuation", () => {
@@ -50,7 +47,11 @@ it("retains subject hints and strips enclosing punctuation", () => {
   expect(uniqueDestination(mailbox, site, [mail("(" + link + ").")])).toBe(
     link,
   );
-  expect(
-    uniqueDestination(mailbox, site, [{ ...mail(link), subject: "" }]),
-  ).toBeUndefined();
+  const body = (text: string) =>
+    uniqueDestination(mailbox, site, [
+      { ...mail(text), subject: "Account access" },
+    ]);
+  expect(body(link)).toBeUndefined();
+  expect(body("Reset your password at " + link)).toBe(link);
+  expect(body("https://other.example/reset " + link)).toBeUndefined();
 });

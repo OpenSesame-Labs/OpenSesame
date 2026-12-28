@@ -32,7 +32,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PasswordResetMailPanel } from "./panel.js";
 
 const mailboxes = () => resetMailboxes(vaultStore.getSnapshot().items);
@@ -52,6 +52,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  history.replaceState(null, "", location.pathname);
   cleanup();
   await vaultStore.flushPendingWrites();
   await vfsFlush();
@@ -289,18 +290,14 @@ describe("PasswordResetMailPanel", () => {
 
 it("never reads Fastmail outside an active reset", async () => {
   await open();
+  const scope = vaultStore.getSnapshot().tomb;
   const calls: string[] = [];
   const login = createItem("account", "Example");
   render(
     <PasswordResetMailPanel
       fetchMail={async (url) => {
         calls.push(url);
-        setVaultResetRunPhase(
-          vaultStore.getSnapshot().tomb,
-          login.id,
-          "done",
-          null,
-        );
+        setVaultResetRunPhase(scope, login.id, "done", null);
         return Response.json({
           apiUrl: "https://api.fastmail.com/jmap/api/",
           primaryAccounts: { "urn:ietf:params:jmap:mail": "example" },
@@ -323,23 +320,24 @@ it("never reads Fastmail outside an active reset", async () => {
   await act(async () => {
     await vaultStore.saveItem(login);
   });
+  const start = new Date(Date.now() - 30000);
   await act(async () => {
-    setVaultResetRunPhase(
-      vaultStore.getSnapshot().tomb,
-      login.id,
-      "needs-you",
-      null,
-      new Date(),
-      "job",
-    );
+    setVaultResetRunPhase(scope, login.id, "in-progress", null, start, "job");
+    setVaultResetRunPhase(scope, login.id, "needs-you", null);
   });
-  await press("Review reset for https://example.com");
-  const link = await screen.findByRole("button", {
-    name: /Open the new reset link/,
-  });
+  const review = "Review reset for https://example.com";
+  const name = /Open the new reset link/;
+  await press(review);
+  expect(location.hash).toContain(`since=${start.getTime()}`);
+  const link = await screen.findByRole("button", { name });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 121000);
+  fireEvent.click(link);
+  clock.mockRestore();
+  expect(calls).toEqual([]);
+  await press(review);
+  const fresh = await screen.findByRole("button", { name });
   await act(async () => {
-    fireEvent.click(link);
+    fireEvent.click(fresh);
   });
   expect(calls).toEqual(["https://api.fastmail.com/jmap/session"]);
-  history.replaceState(null, "", location.pathname);
 });
