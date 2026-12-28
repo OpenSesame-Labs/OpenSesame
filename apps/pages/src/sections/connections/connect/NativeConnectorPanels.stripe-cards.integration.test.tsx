@@ -13,7 +13,7 @@ import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
 import { stripeKey, stripeOracle } from "./native-stripe.test-support.js";
@@ -64,50 +64,42 @@ const vault = {
 };
 
 describe.each([issuing, vault])("$providerId", (provider) => {
-  const {
-    providerId,
-    product,
-    label,
-    noun,
-    displayName,
-    operation,
-    card,
-    url,
-    paths,
-  } = provider;
+  const { providerId, product, noun, operation, card, paths } = provider;
   const isVault = provider === vault;
   const draft = {
     providerId,
-    displayName,
+    displayName: provider.displayName,
     parameters: {},
     credentials: { api_key: stripeKey },
   };
-  const cards = { object: "list", url, has_more: false, data: [card] };
+  const cards = {
+    object: "list",
+    url: provider.url,
+    has_more: false,
+    data: [card],
+  };
   const action = { name: `List ${noun}` };
-  const fixtures: Awaited<ReturnType<typeof stripeOracle>>[] = [];
-  afterEach(async () => {
-    cleanup();
-    for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
-  });
-  async function oracle() {
-    const o = await stripeOracle(paths);
-    fixtures.push(o);
+  const stored = () =>
+    readDeviceRows().find((row) => row.providerId === providerId);
+  let o: Awaited<ReturnType<typeof stripeOracle>>;
+  beforeEach(async () => {
+    o = await stripeOracle(paths);
     o.reply(cards);
-    return o;
-  }
+    return async () => {
+      cleanup();
+      await o.close();
+    };
+  });
   const mount = connectorMount(providerId);
   async function saved() {
     const view = await configureNativeApiConnector(draft);
     const driver = nativeConnectorDriver("api-key", providerId);
-    return {
-      view,
-      driver,
-      read: () => driver.invoke(view.connectionId, operation, {}),
-    };
+    const invoke = (name: string, fields: Record<string, string> = {}) =>
+      driver.invoke(view.connectionId, name, fields);
+    return { id: view.connectionId, invoke, read: () => invoke(operation) };
   }
 
   it(`configures the common ${product} form, seals/reloads its key and reads only bounded card summaries over TLS`, async () => {
-    const o = await oracle();
     mount();
     expect(screen.getAllByRole("heading", { name: "2 Connect" })).toHaveLength(
       1,
@@ -118,33 +110,25 @@ describe.each([issuing, vault])("$providerId", (provider) => {
     expect(screen.queryByText(/unavailable under the product/)).toBeNull();
     expect(screen.queryByText("Managed MCP")).toBeNull();
     expect(screen.getByText(provider.permission)).toBeTruthy();
-    const keyLabel = `${label} API key`;
+    const keyLabel = `${provider.label} API key`;
     await userEvent.type(screen.getByLabelText(keyLabel), stripeKey);
     await userEvent.click(
-      screen.getByRole("button", { name: `Verify and connect ${label}` }),
+      screen.getByRole("button", {
+        name: `Verify and connect ${provider.label}`,
+      }),
     );
     const list = await screen.findByRole("button", action);
     expect(screen.getByLabelText(keyLabel)).toHaveProperty("value", "");
     const holder = { email: "private-holder@example.test" };
     const metadata = { private: "private-metadata-sentinel" };
-    const sensitive = isVault
-      ? {
-          ...vault.card,
-          card: {
-            brand: "visa",
-            last4: "private-last4-sentinel",
-            fingerprint: "private-fingerprint-sentinel",
-          },
-          billing_details: holder,
-          metadata,
-        }
-      : {
-          ...issuing.card,
-          number: "private-pan-sentinel",
-          cvc: "private-cvc-sentinel",
-          cardholder: holder,
-          metadata,
-        };
+    const last4 = "private-last4-sentinel";
+    const fingerprint = "private-fingerprint-sentinel";
+    const number = "private-pan-sentinel";
+    const cvc = "private-cvc-sentinel";
+    const privateFields = isVault
+      ? { card: { brand: "visa", last4, fingerprint }, billing_details: holder }
+      : { number, cvc, cardholder: holder };
+    const sensitive = { ...card, ...privateFields, metadata };
     o.reply({ ...cards, has_more: true, data: [sensitive] });
     await userEvent.click(list);
     const region = await screen.findByRole("region", {
@@ -155,24 +139,23 @@ describe.each([issuing, vault])("$providerId", (provider) => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual([provider.summary]);
-    for (const secret of [
+    const secrets = [
       stripeKey,
       holder.email,
       metadata.private,
-      "private-pan-sentinel",
-      "private-cvc-sentinel",
-      "private-last4-sentinel",
-      "private-fingerprint-sentinel",
-    ])
+      number,
+      cvc,
+      last4,
+      fingerprint,
+    ];
+    for (const secret of secrets)
       expect(region.textContent).not.toContain(secret);
     expect([...o.storage.files.values()].join()).not.toContain(stripeKey);
     expect(JSON.stringify(readDeviceRows())).not.toContain(stripeKey);
     await kvFlush();
     kvForgetAll();
     await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-    const row = readDeviceRows().find(
-      (entry) => entry.providerId === providerId,
-    );
+    const row = stored();
     if (!row) throw new Error(`Missing sealed ${product} connection`);
     const driver = nativeConnectorDriver("api-key", providerId);
     await driver.verify(row.connectionId);
@@ -193,19 +176,15 @@ describe.each([issuing, vault])("$providerId", (provider) => {
   it.each([401, 403])(
     "rejects actual HTTP%s without storing key or reflected provider error",
     async (status) => {
-      const o = await oracle();
       o.reply({ error: { message: stripeKey } }, status);
       await expect(configureNativeApiConnector(draft)).rejects.toMatchObject({
         code: status === 401 ? "authorization" : "permission",
       });
-      expect(
-        readDeviceRows().some((row) => row.providerId === providerId),
-      ).toBe(false);
+      expect(stored()).toBeUndefined();
       expect([...o.storage.files.values()].join()).not.toContain(stripeKey);
     },
   );
   it("refuses a wrong key at the independent native HTTPS header oracle", async () => {
-    const o = await oracle();
     await expect(
       configureNativeApiConnector({
         ...draft,
@@ -215,9 +194,7 @@ describe.each([issuing, vault])("$providerId", (provider) => {
     expect(o.requests).toEqual([
       { authorized: false, emptyBody: true, path: paths[0] },
     ]);
-    expect(readDeviceRows().some((row) => row.providerId === providerId)).toBe(
-      false,
-    );
+    expect(stored()).toBeUndefined();
   });
   it.each([
     { ...cards, object: "account" },
@@ -244,21 +221,17 @@ describe.each([issuing, vault])("$providerId", (provider) => {
   ])(
     `never calls malformed HTTP200 ${product} inventory verified %#`,
     async (invalid) => {
-      const o = await oracle();
       o.reply(invalid);
       await expect(configureNativeApiConnector(draft)).rejects.toMatchObject({
         code: "response",
         message: "Provider did not return the expected response",
       });
-      expect(
-        readDeviceRows().some((row) => row.providerId === providerId),
-      ).toBe(false);
+      expect(stored()).toBeUndefined();
     },
   );
 
   const extra = isVault ? "brand" : "status/type";
   it(`accepts an empty real first page and additive ${extra} codes without authorizing spending`, async () => {
-    const o = await oracle();
     o.reply({ ...cards, data: [] });
     const s = await saved();
     expect(await s.read()).toEqual({ label: `Showing 0 ${noun}`, items: [] });
@@ -275,21 +248,15 @@ describe.each([issuing, vault])("$providerId", (provider) => {
     });
   });
   it("rejects a retained resource field reflecting the sealed credential before any result can render", async () => {
-    const o = await oracle();
     const s = await saved();
-    o.reply({
-      ...cards,
-      data: [
-        isVault
-          ? { ...vault.card, card: { brand: stripeKey } }
-          : { ...issuing.card, status: stripeKey },
-      ],
-    });
+    const reflected = isVault
+      ? { ...vault.card, card: { brand: stripeKey } }
+      : { ...issuing.card, status: stripeKey };
+    o.reply({ ...cards, data: [reflected] });
     await expect(s.read()).rejects.toThrow();
     expect(o.browser).not.toHaveBeenCalled();
   });
   it("rejects arbitrary fields, card creation/retrieval and cross-provider balance operations before network", async () => {
-    const o = await oracle();
     const s = await saved();
     const count = o.requests.length;
     for (const operation of [
@@ -297,9 +264,7 @@ describe.each([issuing, vault])("$providerId", (provider) => {
       isVault ? "provider.card.read" : "provider.issuing-card.read",
       "provider.balance.read",
     ])
-      await expect(
-        s.driver.invoke(s.view.connectionId, operation, {}),
-      ).rejects.toThrow();
+      await expect(s.invoke(operation)).rejects.toThrow();
     for (const [field, value] of Object.entries({
       url: "https://other.test",
       expand: "number",
@@ -307,7 +272,7 @@ describe.each([issuing, vault])("$providerId", (provider) => {
       ...(isVault ? { customer: "cus_other" } : { card_id: "ic_other" }),
     }))
       await expect(
-        s.driver.invoke(s.view.connectionId, operation, {
+        s.invoke(operation, {
           [field]: value,
         }),
       ).rejects.toThrow();
@@ -316,23 +281,18 @@ describe.each([issuing, vault])("$providerId", (provider) => {
     expect(o.browser).not.toHaveBeenCalled();
   });
   it("invalidates retained proof after real auth loss and never falls back to browser fetch", async () => {
-    const o = await oracle();
     const s = await saved();
     o.reply({ error: { message: stripeKey } }, 401);
     await expect(s.read()).rejects.toMatchObject({ code: "authorization" });
-    expect(readNativeConnector(s.view.connectionId)?.status).toBe(
-      "reauthorize",
-    );
+    expect(readNativeConnector(s.id)?.status).toBe("reauthorize");
     expect(o.browser).not.toHaveBeenCalled();
   });
   it.each(["lease", "node"])(
     "drains the actual held TLS socket on %s withdrawal",
     async (kind) => {
-      const o = await oracle();
       const s = await saved();
       const hold = o.hold();
-      const pending = s.read();
-      const rejected = expect(pending).rejects.toThrow();
+      const rejected = expect(s.read()).rejects.toThrow();
       await hold.arrived;
       if (kind === "lease") o.context.abort();
       else o.lifetime.abort();
@@ -346,9 +306,8 @@ describe.each([issuing, vault])("$providerId", (provider) => {
     },
   );
   it("unmounting its actual common action cancels the original TLS stream with no stale result", async () => {
-    const o = await oracle();
     const s = await saved();
-    const page = mount(s.view.connectionId);
+    const page = mount(s.id);
     const hold = o.hold();
     await userEvent.click(await screen.findByRole("button", action));
     await hold.arrived;
@@ -360,12 +319,10 @@ describe.each([issuing, vault])("$providerId", (provider) => {
   });
   if (isVault)
     it("takes a failed read's notice down once the retry works", async () => {
-      const o = await oracle();
       const s = await saved();
-      const page = mount(s.view.connectionId);
-      const read = () =>
-        userEvent.click(screen.getByRole("button", { name: "List cards" }));
-      await screen.findByRole("button", { name: "List cards" });
+      const page = mount(s.id);
+      const read = () => userEvent.click(screen.getByRole("button", action));
+      await screen.findByRole("button", action);
       o.reply({ error: { message: "private" } }, 503);
       await read();
       const text = "Provider did not return the expected response";
