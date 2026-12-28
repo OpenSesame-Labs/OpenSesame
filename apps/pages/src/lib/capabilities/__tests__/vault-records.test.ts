@@ -12,6 +12,7 @@ import { itemKindsFrom } from "@opensesame/app-core/lib/item-kinds.js";
 import { kvDelete, kvGet } from "@opensesame/app-core/lib/kv.js";
 import { fidoCxf } from "@opensesame/app-core/lib/vault/import/formats/cxf.js";
 import { summarise } from "@opensesame/app-core/lib/vault/import/index.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import {
   agentMayInvokeCryptoAlias,
   assertAgentMayNotUnwrapHumanRoot,
@@ -35,7 +36,6 @@ import { createItem } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { approved, profilePlan, profileSelection } from "./vault-profiles.js";
 
-const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 
@@ -120,7 +120,7 @@ describe("VAULT-06 — an import enables nothing", () => {
     // Landing it in the vault changes nothing about the plan: nothing
     // optional is switched on by a record arriving.
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const record = createItem("passkey", "example.org");
     await store.saveItem(record);
     await store.flushPendingWrites();
@@ -134,7 +134,7 @@ describe("VAULT-06 — an import enables nothing", () => {
 describe("VAULT-07 — switching tombs leaks nothing across them", () => {
   it("a guest beside a sealed vault reads, writes and deletes neither", async () => {
     const personal = new VaultStore();
-    await personal.create(PASSWORD);
+    await sealTestVault(personal);
     const mine = createItem("secret", "household wifi");
     await personal.saveItem(mine);
     await personal.flushPendingWrites();
@@ -160,7 +160,7 @@ describe("VAULT-07 — switching tombs leaks nothing across them", () => {
     expect(kvGet(BODY_KEY)).toBe(sealedBody);
 
     const back = new VaultStore();
-    await back.unlock(PASSWORD);
+    await back.unlockWithPasskey();
     expect(back.getSnapshot().items.map((item) => item.name)).toEqual([
       "household wifi",
     ]);

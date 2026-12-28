@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
+
 import type { enableDuressCode } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import { getMode } from "@opensesame/app-core/lib/duress/settings/modes/index.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,7 +42,8 @@ async function openFreeze() {
 describe("DuressPanel freeze mode", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();
