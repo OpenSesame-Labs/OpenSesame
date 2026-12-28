@@ -13,6 +13,7 @@
 
 import type { Integration } from "@opensesame/app-core/lib/capabilities/integrations.js";
 import { useCallback } from "react";
+import { BackupFileSettings } from "../../components/BackupFile.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { AiLabs } from "./AiLabs.js";
 import { SectionHead } from "./CapabilitySwitch.js";
@@ -55,6 +56,7 @@ function IntegrationSection({ integration, first }: SectionProps) {
       >
         <WithdrawnMark backedBy={integration.backedBy} />
       </SectionHead>
+      {integration.id === "backups" && <BackupFileSettings />}
       {integration.providerCategories.map((category) =>
         category === "ai_model_provider" ? (
           <AiLabs key={category} />

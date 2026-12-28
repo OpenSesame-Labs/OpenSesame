@@ -22,6 +22,7 @@ import {
   gateIsPresent,
   subscribeGatePresence,
 } from "../tutorial/gate-presence.js";
+import { BackupSetup } from "./BackupFile.js";
 import { FailureNotice } from "./FailureNotice.js";
 import { IconShield } from "./Icons.js";
 import "../screens/door.css";
@@ -161,7 +162,17 @@ function KeepWays({ secret }: { secret: string | null }) {
   );
 }
 
-function RecoveryKeySheet() {
+// Keep pending imports and recommendations on hold through both choices.
+function FirstVaultSheets() {
+  const [answered, setAnswered] = useState(false);
+  return answered ? (
+    <BackupSetup done={settleRecoveryOffer} />
+  ) : (
+    <RecoveryKeySheet next={() => setAnswered(true)} />
+  );
+}
+
+function RecoveryKeySheet({ next }: { next: () => void }) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { secret, problem, discard } = useRecoveryKey();
@@ -173,7 +184,7 @@ function RecoveryKeySheet() {
     setBusy(true);
     const gone = await discard();
     setBusy(false);
-    if (gone) settleRecoveryOffer();
+    if (gone) next();
   }
 
   return (
@@ -217,7 +228,7 @@ function RecoveryKeySheet() {
             disabled={busy || (secret === null && problem === null)}
             onClick={() => {
               recoveryKeyOfferDependencies.noteUnanswered(undefined);
-              settleRecoveryOffer();
+              next();
             }}
           >
             {secret === null && problem !== null ? "Go on" : "I’ve saved it"}
@@ -257,5 +268,5 @@ export function RecoveryKeyOffer() {
     gateIsPresent,
     () => true,
   );
-  return offered && !gated ? <RecoveryKeySheet /> : null;
+  return offered && !gated ? <FirstVaultSheets /> : null;
 }
