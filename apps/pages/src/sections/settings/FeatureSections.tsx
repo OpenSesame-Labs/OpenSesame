@@ -243,7 +243,9 @@ function CapabilitySection({
   first = false,
 }: SectionProps) {
   const { plan } = useComposition();
-  const ownHead = useGuideTarget<HTMLDivElement>(`feature.${feature.id}`);
+  const ownHead = useGuideTarget<HTMLDivElement>(`feature.${feature.id}`, {
+    ready: featureState(feature, plan).on,
+  });
   const listHead = useGuideTarget<HTMLDivElement>("settings.features-list");
   const headRef = useCallback(
     (element: HTMLDivElement | null) => {
@@ -274,9 +276,9 @@ function CapabilitySection({
       </SectionHead>
       {feature.id === "telemetry" && telemetryRelay() ? (
         <p>
-          Share a replayable timeline of screen categories, clicks, load time
-          and errors with {telemetryRelay()}. Page contents and input values
-          stay private.
+          {telemetryRelay()} can replay screen types, clicks, load times and
+          errors. It sees your IP address. Page contents and what you type stay
+          private.
         </p>
       ) : null}
       {several ? (
