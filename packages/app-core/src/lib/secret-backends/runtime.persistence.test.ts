@@ -9,6 +9,7 @@ import {
 } from "../device-connectors.js";
 import { kvForgetAll } from "../kv.js";
 import { createProject, setActiveProject } from "../projects.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   connectSecretBackend,
@@ -21,7 +22,6 @@ import {
   ledgerFile,
   remoteDraft,
   runtimeFixture,
-  runtimePassword,
 } from "./runtime.test-support.js";
 import {
   listSecretBackendConnections,
@@ -172,7 +172,7 @@ it("saved private credentials cannot be spent, edited, probed or removed from a 
   expect(fixture.fetcher).not.toHaveBeenCalled();
   vaultStore.lock();
   vaultStore.loadActiveProjectScope();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const open = await connectSecretBackend(saved.connectionId);
   await open.backend.disconnect(open.session);
 });
@@ -182,7 +182,7 @@ it("a separate real project vault cannot borrow another vault's saved credential
   const project = await createProject("Separate real vault");
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.create("different project vault password fixture");
+  await sealTestVault(vaultStore);
   expect(vaultStore.getSnapshot()).toMatchObject({
     status: "unlocked",
     guest: false,
