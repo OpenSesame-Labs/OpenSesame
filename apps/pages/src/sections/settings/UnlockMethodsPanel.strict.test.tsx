@@ -13,10 +13,8 @@ import {
 } from "vitest";
 import { UnlockMethodsPanel } from "./UnlockMethodsPanel.js";
 import {
-  checkWebauthnHost,
-  identityApi,
   installUnlockSeams,
-  passwordOnlyHeader,
+  resetUnlockSettings,
   row,
   sheet,
   store,
@@ -37,15 +35,7 @@ describe("the authenticator ceremony under StrictMode", () => {
   let begun = 0;
 
   beforeEach(() => {
-    passwordOnlyHeader();
-    identityApi.current = "http://127.0.0.1:8788";
-    checkWebauthnHost.mockReturnValue({
-      ok: true,
-      hostname: "localhost",
-      reason: "",
-      fixUrl: null,
-    });
-    for (const fn of Object.values(store)) fn.mockReset();
+    resetUnlockSettings();
     pending = null;
     begun = 0;
     store.beginTotpEnrollment.mockImplementation(async () => {
@@ -63,7 +53,6 @@ describe("the authenticator ceremony under StrictMode", () => {
     });
     store.recoveryCodes.mockResolvedValue(null);
     store.generateRecoveryCodes.mockResolvedValue(["aaaa-bbbb"]);
-    window.history.replaceState(null, "", "/settings");
   });
 
   afterEach(() => {
