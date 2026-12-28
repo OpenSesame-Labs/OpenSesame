@@ -1,8 +1,11 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { switchCredentialPacksOn } from "@opensesame/app-core/lib/type-packs/credential-packs.test-support.js";
+import { setStatus } from "@opensesame/app-core/lib/type-packs/state.js";
 import { createItem, typeExtension } from "@opensesame/vault-core";
+import { dropPack, loadPack } from "@opensesame/vault-item-types";
 /** @vitest-environment jsdom */
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -335,6 +338,20 @@ describe("vault editor route types", () => {
       );
       expect(screen.getByRole("combobox", { name: "Type" })).toBeTruthy();
       expect(saveItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/vault/new/account", "/vault/new"])(
+    "says the type %s opens is on its way, then opens its form",
+    async (path) => {
+      dropPack("account");
+      setStatus("account", { phase: "downloading" });
+      open(path);
+      expect(screen.getByText("Installing Account…")).toBeTruthy();
+      expect(screen.queryByText(/not installed/)).toBeNull();
+      await loadPack("account");
+      act(() => setStatus("account", { phase: "on" }));
+      expect(screen.getByLabelText("Name")).toBeTruthy();
     },
   );
 
