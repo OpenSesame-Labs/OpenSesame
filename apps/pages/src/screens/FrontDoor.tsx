@@ -102,14 +102,14 @@ export function FrontDoor({
 }: FrontDoorProps) {
   useSupportRoute("/unlock/door");
   const setupRef = useGuideTarget<HTMLButtonElement>("unlock.setup");
-  const passwordRef = useRef<HTMLInputElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const { paneRef, cardRef, notesRef, dial } = useIdleDial();
   const { pending: guestBusy, failure: guestFailed } = useGuestStart();
   const [creating, setCreating] = useState(false);
 
   // The screen owns its landing: the field the page is about.
   useEffect(() => {
-    landFocus(passwordRef.current);
+    landFocus(buttonRef.current);
   }, []);
 
   function onGuest(): void {
@@ -134,8 +134,8 @@ export function FrontDoor({
             Create your vault
           </h1>
           <p className="door__lede">
-            Choose a password. It locks everything you keep here. You don’t need
-            an account or an email.
+            Create a passkey to protect your vault. You don’t need an account or
+            an email.
           </p>
         </header>
 
@@ -146,7 +146,7 @@ export function FrontDoor({
         <PendingImportNote />
 
         <CreateVaultForm
-          passwordRef={passwordRef}
+          buttonRef={buttonRef}
           disabled={guestBusy}
           onBusy={setCreating}
         />
