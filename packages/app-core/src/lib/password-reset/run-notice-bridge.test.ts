@@ -67,6 +67,40 @@ describe("reset run notice bridge", () => {
     expect(vaultResetRunFor("personal", "item-1")?.runId).toBe("job-1");
   });
 
+  it("keeps one route back through multiple verification steps until release", async () => {
+    trackedRun();
+    const update = (control_state: string) =>
+      syncResetRunNotices(
+        deps([
+          {
+            id: "old",
+            job_id: "job-1",
+            control_state: "closed",
+            closed_at: "earlier",
+          },
+          {
+            id: "current",
+            job_id: "job-1",
+            control_state,
+            blocked_reason: "mfa",
+          },
+        ]),
+      );
+    await update("awaiting_human");
+    await update("human_driving");
+    await update("human_driving");
+    expect(listNotices()).toHaveLength(1);
+    expect(listNotices()[0]?.open).toEqual({
+      to: "/runs/current",
+      label: "Continue",
+    });
+    expect(vaultResetRunFor("personal", "item-1")?.phase).toBe("needs-you");
+    await update("resume_requested");
+    expect(listNotices()).toHaveLength(0);
+    await update("awaiting_human");
+    expect(listNotices()[0]?.open?.label).toBe("Take over");
+  });
+
   it("does not duplicate the notice on repeated polls", async () => {
     trackedRun();
     const parked = deps([
@@ -190,18 +224,24 @@ describe("reset run notice bridge", () => {
     expect(listNotices()).toHaveLength(0);
   });
 
-  it("wakes for a new job and stops requesting runs after failure", async () => {
-    vi.useFakeTimers();
+  it("sleeps while idle, backs off unchanged jobs and stops on failure", async () => {
     clearVaultResetRunsForTest();
-    const host = deps([], "failed");
+    vi.useFakeTimers();
+    const host = deps([]);
     const stop = startResetRunNoticeBridge(host);
     try {
+      await vi.advanceTimersByTimeAsync(600_000);
       expect(host.listAgentRuns).not.toHaveBeenCalled();
       trackedRun();
-      expect(host.listAgentRuns).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(15_000);
-      expect(host.getRotationJob).toHaveBeenCalledTimes(1);
-      expect(host.listAgentRuns).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(2);
+      host.getRotationJob.mockResolvedValue({ id: "job-1", status: "failed" });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(3);
+      trackedRun();
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(4);
     } finally {
       stop();
       vi.useRealTimers();
