@@ -92,8 +92,7 @@ const amazon = {
   rotated: { keyArn, secretAccessKey: "rotated-secret" },
 };
 
-describe("AWS KMS connector", () => {
-  const provider = amazon;
+describe.each([amazon])("$title connector", (provider) => {
   const { Panel, title, short, keyLabel, scopeLabel } = provider;
   const save = { name: `Save ${title}` };
   const remove = { name: `Remove ${title} configuration` };
