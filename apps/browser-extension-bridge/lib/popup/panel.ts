@@ -128,7 +128,7 @@ export function renderPanel(
           ),
         ),
       ),
-      "No host is allowed yet.",
+      "No sites allowed yet.",
     ),
   );
   root.replaceChildren(...children);
