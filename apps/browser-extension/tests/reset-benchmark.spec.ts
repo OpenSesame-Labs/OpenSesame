@@ -13,7 +13,7 @@ import { standardSite } from "./standard-site";
 function range(mode: string | undefined) {
   switch (mode) {
     case "services":
-      return [200, 212] as const;
+      return [200, 228] as const;
     case "held-out":
       return [160, 172] as const;
     case "architectures":
@@ -181,12 +181,22 @@ for (let idCase = first; idCase < last; idCase++)
               { exact: true },
             )
             .click();
-          for (const [name, value] of Object.entries(profile))
-            await page.locator(`#credential [name="${name}"]`).fill(value);
-          await page.getByRole("button", { name: "Save credential" }).click();
-          await expect(page.locator("#credentials")).toContainText(
-            fixture.origin,
+          const combined = !!fixture.recover && idCase % 4 >= 2;
+          const fields = Object.entries(profile).filter(
+            ([key]) => !combined || key !== "origin",
           );
+          for (const [name, value] of fields)
+            await page.locator(`#credential [name="${name}"]`).fill(value);
+          if (combined) {
+            await expect(
+              page.locator('#credential [name="origin"]'),
+            ).toHaveValue(fixture.origin);
+          } else {
+            await page.getByRole("button", { name: "Save credential" }).click();
+            await expect(page.locator("#credentials")).toContainText(
+              fixture.origin,
+            );
+          }
           let invalidated: (() => Promise<boolean>) | undefined;
           const start = performance.now();
           if (recovery) {
@@ -206,7 +216,7 @@ for (let idCase = first; idCase < last; idCase++)
           }
           const armed = performance.now();
           const startTime = Date.now();
-          await page.locator("#drive-arm").click();
+          await page.locator(combined ? "#save-allow" : "#drive-arm").click();
           // Detach before the worker opens its private window. A debugger
           // attached to the regular profile can stall private targets.
           await browser.close();
@@ -240,6 +250,7 @@ for (let idCase = first; idCase < last; idCase++)
               recovery,
               standard: !!fixture.standard,
               armedMs,
+              combined,
               tokenInvalid,
               transport: "MV3",
               timings: Object.fromEntries(
@@ -265,6 +276,9 @@ for (let idCase = first; idCase < last; idCase++)
           }
           if (fixture.recover) {
             expect(tokenInvalid).toBe(true);
+            expect(fixture.status()).toMatchObject({
+              automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
+            });
             expect(fixture.times.attempts).toBeGreaterThanOrEqual(
               fixture.times.changed ?? Number.POSITIVE_INFINITY,
             );

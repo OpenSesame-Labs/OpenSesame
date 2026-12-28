@@ -132,3 +132,22 @@ with the one-second delay before processing the password change. The
 fixture leaves login requests undelayed and checks their arrival order.
 The reported hash observation follows the view returning and is not an
 exact timestamp of the database commit.
+
+### Additional services and mail formats
+
+Install the following in the same fixture environment for the expanded suite.
+
+```sh
+/tmp/auth-services/bin/pip install 'Flask-Security-Too[common,fsqla]==5.9.4' Flask==3.1.3 Flask-Mail==0.10.0 Flask-SQLAlchemy==3.1.1
+```
+
+Cases 212–219 use Flask-Security-Too, Flask-Login, SQLAlchemy and SQLite.
+Flask-Security sends multipart mail and validates the token. An application
+adapter exchanges the original URL for a signed session and renders Flask-WTF
+forms at permanent URLs. The two mounts use root or prefixed identity routes.
+Half the cases enable automatic sign-in on reset. A separate Flask-Login
+event must still prove the private login. Both the API and Mailpit's rendered
+HTML inbox are exercised. Cases 220–227 add Django and allauth file and cache
+sessions with both mail paths. This gives 28 configurations of three auth
+implementations. The extension uses no fixture selectors. The harness supplies
+the approved account and permanent URLs and opens the email as the test user.
