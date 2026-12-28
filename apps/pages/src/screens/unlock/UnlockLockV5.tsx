@@ -19,6 +19,7 @@ import {
   prefersReducedMotion,
 } from "../../lib/injected-clock.js";
 import { unlockCeremonyStore } from "../../lib/unlock-ceremony-store.js";
+import { useNarrow } from "../../lib/use-narrow.js";
 import "../../components/VaultDoors/vault-doors.css";
 
 const nowMs = injectedNowMs;
@@ -39,6 +40,7 @@ export function UnlockLockV5({
   ceremonyToken,
   vaultUnlocked,
 }: UnlockLockV5Props) {
+  const narrow = useNarrow();
   const [phase, setPhase] = useState<CipherDialPhase>("idle");
   const [alignStartMs, setAlignStartMs] = useState<number | null>(null);
   const [openStartMs, setOpenStartMs] = useState<number | null>(null);
@@ -68,7 +70,8 @@ export function UnlockLockV5({
     if (ceremonyToken === 0) return;
     if (lastToken.current === ceremonyToken) return;
     lastToken.current = ceremonyToken;
-    const reduce = prefersReducedMotion();
+    // On phones hand off to the real shell as soon as the vault opens.
+    const reduce = narrow || prefersReducedMotion();
     if (reduce) {
       finishCeremony();
       return;
@@ -76,7 +79,7 @@ export function UnlockLockV5({
     setPhase("align");
     const t0 = nowMs();
     setAlignStartMs(t0);
-  }, [ceremonyToken, vaultUnlocked, finishCeremony]);
+  }, [ceremonyToken, vaultUnlocked, finishCeremony, narrow]);
 
   useEffect(() => {
     if (phase !== "align" || alignStartMs === null) return;
@@ -103,6 +106,7 @@ export function UnlockLockV5({
         paneRef={paneRef}
         cardRef={cardRef}
         notesRef={notesRef}
+        reducedMotion={narrow || undefined}
         phase={phase}
         alignStartMs={alignStartMs}
         lit={lit}

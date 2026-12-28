@@ -1,5 +1,5 @@
 import type { CipherDialPhase } from "./CipherDial.js";
-import { drawOverlay, paintRingLayer } from "./draw-rings.js";
+import { dialPixelRatio, drawOverlay, paintRingLayer } from "./draw-rings.js";
 import type { DialLayout } from "./layout-types.js";
 import { ringPosition, tickIdleRing } from "./ring-motion.js";
 
@@ -13,7 +13,7 @@ export function paintDialAnimatedFrame(input: {
   overlay: HTMLCanvasElement | null;
 }): boolean {
   const { layout, phase, lit, ink, t, ringCanvasRefs, overlay } = input;
-  const d = window.devicePixelRatio || 1;
+  const d = dialPixelRatio(layout.narrow);
   let any = false;
   for (const q of layout.rings) {
     if (phase === "idle") tickIdleRing(q, t, phase);
