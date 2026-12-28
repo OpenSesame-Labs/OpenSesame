@@ -13,6 +13,7 @@ import { SEALED_UNDER_ANOTHER_KEY } from "../vault/store-merge.js";
 import type { Device } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 
+const OLD = "correct horse battery staple";
 const NEW = "a different, longer passphrase entirely";
 const PIN = "48291573";
 const NOW = Date.parse("2026-09-01T00:00:00.000Z");
@@ -137,9 +138,12 @@ afterEach(() => {
 });
 
 describe("passkey-only sealing across devices", () => {
-  it("opens the synced vault with the original passkey", async () => {
+  it("refuses a typed rekey and leaves the synced vault accessible", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
+    await expect(
+      onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW)),
+    ).rejects.toThrow(/passkey/);
     await sync(laptop, drive);
     await sync(phone, drive);
     expect(await opensWith(phone, NEW)).toBe(false);
@@ -219,8 +223,11 @@ describe("a vault key rotated on another device", () => {
   });
 });
 
-it("keeps the passkey-only peer accessible during sync", async () => {
+it("refuses password enrollment without stranding a passkey-only peer", async () => {
   const { laptop, drive, phone } = await pairedDevices();
+  await expect(
+    onDevice(laptop, () => laptop.store.enrollPassword(NEW)),
+  ).rejects.toThrow(/passkey/);
   await sync(laptop, drive);
   await sync(phone, drive);
   expect(await opensWith(phone, NEW)).toBe(false);
