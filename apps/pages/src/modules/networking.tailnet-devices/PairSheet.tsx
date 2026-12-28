@@ -26,7 +26,7 @@ function codeFacts(code: string, current: TailnetTarget | null) {
   const parsed = parseTailnetPairingCode(code);
   const facts = parsed
     ? [
-        { key: "Daemon", value: new URL(parsed.url).host },
+        { key: "Device manager", value: new URL(parsed.url).host },
         { key: "Role", value: parsed.role },
         { key: "Named", value: parsed.label || "unnamed" },
       ]
@@ -79,12 +79,12 @@ export function PairSheet({
 
   return (
     <CeremonySheet
-      title="Pair with the tailnet daemon"
+      title="Connect a device manager"
       mark={<IconConnection size={20} />}
       onClose={onClose}
     >
       <form
-        aria-label="Pair with the tailnet daemon"
+        aria-label="Connect a device manager"
         onSubmit={(event) => {
           event.preventDefault();
           pair();
@@ -102,8 +102,8 @@ export function PairSheet({
           ]}
           primary={{
             label: current
-              ? "Replace the paired daemon"
-              : "Pair with this daemon",
+              ? "Replace the device manager"
+              : "Connect this device manager",
             submit: true,
             busy,
             disabled: !ready,
