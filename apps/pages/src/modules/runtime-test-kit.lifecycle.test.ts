@@ -137,3 +137,81 @@ for (const [load, expected] of [
     },
   );
 }
+for (const [capability, load, id, category, title] of [
+  [
+    "agents.surrogate-credentials",
+    () => import("./agents.surrogate-credentials/runtime.js"),
+    "plugin-surrogate-proxy",
+    "features.feature-surrogates",
+    "draws in the Surrogate credentials section, lists no file, and reaches no network on activation",
+  ],
+  [
+    "vault.browser-autofill",
+    () => import("./vault.browser-autofill/runtime.js"),
+    "plugin-browser-autofill",
+    "features.feature-autofill",
+    "draws in the Browser autofill section, fills nothing, and reaches no network on activation",
+  ],
+] as const) {
+  lifecycle<CapabilityModule>(
+    capability,
+    load,
+    "registers the plugin tile in its section and its walkthrough",
+    ["settings-panel", "tutorial-target", "tutorial-goal"],
+    {
+      checks: {
+        [title]: (t) => {
+          const [panel] = t.entries("settings-panel");
+          expect(panel?.id).toBe(id);
+          expect(panel?.category).toBe(category);
+          if (capability === "agents.surrogate-credentials")
+            expect(panel?.files?.list()).toEqual([]);
+          expect(t.liveKinds()).toEqual([
+            "settings-panel",
+            "tutorial-goal",
+            "tutorial-target",
+          ]);
+        },
+      },
+    },
+  );
+}
+
+const routes = (t: TestContext) =>
+  t.entries("route").map((r) => [r.id, r.path, r.framed, r.gate]);
+lifecycle(
+  "identity.site-broker",
+  () => import("./identity.site-broker/runtime.js"),
+  "registers the broker popup route and disposes it (LOAD-09)",
+  ["route"],
+  {
+    checks: {
+      "serves /broker/authorize on a locked device, unframed": (t) => {
+        expect(routes(t)).toEqual([
+          ["broker-authorize", "/broker/authorize", false, "any"],
+        ]);
+      },
+    },
+    importTitle:
+      "imports with no fetch, timer, DOM, storage or postMessage listener",
+  },
+);
+lifecycle(
+  "identity.siop",
+  () => import("./identity.siop/runtime.js"),
+  "registers the authorize route and disposes it (LOAD-09)",
+  ["route", "tutorial-goal"],
+  {
+    checks: {
+      "serves /identity/siop behind the vault gate, framed": (t) => {
+        expect(routes(t)).toEqual([
+          ["identity-siop", "/identity/siop", true, undefined],
+        ]);
+        expect(t.entries("tutorial-goal").map((d) => d.id)).toEqual([
+          "identity.local.siop.authorize",
+        ]);
+      },
+    },
+    count: (runtime) => 1 + runtime.TUTORIAL.goals.length,
+  },
+);
