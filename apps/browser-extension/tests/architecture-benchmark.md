@@ -1,0 +1,105 @@
+# Recovery in the installed extension
+
+## Operating limits
+
+In options, save an origin, the account and a login profile. For standard
+forms, approve three permanent URLs for password change, login and account
+confirmation. The organization must sign a recipe created with
+`ChangePasswordRecipe::standard_form`, have the signer pinned and pass
+the usual verification and canary checks. The Host rejects mixed targets.
+The worker requires an exact local profile match and browser permission.
+A release to a running Host is a separate operation.
+
+Before creating a replacement, the extension opens a clean private login page
+and predicts whether it could fill both fields and submit. That preview
+uses a copy of the public form description and never submits. Explicit
+selector profiles only get a profile and origin check at this point.
+
+The local vault requires a sealed backup before submission and records
+uncertainty before clicking. The previous credential remains in the vault.
+A second private session verifies the new credential. If the site requests
+verification, the person completes it in the private window. The window
+waits up to 45 seconds for the account page subject to the run lease.
+Two successive observations must identify the account and a visible sign-out
+action at the pinned URL. The runner stops on a changed grant or run.
+A verified candidate stays marked until the Host requests promotion.
+
+If a run is interrupted, reopen options and check **Held candidates**.
+Use **Recover** with the recovery key to open the backup. Confirm access
+independently and save the working password. After disarming the site and
+ending the run, **I restored access** retires the candidate. This manual
+acknowledgement never promotes it or records a verified login. A third-party
+site and a local vault cannot commit atomically. Browser storage loss, a
+lost key, an unavailable provider or an interrupted challenge can still
+require manual reconciliation.
+
+Provider discovery is user initiated and limited to public HTTPS metadata.
+The extension omits cookies, refuses discovery redirects and accepts only
+same-origin endpoint links. Sites must permit public reads. OpenID Connect
+discovery and links to native passkey management leave sign-in, enrollment
+and key use with the provider. No OAuth client tokens or authenticator
+secrets enter the model. The local control policy uses rendered geometry
+checks and structured labels. It has no screenshot model.
+
+## Reproduction
+
+From the repository root, with dependencies installed, Chrome for Testing
+available in PLAYWRIGHT_CHROMIUM and a Rust toolchain installed, run
+
+```sh
+cargo build -p opensesame-rotation-web --example loopback_recovery
+cd apps/browser-extension
+npm run build
+RECOVERY_BENCH=architectures npx playwright test reset-benchmark.spec.ts --reporter=line > fixture.log 2>&1
+ROTATION_HOST=rust RECOVERY_BENCH=architectures npx playwright test reset-benchmark.spec.ts --reporter=line > rust.log 2>&1
+ROTATION_HOST=rust RECOVERY_BENCH=held-out npx playwright test reset-benchmark.spec.ts --reporter=line > held.log 2>&1
+node tests/architecture-report.mjs fixture.log rust.log held.log > results.json
+```
+
+The replay suite comprises six configurations in four languages. It covers
+single-field changes, one-time cookie exchanges, fetch submissions, simulated
+device approval, delayed account hydration and combined transitions. The
+held-out suite adds eight variants with a fresh server nonce and private
+cookie for each login visit, plus four unsupported login controls. Each
+successful held-out case requires two isolated visits and one login POST.
+Passkey-only, federated-only, username-first and OTP-only forms must stop
+before candidate generation. The model receives no site-specific selectors.
+
+These are synthetic sites sharing a recovery server. Chrome loads a fresh
+profile with the optional scripting permission pre-granted for headless use.
+Playwright simulates the person requesting a reset, opening the test inbox,
+redeeming a one-use link and arming the extension. The extension then drives
+the reset and private login. The Rust mode uses the production rotation
+executor and extension transport through an example process. Its loopback
+HTTP adapter, approval, custody channel and backup store are fixtures.
+It omits the deployed gateway, signed recipe ingestion and real email
+delivery. Timings include the simulated user steps and exclude browser
+startup and profile setup. The two replays exercise the same sites.
+
+## Measured sample
+
+The packaged MV3 worker has SHA-256
+`20daa5c395a1ce8c6fe63f9ef5e57c1a03a2f89f2a45c5284a76781ab32dd6bf`.
+Chrome for Testing 148 loaded this worker. The benchmark used the available
+WXT 0.20.19 build environment. A separate install of the current lockfile
+was used to check types and unit tests. Several jobs shared the same machine.
+
+| Suite | Verified | Median | p95 | Over 10 s |
+| --- | ---: | ---: | ---: | ---: |
+| HTTP fixture replay | 24/24 | 3.585 s | 9.027 s | 1 |
+| Rust executor replay | 24/24 | 3.434 s | 8.088 s | 1 |
+| New login-session variants with Rust | 8/8 | 4.326 s | 7.284 s | 0 |
+
+Every changed password had one successful private login, one protected
+account view and a completed promotion. All four unsupported controls stopped
+before generating a candidate. The p95 uses nearest rank and is the maximum
+for the eight-case sample. These observations cannot establish a zero
+failure rate for real services.
+
+An initial server implementation sent four exchange cases directly to the
+account. The event audit caught the missing exchange. Both full replay
+suites above used the corrected server. In the first unsupported-control run,
+the passkey site name caused an earlier stop on the change form. All four
+controls were repeated with a neutral heading to exercise login preflight.
+The eight supported cases are from their first visit. The test sites were
+authored in the same project and share templates and server code.
