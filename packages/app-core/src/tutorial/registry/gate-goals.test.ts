@@ -103,7 +103,7 @@ describe("the gate tutorials", () => {
     expect(guide).toContain("Select Default");
   });
 
-  it("describes the PIN already selected on the typed unlock form", () => {
+  it("guides creation only through a passkey", () => {
     const known = vi
       .spyOn(state, "isKnownGuidePredicate")
       .mockReturnValue(true);
@@ -112,10 +112,8 @@ describe("the gate tutorials", () => {
       const goal = GATE_GOALS.find((item) => item.id === "gate.unlock");
       expect(goal).toBeDefined();
       read.mockReturnValue(false);
-      expect(goal?.guide).toContain("Select PIN, then select Next.");
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-entry"');
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-confirm"');
-      expect(goal?.guide).toContain('focus "unlock.seal"');
+      expect(goal?.guide).toContain('focus "unlock.seal-actions"');
+      expect(goal?.guide).not.toMatch(/PIN|password/i);
       read.mockReturnValue(true);
       expect(goal?.guide).toContain(
         "Keep the selected method for this walkthrough.",
@@ -140,7 +138,7 @@ describe("the gate tutorials", () => {
       read.mockReturnValue(false);
       expect(goal?.guide).toContain('focus "unlock.seal-actions"');
       expect(goal?.guide).toContain(
-        "If it does not work, select PIN, or Use a password instead.",
+        "Use a device or security key that supports PRF.",
       );
       expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
       read.mockReturnValue(true);
