@@ -6,7 +6,10 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
-import { verifyControlledStartup } from "./lib/verify-startup-controlled.mjs";
+import {
+  trackGateRequests,
+  verifyControlledStartup,
+} from "./lib/verify-startup-controlled.mjs";
 
 const dist =
   process.env.PAGES_VERIFY_DIST ??
@@ -240,11 +243,15 @@ try {
   });
   const stalePage = await stale.newPage();
   let failedChunks = 0;
-  await stalePage.route("**/assets/VaultSection-*.js", (route) => {
+  const setup = stalePage.getByText("Choose features first", { exact: true });
+  await stalePage.route("**/assets/SetupScreen-*.js", (route) => {
     failedChunks += 1;
     return route.abort();
   });
   await stalePage.goto(server.href, { waitUntil: "domcontentloaded" });
+  await setup.waitFor();
+  assert.equal(failedChunks, 0, "setup waits for the person to choose it");
+  await setup.click();
   await stalePage.waitForFunction(
     () => Number(sessionStorage.getItem("__startup_reload_check")) >= 2,
     null,
@@ -253,6 +260,7 @@ try {
   await stalePage
     .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ timeout: 30_000 });
+  await setup.click();
   const stop = Date.now() + 15_000;
   while (failedChunks < 2 && Date.now() < stop)
     await stalePage.waitForTimeout(100);
@@ -292,6 +300,7 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    const checkGate = trackGateRequests(page);
     let releaseEntry;
     const entryHeld = new Promise((resolve) => {
       releaseEntry = resolve;
@@ -333,7 +342,7 @@ try {
     );
     for (const road of [
       "Choose features first",
-      "Use a passkey or PIN instead",
+      "Choose a passkey device",
       "Join a session",
       "Import passwords from a file",
       "Try it without saving",
@@ -348,7 +357,17 @@ try {
         road,
       );
     }
+    await checkGate(create);
     await screenshot(page, `${name}-front-door`);
+
+    const support = page.getByRole("button", { name: "Support", exact: true });
+    await support.focus({ timeout: 5000 });
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Support" });
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await support.evaluate((el) => el === document.activeElement));
 
     // A real action changes the device's setup state. The create page is
     // still the way to a vault afterwards, and after a reload too.

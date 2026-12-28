@@ -125,10 +125,12 @@ try {
   await measure("boot", async () => {
     await page.goto(server.href);
     await page.waitForLoadState("networkidle");
-    // Finish staging before attributing transfers to passkey setup.
+    assert.ok(!(await page.evaluate(() => window.offlineReady)));
+  });
+  await measure("seal", async () => {
+    await sealLocalOnly(page);
     await page.waitForFunction(() => window.offlineReady === true);
   });
-  await measure("seal", () => sealLocalOnly(page));
   assert.ok(
     await page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
     "worker did not take control",
