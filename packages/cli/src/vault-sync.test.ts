@@ -12,10 +12,10 @@ import { formatPairingCode } from "@opensesame/app-core/lib/tailnet-sync/pairing
 import type { DriveSnapshot } from "@opensesame/app-core/lib/tailnet-sync/snapshot.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseArgs } from "./parse.js";
+import { seedPasskeyVault } from "./passkey-vault.test-support.js";
 import { runCli } from "./run.js";
 import { releaseVaultKv } from "./vault-kv.js";
 
-const PASSWORD = "correct horse battery staple";
 const CODE = formatPairingCode({
   url: "https://desk.tail4c2e.ts.net",
   slot: "5b1c2d3e-0f4a-4b6c-8d9e-0a1b2c3d4e5f",
@@ -53,7 +53,11 @@ function memoryDrive(): MemoryDrive {
   return drive;
 }
 
-const password = async () => PASSWORD;
+const note = async (prompt: string) => {
+  if (prompt !== "Secret value: ")
+    throw new Error("Unexpected vault password prompt");
+  return "sync test note";
+};
 
 async function run(
   argv: string[],
@@ -77,7 +81,7 @@ async function run(
   try {
     const code = await runCli(argv, {
       stateDir,
-      readPassword: password,
+      readPassword: note,
       transport,
     });
     await releaseVaultKv();
@@ -114,49 +118,40 @@ describe("opensesame-id vault sync", () => {
     );
   });
 
-  // Eleven runs, each deriving the vault key from the password: as
-  // vault-items.test.ts, the KDF needs room on a loaded CI runner.
-  it(
-    "sets a second machine up, then keeps both in step",
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const drive = memoryDrive();
-      const t = drive.transport;
-      await run(["vault", "new", "note", "--name", "bank"], laptop, t);
+  it("sets a second machine up, then keeps both in step", {
+    timeout: 60_000,
+  }, async () => {
+    const drive = memoryDrive();
+    const t = drive.transport;
+    await seedPasskeyVault(laptop);
+    await run(["vault", "new", "note", "--name", "bank"], laptop, t);
 
-      const first = await run(["vault", "sync", "--pair", CODE], laptop, t);
-      expect(first.code).toBe(0);
-      expect(first.out).toContain("sent changes");
-      expect(drive.generation).toBe(1);
+    const first = await run(["vault", "sync", "--pair", CODE], laptop, t);
+    expect(first.code).toBe(0);
+    expect(first.out).toContain("sent changes");
+    expect(drive.generation).toBe(1);
 
-      const adopted = await run(["vault", "sync", "--pair", CODE], server, t);
-      expect(adopted.out).toContain("set up from the drive");
-      expect((await run(["vault", "list"], server, t)).out).toContain("bank");
+    const adopted = await run(["vault", "sync", "--pair", CODE], server, t);
+    expect(adopted.out).toContain("set up from the drive");
+    expect((await run(["vault", "list"], server, t)).out).toContain("bank");
 
-      // The code was kept: no --pair from now on.
-      await run(
-        ["vault", "new", "note", "--name", "from the server"],
-        server,
-        t,
-      );
-      expect((await run(["vault", "sync"], server, t)).out).toContain(
-        "sent changes",
-      );
-      expect((await run(["vault", "sync"], laptop, t)).out).toContain(
-        "took in changes",
-      );
-      const listed = (await run(["vault", "list"], laptop, t)).out;
-      expect(listed).toContain("bank");
-      expect(listed).toContain("from the server");
+    // The code was kept: no --pair from now on.
+    await run(["vault", "new", "note", "--name", "from the server"], server, t);
+    expect((await run(["vault", "sync"], server, t)).out).toContain(
+      "sent changes",
+    );
+    expect((await run(["vault", "sync"], laptop, t)).out).toContain(
+      "took in changes",
+    );
+    const listed = (await run(["vault", "list"], laptop, t)).out;
+    expect(listed).toContain("bank");
+    expect(listed).toContain("from the server");
 
-      // Settled, and silent about contents.
-      const settled = await run(["vault", "sync"], laptop, t);
-      expect(settled.out).toContain("in step");
-      expect(settled.out).not.toContain("bank");
-    },
-  );
+    // Settled, and silent about contents.
+    const settled = await run(["vault", "sync"], laptop, t);
+    expect(settled.out).toContain("in step");
+    expect(settled.out).not.toContain("bank");
+  });
 
   it("asks for a code where there is no vault and no pairing", async () => {
     const drive = memoryDrive();
