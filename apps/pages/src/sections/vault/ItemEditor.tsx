@@ -1,5 +1,5 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
-import { isBusy, statusOf } from "@opensesame/app-core/lib/type-packs/state.js";
+import { defaultCreatableKind } from "@opensesame/app-core/lib/item-kinds.js";
 import {
   acceptsDraftUsername,
   nameForPickedFile,
@@ -65,14 +65,15 @@ import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
-  const packs = usePackSnapshot();
+  usePackSnapshot();
   // Each "Save and add another", and each kept draft, is a whole fresh form.
   const batch = readBatchRun(useLocation().state)?.round ?? 0;
   const round = readKeptDraftId(useSearchParams()[0]) ?? batch;
   const [sealed, renew] = useReducer((count: number) => count + 1, 0);
-  if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
-    const { phase } = statusOf(kind, packs);
-    return <UnknownItemType kind={kind} installing={isBusy(phase)} />;
+  // A link that names no type opens the default one, which can be late too.
+  const type = kind ?? defaultCreatableKind();
+  if (mode === "new" && !itemTypeRegistry().has(type)) {
+    return <UnknownItemType kind={type} named={kind !== undefined} />;
   }
   return (
     <EditorForm

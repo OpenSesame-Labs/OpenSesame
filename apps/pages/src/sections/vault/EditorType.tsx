@@ -1,4 +1,5 @@
 import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
+import { isBusy, statusOf } from "@opensesame/app-core/lib/type-packs/state.js";
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import {
   type TypeChoice,
@@ -8,6 +9,7 @@ import {
 import { itemTypeRegistry, typeExtension } from "@opensesame/vault-core";
 import { packEntry } from "@opensesame/vault-item-types";
 import { Link } from "react-router";
+import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { SetupTip } from "../../components/SetupTip.js";
 import { PathSegment } from "./PathSegment.js";
@@ -15,12 +17,14 @@ import { PathSegment } from "./PathSegment.js";
 /** A type still on its way is not a missing one: say so, and suggest nothing. */
 export function UnknownItemType({
   kind,
-  installing = false,
+  named,
 }: {
   kind: string;
-  installing?: boolean;
+  /** Whether the link named this type: only then is there another to choose. */
+  named: boolean;
 }) {
   const title = packEntry(kind)?.title;
+  const installing = isBusy(statusOf(kind, usePackSnapshot()).phase);
   return (
     <div className="detail">
       <div className="empty">
@@ -32,9 +36,11 @@ export function UnknownItemType({
           </>
         )}
         <EmptyTip tip="keymap" />
-        <Link className="btn btn--sm" to="/vault/new">
-          Choose an item type
-        </Link>
+        {named ? (
+          <Link className="btn btn--sm" to="/vault/new">
+            Choose an item type
+          </Link>
+        ) : null}
       </div>
     </div>
   );
