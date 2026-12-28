@@ -2,6 +2,7 @@
 
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 import { ensureDefaultAccess } from "./local-access-bootstrap.js";
 import { changeLocalDirectory } from "./local-directory-admin.js";
 import { ensureOwnerPerson } from "./local-directory-bootstrap.js";
@@ -46,32 +47,8 @@ beforeEach(async () => {
     href: "http://localhost:5180/",
   });
   vi.stubGlobal("isSecureContext", true);
-  const memory = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, value);
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-    clear: () => {
-      memory.clear();
-    },
-  });
-  const session = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => session.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      session.set(key, value);
-    },
-    removeItem: (key: string) => {
-      session.delete(key);
-    },
-    clear: () => {
-      session.clear();
-    },
-  });
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
   vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
     status: "unlocked",
     guest: false,
