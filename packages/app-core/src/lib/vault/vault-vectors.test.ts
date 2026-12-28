@@ -3,6 +3,7 @@
  * emitted by `apps/pages/scripts/emit-vault-vectors.mjs` before the shared-core move; a
  * failure here is a format break, never a reason to regenerate it.
  */
+
 import { overlapCast } from "@opensesame/os-domain";
 import {
   type AccountItem,
@@ -40,8 +41,9 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { sealedVaultText } from "./offline-backup-file.js";
-import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
+import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
+import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 import {
   listPasskeyUnlockRecords,
   unwrapVaultKeyWithPin,
@@ -229,7 +231,7 @@ describe("golden vault vectors", () => {
 
   it("imports the personal export through the real store", async () => {
     const store = new VaultStore();
-    await store.create("an unrelated master passphrase 2026");
+    await sealTestVault(store);
     const merged = await store.importSealed(
       fixture.vectors["export-personal"].file,
       fixture.password,
@@ -245,18 +247,12 @@ describe("golden vault vectors", () => {
     expect(listed.map((item) => item.kind)).toEqual(["account", "note"]);
     await store.flushPendingWrites();
     const sealed = JSON.parse(store.exportSealed());
-    const opened = await openBody(
-      await unwrapRawVaultKeyFromPassword(
-        sealed.header,
-        "an unrelated master passphrase 2026",
-      ),
-      {
-        format: "opensesame-vault-export",
-        tomb: sealed.tomb,
-        header: sealed.header,
-        body: sealed.body,
-      },
-    );
+    const opened = await openBody(await testVaultKey(sealed.header), {
+      format: "opensesame-vault-export",
+      tomb: sealed.tomb,
+      header: sealed.header,
+      body: sealed.body,
+    });
     expect(JSON.stringify(opened.body)).not.toContain('"kind":"login"');
     store.lock();
   });
@@ -288,7 +284,7 @@ describe("golden vault vectors", () => {
     const carrier = { ...deviceKeyCarrier };
     try {
       const store = new VaultStore();
-      await store.create("an unrelated master passphrase 2026");
+      await sealTestVault(store);
       installDeviceKeyCarrier(() => bodyPortOf(store));
       // The file is a backup; its sealed export form is what a restore reads.
       await store.importSealed(sealedVaultText(vector.file), fixture.password, {
