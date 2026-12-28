@@ -80,7 +80,7 @@ no shared stylesheet, so the block is stamped into each one at build time:
 
 ```bash
 cd docs/design/canvases/pwa-install
-node build.mjs            # parts/*.html + _style.css → *.dc.html
+node ../auth-flow/build.mjs  # parts/*.html + _style.css → *.dc.html
 ```
 
 Then re-seed and republish to the same artifact URL:
@@ -122,7 +122,7 @@ constraints of its own.
 ## Source-only storage
 
 Commit `parts/*.html`, the shared CSS, build script and canvas metadata. The
-`.dc.html` files in this directory are ignored build outputs; run `node build.mjs`
+`.dc.html` files in this directory are ignored build outputs; run `node ../auth-flow/build.mjs`
 before every seed or publish. Do not force-add generated artboards or seeded
 editor payloads. Keep alternate renders and review captures under ignored
 `work/` or temporary storage.
