@@ -39,6 +39,12 @@ function writeBodyTooLarge(res) {
   res.end("body_too_large");
 }
 
+/** Send what a handler decided, with the headers it chose. */
+function writeOutcome(res, outcome) {
+  res.writeHead(outcome.status, outcome.headers);
+  res.end(outcome.body);
+}
+
 /**
  * Send a handler outcome whose body may reflect request or upstream text.
  * The body is JSON by construction in the handlers that use this, and it
@@ -63,21 +69,18 @@ export function handleRelayRequest(req, res) {
   void (async () => {
     if (url.pathname === "/api/connect/callback") {
       const outcome = handleCallback(req.url ?? "/", requestHost);
-      res.writeHead(outcome.status, outcome.headers);
-      res.end(outcome.body);
+      writeOutcome(res, outcome);
       return;
     }
     if (url.pathname === "/api/github-app/callback") {
       const outcome = handleGithubAppCallback(req.url ?? "/", requestHost);
-      res.writeHead(outcome.status, outcome.headers);
-      res.end(outcome.body);
+      writeOutcome(res, outcome);
       return;
     }
     if (url.pathname === "/api/github-app/convert") {
       if (req.method === "OPTIONS") {
         const outcome = handleGithubAppConvertOptions(origin);
-        res.writeHead(outcome.status, outcome.headers);
-        res.end(outcome.body);
+        writeOutcome(res, outcome);
         return;
       }
       if (req.method !== "POST") {
@@ -98,8 +101,7 @@ export function handleRelayRequest(req, res) {
         return;
       }
       const outcome = await handleGithubAppConvert(body, origin);
-      res.writeHead(outcome.status, outcome.headers);
-      res.end(outcome.body);
+      writeOutcome(res, outcome);
       return;
     }
     if (url.pathname === "/api/github-app/webhook") {
@@ -121,8 +123,7 @@ export function handleRelayRequest(req, res) {
         body = {};
       }
       const outcome = await handleGithubAppWebhook(body, req.headers, rawBody);
-      res.writeHead(outcome.status, outcome.headers);
-      res.end(outcome.body);
+      writeOutcome(res, outcome);
       return;
     }
     if (
@@ -135,8 +136,7 @@ export function handleRelayRequest(req, res) {
     ) {
       if (req.method === "OPTIONS") {
         const outcome = handleGithubAppConvertOptions(origin);
-        res.writeHead(outcome.status, outcome.headers);
-        res.end(outcome.body);
+        writeOutcome(res, outcome);
         return;
       }
       if (req.method !== "POST") {
@@ -177,8 +177,7 @@ export function handleRelayRequest(req, res) {
     if (url.pathname === "/api/git-backup/put") {
       if (req.method === "OPTIONS") {
         const outcome = handleGitBackupPutOptions(origin);
-        res.writeHead(outcome.status, outcome.headers);
-        res.end(outcome.body);
+        writeOutcome(res, outcome);
         return;
       }
       if (req.method !== "POST") {
@@ -229,8 +228,7 @@ export function handleRelayRequest(req, res) {
         requestHost,
         body,
       });
-      res.writeHead(outcome.status, outcome.headers);
-      res.end(outcome.body);
+      writeOutcome(res, outcome);
       return;
     }
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
