@@ -59,6 +59,11 @@ without it.
    written. The accepted options are `--force`, `--no-tests` and at most one
    destination, before or after each other.
 
+6. **The plugin has one copy (amended 2026-12-28).** The installer reads
+   `tools/oxlint/anti-slop` and adds `MANIFEST.sha256` and `verify.mjs`. This
+   replaces the second tree and the parity check in points 1 and 4. Outside an
+   OpenSesame checkout the skill says so and installs nothing.
+
 Alternatives not taken:
 
 - *A second manifest for the lean profile.* Two files to keep in step, and the

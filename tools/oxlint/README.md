@@ -17,14 +17,11 @@ lint gate beside Biome.
   so `npm run lint:anti-slop` enforces both.
 - **Run by:** `npm run lint:anti-slop`, `.githooks/pre-commit` (staged files),
   `.githooks/pre-push`, and `npm run verify`.
-- **Mirrored in:** [`skills/install-anti-slop/assets/anti-slop`](../../skills/install-anti-slop/assets/anti-slop),
-  the copy the install skill ships to other repositories. `npm run test:anti-slop`
-  fails unless the two trees are identical (ignoring `package.json`,
-  `vitest.config.ts`, build output, and the two files only the shipped copy
-  carries, `MANIFEST.sha256` and `verify.mjs`).
-- MIT-licensed (`anti-slop/LICENSE`; the shipped copy carries the same text, and
-  the parity check compares it). Both copies are excluded
-  from the lint they implement, because they contain the syntax they diagnose.
+- **Shipped by:** [`skills/install-anti-slop`](../../skills/install-anti-slop/SKILL.md).
+  Its installer copies this directory (without `package.json`, `vitest.config.ts`
+  and build output) and adds `MANIFEST.sha256` and `verify.mjs` from its `assets/`.
+- MIT-licensed (`anti-slop/LICENSE`, which every install carries). The plugin is
+  excluded from the lint it implements, because it contains the syntax it diagnoses.
 
 ## Surface
 
@@ -40,14 +37,13 @@ lint gate beside Biome.
 ```bash
 npm run lint:anti-slop                          # lint the whole repository
 npm run lint:anti-slop:files <path>...          # lint specific files
-npm run test:anti-slop                          # mirror parity + typecheck + RuleTester suites
+npm run test:anti-slop                          # manifest check + typecheck + RuleTester suites
 npm run typecheck:anti-slop                     # tsc over index.ts and effect/index.ts
 npm run test -w @opensesame/anti-slop     # RuleTester suites only
 ```
 
-Change a rule in `anti-slop/` and copy the same change into
-`skills/install-anti-slop/assets/anti-slop/`, then run `npm run anti-slop:manifest`
-to re-hash the shipped copy, all in one commit, or `npm run test:anti-slop` fails. A new rule needs its RuleTester suite, an entry in
+Change a rule in `anti-slop/` and run `npm run anti-slop:manifest` to re-hash
+what the installer ships, in one commit, or `npm run test:anti-slop` fails. A new rule needs its RuleTester suite, an entry in
 `index.ts`, and an `error` line in `oxlint.config.ts`. The lint runs with
 `--deny-warnings` and `--report-unused-disable-directives-severity=error`, so an
 unused `oxlint-disable` comment fails it too. The RuleTester suites need Vitest
