@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
+
 import { duressStatus } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import { DECOY_ITEMS } from "@opensesame/app-core/lib/duress/settings/modes/decoy-items.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -46,7 +48,8 @@ async function retype(text: string) {
 describe("DuressPanel, decoy with everyday items", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();
