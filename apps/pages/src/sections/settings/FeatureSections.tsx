@@ -27,12 +27,23 @@ import {
 } from "@opensesame/app-core/lib/capabilities/features.js";
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import type { CapabilityId } from "@opensesame/capability-composition";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { Link, useLocation } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
-import { featureEnv, telemetryRelay } from "../../host/capability-artifacts.js";
+import {
+  featureEnv,
+  sharingTimelines,
+  telemetryRelay,
+  timelineDisclosure,
+  watchTimelineSharing,
+} from "../../host/capability-artifacts.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -52,7 +63,7 @@ export function sectionCategory(sectionId: string): string {
   return `features.${sectionId}`;
 }
 
-type Propose = (proposal: FeatureProposal) => void;
+type Propose = (proposal: FeatureProposal, share?: boolean) => void;
 
 /** What a switch already says — on or off — needs no mark beside it. */
 const SAID_BY_SWITCH: ReadonlySet<string> = new Set([
@@ -89,6 +100,9 @@ function SectionSwitch({
 }) {
   const { plan } = useComposition();
   const state = featureState(feature, plan);
+  const granted = useSyncExternalStore(watchTimelineSharing, sharingTimelines);
+  const telemetry = feature.id === "telemetry" && !!telemetryRelay();
+  const on = state.on && (!telemetry || granted);
   // Running capabilities elsewhere are built on this section's: its switch
   // could not take them off, so it says who needs it (ADR 0158 §3).
   const held = state.on ? heldOutside(plan, feature) : [];
@@ -120,7 +134,7 @@ function SectionSwitch({
       <CapabilitySwitch
         label={feature.title}
         capabilityTitle={only ? titleOf(only) : undefined}
-        on={state.on}
+        on={on}
         // Reads "on" while anything runs, so pressing it turns the section
         // off; a partly-on section is completed from its tiles.
         onToggle={() =>
@@ -128,10 +142,11 @@ function SectionSwitch({
             switchFeature(
               current,
               feature,
-              !state.on,
+              !on,
               plan,
               capabilityPorts.CAPABILITY_CATALOG,
             ),
+            telemetry ? !on : undefined,
           )
         }
       />
@@ -274,13 +289,7 @@ function CapabilitySection({
           onPropose={onPropose}
         />
       </SectionHead>
-      {feature.id === "telemetry" && telemetryRelay() ? (
-        <p>
-          {telemetryRelay()} can replay screen types, clicks, load times and
-          errors. It sees your IP address. Page contents and what you type stay
-          private.
-        </p>
-      ) : null}
+      <TimelineNotice feature={feature} />
       {several ? (
         <ul
           className="capsection__caps"
@@ -328,5 +337,16 @@ export function FeatureSections({
         />
       ))}
     </div>
+  );
+}
+
+export function TimelineNotice({ feature }: { feature: Feature }) {
+  if (feature.id !== "telemetry" || !telemetryRelay()) return null;
+  return (
+    <p>
+      {telemetryRelay()} can replay screen types, clicks, load times and errors.{" "}
+      {timelineDisclosure()} Page contents and what you type stay private.
+      Sharing stops on reload.
+    </p>
   );
 }
