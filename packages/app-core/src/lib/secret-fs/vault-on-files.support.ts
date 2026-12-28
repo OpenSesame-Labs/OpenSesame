@@ -140,7 +140,7 @@ export function processOver(make: () => Promise<FilesHarness>): InProcess {
           process.stop();
           process = await startProcess(harness.files);
           const store = process.newStore();
-          await store.unlock(PASSWORD);
+          await store.unlockWithPasskey();
           return store;
         },
         () => process.newStore(),

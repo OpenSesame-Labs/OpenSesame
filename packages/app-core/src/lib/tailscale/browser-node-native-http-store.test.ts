@@ -8,7 +8,7 @@ import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   deferred,
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { TailscaleNativeHTTPConfiguration } from "./browser-node-port.js";
@@ -21,13 +21,14 @@ import {
   updateBrowserNodeNativeHTTP,
   writeBrowserNodeState,
 } from "./browser-node-store.js";
+
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 const config = {
   hostname: "operator-browser",
   controlURL: "https://controlplane.tailscale.com",
 };
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
 });
 afterEach(async () => {
   await fixture.close();
@@ -75,7 +76,7 @@ it("snapshots HTTPS grants before awaiting custody and reloads sealed public opt
     nativeHTTP: expected,
   });
   expect(() => readBrowserNodeState(initial.record)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(
     (await openBrowserNodeState(config, initial.record.tomb, check)).record,
   ).toEqual(initial.record);

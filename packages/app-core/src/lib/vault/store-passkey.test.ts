@@ -15,8 +15,6 @@ import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import type { PasskeyCeremony } from "./unlock-methods.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
 
-const PASSWORD = "correct horse battery staple";
-
 /** The personal tomb's vault files — where header/body live now (ADR 0063). */
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
@@ -128,8 +126,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("enrolls a passkey and unlocks with it after locking", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
     store.lock();
 
@@ -141,8 +138,8 @@ describe("VaultStore passkey unlock", () => {
 
   it("removes an enrolled passkey and refuses it afterwards", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
+    await store.enrollPin("73918426");
     await store.removePasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
     store.lock();
@@ -155,20 +152,17 @@ describe("VaultStore passkey unlock", () => {
 
   it("keeps the last primary method when removing a passkey", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
-    await store.removePassword();
+    await store.createWithPasskey();
     await expect(store.removePasskey()).rejects.toThrow(/at least one primary/);
   });
 
   it("surfaces a cancelled ceremony without counting a failed attempt", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
     store.lock();
 
     ceremony.failGet = new Error(
-      "Passkey was cancelled or timed out. Try again, or use a PIN / password unlock instead.",
+      "Passkey was cancelled or timed out. Try again.",
     );
     const reopened = new VaultStore();
     await expect(reopened.unlockWithPasskey()).rejects.toThrow(/cancelled/);
@@ -178,8 +172,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("counts a passkey whose PRF does not unwrap the vault", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
     store.lock();
 
     // A different passkey: the ceremony succeeds but the wrap does not open.
@@ -193,8 +186,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("normalizes a non-Error ceremony failure", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
     store.lock();
 
     ceremony.failGet = overlapCast("string failure");
@@ -206,8 +198,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("rethrows a deliberate abort unwrapped and counts no failed attempt", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    await store.enrollPasskey();
+    await store.createWithPasskey();
     store.lock();
 
     ceremony.failGet = new DOMException(
