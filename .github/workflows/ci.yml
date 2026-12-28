@@ -1,5 +1,5 @@
 # Trunk admission compiles only the affected dependency graph.
-# Tests and artifact qualification belong to environment delivery workflows.
+# Pages builds must pass the transport and per-journey network budgets.
 name: CI
 
 on:
@@ -420,6 +420,20 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}
 
+      - name: Enforce Pages network budgets and transport boundaries
+        if: steps.affected.outputs.scope == 'all' || contains(steps.affected.outputs.packages, '@opensesame/pages')
+        env:
+          PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
+          VITE_BASE: /OpenSesame/
+        # Turbo may narrow the graph further for shared inputs. Always verify
+        # a real production payload, including after a build cache hit.
+        shell: bash
+        run: |
+          if [[ ! -s apps/pages/dist/index.html ]]; then
+            npm exec -- turbo run build --filter=@opensesame/pages
+          fi
+          npm run verify:network:ci
+
   rust-build:
     # After `changes` only. No edge to typescript-build and no concurrency key.
     # Package shards stay disjoint. Workspace feature edges share a shard.
@@ -610,7 +624,7 @@ jobs:
         run: node scripts/lib/ci-required-result.mjs
 
   bundle-check:
-    # Legacy name: reports the TS build; actual budget checks qualify delivery.
+    # Includes the network budgets whenever Pages is built.
     # Preserve the existing protected-check names and candidate admission API.
     name: Bundle budgets
     needs: [changes, typescript-build]

@@ -2204,6 +2204,8 @@ jobs:
         # These drivers consume dist; none compiles or restamps a distribution.
         # Service-worker drivers use their actual local HTTP worker harnesses.
         run: |
+          npm run verify:network -w @opensesame/pages
+          npm run verify:vault-password-reset -w @opensesame/pages
           npm run verify:static -w @opensesame/pages
           npm run verify:first-vault -w @opensesame/pages
           npm run verify:local-iam -w @opensesame/pages
