@@ -157,7 +157,7 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "feature.telemetry",
     description:
-      "Enable usage and error telemetry when approved by the operator's plan.",
+      "Choose whether to share usage reports when your plan allows it.",
     role: "surface",
     routes: ["/settings/features"],
     capabilityId: null,
