@@ -95,7 +95,14 @@ describe("ConnectionsSection deeper branches", () => {
   it("renders the offline note and disables reload", async () => {
     online.value = false;
     renderAt("/connections");
-    await expectInTray("Reconnect to the internet");
+    await expectInTray(
+      "Reconnect to the internet to view or change connections.",
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Reload connections" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it("shows sentences for reauth and expired connections", async () => {
