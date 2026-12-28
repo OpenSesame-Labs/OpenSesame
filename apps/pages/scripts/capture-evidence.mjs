@@ -36,7 +36,7 @@ import { vaultSteps } from "./lib/capture-vault-steps.mjs";
 import { captureShotsDirectory } from "./lib/evidence-paths.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { switchSteps } from "./lib/switch-steps.mjs";
 import { tapStep } from "./lib/tap-step.mjs";
 import { composeSheet } from "./lib/visual-evidence.mjs";
@@ -114,7 +114,7 @@ const STEPS = {
    * instance policy).
    */
   async seal(page) {
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await page.waitForTimeout(1400);
   },
   async guest(page) {

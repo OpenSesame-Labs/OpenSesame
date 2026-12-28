@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import {
   chooseMinimal,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
 } from "./pages-journey.mjs";
 
 async function switchOn(page, name) {
@@ -87,7 +87,7 @@ async function confirmBound(page, base, check) {
 export async function walkJCredentials({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await chooseMinimal(page);
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openSettingsCategory(page, "Item types");
   await switchOn(page, "Account");
 
