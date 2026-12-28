@@ -1,18 +1,12 @@
 /** @vitest-environment jsdom */
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 
 beforeEach(() => {
-  const memory = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, value);
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-  });
+  vi.stubGlobal("localStorage", memoryStorage());
 });
+
 import { type UpstreamIdentity, originClientId } from "../federation.js";
 import { admitAmbientSession, vaultStateFromStore } from "./admission.js";
 import { fenceLocalSignOut } from "./generation.js";
