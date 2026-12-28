@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { batch, pass } from "./recovery-metrics.mjs";
+import { collectBatch, pass } from "./recovery-metrics.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "local-services-"));
 const worker = resolve(".output/chrome-mv3/background.js");
@@ -40,10 +40,12 @@ function suite(name, delay, start, count) {
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
   });
-  if (test.error) throw test.error;
+
   // Keep browser and SMTP diagnostics out of durable reports.
-  writeFileSync(log, test.stdout, { mode: 0o600 });
-  const stats = batch(log, start, count);
+  writeFileSync(log, test.stdout ?? "", { mode: 0o600 });
+  const stats = collectBatch(log, start, count);
+  if (test.error || test.status !== 0)
+    stats.validation.push("Playwright failed");
   const bad = [],
     unreconciled = [];
   for (const row of stats.rows) {
@@ -67,9 +69,10 @@ function suite(name, delay, start, count) {
     total: count,
     bad,
     unreconciled,
+    validation: stats.validation,
     ms: stats.successMs,
   });
-  const ok = test.status === 0 && bad.length === 0;
+  const ok = stats.validation.length === 0 && bad.length === 0;
   if (!ok) process.exitCode = 1;
   return { ok, delay, bad, unreconciled, ...stats };
 }
@@ -94,6 +97,8 @@ try {
   if (env.PREBUILT_ROTATION !== "1")
     run("cargo", [
       "build",
+      "--target-dir",
+      resolve("../../target"),
       "-p",
       "opensesame-rotation-web",
       "--example",
