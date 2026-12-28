@@ -38,7 +38,7 @@ Treat idle network traffic as a regression. Enabling an integration grants avail
 
 ## 1. What this is
 
-An all-in-one authorization fabric for the agentic era.
+A secure vault for you and your agents
 
 OpenSesame is a dual-plane system with a **host/client** product topology (see [ADR 0017](docs/adr/0017-host-client-product-topology.md)).
 
