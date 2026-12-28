@@ -59,6 +59,20 @@ function credentialFor(fixture: Fixture) {
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
+function expectReset(fixture: Fixture, idCase: number) {
+  const status = fixture.status();
+  if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
+  if (recovery) expect(status).toMatchObject({ requests: 1, redemptions: 1 });
+  if (fixture.standard) expect(status).toMatchObject({ accountViews: 1 });
+  expect(status).toMatchObject({
+    failure: "",
+    changed: true,
+    submissions: 1,
+    attempts: 1,
+    logins: 1,
+    seq: fixture.total,
+  });
+}
 for (let idCase = first; idCase < last; idCase++)
   test(
     idCase < 0
@@ -239,20 +253,7 @@ for (let idCase = first; idCase < last; idCase++)
             });
             return;
           }
-          const status = fixture.status();
-          if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
-          if (recovery)
-            expect(status).toMatchObject({ requests: 1, redemptions: 1 });
-          if (fixture.standard)
-            expect(status).toMatchObject({ accountViews: 1 });
-          expect(status).toMatchObject({
-            failure: "",
-            changed: true,
-            submissions: 1,
-            attempts: 1,
-            logins: 1,
-            seq: fixture.total,
-          });
+          expectReset(fixture, idCase);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");
