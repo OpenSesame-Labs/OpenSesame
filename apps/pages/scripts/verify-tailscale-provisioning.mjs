@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { startIdentityAppServer } from "./lib/identity-browser-server.mjs";
-import { sealWithPin, unlockWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./lib/pages-journey.mjs";
 import {
   enableBackendConnections,
   newBackendPage,
@@ -41,7 +41,7 @@ async function coldCredential(page, fixture, width) {
     .getByLabel("Registered client ID", { exact: true })
     .inputValue();
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await visitBackendRoute(page, base, "settings/connections/tailscale");
   await expect(
     page.getByLabel("Registered client ID", { exact: true }),
@@ -59,7 +59,7 @@ async function coldCredential(page, fixture, width) {
   await page.getByRole("button", { name: /^Hide [Tt]oken$/ }).click();
   h.check(
     true,
-    `${width}: management app client secret is a real vault Token item after cold PIN unlock`,
+    `${width}: management app client secret is a real vault Token item after cold passkey unlock`,
   );
 }
 async function viewport(width) {
@@ -77,7 +77,7 @@ async function viewport(width) {
   });
   try {
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableBackendConnections(page, base);
     await visitBackendRoute(page, base, "settings/connections/tailscale");
     await exerciseTailscaleProvisioning({

@@ -6,15 +6,15 @@ import { expect } from "@playwright/test";
 import {
   addCapabilities,
   lockVault,
-  sealWithPin,
-  unlockWithPin,
+  sealLocalOnly,
+  unlockWithPasskey,
 } from "./lib/pages-journey.mjs";
-import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import {
   enableBackendConnections,
   newBackendPage,
   visitBackendRoute,
 } from "./lib/secret-backend-browser.mjs";
+import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 import { createTailnetConnectFixture } from "./lib/tailnet-connect-fixture.mjs";
 import { exerciseTailscaleBrowserNode } from "./lib/tailscale-browser-node-browser.mjs";
@@ -100,14 +100,14 @@ async function verifyPrivateState(page, hostname, width) {
   });
   h.check(
     populated,
-    `${width}: actual vault Token contains persisted SDK private state after cold PIN unlock`,
+    `${width}: actual vault Token contains persisted SDK private state after cold passkey unlock`,
   );
   await page.getByRole("button", { name: /^Hide [Tt]oken$/ }).click();
   await openNode(page);
 }
 async function reconnect(page, hostname, width) {
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await openNode(page);
   await expect(
     page.getByLabel("Browser node hostname", { exact: true }),
@@ -193,7 +193,7 @@ async function runViewport(width) {
   });
   try {
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableBackendConnections(page, base);
     await addCapabilities(page, ["Tailnet networking"]);
     await openNode(page);
@@ -209,7 +209,7 @@ async function runViewport(width) {
       peerObserved: () => fixture.peer.length > before,
       lockAndUnlock: async () => {
         await lockVault(page);
-        await unlockWithPin(page);
+        await unlockWithPasskey(page);
         await openNode(page);
       },
     });
