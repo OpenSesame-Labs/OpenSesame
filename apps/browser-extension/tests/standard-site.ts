@@ -14,7 +14,13 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     login: `/${random()}`,
     account: `/${random()}`,
   };
-  const design = designFor(id);
+  const variant = id >= 136 ? architecture(id) : null;
+  const design = variant ?? designFor(id);
+  let approval = false;
+  let exchanged = false;
+  let pending = false;
+  const bridge = "/" + random();
+  const verify = "/" + random();
   const names = {
     primary: random(),
     confirmation: random(),
@@ -147,7 +153,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       account: origin + routes.account,
     },
     needCurrent: false,
-    needConfirm: true,
+    needConfirm: !variant?.single,
     close: () => server.close(),
     metrics: () => ({
       changed: current !== initial,
