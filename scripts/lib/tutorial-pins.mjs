@@ -15,9 +15,9 @@ export const tutorialPins = Object.freeze({
   "environments-goal":
     "851a6a9f6a39c6065af69759a245f5dd49e5de59bc1708124ed470d7a07cd115",
   "feature-catalog":
-    "ace3d78c5e62d98ef1a42ac3f58094b8779ec0f502d36952fcb25c94b060eb9f",
+    "8c64d108f44acb9b91219a455ac1d66872d624e70083c881692a11be8186d381",
   "feature-goals":
-    "694f905fa045d4f69310b9583ca295c6d057c012533ba12c5ff256e06d6f3706",
+    "e0f4d5d1124a47efe13a6a425ee9afe2094c08488e1714c244625f671dddac52",
   "health-goal":
     "cda23804bac56ca84c7cb5761355a62fa1471df9d2c140e8c89254003ca0fae7",
   "identity-goals":
