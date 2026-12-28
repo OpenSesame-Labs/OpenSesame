@@ -1,3 +1,7 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect } from "vitest";
+import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
@@ -291,3 +295,84 @@ export const serviceInventories: PrimaryContract[] = [
     resultLabel: "Showing 1 projects from first page",
   },
 ];
+
+export async function fill(contract: PrimaryContract) {
+  const method = screen.queryByRole("radio", { name: "API Key" });
+  if (method) await userEvent.click(method);
+  if (contract.id === "plivo")
+    await userEvent.type(
+      screen.getByLabelText(/Auth ID$/),
+      contract.parameters.auth_id,
+    );
+  const company = screen.queryByLabelText("Company subdomain");
+  if (company)
+    await userEvent.type(company, contract.parameters.company_domain);
+  await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
+  const connect = screen.getByRole("button", { name: /^Verify and connect / });
+  if (ciCloudContracts.includes(contract))
+    expect(connect).toHaveProperty("disabled", false);
+  const labels = new Map([
+    ["organization_slug", "Buildkite organization slug"],
+    ["project_slug", "CircleCI project slug"],
+    ["org_id", "Neon organization ID"],
+    ["instance", "Instance"],
+    ["api_host", "Mailgun region"],
+  ]);
+  for (const [key, value] of Object.entries(contract.parameters)) {
+    if (key === "company_domain" || key === "auth_id") continue;
+    const field = screen.getByLabelText(labels.get(key) ?? key);
+    if (field.tagName === "SELECT") await userEvent.selectOptions(field, value);
+    else await userEvent.type(field, value);
+  }
+  if (contract.id === "digitalocean")
+    expect(document.body.textContent).toMatch(
+      /account:read[\s\S]*droplet:read/,
+    );
+  expect(connect).toHaveProperty("disabled", false);
+  await userEvent.click(connect);
+  return screen.findByRole("button", { name: contract.action });
+}
+
+export function expectSummary(region: HTMLElement, contract: PrimaryContract) {
+  const plivo = contract.id === "plivo";
+  expect(within(region).getAllByRole("listitem")).toHaveLength(plivo ? 2 : 1);
+  if (plivo) {
+    expect(region.textContent).toContain("18135401302");
+    expect(region.textContent).toContain("<img src=x onerror=alert(1)>");
+  }
+  expect(region.querySelector("img, a")).toBeNull();
+  for (const hidden of [
+    primaryKey,
+    "private-contact",
+    "private-webhook",
+    "private-sdk-key",
+    "private-body",
+    "private-phone",
+    "private-person",
+    "private-deleted",
+    "private.example",
+    "untrusted.example",
+    "private-password",
+    "private-env",
+    "private@example.test",
+    "private-cursor",
+    "private-description",
+    "private-ci",
+    "1234567890",
+    "private-street",
+    "private-balance",
+    "professional_llc",
+    "private-application",
+    "private-cost",
+    "private-account",
+    "private-error",
+    "private-key",
+    "10.0.0.1",
+    "private-smtp",
+    "private-pinned",
+    "private-connection",
+    "private-alias",
+    "private-org",
+  ])
+    expect(region.textContent).not.toContain(hidden);
+}
