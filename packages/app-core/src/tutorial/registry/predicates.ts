@@ -276,6 +276,14 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
     read: () => connectionsPresent,
   },
   {
+    id: "connections.can-revoke",
+    description: "This provider page shows the Revoke button.",
+    read: () =>
+      isMountedGuideTarget("connections.authorize") &&
+      isMountedGuideTarget("connections.revoke") &&
+      isMountedGuideTarget("connections.back"),
+  },
+  {
     id: "connections.needs-attention",
     description:
       "The Connections page has an unfinished authorization to review.",

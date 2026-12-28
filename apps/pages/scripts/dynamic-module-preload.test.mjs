@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { build } from "vite";
 import { test } from "vitest";
-import { lazyRetry } from "./lib/code-splitting.mjs";
+import { lazyRetry, preloadGate } from "./lib/code-splitting.mjs";
 
 function find(root, predicate) {
   if (predicate(root)) return root;
@@ -28,7 +28,9 @@ function policy() {
       node.name.getText(config) === "modulePreload",
   );
   assert.ok(property);
-  return runInNewContext(`(${property.initializer.getText(config)})`);
+  return runInNewContext(`(${property.initializer.getText(config)})`, {
+    preloadGate,
+  });
 }
 function chunks(output) {
   return output.filter((item) => item.type === "chunk");

@@ -1,14 +1,12 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, devices } from "@playwright/test";
 /**
  * Could a person who has never seen this app get a vault? (ADR 0232)
  *
- * The walk knows nothing about the product. It presses the one main button on
- * the screen, reads what the page says, types where it is asked to, and fails
- * unless that ends inside an open vault that opens again after a reload. It
- * runs as a person's browser does: guided tours on (`navigator.webdriver`
- * turns them off for every other gate), and with the service worker arriving
- * while they are typing, because a first visit that reloads itself throws
- * their password away.
+ * Use a real WebAuthn PRF ceremony with a virtual authenticator. Reopen the vault, save and copy a login password, then recover the vault.
  *
  *   VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
  *   npm run verify:first-vault -w @opensesame/pages
@@ -16,10 +14,7 @@
  * FIRST_VAULT_URL walks a deployed site instead of the local build.
  * FIRST_VAULT_OUT keeps screenshots.
  */
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { chromium, devices } from "@playwright/test";
+import { equipPasskey } from "./lib/front-door.mjs";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -38,8 +33,6 @@ if (out) fs.mkdirSync(out, { recursive: true });
 
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
-const PASSWORD = "copper lantern meadow";
-const NEXT = "velvet harbour thistle";
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
   { name: "desktop", workerDelay: 0 },
@@ -49,7 +42,7 @@ const WALKS = [
 ];
 
 const server = deployed ? null : await serve(dist, base, null);
-const url = deployed ?? `http://127.0.0.1:${server.address().port}${base}`;
+const url = deployed ?? `http://localhost:${server.address().port}${base}`;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
   proxy:
@@ -81,24 +74,6 @@ const mainButtons = (page) =>
 const noTour = async (page, when) =>
   assert.equal(await page.locator(".coach").count(), 0, `no tour ${when}`);
 
-/** Press the button with nothing typed, then with a word that is too short. */
-async function makeMistakes(page, press) {
-  const said = page.locator(".door__problem").first();
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  const password = page.getByLabel("Password", { exact: true });
-  await password.fill("sunny");
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  assert.ok(
-    await said.evaluate((node) => {
-      const box = node.getBoundingClientRect();
-      return box.top >= 0 && box.bottom <= innerHeight;
-    }),
-    "the reason is on the screen, beside the field it is about",
-  );
-}
-
 async function create(page, walk) {
   await page
     .getByRole("heading", { level: 1, name: "Create your vault" })
@@ -109,18 +84,14 @@ async function create(page, walk) {
   await shot(page, walk, "1-create");
   const button = page.getByRole("button", { name: "Create my vault" });
   const press = () => (walk.device ? button.tap() : button.click());
-  await makeMistakes(page, press);
-  await shot(page, walk, "2-too-short");
-
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
-  await password.fill("");
-  // As slowly as a person, so a delayed worker lands in the middle of it.
-  await password.pressSequentially(PASSWORD, { delay: 110 });
-  assert.equal(await password.inputValue(), PASSWORD, "typing is not lost");
-  await again.pressSequentially(PASSWORD, { delay: 60 });
-  await page.waitForTimeout(800);
-  assert.equal(await again.inputValue(), PASSWORD, "typing is not lost");
+  assert.equal(await page.locator(".door__form input").count(), 0);
+  assert.equal(
+    await page
+      .getByRole("button", { name: /password instead|PIN instead/i })
+      .count(),
+    0,
+  );
+  await equipPasskey(page);
   await press();
 }
 
@@ -171,16 +142,15 @@ const vaultOpen = (page) =>
     .first()
     .waitFor(PATIENCE);
 
-/** The vault is really kept: the password opens it on the next visit. */
-async function comeBack(page, walk, password = PASSWORD) {
+/** The vault is really kept: the passkey opens it on the next visit. */
+async function comeBack(page, walk) {
   await page.reload({ waitUntil: "domcontentloaded" });
-  const field = page.getByLabel(/password/i).first();
+  const field = page.getByRole("button", { name: "Unlock with passkey" });
   await field.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
   await page.waitForTimeout(1500);
   await noTour(page, "over the unlock page");
-  await field.fill(password);
-  await field.press("Enter");
+  await field.click();
   await vaultOpen(page);
 }
 
@@ -213,12 +183,7 @@ async function saveTheFirstLogin(page, walk) {
   await shot(page, walk, "9-copied");
 }
 
-/**
- * They forget the password. The question that says so leads to the key they
- * wrote down, not to deleting; then Settings takes a new password, and that
- * one opens the vault.
- */
-async function forgetThePassword(page, walk, key) {
+async function recoverVault(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Forgotten how to unlock?" }).click();
   await shot(page, walk, "6-forgotten");
@@ -236,17 +201,12 @@ async function forgetThePassword(page, walk, key) {
   await field.press("Enter");
   await vaultOpen(page);
   await leaveTheTour(page);
-  const row = page
-    .locator("#unlock-methods .sw", { hasText: /^Password/ })
-    .first();
-  await row.getByRole("button", { name: "Change" }).click();
-  const sheet = page.getByRole("dialog", { name: "Password" });
-  await sheet.getByLabel("New password").fill(NEXT);
-  await sheet.getByLabel("Type it again").fill(NEXT);
-  await shot(page, walk, "7-change");
-  await sheet.getByRole("button", { name: "Change password" }).click();
-  await sheet.waitFor({ state: "detached", timeout: 30_000 });
-  await comeBack(page, walk, NEXT);
+  await page.locator("#unlock-methods").waitFor();
+  assert.equal(
+    await page.locator("#unlock-methods .sw", { hasText: /^Password/ }).count(),
+    0,
+  );
+  await comeBack(page, walk);
 }
 
 async function walkOnce(walk) {
@@ -293,7 +253,7 @@ async function walkOnce(walk) {
     );
     await comeBack(page, walk);
     await saveTheFirstLogin(page, walk);
-    await forgetThePassword(page, walk, key);
+    await recoverVault(page, walk, key);
     assert.deepEqual(errors, [], "no page errors");
     console.log(`PASS ${walk.name}: a first-time visitor has a vault`);
   } catch (error) {

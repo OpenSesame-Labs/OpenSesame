@@ -57,3 +57,10 @@
     display: none;
   }
 }
+
+/* Joining a live session holds both strips at every width: one arriving above
+   it moves the key a person is about to press. */
+.main:has([data-holds-tour])
+  > .recommendation-seat:not(:focus-within, :has([data-reviewing])) {
+  display: none;
+}

@@ -1,11 +1,73 @@
-// The first screen of a device with no vault, for the browser walks (ADR
-// 0232): one form that makes a vault from a password, and links under it for
-// every other start — guest, import, join, a passkey or PIN, choosing features.
+// Browser journeys use Chromium's native WebAuthn implementation and a
+// virtual CTAP2.1 authenticator. The browser performs the actual PRF exchange.
+const devices = new WeakMap();
+export async function equipPasskey(page) {
+  const engine = page.context().browser()?.browserType().name();
+  if (engine === "firefox" || engine === "webkit") {
+    // These engines have no CDP authenticator. Only emulate the initial
+    // registration for live-session interoperability in this test document.
+    await page.evaluate(() => {
+      if (!navigator.credentials)
+        Object.defineProperty(navigator, "credentials", { value: {} });
+      Object.defineProperty(navigator.credentials, "create", {
+        configurable: true,
+        value: async ({ publicKey, signal }) => {
+          signal?.throwIfAborted();
+          if (
+            publicKey.rp.id !== location.hostname ||
+            !publicKey.extensions?.prf?.eval?.first ||
+            publicKey.authenticatorSelection?.userVerification !== "required"
+          ) {
+            throw new Error("Expected a vault passkey registration with PRF");
+          }
+          const first = crypto.getRandomValues(new Uint8Array(32)).buffer;
+          const clientDataJSON = new TextEncoder().encode(
+            JSON.stringify({
+              type: "webauthn.create",
+              origin: location.origin,
+            }),
+          ).buffer;
+          return Object.create(PublicKeyCredential.prototype, {
+            rawId: { value: crypto.getRandomValues(new Uint8Array(32)).buffer },
+            response: { value: { clientDataJSON } },
+            getClientExtensionResults: {
+              value: () => ({
+                prf: { enabled: true, results: { first } },
+              }),
+            },
+          });
+        },
+      });
+    });
+    return;
+  }
+  if (devices.has(page)) return devices.get(page);
+  const session = await page.context().newCDPSession(page);
+  await session.send("WebAuthn.enable");
+  const { authenticatorId } = await session.send(
+    "WebAuthn.addVirtualAuthenticator",
+    {
+      options: {
+        protocol: "ctap2",
+        ctap2Version: "ctap2_1",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        hasPrf: true,
+        automaticPresenceSimulation: true,
+      },
+    },
+  );
+  const device = { cdp: session, authenticatorId };
+  devices.set(page, device);
+  return device;
+}
 
 import { expect } from "./patient-expect.mjs";
 
-/** The link that leaves for the passkey-or-PIN form. */
-const DEVICE_KEY = "Use a passkey or PIN instead";
+/** The link that leaves for the passkey device chooser. */
+const DEVICE_KEY = "Choose a passkey device";
 
 /** The create page's heading, which is up exactly while the page is. */
 export function createPage(page) {
@@ -29,7 +91,7 @@ export function doorSetup(page) {
 }
 
 /**
- * Leave the create page for the form that seals with a passkey or a PIN. A
+ * Leave the create page for the form that seals with a passkey. A
  * no-op where that form is already up.
  */
 export async function openDeviceKeyForm(page) {
@@ -37,7 +99,7 @@ export async function openDeviceKeyForm(page) {
   // Known by its way back, not its title: one gate walks the release before
   // this one with the same helper, and a title may differ between the two.
   const seal = page.getByRole("button", {
-    name: "Use a password instead",
+    name: "Back to vault creation",
     exact: true,
   });
   // A newly opened page can reach network idle before React paints the door.
@@ -75,31 +137,14 @@ export async function tapIntoGuestVault(page) {
 }
 
 /**
- * From the create page, whose first field holds the keyboard on arrival, to
+ * From the create page, whose main button holds the keyboard on arrival, to
  * the open vault with its recovery key put off. Focus is then the vault's own.
  */
-export async function sealByKeyboard(page, tabTo, pin = "48291037") {
-  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
-  await tabTo(
-    page,
-    page.getByRole("button", {
-      name: "Use a passkey or PIN instead",
-      exact: true,
-    }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(pin);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(pin);
-  const seal = page.getByRole("button", {
-    name: "Create vault with PIN",
-    exact: true,
-  });
-  await expect(seal).toBeEnabled();
-  await tabTo(page, seal);
+export async function sealByKeyboard(page, tabTo) {
+  await equipPasskey(page);
+  await expect(
+    page.getByRole("button", { name: "Create my vault" }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await expect(sheet).toBeVisible({ timeout: 30_000 });

@@ -98,6 +98,17 @@ async function topicOf(link) {
   return Buffer.from(bits).toString("base64url");
 }
 
+/** An offer drawn above the join moves the key a person is about to press. */
+async function noOfferAbove(page) {
+  const offers = page
+    .locator("[data-first-visit-offer] aside, .recommendation-preview")
+    .filter({ visible: true });
+  check(
+    (await offers.count()) === 0,
+    "direct: no offer moved the joiner's controls",
+  );
+}
+
 export async function direct(browser, owner) {
   setStep("direct");
   const addresses = directAddresses ?? (await thisMachine());
@@ -165,6 +176,7 @@ export async function direct(browser, owner) {
     .getByRole("button", { name: "Reveal GitHub Value" })
     .click();
   await expect(joiner.page.getByText(SECRET)).toBeVisible({ timeout: 15_000 });
+  await noOfferAbove(joiner.page);
   await shot(joiner.page, "direct-2-joiner-revealed");
   const stored = await joiner.page.evaluate(
     () =>

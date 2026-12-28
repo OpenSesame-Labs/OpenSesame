@@ -35,22 +35,11 @@ import { GoToMyVault, goToMyVaultDependencies } from "../unlock/Notes.js";
 
 const original = { ...createVaultDependencies };
 const originalMaking = { ...makeVaultDependencies };
-const create = vi.fn<(password: string) => Promise<void>>();
+const create = vi.fn<(signal: AbortSignal) => Promise<void>>();
 const offerKey = vi.fn();
 const applyDefaults = vi.fn<() => Promise<"applied">>();
 const completeSetup = vi.fn();
 const reload = vi.fn();
-
-const GOOD = "copper lantern meadow";
-
-function type(password: string, confirm = password): void {
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: password },
-  });
-  fireEvent.change(screen.getByLabelText("Type it again"), {
-    target: { value: confirm },
-  });
-}
 
 const press = () =>
   fireEvent.click(screen.getByRole("button", { name: "Create my vault" }));
@@ -62,7 +51,7 @@ describe("the create form", () => {
     completeSetup.mockReset().mockResolvedValue(undefined);
     offerKey.mockReset();
     reload.mockReset();
-    Object.assign(createVaultDependencies, { create });
+    Object.assign(createVaultDependencies, { createWithPasskey: create });
     Object.assign(goToMyVaultDependencies, { reload });
     Object.assign(makeVaultDependencies, {
       applyDefaults,
@@ -72,7 +61,7 @@ describe("the create form", () => {
     });
     render(
       <CreateVaultForm
-        passwordRef={createRef()}
+        buttonRef={createRef()}
         disabled={false}
         onBusy={vi.fn()}
       />,
@@ -93,7 +82,7 @@ describe("the create form", () => {
     Object.assign(vaultHooksSeams, { useVault: () => state });
     render(
       <CreateVaultForm
-        passwordRef={createRef()}
+        buttonRef={createRef()}
         disabled={false}
         onBusy={vi.fn()}
       />,
@@ -101,16 +90,16 @@ describe("the create form", () => {
     Object.assign(vaultHooksSeams, { useVault });
     const warning = screen.getByText(/won’t keep your vault/);
     expect(
-      warning.compareDocumentPosition(screen.getByLabelText("Password")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      warning.compareDocumentPosition(
+        screen.getByRole("button", { name: "Create my vault" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
   it("makes the vault with the usual features, then offers the recovery key", async () => {
-    type(GOOD);
     press();
     await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(1));
-    expect(create).toHaveBeenCalledExactlyOnceWith(GOOD);
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
     expect(applyDefaults).toHaveBeenCalledTimes(1);
     expect(completeSetup).toHaveBeenCalledTimes(1);
   });
@@ -123,7 +112,7 @@ describe("the create form", () => {
       skipped: [],
       joined: false,
     });
-    type(GOOD);
+
     press();
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(applyDefaults).not.toHaveBeenCalled();
@@ -135,50 +124,28 @@ describe("the create form", () => {
   ])("still makes the vault when the usual features %s", async (_, apply) => {
     applyDefaults.mockImplementationOnce(apply);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    type(GOOD);
+
     press();
     await act(() => vi.advanceTimersByTimeAsync(8000));
     vi.useRealTimers();
-    expect(create).toHaveBeenCalledExactlyOnceWith(GOOD);
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
   });
 
-  it.each([
-    ["nothing typed", "", "", "Password", /at least 12 characters/],
-    ["a short one", "sunny", "sunny", "Password", /at least 12 characters/],
-    [
-      "one that is easy to guess",
-      "aaaaaaaaaaaaaa",
-      "aaaaaaaaaaaaaa",
-      "Password",
-      /too easy to guess/,
-    ],
-    ["two that differ", GOOD, `${GOOD}s`, "Type it again", /match|same/i],
-  ])(
-    "says what is wrong beside the field for %s",
-    (_what, password, confirm, field, words) => {
-      type(password, confirm);
-      press();
-      expect(create).not.toHaveBeenCalled();
-      const input = screen.getByLabelText(field);
-      expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(document.activeElement).toBe(input);
-      const said = document.getElementById(
-        input.getAttribute("aria-describedby") ?? "",
-      );
-      expect(said?.textContent).toMatch(words);
-    },
-  );
-
-  it("keeps what was typed and says why when the vault cannot be made", async () => {
+  it("has no typed fallback after a cancelled prompt", async () => {
+    create.mockRejectedValueOnce(new Error("Passkey cancelled"));
+    press();
+    await screen.findAllByText(/Passkey cancelled/);
+    expect(document.querySelector("form input")).toBeNull();
+    expect(offerKey).not.toHaveBeenCalled();
+  });
+  it("says why when the vault cannot be made", async () => {
     create.mockRejectedValueOnce(new Error("Storage is full"));
-    type(GOOD);
+
     press();
     await waitFor(() =>
       expect(screen.getAllByText(/Storage is full/).length).toBeGreaterThan(0),
     );
-    expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe(
-      GOOD,
-    );
+    expect(document.querySelector("form input")).toBeNull();
     expect(offerKey).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: "Create my vault" });
     expect(button.hasAttribute("disabled")).toBe(false);
@@ -191,7 +158,7 @@ describe("the create form", () => {
     offerKey.mockImplementation(() => {
       heldAtOffer = reloadIsHeld();
     });
-    type(GOOD);
+
     press();
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
     expect(heldAtOffer).toBe(true);
@@ -204,7 +171,7 @@ describe("the create form", () => {
         "A vault already exists in this scope. Unlock it before continuing.",
       ),
     );
-    type(GOOD);
+
     press();
     fireEvent.click(
       await screen.findByRole("button", { name: "Go to my vault" }),
@@ -215,7 +182,7 @@ describe("the create form", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("points there from the passkey and PIN form too", () => {
+  it("points there from the passkey device form too", () => {
     cleanup();
     render(<GoToMyVault said={VAULT_ELSEWHERE} />);
     pressKey("Go to my vault");
@@ -226,7 +193,6 @@ describe("the create form", () => {
   });
 
   it("makes one vault for two quick presses", async () => {
-    type(GOOD);
     const button = screen.getByRole("button", { name: "Create my vault" });
     fireEvent.click(button);
     fireEvent.click(button);
@@ -234,16 +200,9 @@ describe("the create form", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("shows both passwords at once, and hides them again", () => {
-    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
-    expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
-    expect(screen.getByLabelText("Type it again").getAttribute("type")).toBe(
-      "text",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
-    expect(screen.getByLabelText("Password").getAttribute("type")).toBe(
-      "password",
-    );
+  it("never asks for a password or PIN, even before the prompt", () => {
+    expect(document.querySelector("form input")).toBeNull();
+    expect(screen.queryByText(/password|\bPIN\b/i)).toBeNull();
   });
 });
 
