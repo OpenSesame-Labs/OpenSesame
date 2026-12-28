@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 /**
  * A vault directory that has been tampered with (ADR 0182): a secret's file
  * deleted, put back at an older revision, swapped for another's, renamed by
@@ -9,7 +10,6 @@ import { VaultCorruptError } from "../vault/store.js";
 import type { FilesHarness } from "./files.conformance.js";
 import {
   type InProcess,
-  PASSWORD,
   run,
   secret,
   startProcess,
@@ -23,7 +23,7 @@ export function tamperCases(
   it("refuses to open a vault whose secret file has gone", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await sealTestVault(store);
       await store.saveItems([secret("a"), secret("b")]);
       await run(
         files.remove(
@@ -36,7 +36,7 @@ export function tamperCases(
   it("refuses a secret file put back to an older revision", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await sealTestVault(store);
       const item = secret("a", "v1");
       await store.saveItem(item);
       const oldPath = await versionedPath(
@@ -54,7 +54,7 @@ export function tamperCases(
   it("refuses two secrets' files swapped, and a file renamed by hand", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await sealTestVault(store);
       await store.saveItems([secret("a", "1"), secret("b", "2")]);
       const aPath = await versionedPath(
         files,
@@ -79,7 +79,7 @@ export function tamperCases(
   it("ignores a file nobody listed, rather than trusting it", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await sealTestVault(store);
       await store.saveItem(secret("a"));
       const a = (
         await run(
@@ -106,7 +106,7 @@ function foreignVaultTamperCase(
     let theirs: Uint8Array;
     try {
       const other = foreignProcess.newStore();
-      await other.create(PASSWORD);
+      await sealTestVault(other);
       await other.saveItem(secret("a", "theirs"));
       theirs = (
         await run(
@@ -124,7 +124,7 @@ function foreignVaultTamperCase(
     }
     await inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await sealTestVault(store);
       await store.saveItem(secret("a", "mine"));
       await run(
         files.write(
