@@ -5,6 +5,8 @@ description: Install, configure, initialize, and use OpenSesame host and client 
 
 # OpenSesame CLIs
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Ports: Host API **8787**, Identity API **8788**, Daemon **18790**.
 
 ## Install

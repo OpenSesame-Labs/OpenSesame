@@ -1,5 +1,7 @@
 # Cloud agent environments
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Generic cloud-agent environment notes moved from `AGENTS.md`. Harness-specific
 model or subscription routing is intentionally not recorded here; configure it
 in the harness, not in the repository.

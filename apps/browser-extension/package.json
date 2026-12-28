@@ -15,6 +15,7 @@
     "@opensesame/api-client": "*",
     "@opensesame/browser-at-rest": "*",
     "@opensesame/client-core": "*",
+    "@opensesame/cua-password-reset": "*",
     "@opensesame/os-domain": "*"
   },
   "devDependencies": {
