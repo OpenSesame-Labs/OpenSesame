@@ -328,3 +328,67 @@ export async function checkNothingInTheClear(
     "the at-rest key is kept and cannot be exported",
   );
 }
+
+/** No deployment should store a writable file handle in IndexedDB. */
+export async function hasBackupDatabase(page) {
+  return page.evaluate(async () =>
+    (await indexedDB.databases()).some(
+      (db) => db.name === "opensesame.backup-files",
+    ),
+  );
+}
+
+export async function checkBackupStorage(
+  page,
+  check,
+  forbidden,
+  snapshots = [],
+) {
+  for (const snapshot of snapshots)
+    check(
+      !forbidden.some((value) => snapshot.includes(value)),
+      "file sync keeps names and values encrypted",
+    );
+  check(
+    !(await hasBackupDatabase(page)),
+    "file access stays in the current tab",
+  );
+  await checkNothingInTheClear(page, check, forbidden, []);
+}
+
+export const BACKUP_FIXTURE = "fixture-vault.backup.json";
+
+export async function readBackupFixture(page) {
+  return page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle(name);
+    try {
+      return await (await handle.getFile()).text();
+    } catch (error) {
+      // Chromium invalidates the old File if close commits while text reads.
+      // Take one fresh snapshot. A persistent read failure still fails the test.
+      if (error.name !== "NotReadableError") throw error;
+      return (await handle.getFile()).text();
+    }
+  }, BACKUP_FIXTURE);
+}
+
+// Reconnecting changes exportedAt even before an edit changes the sealed body.
+export function changedBody(a, b) {
+  return JSON.parse(a).vault.body.ctB64 !== JSON.parse(b).vault.body.ctB64;
+}
+
+export async function installBackupPicker(page) {
+  await page.addInitScript((name) => {
+    let first = !sessionStorage.getItem("fixture-denied");
+    window.showSaveFilePicker = async () => {
+      if (first) {
+        first = false;
+        sessionStorage.setItem("fixture-denied", "1");
+        throw new DOMException("Permission denied", "NotAllowedError");
+      }
+      const root = await navigator.storage.getDirectory();
+      return root.getFileHandle(name, { create: true });
+    };
+  }, BACKUP_FIXTURE);
+}

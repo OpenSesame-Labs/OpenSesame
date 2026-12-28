@@ -30,6 +30,7 @@ export const journeys = {
     sections: [865, 2],
     broker: [1079, 2],
     deepLink: [724, 2],
+    syncedBackup: [950, 3],
     exportBackup: [456, 1],
     restoreBackup: [437, 1],
     importEnv: [436, 1],
@@ -73,6 +74,16 @@ export async function monitorTransport(context) {
     assert.deepEqual(violations, [], "Transport bypass or unexpected socket");
 }
 
+// Browser reset checks that the app can reload before erasing storage.
+function isResetProbe(name, request, scope) {
+  return (
+    name === "syncedBackup" &&
+    request.resourceType() === "fetch" &&
+    request.method() === "HEAD" &&
+    request.url() === scope
+  );
+}
+
 // Only retain counts and operation categories. A failing auth journey must
 // never put a callback URL, query parameters or request body in CI logs.
 export function routedBudgets(group, origin, base) {
@@ -103,12 +114,14 @@ export function routedBudgets(group, origin, base) {
     let docs = 0;
     let configs = 0;
     let unexpected = 0;
+    let resetProbes = 0;
     const count = (request) => {
       const url = new URL(request.url());
       if (url.protocol === "blob:" || url.protocol === "data:") return;
       total++;
       const type = request.resourceType();
-      if (url.origin === "https://shoo.dev") {
+      if (isResetProbe(name, request, origin + base)) resetProbes++;
+      else if (url.origin === "https://shoo.dev") {
         const key = `${request.method()} ${url.pathname}`;
         const left = broker.get(key);
         if (left) broker.set(key, left - 1);
@@ -140,6 +153,8 @@ export function routedBudgets(group, origin, base) {
       transport();
       checkBudget(name, total, max);
       assert.equal(unexpected, 0, `${name} made an unapproved request`);
+      if (name === "syncedBackup")
+        assert.equal(resetProbes, 1, "Expected one reset probe");
       assert.equal(docs, expected, `${name} document count`);
       assert.equal(
         configs,
