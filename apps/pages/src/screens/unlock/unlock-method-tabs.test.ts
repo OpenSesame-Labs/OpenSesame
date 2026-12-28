@@ -6,19 +6,19 @@ import {
 } from "./unlock-method-tabs.js";
 
 describe("the tabs a first run seals with (ADR 0180)", () => {
-  it("offers a passkey and a PIN, and never a password", () => {
+  it("offers a passkey alone", () => {
     expect(
       unlockMethodTabs({ firstRun: true, header: null, passkeyOk: true }),
-    ).toEqual(["passkey", "pin"]);
+    ).toEqual(["passkey"]);
   });
 
-  it("offers the PIN alone where the browser cannot make a passkey", () => {
+  it("offers no typed fallback where the browser cannot make a passkey", () => {
     expect(
       unlockMethodTabs({ firstRun: true, header: null, passkeyOk: false }),
-    ).toEqual(["pin"]);
+    ).toEqual([]);
   });
 
-  it("opens on the passkey when it can be made, and on the PIN when it cannot", () => {
+  it("opens on the passkey when it can be made, and never defaults to a typed method", () => {
     const tabs = (passkeyOk: boolean) =>
       unlockMethodTabs({ firstRun: true, header: null, passkeyOk });
     expect(
@@ -36,7 +36,7 @@ describe("the tabs a first run seals with (ADR 0180)", () => {
         passkeyOk: false,
         methods: tabs(false),
       }),
-    ).toBe("pin");
+    ).toBe("passkey");
   });
 });
 

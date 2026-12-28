@@ -25,10 +25,7 @@ export function unlockMethodTabs(input: {
   passkeyOk: boolean;
 }): UnlockTabId[] {
   if (input.firstRun) {
-    const available: UnlockTabId[] = [];
-    if (input.passkeyOk) available.push("passkey");
-    available.push("pin");
-    return available;
+    return input.passkeyOk ? ["passkey"] : [];
   }
   const own: UnlockTabId[] = listAvailableUnlockMethods(input.header);
   return tabsThatCarryArmedPrf(
@@ -49,7 +46,7 @@ export function fallbackUnlockMethod(input: {
   passkeyOk: boolean;
   methods: readonly UnlockTabId[];
 }): UnlockTabId {
-  if (input.firstRun) return input.passkeyOk ? "passkey" : "pin";
+  if (input.firstRun) return "passkey";
   const preferred = preferredUnlockMethod(input.header);
   if (preferred && input.methods.includes(preferred)) return preferred;
   return input.methods[0] ?? preferred ?? "password";
