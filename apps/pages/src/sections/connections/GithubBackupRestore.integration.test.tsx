@@ -120,7 +120,7 @@ async function explicitlyBackUpMergedVault() {
     expect(readLocalBackupTarget("github")?.lastCommitSha).toBe(fixture.head),
   );
 }
-it("restores actual provider ciphertext through mounted shared controls into a distinct cold vault", async () => {
+it("restores actual provider ciphertext through mounted shared controls into a distinct cold passkey vault", async () => {
   const { kept, identity, ciphertext, sourceCommit, passkey } =
     await destinationVault();
   const readsBefore = fixture.requests.filter(
