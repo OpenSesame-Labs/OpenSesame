@@ -126,7 +126,9 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   let binding: Binding | undefined;
   let text = "";
   let permission = "granted";
+  const requestPermission = vi.fn().mockResolvedValue("granted");
   const handle = {
+    requestPermission,
     queryPermission: async () => permission,
     getFile: async () => ({ text: async () => text }),
     createWritable: async () => ({
@@ -162,8 +164,19 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   expect(text).not.toContain(secret.value);
   expect((await readBackup(text)).items[0]?.name).toBe(secret.name);
   cleanup();
+  permission = "prompt";
   mount(true);
+  await screen.findAllByText("File sync paused");
+  expect(requestPermission).toHaveBeenCalledOnce();
+  const paused = text;
+  await act(() => vaultStore.saveItem({ ...secret, name: "While paused" }));
+  expect(text).toBe(paused);
+  permission = "granted";
+  fireEvent.focus(window);
   await screen.findByText("File sync is on");
+  expect((await readBackup(text)).items[0]?.name).toBe("While paused");
+  expect(requestPermission).toHaveBeenCalledOnce();
+  expect(choose).toHaveBeenCalledTimes(2);
   const initial = text;
   await act(() => vaultStore.saveItem({ ...secret, name: "Rotated" }));
   await waitFor(() => expect(text).not.toBe(initial));
@@ -173,10 +186,13 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   await act(() => vaultStore.saveItem({ ...secret, name: "Paused" }));
   await screen.findAllByText("File sync paused");
   expect(text).toBe(last);
-  permission = "granted";
+  permission = "prompt";
   text = "external change";
-  await act(() => vaultStore.saveItem({ ...secret, name: "Next" }));
+  fireEvent.focus(window);
+  const buttons = await screen.findAllByRole("button", { name: "Resume sync" });
+  fireEvent.click(buttons[0]);
   await screen.findAllByText(/file changed outside/);
+  expect(requestPermission).toHaveBeenCalledTimes(2);
   expect(text).toBe("external change");
   fireEvent.click(screen.getAllByRole("button", { name: "Stop sync" })[0]);
   await waitFor(() => expect(binding).toBeUndefined());
@@ -327,7 +343,7 @@ it.each(["/vault/new/account", "/vault/example/edit"])(
   },
 );
 
-it("forgets session-only access when reset starts on a shared origin", async () => {
+it("forgets in-memory access on reset when storage is unavailable", async () => {
   const binding: Binding = {
     // SAFETY: this fixture checks reference identity only and never calls handle methods.
     handle: { kind: "file" } as FileSystemFileHandle,
@@ -344,3 +360,40 @@ it("forgets session-only access when reset starts on a shared origin", async () 
     resumeStorageWritesForTest();
   }
 });
+
+it.each(["lock", "reset"])(
+  "reconciles a file close overlapping a vault %s",
+  async (action) => {
+    const scope = fileScope(vaultStore.getSnapshot());
+    if (!scope) throw new Error("Missing vault");
+    let text = "";
+    let interrupt = false;
+    const handle = {
+      getFile: async () => ({ text: async () => text }),
+      createWritable: async () => ({
+        write: async (value: string) => {
+          text = value;
+        },
+        close: async () => {
+          if (!interrupt) return;
+          if (action === "lock") vaultStore.lock();
+          else beginBrowserReset();
+        },
+      }),
+    };
+    supportFileSync(async () => handle);
+    expect(await backupFile.choose(scope)).toBe("synced");
+    await vaultStore.saveItem(secret);
+    interrupt = true;
+    try {
+      expect(await backupFile.run(scope, "refresh")).toBe("paused");
+    } finally {
+      if (action === "reset") resumeStorageWritesForTest();
+    }
+    if (action === "lock") await vaultStore.unlockWithPasskey();
+    expect(await backupFile.run(scope, "refresh")).toBe(
+      action === "lock" ? "synced" : "off",
+    );
+    await backupFile.run(scope, "stop");
+  },
+);

@@ -206,11 +206,15 @@ the choice in **Settings › Integrations › Backups** or from the reminder aft
 saving an item without a backup.
 
 OpenSesame writes an encrypted snapshot now and updates it when the vault
-changes in this tab. **Stop sync** leaves the last copy on disk. Reconnect the
-file after reloading or closing the tab. Each tab needs its own file selection.
+changes. The browser remembers the file handle in IndexedDB for this vault.
+After a reload or restart, unlock the vault to resume sync automatically if
+the browser still grants write access. Without durable browser storage, the
+selection lasts for this tab only. **Stop sync** forgets the handle and leaves
+the last copy on disk.
 
-If access expires or another app changes the file, sync pauses. Choose a new
-file to preserve the old copy. Clearing site data removes the browser’s link
+If the browser asks for permission again, select **Resume sync** to authorize
+the saved file. Automatic checks never prompt. If another app changes the file,
+sync pauses. Choose a new file to preserve the old copy. Clearing site data removes the browser’s link
 to the file. Use **Import** with the original unlock to restore the vault,
 then set up sync again. Keep that unlock available separately.
 
