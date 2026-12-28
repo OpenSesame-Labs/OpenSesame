@@ -13,6 +13,7 @@ import { routeGithubProvider } from "./lib/github-app-browser-routing.mjs";
 import { startIdentityAppServer } from "./lib/identity-browser-server.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const phase = process.env.GITHUB_APP_VERIFY_PHASE ?? "after";
@@ -157,7 +158,7 @@ function monitor(context) {
   });
   return errors;
 }
-async function owner(width) {
+async function owner(width, passkeys) {
   const device =
     width === 390
       ? phoneContext({ width, height: 844 })
@@ -166,6 +167,7 @@ async function owner(width) {
     ...device,
     serviceWorkers: "block",
   });
+  for (const install of passkeys) await install(context, origin);
   const errors = monitor(context);
   const traffic = await routeGithubProvider(context, provider, {
     origin,
@@ -203,8 +205,9 @@ try {
     };
     h.setStep(`${phase}-${width}-source`);
     record("stage", "source setup starting");
-    const sourceOwner = await owner(width);
-    const source = await sourceJourney(sourceOwner, options);
+    const passkey = syncedPasskey();
+    const sourceOwner = await owner(width, [passkey]);
+    const source = await sourceJourney(sourceOwner, { ...options, passkey });
     await closeOwner(sourceOwner);
     const row = {
       width,
@@ -218,8 +221,13 @@ try {
     if (phase === "after") {
       h.setStep(`after-${width}-destination`);
       record("stage", "independent destination recovery starting");
-      const destination = await owner(width);
-      row.recovery = await destinationJourney(destination, source, options);
+      // The person carries the source passkey; the destination seals with its own.
+      const ownPasskey = syncedPasskey();
+      const destination = await owner(width, [passkey, ownPasskey]);
+      row.recovery = await destinationJourney(destination, source, {
+        ...options,
+        passkey: ownPasskey,
+      });
       await closeOwner(destination);
     }
     result.receipts.push(row);

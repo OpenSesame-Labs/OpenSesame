@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { FailureNotice } from "../../../components/FailureNotice.js";
 import { FieldShell } from "../../../components/FieldShell.js";
 import { FormCommit } from "../../../components/FormCommit.js";
-import { IconDownload, IconUpload } from "../../../components/Icons.js";
+import { IconPasskey, IconUpload } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 import {
   useSecretBackendAction,
@@ -28,7 +28,6 @@ export const secretBackendBackupDependencies = {
   async restore(
     handle: SecretBackendHandle,
     reference: string,
-    secret: string,
     assertCurrent: () => void,
   ): Promise<number> {
     assertCurrent();
@@ -39,7 +38,7 @@ export const secretBackendBackupDependencies = {
     return restoreVaultFromSecretBackend(
       handle,
       reference,
-      secret,
+      null,
       undefined,
       assertCurrent,
     );
@@ -58,19 +57,16 @@ function useBackupAction({ handle, onFlash }: Props) {
   );
   return useSecretBackendAction(onFlash, signal);
 }
+/** A backup opens with a passkey of the vault it was made from. */
 function RestoreForm({ handle, onFlash, fixedReference }: Props) {
   const status = useBackupAction({ handle, onFlash });
   const [reference, setReference] = useState(fixedReference ?? "");
-  const [secret, setSecret] = useState("");
   function restore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const credential = secret;
-    setSecret("");
     void status.run(async (owner) => {
       const count = await secretBackendBackupDependencies.restore(
         handle,
         reference,
-        credential,
         owner.check,
       );
       owner.check();
@@ -90,20 +86,12 @@ function RestoreForm({ handle, onFlash, fixedReference }: Props) {
         readOnly={fixedReference !== undefined}
         onValueChange={setReference}
       />
-      <FieldShell
-        label="Backup password or PIN"
-        value={secret}
-        type="password"
-        autoComplete="off"
-        disabled={status.busy}
-        onValueChange={setSecret}
-      />
       <FormCommit
-        label="Restore encrypted vault backup"
+        label="Restore with passkey"
         connects={false}
-        disabled={status.busy || !reference || !secret}
+        disabled={status.busy || !reference}
         busy={status.busy}
-        icon={<IconDownload size={18} />}
+        icon={<IconPasskey size={18} />}
       >
         {status.failure ? (
           <StatusMark tone="err" label={status.failure} />
