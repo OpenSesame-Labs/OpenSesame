@@ -41,6 +41,9 @@ installDoublePorts();
 
 installPanelFixture();
 
+const usageTitle = featureOf("telemetry.external")?.title;
+if (!usageTitle) throw new Error("Missing usage report label");
+
 /**
  * Sections that draw nothing on a default device. External telemetry,
  * Certificate authority and Household sharing have no Pages code behind them
@@ -281,7 +284,11 @@ describe("sections — one list, one style, a switch only where something is opt
 
   it("draws no switch for a capability with no Pages code behind it, though it stays in the catalog for a policy to name", () => {
     renderPanel();
-    expect(screen.queryByRole("switch", { name: "Telemetry" })).toBeNull();
+    expect(
+      screen.queryByRole("switch", {
+        name: usageTitle,
+      }),
+    ).toBeNull();
     expect(
       screen.queryByRole("switch", { name: "Certificate authority" }),
     ).toBeNull();

@@ -18,6 +18,7 @@ import {
  */
 import { type MouseEvent, useEffect, useState } from "react";
 import { useSettingsEpoch } from "../../lib/use-settings.js";
+import { useOptionalGuideTarget } from "../../tutorial/registry/react.jsx";
 
 function historyToggleable(providerId: string): boolean {
   return (HISTORY_BACKUP_GROUPS[0]?.providerIds ?? []).includes(providerId);
@@ -31,10 +32,12 @@ export function BackupEnableSwitch({
   providerId,
   displayName,
   showSetupHint = false,
+  guideTarget,
 }: {
   providerId: string;
   displayName: string;
   showSetupHint?: boolean;
+  guideTarget?: "connections.github.backup" | undefined;
 }) {
   useSettingsEpoch();
   const [target, setTarget] = useState<BackupTargetView | null>(null);
@@ -67,13 +70,15 @@ export function BackupEnableSwitch({
     };
   }, [providerId]);
 
-  if (!historyToggleable(providerId)) return null;
-
   const bound = target !== null;
   const needsGithubTarget = providerId === "github" && !bound;
   const enabled = bound
     ? target.enabled
     : !needsGithubTarget && isHistorySelected(providerId);
+  const guideRef = useOptionalGuideTarget<HTMLButtonElement>(guideTarget, {
+    ready: enabled && !busy,
+  });
+  if (!historyToggleable(providerId)) return null;
   const label =
     bound || providerId === "github"
       ? `${displayName} backup`
@@ -102,6 +107,7 @@ export function BackupEnableSwitch({
   return (
     <>
       <button
+        ref={guideRef}
         type="button"
         className="toggle"
         role="switch"
