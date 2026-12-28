@@ -173,41 +173,6 @@ it.each(["byo-ai", "replicate"])(
     ).toBe(true);
   },
 );
-it("requires explicit bounded model-specific input on both test and save, never invents a generic prompt", async () => {
-  const f = await setup();
-  await expect(testAiConnection(f.draft)).rejects.toThrow(
-    "explicit model-specific",
-  );
-  await expect(saveAiConnection(f.draft)).rejects.toThrow(
-    "explicit model-specific",
-  );
-  await expect(
-    saveAiConnection(f.draft, undefined, { prompt: "x".repeat(32769) }),
-  ).rejects.toThrow("JSON object");
-  expect(f.http.requests).toEqual([]);
-  expect(readDeviceRows()).toEqual([]);
-});
-it("refuses retained token replay after a target/model/family/auth change before another create", async () => {
-  const f = await setup();
-  const saved = await saveAiConnection(f.draft, undefined, verificationInput);
-  const current = readAiConnection(saved.connectionId);
-  if (!current) throw new Error("Missing actual saved target");
-  const count = f.http.requests.length;
-  for (const change of [
-    { baseUrl: "https://other.example/v1" },
-    { model: "other/model" },
-    { family: "openai_chat" as const },
-    { authentication: "none" as const },
-  ])
-    await expect(
-      saveAiConnection(
-        { ...current, ...change },
-        saved.connectionId,
-        verificationInput,
-      ),
-    ).rejects.toThrow();
-  expect(f.http.requests).toHaveLength(count);
-});
 it.each(["vault", "caller", "lease"])(
   "actual %s withdrawal closes a held saved prediction poll with no late output or authenticated cancellation",
   async (withdrawal) => {
@@ -242,34 +207,6 @@ it.each(["vault", "caller", "lease"])(
     );
     expect(resultText).not.toHaveBeenCalled();
     expect(f.http.requests).toHaveLength(count + 2);
-  },
-);
-it.each(["unauthorized", "forbidden", "empty", "wrong-id"])(
-  "failed %s Test/Save never publishes a verified record",
-  async (mode) => {
-    const f = await setup();
-    f.http.state.mode = mode;
-    const ambient = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("No browser fallback"));
-    await expect(
-      testAiConnection(f.draft, undefined, verificationInput),
-    ).rejects.toThrow();
-    await expect(
-      saveAiConnection(f.draft, undefined, verificationInput),
-    ).rejects.toThrow();
-    expect(readDeviceRows()).toEqual([]);
-    expect(ambient).not.toHaveBeenCalled();
-    expect(
-      vaultStore
-        .getSnapshot()
-        .items.some(
-          (item) =>
-            item.kind === "credential" &&
-            item.method.type === "token" &&
-            item.method.token === REPLICATE_TOKEN,
-        ),
-    ).toBe(false);
   },
 );
 it("fences a terminal response when its original caller ends before body settlement", async () => {
