@@ -24,6 +24,10 @@ Maintain a working list of the requested outcomes and confirmed findings until e
 
 Identifying a blocker starts the work of finding and applying a safe solution or alternative; it is not, by itself, a stopping point. Fix confirmed pre-existing defects and close known gaps found while carrying out the authorized objective, then verify the fixes. Do not defer them merely because they existed before the current change or were discovered during review.
 
+## Minimize network requests
+
+Treat idle network traffic as a regression. Enabling an integration grants availability only. Read reset mail only on explicit request during an active reset, for that login’s linked mailbox. Never poll inboxes. Prefer local events for updates. When polling is unavoidable, require active work, allow only one request at a time, back off exponentially on unchanged results and errors, honor provider throttling and Retry-After, and stop on completion, cancellation or loss of access. Test idle and throttled request counts.
+
 ## 1. What this is
 
 OpenSesame is a private **authorization fabric for the agentic era**: a dual-plane system with a **host/client** product topology (see [ADR 0017](docs/adr/0017-host-client-product-topology.md)).
