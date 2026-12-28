@@ -17,6 +17,15 @@ test("schema initialization remains an evaluated dependency without workers", ()
   assert.equal(bundleChunk(`${file}x`), undefined);
 });
 
+test("local inference stays separate from vault bootstrap", () => {
+  for (const name of ["model-provider", "browser-inference"]) {
+    assert.equal(
+      bundleChunk(`/x/packages/app-core/src/lib/${name}.ts`),
+      "local-inference",
+    );
+  }
+});
+
 test("renderer and router keep their own chunks", () => {
   assert.equal(bundleChunk("/x/node_modules/react-dom/client.js"), "react-dom");
   assert.equal(bundleChunk("/x/node_modules/react/index.js"), "react-dom");

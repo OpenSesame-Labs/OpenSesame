@@ -152,8 +152,7 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
     await env.message(page, plan([CONNECTORS_MODULE]));
     const before = env.fetched.length;
     await env.message(page, plan([CONNECTORS_MODULE]));
-    // Only the graph is re-read; every asset was already saved.
-    expect(env.fetched.slice(before)).toEqual([abs(env, GRAPH_FILE)]);
+    expect(env.fetched.slice(before)).toEqual([]);
     expect(page.messages.at(-1)).toEqual({
       type: "OFFLINE_READY",
       releaseId: RELEASE_ID,
@@ -258,6 +257,16 @@ describe("readiness protocol (PWA-07)", () => {
       },
     ]);
     expect(await env.cacheStorage.has(STAGING)).toBe(false);
+  });
+
+  it("repairs a corrupt graph once and reuses it across plan changes", async () => {
+    const { env, page } = await ready();
+    const url = abs(env, GRAPH_FILE);
+    await env.cacheStorage.seed(CURRENT, { [url]: "invalid" });
+    await env.message(page, plan([]));
+    await env.message(page, plan([CONNECTORS_MODULE]));
+    expect(env.fetched.filter((entry) => entry === url)).toHaveLength(1);
+    expect(page.messages.at(-1)?.type).toBe("OFFLINE_READY");
   });
 
   it("falls back to the graph saved under this release when the network is gone", async () => {

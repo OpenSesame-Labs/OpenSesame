@@ -122,8 +122,10 @@ async function navigation(
   const url = new URL(request.url);
   try {
     const response = await ctx.fetch(request);
-    if (!response.ok)
+    if (!response.ok) {
+      if (url.href === ctx.shellUrl) return cachedShell(ctx, url);
       return (await freshShell(ctx, url)) ?? cachedShell(ctx, url);
+    }
     // Only the app shell may replace the offline shell. A deep link that the
     // host happens to answer with some other same-origin document must never
     // become the document every later offline navigation receives.
@@ -140,16 +142,19 @@ async function runtimeConfig(
   request: Request,
 ): Promise<Response> {
   const cache = await releaseCache(ctx);
+  let response: Response;
   try {
-    const response = await ctx.fetch(request);
+    response = await ctx.fetch(request);
     if (response.ok && isFinalSameUrl(response, request.url)) {
       await cache.put(request, response.clone()).catch(() => undefined);
       return response;
     }
-  } catch {
-    // Offline, or the file is not there. The cache answers below.
+  } catch (error) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    throw error;
   }
-  return (await cache.match(request)) ?? ctx.fetch(request);
+  return (await cache.match(request)) ?? response;
 }
 
 async function asset(ctx: WorkerContext, request: Request): Promise<Response> {
@@ -172,9 +177,21 @@ export function respondTo(
   ctx: WorkerContext,
   request: Request,
 ): Promise<Response> | null {
-  if (request.method !== "GET") return null;
   const url = new URL(request.url);
-  if (url.origin !== new URL(ctx.scopeUrl).origin) return null;
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const local = url.origin === new URL(ctx.scopeUrl).origin;
+  // Native subresources (images, module imports, fonts, etc.) do not call
+  // window.fetch. Forward their original Request with no cache or shell
+  // fallback. Leave foreign navigations and scripted API traffic alone.
+  if (!local)
+    return request.method === "GET" &&
+      request.mode !== "navigate" &&
+      request.destination
+      ? ctx.fetch(request)
+      : null;
+  // SAML and share-target custody have already run in the fetch listener.
+  if (request.method !== "GET")
+    return request.mode === "navigate" ? ctx.fetch(request) : null;
   // Auth documents must never replace the app shell or boot it on a failed
   // callback. Fetch every time, including non-navigation requests; an offline
   // callback fails rather than consuming a cached response from an old attempt.
