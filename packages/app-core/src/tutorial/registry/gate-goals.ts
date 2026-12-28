@@ -1,6 +1,5 @@
 import {
   FIRST_VAULT_PASSKEY_STEPS,
-  FIRST_VAULT_PIN_STEPS,
   firstVaultGateGuide,
 } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
@@ -67,21 +66,10 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.sign-in"',
-      'focus "unlock.signin" "Choose your sign-in method. Complete any code, approval or human check yourself on the sign-in page." side=top',
-      'success "Return here to set up your vault. If you cancelled, choose your sign-in method again."',
-      "end",
-    ].join("\n"),
-  },
-  {
-    id: "gate.local-only",
-    title: "Create a vault without signing in",
-    routes: ["/unlock/signin"],
-    requires: ["unlock.local-only-available"],
-    guide: [
-      "guide/1",
-      'goal "gate.local-only"',
-      'focus "unlock.local-only" "Select Use without an account to keep your vault on this device." side=top',
-      'success "Follow the prompts to protect your vault. Keep a backup in case you lose this device."',
+      'focus "unlock.signin" "Select a provider to sign in. Your vault still needs a passkey." side=top',
+      'focus "unlock.local-only" "No account? Select this to create a vault without one." side=top',
+      'wait target "unlock.create" event=appear timeout=60000',
+      'success "Select Create my vault and approve the passkey prompt."',
       "end",
     ].join("\n"),
   },
@@ -97,16 +85,16 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         "guide/1",
         'goal "gate.unlock"',
         creating
-          ? 'say "A PIN protects the vault on this device only. To use a password instead, select Use a password instead."'
-          : 'say "Use the same method you chose when you set up your vault."',
+          ? 'say "A passkey protects your vault."'
+          : 'say "Use an enrolled key to unlock your vault."',
         creating
-          ? 'focus "unlock.methods" "Select PIN, then select Next." side=bottom'
+          ? 'focus "unlock.methods" "Select Passkey, then select Next." side=bottom'
           : 'focus "unlock.methods" "Keep the selected method for this walkthrough." side=bottom',
         ...(creating
-          ? FIRST_VAULT_PIN_STEPS
+          ? FIRST_VAULT_PASSKEY_STEPS
           : [
               'focus "unlock.secret" "Enter the password, PIN or recovery key for the selected option." side=bottom',
-              'focus "unlock.submit" "Select Unlock. If asked, use the code from your authenticator, email or text." side=top',
+              'focus "unlock.submit" "Select Unlock. If you set up a second step, enter its code when asked." side=top',
             ]),
         'success "Once your vault opens, choose a saved login to use it."',
         "end",
@@ -130,7 +118,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         creating
           ? FIRST_VAULT_PASSKEY_STEPS.join("\n")
           : 'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
-        'success "If asked, use the code from your authenticator, email or text."',
+        'success "If asked, enter your verification code."',
         "end",
       ].join("\n");
     },

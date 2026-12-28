@@ -42,43 +42,15 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
-    id: "unlock.seal",
-    description: "Seals a new vault with the selected unlock method.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
-    id: "unlock.seal-pin",
-    description: "Chooses PIN when sealing a new vault.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
-    id: "unlock.seal-pin-entry",
-    description: "The device PIN field for a new vault.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
-    id: "unlock.seal-pin-confirm",
-    description: "The PIN confirmation field for a new vault.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
     id: "unlock.create",
-    description: "Starts the device passkey prompt to create the vault.",
+    description: "Creates the vault with a passkey.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
   },
   {
     id: "unlock.seal-actions",
-    description: "The action that seals a new vault with a passkey or PIN.",
+    description: "The action that seals a new vault with a passkey.",
     role: "surface",
     routes: ["/unlock"],
     capabilityId: null,
@@ -109,7 +81,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.methods",
     description:
-      "Choose an enrolled unlock method, or a passkey or PIN when creating a vault.",
+      "Choose an enrolled unlock method, or a passkey when creating a vault.",
     role: "navigation",
     routes: ["/unlock"],
     capabilityId: null,
@@ -117,7 +89,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.guest",
     description:
-      "Select Try it without saving on the create screen or Skip to the guest vault on the unlock screen. A guest vault is sealed on this device, apart from every other vault, which it never reads. A new guest vault holds no key, so locking erases its items; protect it with a PIN or authenticator code and the vault survives lock, reopening with that key.",
+      "Select Try it without saving on the create screen or Skip to the guest vault on the unlock screen. A guest vault is sealed on this device, apart from every other vault, which it never reads. A new guest vault holds no key, so locking erases its items; protect it with a passkey and the vault survives lock, reopening with that key.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
@@ -125,7 +97,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.local-only",
     description:
-      "Create a vault without an account. You choose its password next.",
+      "Create a vault without an account. Approve the passkey prompt next.",
     role: "action",
     routes: ["/unlock/signin"],
     capabilityId: null,

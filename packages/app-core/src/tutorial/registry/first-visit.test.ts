@@ -149,7 +149,7 @@ describe("first-visit tours", () => {
       .mockReturnValue(true);
     const read = vi.spyOn(state, "readGuidePredicate");
     try {
-      // One passkey prompt plus the six-step walkthrough.
+      // The create page's passkey prompt plus the six-step walk.
       read.mockReturnValue(true);
       const tour = firstVisitTour("/unlock/door", new Set());
       expect(tour?.goal.id).toBe("gate.front-door");

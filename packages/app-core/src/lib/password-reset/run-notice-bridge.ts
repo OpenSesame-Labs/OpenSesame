@@ -8,12 +8,7 @@
  * Never a password, candidate, link, or page body.
  */
 
-import {
-  appendStatusNotice,
-  dismissNotice,
-  listNotices,
-  setStatusNotice,
-} from "../notices.js";
+import { appendStatusNotice, dismissNotice, listNotices } from "../notices.js";
 import {
   listVaultResetRuns,
   setVaultResetRunPhase,
@@ -39,12 +34,7 @@ export type ResetRunNoticeDeps = {
   getRotationJob: (jobId: string) => Promise<RotationJobView | null>;
 };
 
-const PARKED = new Set([
-  "awaiting_human",
-  "handoff_requested",
-  "suspended",
-  "human_driving",
-]);
+const PARKED = new Set(["awaiting_human", "handoff_requested", "suspended"]);
 
 export function agentRunNoticeId(agentRunId: string): string {
   return `agent-run:${agentRunId}`;
@@ -57,8 +47,7 @@ export function takeoverRoute(agentRunId: string): string {
 function activeRuns() {
   return listVaultResetRuns().filter(
     (record) =>
-      record.runId &&
-      (record.phase === "in-progress" || record.phase === "needs-you"),
+      record.runId && record.phase !== "failed" && record.phase !== "done",
   );
 }
 
@@ -76,8 +65,7 @@ export async function syncResetRunNotices(
   }
   for (const record of tracked) {
     if (signal?.aborted) return;
-    if (record.runId && record.phase !== "failed")
-      await syncOne(deps, record, runs, signal);
+    await syncOne(deps, record, runs, signal);
   }
 }
 
@@ -89,16 +77,13 @@ async function syncOne(
   runs: AgentRunView[],
   signal?: AbortSignal,
 ): Promise<void> {
-  if (vaultResetRunFor(record.scope, record.itemId)?.runId !== record.runId)
-    return;
-  const agentRun =
-    runs.find((run) => run.job_id === record.runId && !run.closed_at) ?? null;
+  const agentRun = runs.find((run) => run.job_id === record.runId) ?? null;
   if (signal?.aborted) return;
-  if (agentRun && PARKED.has(agentRun.control_state)) {
+  if (agentRun && !agentRun.closed_at && PARKED.has(agentRun.control_state)) {
     parkNotice(record, agentRun);
     return;
   }
-  if (agentRun) {
+  if (agentRun && !agentRun.closed_at) {
     dismissNotice(agentRunNoticeId(record.runId ?? agentRun.id));
     if (record.phase === "needs-you")
       setVaultResetRunPhase(record.scope, record.itemId, "in-progress", null);
@@ -109,25 +94,24 @@ async function syncOne(
 
 function parkNotice(record: TrackedRecord, agentRun: AgentRunView): void {
   const noticeId = agentRunNoticeId(record.runId ?? agentRun.id);
-  const inControl = agentRun.control_state === "human_driving";
-  const body = inControl
-    ? "Finish the checks on the website, then hand control back to continue."
-    : "Open the reset to check the website and complete any verification yourself.";
-  const publish = listNotices().some((notice) => notice.id === noticeId)
-    ? setStatusNotice
-    : appendStatusNotice;
-  publish({
-    id: noticeId,
-    tone: "warn",
-    title: "Password reset needs you",
-    body,
-    open: {
-      to: takeoverRoute(agentRun.id),
-      label: inControl ? "Continue" : "Take over",
-    },
-  });
-  if (record.phase !== "needs-you" || record.detail !== body)
-    setVaultResetRunPhase(record.scope, record.itemId, "needs-you", body);
+  if (!listNotices().some((notice) => notice.id === noticeId)) {
+    appendStatusNotice({
+      id: noticeId,
+      tone: "warn",
+      title: "Password reset needs you",
+      body:
+        agentRun.blocked_reason ??
+        "The agent is paused on the provider site. Take over the browser session to continue.",
+      open: { to: takeoverRoute(agentRun.id), label: "Take over" },
+    });
+  }
+  if (record.phase !== "needs-you")
+    setVaultResetRunPhase(
+      record.scope,
+      record.itemId,
+      "needs-you",
+      agentRun.blocked_reason ?? "The reset needs you.",
+    );
 }
 
 async function settleFromJob(
@@ -163,43 +147,27 @@ async function settleFromJob(
   }
 }
 
-/** Wake on local work. A quiet or unreachable Host gets progressively fewer reads. */
+/** Wake on local handoff. Only outstanding jobs need a Host fallback. */
 export function startResetRunNoticeBridge(
   deps: ResetRunNoticeDeps,
-  intervalMs = 15_000,
+  intervalMs = 5_000,
 ): () => void {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let running = false;
-  let delay = intervalMs;
+  let inFlight = false;
   const tick = async () => {
-    if (running || controller.signal.aborted) return;
-    timer = undefined;
-    const before = activeRuns();
-    if (!before.length) return;
-    running = true;
+    clearTimeout(timer);
+    if (controller.signal.aborted || inFlight || !activeRuns().length) return;
+    inFlight = true;
     try {
       await syncResetRunNotices(deps, controller.signal);
     } finally {
-      running = false;
-      const after = activeRuns();
-      if (!controller.signal.aborted && after.length) {
-        timer = setTimeout(() => void tick(), delay);
-        delay =
-          JSON.stringify(before) === JSON.stringify(after)
-            ? Math.min(delay * 2, 300_000)
-            : intervalMs;
-      }
+      inFlight = false;
+      if (!controller.signal.aborted && activeRuns().length)
+        timer = setTimeout(tick, intervalMs);
     }
   };
-  const unsubscribe = subscribeVaultResetRuns(() => {
-    if (running) return;
-    if (!activeRuns().length) {
-      clearTimeout(timer);
-      timer = undefined;
-      delay = intervalMs;
-    } else if (!timer) void tick();
-  });
+  const unsubscribe = subscribeVaultResetRuns(() => void tick());
   void tick();
   return () => {
     unsubscribe();
