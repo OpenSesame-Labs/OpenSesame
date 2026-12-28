@@ -10,6 +10,7 @@ import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js"
 import {
   deferred,
   runtimeFixture,
+  sealRuntimeVault,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { tailscaleBrowserNode } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
 import * as nodeState from "@opensesame/app-core/lib/tailscale/browser-node-store.js";
@@ -126,7 +127,7 @@ function networkingPlan() {
   return plan;
 }
 export async function statusFixture() {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   stubBrowserNodeWorker();
   const test = createTestContext();
   const authority = mintLease(test.ctx.lease.identity, 1);
