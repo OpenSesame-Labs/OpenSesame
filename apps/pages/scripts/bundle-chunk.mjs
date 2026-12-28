@@ -24,12 +24,7 @@ export function bundleChunk(id) {
   if (path.endsWith("/packages/app-core/src/lib/zod-jitless.ts")) {
     return "schema-csp";
   }
-  if (
-    path.includes("/node_modules/react-dom/") ||
-    path.includes("/node_modules/react/") ||
-    path.includes("/node_modules/scheduler/") ||
-    path.includes("/node_modules/preact/")
-  ) {
+  if (/\/node_modules\/(?:react-dom|react|scheduler|preact)\//.test(path)) {
     return "react-dom";
   }
   if (
@@ -37,6 +32,13 @@ export function bundleChunk(id) {
     path.includes("/node_modules/react-router-dom/")
   ) {
     return "react-router";
+  }
+  // Keep optional inference out of the shared vault chunk Rollup loads at boot.
+  if (
+    path.endsWith("/packages/app-core/src/lib/model-provider.ts") ||
+    path.endsWith("/packages/app-core/src/lib/browser-inference.ts")
+  ) {
+    return "local-inference";
   }
   // The device-identity and device-inbox walks import this chunk by the
   // file name `device-identity-host-*.js`. A pure chunk under

@@ -39,10 +39,11 @@ import {
   type HostedModelTransport,
   hostedModelAuthority,
 } from "@opensesame/app-core/lib/hosted-model-authority.js";
+import { runtimeConfigSnapshot } from "@opensesame/app-core/lib/runtime-config.js";
 import { createSavedModelSupportAgent } from "@opensesame/app-core/lib/saved-model-agent.js";
 import {
   applyAgUiEndpoint,
-  loadAgUiEndpoint,
+  type loadAgUiEndpoint,
 } from "@opensesame/app-core/tutorial/agents/ag-ui/endpoint.js";
 import type { SupportAgentPort } from "@opensesame/support-agent";
 import { installSupportAgentLoaders } from "../../tutorial/agent-seams.js";
@@ -53,7 +54,12 @@ export const CAPABILITY = "support.remote-ai";
 interface RemoteSupportSeams {
   loadAgUiEndpoint: typeof loadAgUiEndpoint;
 }
-export const remoteSupportSeams: RemoteSupportSeams = { loadAgUiEndpoint };
+export const remoteSupportSeams: RemoteSupportSeams = {
+  async loadAgUiEndpoint(signal) {
+    if (signal?.aborted) return null;
+    return applyAgUiEndpoint(runtimeConfigSnapshot().endpoints);
+  },
+};
 /** Compatibility observations never start inference; a question must await an agent. */
 export function savedRemoteModel(provider: Provider | string): ModelExchange {
   return modelExchange(provider);
