@@ -15,7 +15,7 @@ import {
   registerGuidePredicates,
 } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { readGuidePredicate } from "@opensesame/app-core/tutorial/registry/state.js";
-import { featureEnv } from "../host/capability-artifacts.js";
+import { featureEnv } from "../host/telemetry-relay.js";
 import { integrationDraws } from "../sections/settings/provider-tile-items.js";
 import { isTouchPointer } from "./gestures.js";
 import { installState } from "./install.js";

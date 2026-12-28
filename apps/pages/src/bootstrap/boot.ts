@@ -65,7 +65,7 @@ import {
   listTombs,
   tombFileKey,
 } from "@opensesame/app-core/lib/vfs.js";
-import { telemetryRelay } from "../host/capability-artifacts.js";
+import { telemetryRelay } from "../host/telemetry-relay.js";
 import { bootstrapTheme } from "../lib/theme.js";
 import { bootBucket, hasBootBucket } from "./bucket.js";
 import { CORE_BOOT_KEYS } from "./core-keys.js";

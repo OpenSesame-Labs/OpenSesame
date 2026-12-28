@@ -31,7 +31,7 @@ import { useGuestsAllowed } from "../../bindings/guest-access.js";
 import { FieldRow } from "../../components/FieldRow.js";
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
-import { featureEnv } from "../../host/capability-artifacts.js";
+import { featureEnv } from "../../host/telemetry-relay.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { CapabilitySwitch, useGuestRowShown } from "./CapabilitySwitch.js";

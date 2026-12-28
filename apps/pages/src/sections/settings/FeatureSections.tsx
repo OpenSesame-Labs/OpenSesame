@@ -32,7 +32,7 @@ import { Link, useLocation } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
-import { featureEnv, telemetryRelay } from "../../host/capability-artifacts.js";
+import { featureEnv, telemetryRelay } from "../../host/telemetry-relay.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";

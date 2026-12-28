@@ -3,7 +3,7 @@ import type {
   ApprovedCapabilityContext,
   CapabilityRuntime,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
-import { telemetryRelay } from "../../host/capability-artifacts.js";
+import { telemetryRelay } from "../../host/telemetry-relay.js";
 import { createActivation } from "../activation.js";
 
 export const CAPABILITY = "telemetry.external";
