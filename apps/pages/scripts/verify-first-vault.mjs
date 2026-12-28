@@ -129,9 +129,7 @@ async function keepTheRecoveryKey(page, walk) {
   await onPaper(page, key);
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
-  await page
-    .getByRole("button", { name: "Continue without a backup" })
-    .click();
+  await page.getByRole("button", { name: "Continue without a backup" }).click();
   return key;
 }
 
