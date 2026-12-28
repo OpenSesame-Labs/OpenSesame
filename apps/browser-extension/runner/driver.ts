@@ -1,3 +1,6 @@
+import type { RunnerStepRequest } from "@opensesame/api-client";
+import { STANDARD, observeForm, standardChange } from "./standard";
+
 /**
  * One step, executed: the verb in the page, or the custody step in the vault.
  *
@@ -8,9 +11,10 @@
  * the value. Every answer is built by `wire.ts`'s closed constructors and
  * checked by `guard` against the step it answers before it leaves.
  */
-import type { RunnerStepRequest } from "@opensesame/api-client";
+
 import type { DriverDeps, EpochState } from "./context";
 import { WAIT_MS, ctxOf } from "./context";
+import { driveChange } from "./model-port";
 import { withinOrigin } from "./origin";
 import type { StepPages } from "./ports";
 import { verifyByFreshLogin } from "./verify";
@@ -69,10 +73,14 @@ async function fill(
 ): Promise<RunnerStepOutcome> {
   const value = await d.vault.resolve(reference, ctxOf(d));
   if (value === null) return failed("transport");
-  const landed = await d.pages.fill(selector, value);
-  if (landed === "off_origin") return failed("navigation");
+  const landed = await driveChange(
+    d.pages,
+    selector,
+    reference === "current_password" ? "current" : "new",
+    value,
+  );
   moved(d.epoch);
-  return filled(landed === "ok");
+  return filled(landed);
 }
 
 async function assertPresent(
@@ -96,9 +104,15 @@ async function submit(
   selector: string,
   d: DriverDeps,
 ): Promise<RunnerStepOutcome> {
-  const pressed = await d.pages.submit(selector);
+  const pressed = await driveChange(
+    d.pages,
+    selector,
+    "save",
+    undefined,
+    d.recheckAfterReview,
+  );
   moved(d.epoch);
-  return pressed === "ok" ? done() : failed("no_such_element");
+  return pressed ? done() : failed("no_such_element");
 }
 
 async function readDom(
@@ -156,6 +170,48 @@ async function execute(
   request: RunnerStepRequest,
   d: DriverDeps,
 ): Promise<RunnerStepOutcome> {
+  if ("selector" in request) {
+    const standard = (await d.vault.getEntry(d.run.origin))?.standard;
+    if (standard || request.selector === STANDARD) {
+      if (!standard || request.selector !== STANDARD)
+        return failed("no_such_element");
+      if (request.step === "wait_for")
+        return (await observeForm(d.pages, standard.change, "change"))
+          ? done()
+          : failed("timeout");
+      if (
+        request.step !== "submit" &&
+        request.step !== "fill_credential" &&
+        request.step !== "assert_present"
+      )
+        return failed("transport");
+      const value = await d.vault.sealedForForm(
+        ctxOf(d),
+        request.step === "submit" ? undefined : request.reference,
+      );
+      if (!value) return failed("transport");
+      const action =
+        request.step === "submit"
+          ? "click"
+          : request.step === "assert_present"
+            ? "check"
+            : "fill";
+      const ok = await standardChange(
+        d.pages,
+        standard.change,
+        action,
+        value,
+        d.recheckAfterReview,
+      );
+      if (action === "check") return presence(ok ? "Present" : "Mismatch");
+      moved(d.epoch);
+      return action === "fill"
+        ? filled(ok)
+        : ok
+          ? done()
+          : failed("no_such_element");
+    }
+  }
   switch (request.step) {
     case "navigate":
       return navigate(request.url, d);
