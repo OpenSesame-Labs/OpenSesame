@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import {
   ATTEMPTS_KEY,
   PREFS_CONFIG_PATH,
@@ -20,8 +21,6 @@ import {
 import { commitPrefsSource } from "./prefs-adapter.js";
 import { prefsToYaml } from "./prefs-document.js";
 
-const PASSWORD = "correct horse battery staple";
-
 function clearVault(): void {
   kvDelete(ATTEMPTS_KEY);
   kvDelete(tombFileKey(PERSONAL_TOMB, HEADER_PATH));
@@ -41,7 +40,7 @@ beforeEach(async () => {
 describe("durable prefs commit through VaultStore/VFS", () => {
   it("Save writes JSON and YAML sidecar; comments survive lock/unlock", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const comment =
       "# keep this comment; autoLockMinutes 7 is a supported custom value\n";
     const source = `${comment}${prefsToYaml({
@@ -77,7 +76,7 @@ describe("durable prefs commit through VaultStore/VFS", () => {
 
     store.lock();
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().prefs.theme).toBe("dark");
     expect(reopened.getSnapshot().prefs.autoLockMinutes).toBe(7);
     expect(await reopened.readPrefsSource()).toContain("keep this comment");

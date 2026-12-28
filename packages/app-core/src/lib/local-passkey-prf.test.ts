@@ -2,6 +2,7 @@ import { isPublicKeyCredential } from "@opensesame/sdk-browser";
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
+import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
 import { readLocalPasskeys } from "./local-credentials.js";
 import { changeLocalDirectory } from "./local-directory-admin.js";
 import * as signInPrf from "./local-passkey-prf.js";
@@ -9,9 +10,8 @@ import {
   authenticateLocalPasskey,
   enrollLocalPasskey,
 } from "./local-passkeys.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { lockAllTombs, unlockTomb } from "./vfs.js";
-
-import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
 
 let tomb: string;
 let principalId: string;
@@ -112,7 +112,7 @@ describe("sign-in WebAuthn PRF", () => {
 
   it("wraps the open vault with the sign-in PRF output", async () => {
     const { vaultStore } = await import("./vault/store.js");
-    await vaultStore.create("correct horse battery staple");
+    await sealTestVault(vaultStore);
     const directory = await changeLocalDirectory(vaultStore.activeTomb(), 0, {
       action: "create",
       kind: "person",
