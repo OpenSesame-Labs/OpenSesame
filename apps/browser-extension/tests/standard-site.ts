@@ -1,5 +1,6 @@
 import { type ServerResponse, createServer } from "node:http";
 import { architecture } from "./architecture";
+import { heldOut } from "./held-out";
 import { listen } from "./reset-site";
 import { designFor } from "./standard-designs";
 
@@ -15,7 +16,10 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     login: `/${random()}`,
     account: `/${random()}`,
   };
-  const variant = id >= 136 ? architecture(id) : null;
+  const extra = id >= 160;
+  let session = "";
+  let loginViews = 0;
+  const variant = extra ? heldOut(id) : id >= 136 ? architecture(id) : null;
   const design = variant ?? designFor(id);
   let approval = false;
   let exchanged = false;
@@ -181,6 +185,18 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     return variant?.push ? challenge(res) : complete(res);
   }
   const server = createServer(async (req, res) => {
+    if (extra) {
+      // Rotate the login cookie when issuing any authenticated session.
+      const set = res.setHeader.bind(res);
+      res.setHeader = (header, value) => {
+        if (header === "Set-Cookie" && req.headers.cookie?.startsWith("login="))
+          return set(header, [
+            ...(Array.isArray(value) ? value : [String(value)]),
+            "login=; Path=/; HttpOnly; Max-Age=0",
+          ]);
+        return set(header, value);
+      };
+    }
     const url = req.url;
     const post = req.method === "POST";
     let body = "";
@@ -222,6 +238,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       logins,
       accountViews,
       site: design.name,
+      loginViews: extra ? loginViews : undefined,
     }),
   };
 }

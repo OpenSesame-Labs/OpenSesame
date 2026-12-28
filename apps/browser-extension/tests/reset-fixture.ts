@@ -1,32 +1,6 @@
 import { createServer } from "node:http";
-import type { RunnerStepOutcome } from "@opensesame/api-client";
 import { listen, resetSite } from "./reset-site";
 import { rotationHost } from "./rotation-host";
-
-interface StepOutcome {
-  outcome: string;
-  backed_up?: boolean;
-  filled?: string;
-  presence?: string;
-  verified?: string;
-}
-function succeeded(o: StepOutcome) {
-  return !(
-    o.backed_up === false ||
-    (o.outcome === "filled" && o.filled !== "Ok") ||
-    (o.outcome === "presence" && o.presence !== "Present") ||
-    (o.outcome === "verified" && o.verified !== "Works")
-  );
-}
-/** The executor asks for another step until the last one, then reports the end. */
-async function advanced(
-  executor: Awaited<ReturnType<typeof rotationHost>>,
-  outcome: RunnerStepOutcome,
-  last: boolean,
-) {
-  const completed = await executor.answer(outcome).catch(() => false);
-  return completed === (last ? true : undefined);
-}
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
@@ -143,10 +117,24 @@ export async function resetFixture(
         const { outcome: o } = JSON.parse(body);
         const step = executor?.request()?.step ?? requests[seq]?.step;
         mark(`${seq}-${step}`);
-        const landed = executor
-          ? await advanced(executor, o, seq + 1 === requests.length)
-          : o.outcome === expected[seq] && succeeded(o);
-        if (!landed) failure = `failed ${step}`;
+        if (executor) {
+          const completed = await executor.answer(o).catch(() => false);
+          if (
+            completed === false ||
+            (seq + 1 === requests.length) !== (completed === true)
+          )
+            failure = `failed ${step}`;
+          else seq++;
+          return send({ status: "settled" });
+        }
+        if (
+          o.outcome !== expected[seq] ||
+          o.backed_up === false ||
+          (o.outcome === "filled" && o.filled !== "Ok") ||
+          (o.outcome === "presence" && o.presence !== "Present") ||
+          (o.outcome === "verified" && o.verified !== "Works")
+        )
+          failure = `failed ${requests[seq]?.step}`;
         else seq++;
         return send({ status: "settled" });
       }
