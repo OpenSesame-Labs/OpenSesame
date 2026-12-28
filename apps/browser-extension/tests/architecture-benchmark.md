@@ -114,3 +114,21 @@ AUTH_PYTHON=/tmp/auth-services/bin/python RECOVERY_BENCH=services npx playwright
 ```
 
 Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
+
+### Reset response regression
+
+Before waiting for the native form response, all 12 hashes changed but
+cases 204, 208 and 210 failed verification. Login requests arrived 26,
+30 and 34 ms before the service reported the changed hash. The corrected
+worker waited for the next document on native POSTs and for the form to
+clear on asynchronous submissions. It verified and promoted 12/12 with
+one submission and one login per case. The median and nearest-rank p95
+were 2308 and 3609 ms including mail, or 1609 and 2310 ms after arming.
+These are replays across two related frameworks, not 12 independent sites.
+
+To reproduce the slower write test, add `AUTH_COMMIT_DELAY_MS=1000` to
+the service command and append `--grep 'case (204|205)$'`. Both passed
+with the one-second delay before processing the password change. The
+fixture leaves login requests undelayed and checks their arrival order.
+The reported hash observation follows the view returning and is not an
+exact timestamp of the database commit.

@@ -18,11 +18,13 @@ export type FormAction = {
 );
 export type Observation = StandardField[] | "wait" | "stop" | "ok";
 
+export type ChangeReceipt = { navigationFrom: number | null };
+
 export function pfStandard(
   url: string,
   task: FormTask,
   action?: FormAction,
-): Observation {
+): Observation | ChangeReceipt {
   if (document.URL !== url || window.top !== window) return "stop";
   const forms = Array.from(document.forms).filter((form) =>
     Array.from(form.elements).some(
@@ -187,9 +189,24 @@ export function pfStandard(
         configurable: true,
         value: true,
       });
+      el.click();
+      return "ok";
     }
-    el.click();
-    return "ok";
+    // Dispatch is synchronous. A native form still has a server round trip
+    // ahead of it when click() returns. A JS submit can cancel navigation.
+    const events: Event[] = [];
+    const capture = (event: Event) => events.push(event);
+    form.addEventListener("submit", capture, true);
+    try {
+      el.click();
+    } finally {
+      form.removeEventListener("submit", capture, true);
+    }
+    return {
+      navigationFrom: events.some((event) => !event.defaultPrevented)
+        ? performance.timeOrigin
+        : null,
+    };
   }
   if (!(el instanceof HTMLInputElement) || el.value || !action.value)
     return "stop";
@@ -271,5 +288,20 @@ export function pfAccount(url: string, username: string) {
         !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
     !/\b(captcha|verification code|passkey)\b/i.test(visible)
+  );
+}
+
+// Isolated-world read only. Disappearance of the change form permits the
+// separate login check. It never establishes that the credential works.
+export function pfChangeFinished(origin: string, from: number | null) {
+  if (
+    window.top !== window ||
+    location.origin !== origin ||
+    document.readyState !== "complete"
+  )
+    return false;
+  if (from !== null && performance.timeOrigin === from) return false;
+  return !document.querySelector(
+    'input[type="password"][autocomplete="new-password"],[aria-busy="true"]',
   );
 }

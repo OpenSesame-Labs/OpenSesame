@@ -178,6 +178,9 @@ def run():
             post = env["REQUEST_METHOD"] == "POST"
             if post and route in (forgot, change, login):
                 emit(event={forgot: "requests", change: "submissions", login: "attempts"}[route])
+            if post and route == change:
+                # Exercise slow writes without delaying the independent login request.
+                time.sleep(min(2, max(0, int(os.environ.get("AUTH_COMMIT_DELAY_MS", "0"))) / 1000))
             if not post and route == login:
                 emit(event="loginViews")
             response = app(env, respond)
