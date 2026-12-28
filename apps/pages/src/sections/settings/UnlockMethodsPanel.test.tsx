@@ -14,11 +14,10 @@ import { UnlockMethodsPanel } from "./UnlockMethodsPanel.js";
 import {
   checkWebauthnHost,
   guestHeader,
-  identityApi,
   installUnlockSeams,
   listAvailableUnlockMethods,
-  passwordOnlyHeader,
   pinAndPasswordHeader,
+  resetUnlockSettings,
   row,
   sheet,
   store,
@@ -30,15 +29,7 @@ afterAll(restoreSeams);
 
 describe("UnlockMethodsPanel", () => {
   beforeEach(() => {
-    passwordOnlyHeader();
-    identityApi.current = "http://127.0.0.1:8788";
-    checkWebauthnHost.mockReturnValue({
-      ok: true,
-      hostname: "localhost",
-      reason: "",
-      fixUrl: null,
-    });
-    for (const fn of Object.values(store)) fn.mockReset();
+    resetUnlockSettings();
     store.enrollPasskey.mockResolvedValue(undefined);
     store.removePasskey.mockResolvedValue(undefined);
     store.enrollPin.mockResolvedValue(undefined);
@@ -60,7 +51,6 @@ describe("UnlockMethodsPanel", () => {
     store.describeCodeChannel.mockResolvedValue("t•••@example.com");
     store.recoveryCodes.mockResolvedValue(null);
     store.generateRecoveryCodes.mockResolvedValue(["aaaa-bbbb", "cccc-dddd"]);
-    window.history.replaceState(null, "", "/settings");
   });
 
   afterEach(() => {
