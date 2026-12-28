@@ -46,10 +46,10 @@ export function useUnlockRoute(
   useSupportRoute(unlockRoute(signInStage, showSignIn, method));
 }
 
-export function useUnlockTargets() {
+export function useUnlockTargets(ready: boolean) {
   return {
     submitRef: useGuideTarget<HTMLButtonElement>("unlock.submit"),
-    secretRef: useGuideTarget<HTMLInputElement>("unlock.secret"),
+    secretRef: useGuideTarget<HTMLInputElement>("unlock.secret", { ready }),
     passkeyRef: useGuideTarget<HTMLButtonElement>("unlock.passkey"),
     setupRef: useGuideTarget<HTMLButtonElement>("unlock.setup"),
     methodsRef: useGuideTarget<HTMLDivElement>("unlock.methods"),
