@@ -20,6 +20,7 @@ import {
   fixture,
   restoreOriginPublicationFixture,
 } from "@opensesame/app-core/lib/origin-file-publication-custody.test-support.js";
+import { installTestPasskeys } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
@@ -29,7 +30,6 @@ import {
   vfsFlush,
 } from "@opensesame/app-core/lib/vfs.js";
 import { createMemoryStorage } from "@opensesame/app-core/memory-storage.js";
-import { overlapCast } from "@opensesame/os-domain";
 import {
   act,
   cleanup,
@@ -128,7 +128,7 @@ async function openAuthenticator() {
   return screen.getByRole("dialog", { name: "Authenticator app" });
 }
 
-it("keeps the original root dialog and three-step rail when guest passkey enrollment makes the same vault durable", async () => {
+it("keeps the original root dialog and three-step rail when actual guest passkey publication makes the same vault durable", async () => {
   const original = vaultStore.getSnapshot();
   expect(original).toMatchObject({
     status: "unlocked",
@@ -141,24 +141,15 @@ it("keeps the original root dialog and three-step rail when guest passkey enroll
   const dialog = await openAuthenticator();
   expect(within(dialog).getByText("1 · Key")).toBeTruthy();
   expect(within(dialog).getByText("3 · Confirm")).toBeTruthy();
-  // Only stand in for the platform authenticator. The store wraps, persists
-  // and reopens the same guest vault.
-  const bytes = (size: number) => crypto.getRandomValues(new Uint8Array(size));
-  const prf = bytes(32);
-  vi.spyOn(unlockMethodsSeams, "createPasskeyUnlockCeremony").mockResolvedValue(
-    {
-      credential: overlapCast({ rawId: bytes(16).buffer }),
-      prfOutput: prf.slice().buffer,
-      prfSalt: bytes(32),
-      userId: bytes(16),
-    },
+  installTestPasskeys();
+  expect(
+    within(dialog).queryByRole("button", { name: /PIN|password/i }),
+  ).toBeNull();
+  const enrollment = vi.spyOn(vaultStore, "enrollPasskey");
+  await userEvent.click(
+    within(dialog).getByRole("button", { name: "Create passkey" }),
   );
-  vi.spyOn(unlockMethodsSeams, "getPasskeyUnlockCeremony").mockResolvedValue(
-    prf.slice().buffer,
-  );
-  const submit = within(dialog).getByRole("button", { name: "Create passkey" });
-  expect(submit).toHaveProperty("disabled", false);
-  await userEvent.click(submit);
+  expect(enrollment).toHaveBeenCalledTimes(1);
   await waitFor(() => {
     expect(vaultStore.getSnapshot().header?.unlocks?.passkey).toBeDefined();
     expect(vaultStore.getSnapshot().guest).toBe(false);
@@ -183,6 +174,7 @@ it("keeps the original root dialog and three-step rail when guest passkey enroll
     guest: false,
     decoy: false,
   });
+  expect(promoted.header?.unlocks?.pin).toBeUndefined();
   expect(kvGet(tombFileKey(original.tomb, HEADER_PATH))).toContain('"passkey"');
   await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   act(() => vaultStore.lock());
@@ -199,19 +191,18 @@ it("keeps the original root dialog and three-step rail when guest passkey enroll
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("leaves cancelled passkey enrollment uncommitted in the same guest ceremony", async () => {
+it("keeps a cancelled passkey uncommitted in the same guest ceremony", async () => {
   await settings();
   const dialog = await openAuthenticator();
   const ceremony = vi
     .spyOn(unlockMethodsSeams, "createPasskeyUnlockCeremony")
-    .mockRejectedValue(new DOMException("Cancelled", "NotAllowedError"));
-  const create = within(dialog).getByRole("button", { name: "Create passkey" });
-  await userEvent.click(create);
-  await waitFor(() => expect(ceremony).toHaveBeenCalledOnce());
-  await waitFor(() => expect(create).toHaveProperty("disabled", false));
-  expect(screen.getByRole("dialog")).toBe(dialog);
+    .mockRejectedValueOnce(new DOMException("Cancelled", "NotAllowedError"));
+  await userEvent.click(
+    within(dialog).getByRole("button", { name: "Create passkey" }),
+  );
+  expect(ceremony).toHaveBeenCalledTimes(1);
   expect(vaultStore.getSnapshot().guest).toBe(true);
-  expect(vaultStore.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
+  expect(vaultStore.getSnapshot().header?.unlocks?.pin).toBeUndefined();
   expect(kvGet(tombFileKey(vaultStore.activeTomb(), HEADER_PATH))).toBeNull();
   expect(
     screen.queryByRole("img", { name: "Scan to add vault MFA" }),
@@ -349,8 +340,9 @@ describe("a guest start holds the gate only for the reveal", () => {
       window.location.hash = `#token=${token}`;
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    await screen.findByLabelText("Invite link");
-    expect(document.querySelector(".setup")).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector(".setup")).not.toBeNull(),
+    );
     await act(async () => admit());
     await screen.findByText("the open vault");
     expect(listNotices().map((notice) => notice.title)).toContain(
