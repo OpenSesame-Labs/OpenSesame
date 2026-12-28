@@ -18,7 +18,26 @@ export function syncedPasskey() {
           false,
           ["sign"],
         );
-        for (const method of ["create", "get"]) {
+        const isHeld = (credential) => {
+          const bytes = new Uint8Array(credential.id);
+          return (
+            bytes.length === id.length && bytes.every((v, i) => v === id[i])
+          );
+        };
+        // Which requests are the vault's own, and what each one asks for.
+        const readers = {
+          create: ({ user, rp, authenticatorSelection }) => ({
+            ours: user.name === "vault-unlock",
+            rp: rp.id,
+            verification: authenticatorSelection.userVerification,
+          }),
+          get: ({ allowCredentials, rpId, userVerification }) => ({
+            ours: allowCredentials?.some(isHeld),
+            rp: rpId,
+            verification: userVerification,
+          }),
+        };
+        for (const [method, read] of Object.entries(readers)) {
           const original = navigator.credentials[method].bind(
             navigator.credentials,
           );
@@ -27,20 +46,8 @@ export function syncedPasskey() {
             const salt = options?.extensions?.prf?.eval?.first;
             if (!salt) return original(request);
             request.signal?.throwIfAborted();
-            const creating = method === "create";
-            const rp = creating ? options.rp.id : options.rpId;
-            const verification = creating
-              ? options.authenticatorSelection.userVerification
-              : options.userVerification;
-            if (creating && options.user.name !== "vault-unlock")
-              return original(request);
-            const allowed = options.allowCredentials?.some((c) => {
-              const bytes = new Uint8Array(c.id);
-              return (
-                bytes.length === id.length && bytes.every((v, i) => v === id[i])
-              );
-            });
-            if (!creating && !allowed) return original(request);
+            const { ours, rp, verification } = read(options);
+            if (!ours) return original(request);
             if (rp !== location.hostname || verification !== "required")
               throw new DOMException(
                 "No matching synced passkey",
