@@ -4,11 +4,9 @@
  * this is one small read and the emulated VFS stays; the file store itself
  * loads only when there is a bucket to open.
  */
+export { hasSavedBucket as hasBootBucket } from "@opensesame/app-core/lib/secret-fs/bucket-saved.js";
+
 export async function bootBucket(): Promise<void> {
-  const { hasSavedBucket } = await import(
-    "@opensesame/app-core/lib/secret-fs/bucket-saved.js"
-  );
-  if (!(await hasSavedBucket())) return;
   const { installSavedBucket } = await import(
     "@opensesame/app-core/lib/secret-fs/bucket-boot.js"
   );

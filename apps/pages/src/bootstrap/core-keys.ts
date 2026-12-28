@@ -20,7 +20,7 @@ import { TRAVEL_SAFE_KEY } from "@opensesame/app-core/lib/travel/safe-flags.js";
 import {
   TUTORIAL_HANDOFF_KEY,
   TUTORIAL_QUEUE_KEY,
-} from "@opensesame/app-core/lib/tutorial-queue.js";
+} from "@opensesame/app-core/lib/tutorial-queue-keys.js";
 import { HELD_PACKS_KEY } from "@opensesame/app-core/lib/type-packs/held-cache.js";
 import { PACKS_KEY } from "@opensesame/app-core/lib/type-packs/persist.js";
 import {

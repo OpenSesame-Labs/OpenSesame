@@ -56,3 +56,16 @@ export function buildTutorialGateOptions(
     installed: (id: string) => plan?.capabilities[id]?.approved === true,
   };
 }
+
+import {
+  installTutorialQueueLibraryOptions,
+  refreshQueuedTutorialTrayNotices,
+  rehydrateTutorialQueueNotices,
+} from "@opensesame/app-core/lib/tutorial-queue-present.js";
+
+export function publishTutorials(restored: boolean): void {
+  installTutorialQueueLibraryOptions(buildTutorialGateOptions());
+  if (restored) rehydrateTutorialQueueNotices();
+  else refreshQueuedTutorialTrayNotices();
+}
+export { subscribeConnectRoads } from "@opensesame/app-core/lib/connect-roads.js";
