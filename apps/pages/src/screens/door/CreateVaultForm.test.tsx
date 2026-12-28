@@ -84,6 +84,7 @@ describe("the create form", () => {
     Object.assign(createVaultDependencies, original);
     Object.assign(makeVaultDependencies, originalMaking);
   });
+
   it("warns first when this browser cannot keep a vault", () => {
     expect(screen.queryByText(/won’t keep your vault/)).toBeNull();
     cleanup();
@@ -104,6 +105,7 @@ describe("the create form", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+
   it("makes the vault with the usual features, then offers the recovery key", async () => {
     type(GOOD);
     press();
@@ -112,6 +114,7 @@ describe("the create form", () => {
     expect(applyDefaults).toHaveBeenCalledTimes(1);
     expect(completeSetup).toHaveBeenCalledTimes(1);
   });
+
   it("keeps the features a person already chose", async () => {
     makeVaultDependencies.loadSetup = () => ({
       completedAt: new Date().toISOString(),
@@ -182,6 +185,7 @@ describe("the create form", () => {
     // The fields went quiet and lost the caret; it is on the way to try again.
     expect(document.activeElement).toBe(button);
   });
+
   it("holds an app update until the recovery offer has taken over", async () => {
     let heldAtOffer = false;
     offerKey.mockImplementation(() => {
@@ -193,6 +197,7 @@ describe("the create form", () => {
     expect(heldAtOffer).toBe(true);
     await waitFor(() => expect(recoveryQuestionOpen()).toBe(false));
   });
+
   it("points at the vault another tab made", async () => {
     create.mockRejectedValueOnce(
       new Error(
@@ -209,6 +214,7 @@ describe("the create form", () => {
     );
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
   it("points there from the passkey and PIN form too", () => {
     cleanup();
     render(<GoToMyVault said={VAULT_ELSEWHERE} />);
@@ -218,6 +224,7 @@ describe("the create form", () => {
     const { container } = render(<GoToMyVault said="That PIN is too short." />);
     expect(container.childElementCount).toBe(0);
   });
+
   it("makes one vault for two quick presses", async () => {
     type(GOOD);
     const button = screen.getByRole("button", { name: "Create my vault" });
@@ -226,6 +233,7 @@ describe("the create form", () => {
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
     expect(create).toHaveBeenCalledTimes(1);
   });
+
   it("shows both passwords at once, and hides them again", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
