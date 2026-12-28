@@ -35,7 +35,7 @@ const SAID = {
     "This code is for another site. Get a new code for this page.",
   locked: "Unlock your own vault to connect the device manager.",
   "shared-origin":
-    "Device management is unavailable on this demo site. Use your own installation.",
+    "To manage devices, use OpenSesame on a domain it shares with no other app.",
   unreachable:
     "Check that the device manager is running and available through Tailscale Serve.",
   "pairing-refused":
