@@ -141,7 +141,7 @@ function loopbackFile(dist, base, pathname) {
 }
 
 /**
- * Serve `dist/` on a loopback host (127.0.0.1 unless `host` says otherwise)
+ * Serve `dist/` on a loopback host (localhost unless `host` says otherwise)
  * at `base`. Callers navigate here and passthrough this origin. Playwright
  * `route.fulfill` of the production hostname is not a static host: a service
  * worker bypasses it and can reach the live site, and a large dist blocks the
@@ -155,7 +155,7 @@ export function serveLoopbackDist({
   dist,
   base,
   headers = {},
-  host = "127.0.0.1",
+  host = "localhost",
 }) {
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
