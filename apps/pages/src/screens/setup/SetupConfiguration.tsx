@@ -40,14 +40,14 @@ const CHOICES: ReadonlyArray<{
   {
     id: "default",
     name: "Default",
-    kind: "Recommended. Passwords, passkeys, cards and notes, plus sign-in, connections and access.",
+    kind: "Recommended. Passwords, passkeys, cards, notes and connected services.",
     Icon: IconCheck,
     recommended: true,
   },
   {
     id: "minimal",
     name: "Minimal",
-    kind: "Advanced. Plain secrets and files only. No password, card or note types until you turn them on.",
+    kind: "Advanced. Secrets and files only. No passwords, passkeys, cards or notes.",
     Icon: IconDownload,
     advanced: true,
   },
@@ -94,8 +94,7 @@ export function SetupConfiguration({
     <>
       <h1 className="setup__title">Set up your vault</h1>
       <p className="door__lede capset__lede">
-        Choose what this vault holds. Any choice can be changed later in
-        Settings, under Features.
+        Change these choices later in Settings → Features.
       </p>
       <fieldset className="capset__roads" aria-label="Setup configuration">
         {CHOICES.map((choice) => (

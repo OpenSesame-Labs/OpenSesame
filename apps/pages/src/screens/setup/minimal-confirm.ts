@@ -14,7 +14,7 @@ export const USE_MINIMAL_ANYWAY = "Use Minimal anyway";
 export const KEEP_DEFAULT_SETUP = "Keep Default";
 
 const MINIMAL_WARNING_BODY =
-  "You give up password, passkey, card, and note types until you turn them on in settings.";
+  "You can’t save passwords, passkeys, cards or notes until you enable them in Settings.";
 
 export function dismissMinimalConfirm(): void {
   hideToast(MINIMAL_CONFIRM_ID);

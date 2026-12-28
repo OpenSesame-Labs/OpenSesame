@@ -118,8 +118,8 @@ export async function walkSetupCeremony(page, check, snap) {
     .sort();
   check(
     (await page
-      .getByRole("tab", { name: "capabilities", selected: true })
-      .count()) === 1 && tabs.join(",") === "capabilities",
+      .getByRole("tab", { name: "Features", selected: true })
+      .count()) === 1 && tabs.join(",") === "features",
     `setup opens on the capabilities tab alone (${tabs.join(", ")})`,
   );
   check(
@@ -132,23 +132,18 @@ export async function walkSetupCeremony(page, check, snap) {
     ),
     "setup ceremony has no question-title subheaders",
   );
-  for (const road of [
-    "Use the minimal configuration",
-    "Customize this installation",
-  ]) {
+  for (const road of ["Use only the basics", "Choose features"]) {
     check(
       (await count(page, "button", road)) === 1,
       `the ceremony offers "${road}"`,
     );
   }
   check(
-    (await count(page, "button", "Join an existing instance")) === 0,
+    (await count(page, "button", "Join an organization")) === 0,
     "the join road is withheld where no operator requires anything",
   );
 
-  await page
-    .getByRole("button", { name: /Customize this installation/ })
-    .click();
+  await page.getByRole("button", { name: /Choose features/ }).click();
   await snap(page, "A2-setup-purpose");
   const purposes = await page
     .locator(".purpose .preset__name")
@@ -171,7 +166,7 @@ export async function walkSetupCeremony(page, check, snap) {
   );
   check(
     (await count(page, "button", "Save on this device")) === 1 &&
-      !/applied · saved on this device/.test(cards),
+      !/Saved on this device/.test(cards),
     "a purpose is a preview: nothing is applied until it is saved (ADR 0130 consent)",
   );
 

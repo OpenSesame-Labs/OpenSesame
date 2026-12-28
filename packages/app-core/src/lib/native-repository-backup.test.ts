@@ -1,5 +1,10 @@
 import { createItem } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
+import {
+  DEVICE_CONNECTOR_KEYS,
+  readDeviceRows,
+} from "./device-connector-records.js";
+import { kvFileName, kvFlush, kvForgetFiles, kvHydrate } from "./kv.js";
 import { configureNativeApiConnector } from "./native-api-connectors.js";
 import { openNativeBitbucketBackup } from "./native-bitbucket-backup.js";
 import * as bitbucket from "./native-bitbucket-backup.test-support.js";
@@ -10,6 +15,9 @@ import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
+import { openNativeGithubBackup } from "./native-github-backup.js";
+import * as github from "./native-github-backup.test-support.js";
+import { configureNativeGithubPersonal } from "./native-github-personal.js";
 import { openNativeGitlabBackup } from "./native-gitlab-backup.js";
 import * as gitlab from "./native-gitlab-backup.test-support.js";
 import { repositoryBackup } from "./native-repository-backup.test-support.js";
@@ -289,5 +297,96 @@ describe("Codeberg", () => {
     ).rejects.toMatchObject({ code: "not-found" });
     expect(state.files.size).toBe(1);
     expect(state.requests.at(-1)?.url).toMatch(/\?ref=f{40}$/);
+  });
+});
+describe("GitHub", () => {
+  const token = github.githubBackupToken;
+  const repository = repositoryBackup({
+    name: "GitHub",
+    fixture: github.nativeGithubBackupFixture,
+    connect: openNativeGithubBackup,
+    target: github.githubBackupTarget,
+    token,
+    corruptions: contentErrors,
+    statuses,
+    async edit(fixture) {
+      await configureNativeGithubPersonal(
+        {
+          ...fixture.draft,
+          ...editFields(fixture.saved, fixture.saved.revision),
+        },
+        fixture.transport,
+      );
+    },
+  });
+  contentsContract(
+    repository,
+    github.gitBlob,
+    "/git/ref/heads/backup/encrypted",
+    "PUT",
+  );
+  const { current, open } = repository;
+  const parameters = {
+    backup_owner: "octocat",
+    backup_repo: "sealed-vault",
+    backup_branch: "backup/encrypted",
+  };
+  function setTarget(target: typeof parameters) {
+    const {
+      draft,
+      saved: { connectionId, revision },
+      transport,
+    } = current();
+    return configureNativeGithubPersonal(
+      { ...draft, connectionId, revision, parameters: target },
+      transport,
+    );
+  }
+  it("verifies and durably preserves an explicit target while ending its prior backup owner", async () => {
+    const fixture = current();
+    const prior = await open();
+    const updated = await setTarget(parameters);
+    expect(updated.configuration.parameters).toEqual(parameters);
+    expect(prior.session.signal?.aborted).toBe(true);
+    expect(fixture.state.requests.at(-1)?.url).toBe(
+      "/repos/octocat/sealed-vault/git/ref/heads/backup/encrypted",
+    );
+    expect(updated.grants[0]?.permissionState).toBe("provider-managed");
+    await kvFlush();
+    kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
+    await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+    expect(
+      readNativeConnector(updated.connectionId)?.configuration.parameters,
+    ).toEqual(parameters);
+    expect(JSON.stringify(readDeviceRows())).not.toContain(token);
+    expect([...fixture.local.files.values()].join()).not.toContain(token);
+  });
+  type InvalidTarget = Record<string, string>;
+  const invalidTargets: InvalidTarget[] = [
+    { backup_owner: "octocat" },
+    { ...parameters, backup_branch: "../bad" },
+    { endpoint: "https://foreign.example" },
+  ];
+  it.each(invalidTargets)(
+    "refuses invalid target parameters before HTTP: %o",
+    async (parameters) => {
+      const fixture = current();
+      const count = fixture.state.requests.length;
+      await expect(
+        configureNativeGithubPersonal(
+          { ...fixture.draft, parameters },
+          fixture.transport,
+        ),
+      ).rejects.toThrow();
+      expect(fixture.state.requests).toHaveLength(count);
+    },
+  );
+  it("does not save a nonexistent branch or discard the existing configured binding", async () => {
+    const fixture = current();
+    const previous = readNativeConnector(fixture.saved.connectionId);
+    await expect(
+      setTarget({ ...parameters, backup_branch: "missing" }),
+    ).rejects.toThrow();
+    expect(readNativeConnector(fixture.saved.connectionId)).toEqual(previous);
   });
 });

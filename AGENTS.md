@@ -6,6 +6,12 @@ Agent context for OpenSesame. This file is the canonical entry point for any cod
 
 Start every goal in an isolated worktree branched from `origin/main`, fan independent slices out separately, and ship them as stacked pull requests that squash-merge into `origin/main` once the required checks are green. Summary in §9; full procedure in [shipping](docs/contributing/shipping.md).
 
+## Write for the person using the screen
+
+Before changing UI, name the audience and the action they need to take. Follow [Plain language](DESIGN.md#plain-language) on every surface, including errors, accessibility labels and tutorials. Default to one clear action and at most one short explanation. Keep consequences visible before consent.
+
+Before handoff, run `npm run lint:design` and inspect the whole rendered flow at phone width, including failure states. Read the labels aloud. Remove repeated instructions, translate internal terms into the next action and move optional detail to Help. Fix the source, add a rendered regression test for the failure you found and recheck. Never raise a limit, shrink text or hide a warning to pass.
+
 ## No legacy support before v1
 
 Until OpenSesame ships v1, support only the current contract. Never add or preserve a retired behavior when changing a flow. This rule covers production code, tests, fixtures, examples, documentation and agent memory. Reject compatibility aliases, shims, dual readers or writers, old-format migrations and fallbacks to retired behavior.

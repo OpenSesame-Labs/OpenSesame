@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NativeConnectorRecovery } from "./NativeConnectorRecovery.js";
-import { nativeVerified } from "./native-connector-ui-values.js";
 import type { NativeConnectorController } from "./native-connector-ui.js";
 import {
   nativeUiController,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
+import { nativeVerified } from "./native-connector-ui-values.js";
 
 afterEach(cleanup);
 
@@ -175,7 +175,7 @@ it("refuses confirmation while the driver's operation deadline is still live", a
   expect(controller.confirmRevocation).not.toHaveBeenCalled();
   expect(
     screen.getByRole("img", {
-      name: /This provider authorization requires recovery before confirmation/,
+      name: /Follow the guide and retry cleanup before confirming/,
     }),
   ).toBeTruthy();
   expect(nativeVerified(view)).toBe(false);

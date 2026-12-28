@@ -37,7 +37,7 @@ export function VaultReminderBanner({
       ]);
       onFlash({
         tone: "ok",
-        text: `Connection saved. Added a vault reminder for ${offer.provider.displayName}. The credential itself is not stored in the vault.`,
+        text: `Added a reminder for ${offer.provider.displayName}. Your vault stores only a link.`,
       });
       onDismiss();
     } catch (error) {
@@ -51,8 +51,8 @@ export function VaultReminderBanner({
     <output className="note note--ok">
       <IconCheck />
       <span>
-        Saved {offer.provider.displayName}. Add a vault reminder that points at
-        the ConnectionRef — not the token?
+        Saved {offer.provider.displayName}. Add a link to your vault? Your
+        sign-in details stay separate.
       </span>
       <button
         type="button"
