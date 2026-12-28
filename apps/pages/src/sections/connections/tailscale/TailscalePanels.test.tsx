@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
@@ -12,13 +13,11 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
-import {
-  deferred,
-  runtimePassword,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { deferred } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { tailscaleNodeAuthorization } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
-import { enrollTotp } from "@opensesame/app-core/lib/vault/store-totp.fixture.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { enrollTotp } from "@opensesame/app-core/lib/vault/store-totp.fixture.js";
 import {
   act,
   cleanup,
@@ -38,6 +37,7 @@ import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { TailscalePanels } from "./TailscalePanels.js";
 import { tailscaleAppDependencies as oauth } from "./tailscale-dependencies.js";
+
 let fixture: Awaited<ReturnType<typeof statusFixture>>;
 const catalog = catalogProvider("tailscale");
 if (!catalog) throw new Error("Missing Tailscale provider");
@@ -272,7 +272,7 @@ it("withdraws readiness on the actual vault lock and restores it after owner unl
   act(() => vaultStore.lock());
   expect(button().hasAttribute("disabled")).toBe(true);
   await act(async () => {
-    await vaultStore.unlock(runtimePassword);
+    await vaultStore.unlockWithPasskey();
   });
   await ready();
 });
@@ -290,7 +290,7 @@ it("keeps actual second-step unlock pending", async () => {
   if (!selfId) throw new Error("Missing real self authenticator");
   await vaultStore.trashItem(selfId);
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(vaultStore.getSnapshot().awaitingSecondStep).toBe(true);
   primary();
   expect(button().hasAttribute("disabled")).toBe(true);
@@ -320,7 +320,7 @@ it.each(["success", "failure"])(
     await act(async () => {
       await setActiveProject(project.id);
       vaultStore.loadActiveProjectScope();
-      await vaultStore.create(runtimePassword);
+      await sealTestVault(vaultStore);
     });
     expect(vaultStore.getSnapshot().tomb).not.toBe(previous);
     await act(async () => {
