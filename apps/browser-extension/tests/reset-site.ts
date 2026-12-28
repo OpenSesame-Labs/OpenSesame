@@ -52,6 +52,93 @@ export async function resetSite(id: number, mark?: (event: string) => void) {
     return `<!DOCTYPE html><html lang="en"><body><main><h1>${title}</h1><form method="post"><input type="hidden" name="nonce" value="${nonce}">${extra}${layout === 3 ? button : ""}${fields.join("")}${layout === 3 ? "" : button}</form></main></body></html>`;
   };
   const nonce = crypto.randomUUID();
+  const changePage = () => {
+    const fields = [
+      input(
+        "new",
+        choose(
+          "New password",
+          "Choose a new password",
+          "Create new password",
+          "New password",
+          "Your new password",
+          "Choose password",
+        ),
+      ),
+    ];
+    if (needCurrent)
+      fields.unshift(
+        input(
+          "current",
+          choose(
+            "Current password",
+            "Old password",
+            "",
+            "Existing password",
+            "",
+            "Your current password",
+          ),
+        ),
+      );
+    if (needConfirm)
+      fields.push(
+        input(
+          "confirm",
+          choose(
+            "Confirm new password",
+            "",
+            "Repeat password",
+            "Retype new password",
+            "",
+            "Password confirmation",
+          ),
+        ),
+      );
+    return form(
+      fields,
+      "Account security",
+      choose(
+        "Update password",
+        "Save changes",
+        "Reset password",
+        "Change password",
+        "Set new password",
+        "Save new password",
+      ),
+    );
+  };
+  const loginPage = () => {
+    return form(
+      [
+        input(
+          "email",
+          choose(
+            "Email",
+            "Email address",
+            "Username",
+            "Account email",
+            "User name",
+            "Your email",
+          ),
+          family % 2 ? "text" : "email",
+        ),
+        input("password", family % 2 ? "Your password" : "Password"),
+      ],
+      "Welcome back",
+      choose("Sign in", "Log in", "Login", "Sign-in", "Sign me in", "Sign in"),
+    );
+  };
+  const change = (data: URLSearchParams) => {
+    submissions++;
+    const next = data.get("new");
+    if (
+      next &&
+      next.length >= 12 &&
+      (!needCurrent || data.get("current") === current) &&
+      (!needConfirm || data.get("confirm") === next)
+    )
+      current = next;
+  };
   const site = createServer(async (req, res) => {
     if (req.url === "/change" || req.url === "/login")
       mark?.(`${req.method}${req.url}`);
@@ -64,104 +151,12 @@ export async function resetSite(id: number, mark?: (event: string) => void) {
     if (req.method === "POST" && data.get("nonce") !== nonce)
       return res.writeHead(400).end();
     if (req.url === "/change") {
-      if (req.method === "GET") {
-        const fields = [
-          input(
-            "new",
-            choose(
-              "New password",
-              "Choose a new password",
-              "Create new password",
-              "New password",
-              "Your new password",
-              "Choose password",
-            ),
-          ),
-        ];
-        if (needCurrent)
-          fields.unshift(
-            input(
-              "current",
-              choose(
-                "Current password",
-                "Old password",
-                "",
-                "Existing password",
-                "",
-                "Your current password",
-              ),
-            ),
-          );
-        if (needConfirm)
-          fields.push(
-            input(
-              "confirm",
-              choose(
-                "Confirm new password",
-                "",
-                "Repeat password",
-                "Retype new password",
-                "",
-                "Password confirmation",
-              ),
-            ),
-          );
-        return res.end(
-          form(
-            fields,
-            "Account security",
-            choose(
-              "Update password",
-              "Save changes",
-              "Reset password",
-              "Change password",
-              "Set new password",
-              "Save new password",
-            ),
-          ),
-        );
-      }
-      submissions++;
-      const next = data.get("new");
-      if (
-        next &&
-        next.length >= 12 &&
-        (!needCurrent || data.get("current") === current) &&
-        (!needConfirm || data.get("confirm") === next)
-      )
-        current = next;
+      if (req.method === "GET") return res.end(changePage());
+      change(data);
       return res.end("Done");
     }
     if (req.url === "/login") {
-      if (req.method === "GET")
-        return res.end(
-          form(
-            [
-              input(
-                "email",
-                choose(
-                  "Email",
-                  "Email address",
-                  "Username",
-                  "Account email",
-                  "User name",
-                  "Your email",
-                ),
-                family % 2 ? "text" : "email",
-              ),
-              input("password", family % 2 ? "Your password" : "Password"),
-            ],
-            "Welcome back",
-            choose(
-              "Sign in",
-              "Log in",
-              "Login",
-              "Sign-in",
-              "Sign me in",
-              "Sign in",
-            ),
-          ),
-        );
+      if (req.method === "GET") return res.end(loginPage());
       attempts++;
       if (
         data.get("email") === "person@example.test" &&

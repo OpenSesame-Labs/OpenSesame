@@ -1,5 +1,21 @@
 import { createServer } from "node:http";
 import { listen, resetSite } from "./reset-site";
+
+interface StepOutcome {
+  outcome: string;
+  backed_up?: boolean;
+  filled?: string;
+  presence?: string;
+  verified?: string;
+}
+function succeeded(o: StepOutcome) {
+  return !(
+    o.backed_up === false ||
+    (o.outcome === "filled" && o.filled !== "Ok") ||
+    (o.outcome === "presence" && o.presence !== "Present") ||
+    (o.outcome === "verified" && o.verified !== "Works")
+  );
+}
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
@@ -111,13 +127,7 @@ export async function resetFixture(
       case `/api/v1/agent/runs/fixture/steps/${seq}/outcome`: {
         const { outcome: o } = JSON.parse(body);
         mark(`${seq}-${requests[seq]?.step}`);
-        if (
-          o.outcome !== expected[seq] ||
-          o.backed_up === false ||
-          (o.outcome === "filled" && o.filled !== "Ok") ||
-          (o.outcome === "presence" && o.presence !== "Present") ||
-          (o.outcome === "verified" && o.verified !== "Works")
-        )
+        if (o.outcome !== expected[seq] || !succeeded(o))
           failure = `failed ${requests[seq]?.step}`;
         else seq++;
         return send({ status: "settled" });
