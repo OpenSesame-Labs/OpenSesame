@@ -48,7 +48,12 @@ export function pfFormReader(): void {
       form instanceof HTMLFormElement &&
       form.method === "post" &&
       !form.target &&
-      form.action === url &&
+      // Named controls can shadow form.action. Read the browser's resolved
+      // destination directly, including any document base URL.
+      Object.getOwnPropertyDescriptor(
+        HTMLFormElement.prototype,
+        "action",
+      )?.get?.call(form) === url &&
       !document.body.innerText.match(
         /\b(captcha|passkey|one.time code|verification code)\b/i,
       )
@@ -172,6 +177,14 @@ export function pfStandard(
       !holds((input) => (input.type === "password" ? candidate : username))
     )
       return "stop";
+    if (task === "login") {
+      // A symbol on this isolated-world wrapper cannot mark a replacement
+      // form, even if it uses identical markup. Never persist page content.
+      Object.defineProperty(el, Symbol.for("opensesame.pendingLogin"), {
+        configurable: true,
+        value: true,
+      });
+    }
     el.click();
     return "ok";
   };
@@ -232,13 +245,28 @@ export function pfAccount(url: string, username: string) {
         !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
       )
         return false;
+      // A rendered identifier may span inline markup. innerText alone
+      // includes transparent descendants, so require visible fragments.
+      const joined = () =>
+        node.childElementCount > 0 &&
+        node.innerText.trim() === username &&
+        Array.from(node.querySelectorAll("*")).every(
+          (child) =>
+            child instanceof HTMLElement &&
+            child.checkVisibility({
+              checkOpacity: true,
+              checkVisibilityCSS: true,
+            }) &&
+            child.getClientRects().length > 0,
+        );
       const identity =
         node.getAttribute("aria-label")?.trim() === username ||
         Array.from(node.childNodes).some(
           (n) =>
             n.nodeType === Node.TEXT_NODE &&
             n.textContent?.trim().split(/\s+/).includes(username),
-        );
+        ) ||
+        joined();
       return identity && node.getClientRects().length > 0;
     }) &&
     Array.from(document.querySelectorAll("button,a[href]")).some(

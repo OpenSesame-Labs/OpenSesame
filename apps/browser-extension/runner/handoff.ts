@@ -5,24 +5,53 @@ import type { StepPages } from "./ports";
 export function pfHandoff(origin: string) {
   if (window.top !== window || location.origin !== origin) return null;
   const text = document.body.innerText;
+  const secondFactor =
+    /two[ -]factor|second factor|two[ -]step verification|approve (?:this |the )?sign.in.{0,80}check your (?:phone|authenticator)/is.test(
+      text,
+    );
+  // A provider link on the submitted form is not a new prompt. Wait
+  // without offering a handoff while that exact submitter remains visible.
   if (
-    document.querySelector('input[autocomplete~="one-time-code"]') ||
-    /verification code|approve (?:this |the )?(?:sign.in|request)|check your (?:phone|authenticator)|two.factor|código de verificación|code de vérification/i.test(
+    !secondFactor &&
+    !document.querySelector(
+      'input[autocomplete~="one-time-code"],input[autocomplete~="webauthn"],[role="alert"]:not(:empty)',
+    ) &&
+    !/verification code|código de verificación|code de vérification|passkey|security key|clé de sécurité|llave de seguridad/i.test(
+      text,
+    ) &&
+    Array.from(document.querySelectorAll("button")).some(
+      (button) =>
+        Object.hasOwn(button, Symbol.for("opensesame.pendingLogin")) &&
+        button.form?.querySelector('input[type="password"]') &&
+        button.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }),
+    )
+  )
+    return null;
+  // Alternate login paths cannot attest to the password, even when
+  // the page offers a second factor alongside them.
+  if (
+    /single sign.on|(?:sign in|log in|continue) with (?:google|apple|microsoft|github)|company login|\bSSO\b|magic link|passwordless/i.test(
       text,
     )
   )
-    return "verification";
+    return "provider";
   if (
     document.querySelector('input[autocomplete~="webauthn"]') ||
     /passkey|security key|clé de sécurité|llave de seguridad/i.test(text)
   )
     return "authenticator";
+  if (secondFactor) return "verification";
+  // A generic code prompt may itself be a passwordless sign-in.
   if (
-    /single sign.on|sign in with (?:google|apple|microsoft)|company login|\bSSO\b|magic link|passwordless/i.test(
-      text,
-    )
+    document.querySelector('input[autocomplete~="one-time-code"]') ||
+    /verification code|código de verificación|code de vérification/i.test(text)
   )
     return "provider";
+  // A password field alone can still belong to the submitted document.
+  // Keep polling without focusing the tab or repeating the submission.
   return null;
 }
 
@@ -43,7 +72,9 @@ export async function awaitAccount(
     const ok = await pages.account?.(url, user).catch(() => false);
     if (ok && seen) return active();
     seen = !!ok;
-    if (!ok && !handed && (await pages.handoff?.().catch(() => false))) {
+    const step = !ok && (await pages.handoff?.().catch(() => null));
+    if (step && step !== "verification") return false;
+    if (step && !handed) {
       if (!(await active())) return false;
       handed = true;
       end = start + 45000;
