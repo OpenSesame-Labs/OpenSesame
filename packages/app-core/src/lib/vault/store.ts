@@ -236,17 +236,12 @@ export class VaultStore {
   #primaryApi = createStorePrimaryApi(() => this.#passkeyUnlockHost());
   #credentialApi = createStoreCredentialApi({
     context: () => this.#protectionOperation().context,
-    header: () => this.#header,
     raw: () => this.#requireRaw(),
     unlockedHeader: () => this.#requireUnlocked().header,
     allowMutation: () => {
       if (this.#retiredSynthetic) this.#requireGenuineSession();
     },
-    allowCreation: () => this.#requireEmptyVault(),
-    tomb: () => this.#scope.tomb,
     publishHeader: (header, check) => this.#persistHeader(header, check),
-    publishNew: (header, key, raw, check) =>
-      this.#persistNewVault(header, key, raw, check),
   });
 
   #secondStepApi = createStoreSecondStepApi({

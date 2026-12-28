@@ -32,6 +32,9 @@ export async function carryForkUnlockedIntoActiveScope(input: {
   if (input.ephemeral || isGuestVaultId(input.scope.tomb)) {
     throw new Error("A guest vault cannot share its key with another vault.");
   }
+  const { unlocks, wrap } = input.header;
+  if (!unlocks?.passkey || unlocks.pin || wrap)
+    throw new Error("Only a passkey-protected vault can share its key.");
   const { assertCompartmentSwitchAllowed } = await import(
     "../duress/store/compartment-guard.js"
   );
@@ -47,12 +50,9 @@ export async function carryForkUnlockedIntoActiveScope(input: {
   unlockTomb(nextScope.tomb, input.vaultKey);
   const header: VaultHeader = {
     v: 1,
+    unlocks: { ...unlocks },
     createdAt: new Date().toISOString(),
   };
-  if (input.header.kdf) header.kdf = input.header.kdf;
-  if (input.header.wrap) header.wrap = input.header.wrap;
-  if (input.header.unlocks) header.unlocks = { ...input.header.unlocks };
-  if (input.header.hint) header.hint = input.header.hint;
   input.assignHeader(header);
   input.assignBody();
   input.clearPendingVaultKey();
