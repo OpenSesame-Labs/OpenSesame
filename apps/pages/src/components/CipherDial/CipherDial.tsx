@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { useArtworkReady } from "../../lib/use-artwork-ready.js";
 import { RING_KEYS, T_CLICK_MS } from "./constants.js";
 import type { DialLayout } from "./layout-types.js";
 import { alignRings } from "./ring-motion.js";
@@ -18,7 +19,12 @@ export type CipherDialProps = {
   onSplitX?: (x: number) => void;
 };
 
-export function CipherDial({
+export function CipherDial(props: CipherDialProps) {
+  const ready = useArtworkReady();
+  return ready || props.phase !== "idle" ? <Dial {...props} /> : null;
+}
+
+function Dial({
   paneRef,
   cardRef,
   notesRef,
