@@ -72,6 +72,7 @@ test("native controls reject stale fields, unsafe forms and false success pages"
       return window.standardCheck(url, "change");
     }, url);
     expect(unread).toBe("wait");
+    const account = "<p>person@example.test</p><button>Sign out</button>";
     for (const [html, ok] of [
       [account + "<div role=alert>  </div>", true],
       [account + "<div role=alert hidden>Failed</div>", true],

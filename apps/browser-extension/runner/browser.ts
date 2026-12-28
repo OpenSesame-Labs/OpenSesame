@@ -74,6 +74,12 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
         ? inject(pfStandard, [url, task, action], 0)
         : inject(pfStandard, [url, task], 0);
     },
+    handoff: () => inject(pfHandoff, [origin], 0),
+    async focusForUser() {
+      const current = await browser.tabs.get(tabId);
+      if (!current.incognito || !(await onOrigin())) return;
+      await browser.windows.update(current.windowId, { focused: true });
+    },
     account: (url, username) => inject(pfAccount, [url, username], 0),
     async navigate(url) {
       const done = await loaded(tabId, LOAD_MS, async () => {

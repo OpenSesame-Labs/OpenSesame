@@ -81,6 +81,7 @@ export function pfFormReader(): void {
     label.length <= 200;
   const visible = (field: Control) =>
     field.getClientRects().length > 0 &&
+    field.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
     getComputedStyle(field).visibility === "visible" &&
     !field.closest("[inert],[hidden],[aria-hidden=true]");
   const expected = (field: Control, task: FormTask) => {
@@ -182,9 +183,31 @@ export function pfStandard(
     )?.set;
     if (!setter) return "stop";
     setter.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        composed: true,
+        inputType: "insertText",
+      }),
+    );
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return el.value === value ? "ok" : "stop";
+  };
+  // Use the rendered layout in the same isolated document as the write.
+  // An overlay or a clipped control is a reason to stop. No screenshot or
+  // pixels from another tab ever leave the page.
+  const reachable = (el: Control) => {
+    el.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "instant",
+    });
+    const rect = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+    return !!hit && el.contains(hit) && el.isConnected && el.form === form;
   };
   const el = nodes[action.index];
   if (
@@ -195,6 +218,7 @@ export function pfStandard(
     return "stop";
   if (action.type === "check")
     return task === "change" && holds(() => action.value) ? "ok" : "stop";
+  if (!reachable(el)) return "stop";
   if (action.type === "click")
     return click(el, action.candidate, action.username);
   return fill(el, action.value);
