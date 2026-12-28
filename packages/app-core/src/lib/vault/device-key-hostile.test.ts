@@ -6,7 +6,6 @@
  * backup's identity and the vault had done nothing yet.
  */
 
-/** @vitest-environment jsdom */
 import type { JsonObject } from "@opensesame/os-domain";
 import { createItem, deviceKeyField } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,9 +20,10 @@ import {
   onDevice,
 } from "../tailnet-sync/devices.fixture.js";
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
+/** @vitest-environment jsdom */
+import { backupKey, sealTestVault } from "./passkey.test-support.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 
-const PASSWORD = "correct horse battery staple";
 const TOMB = "personal";
 const carrier = { ...deviceKeyCarrier };
 
@@ -48,7 +48,8 @@ const principalOf = (on: Device) =>
   acting(on, async () => (await readDeviceIdentityKey(TOMB))?.principalId);
 
 /** The person comes back to the vault. */
-const reopen = (on: Device) => acting(on, () => on.store.unlock(PASSWORD));
+const reopen = (on: Device) =>
+  acting(on, async () => on.store.unlockWithPasskey());
 
 /**
  * The victim: a member vault, with content or without, that has connected, so
@@ -57,7 +58,7 @@ const reopen = (on: Device) => acting(on, () => on.store.unlock(PASSWORD));
 async function victim(withContent: boolean) {
   const on = device("victim");
   await acting(on, async () => {
-    await on.store.create(PASSWORD);
+    await sealTestVault(on.store);
     if (withContent) await on.store.saveItem(createItem("note", "Mine"));
     const { ensureDeviceIdentityKey } = await import(
       "../device-identity-key.js"
@@ -84,7 +85,7 @@ async function hostileBackup(claimed: string | undefined): Promise<Hostile> {
   const on = device("attacker");
   const theirs = await genuineRecord(1);
   const text = await acting(on, async () => {
-    await on.store.create(PASSWORD);
+    await sealTestVault(on.store);
     await bodyPortOf(on.store).mutate((body) => {
       body.deviceIdentityKey = deviceKeyField(theirs);
     });
@@ -120,8 +121,12 @@ describe("a hostile backup into a member's vault", () => {
       const hostile = await hostileBackup(copies ? createdAt : undefined);
       await reopen(on);
       for (const options of [{}, { adoptIdentity: true }]) {
-        await acting(on, () =>
-          on.store.importSealed(hostile.text, PASSWORD, options),
+        await acting(on, async () =>
+          on.store.importSealed(
+            hostile.text,
+            await backupKey(hostile.text),
+            options,
+          ),
         );
         expect(await principalOf(on)).toBe(principal);
         expect(principal).not.toBe(hostile.theirs);
@@ -140,7 +145,9 @@ describe("a hostile backup into a fresh vault", () => {
     const { on, createdAt, principal } = await victim(false);
     const hostile = await hostileBackup(createdAt);
     await reopen(on);
-    await acting(on, () => on.store.importSealed(hostile.text, PASSWORD));
+    await acting(on, async () =>
+      on.store.importSealed(hostile.text, await backupKey(hostile.text)),
+    );
     expect(await principalOf(on)).toBe(principal);
     expect(listNotices()).toEqual([]);
   });
@@ -149,8 +156,10 @@ describe("a hostile backup into a fresh vault", () => {
     const { on, createdAt, principal } = await victim(false);
     const hostile = await hostileBackup(createdAt);
     await reopen(on);
-    await acting(on, () =>
-      on.store.importSealed(hostile.text, PASSWORD, { adoptIdentity: true }),
+    await acting(on, async () =>
+      on.store.importSealed(hostile.text, await backupKey(hostile.text), {
+        adoptIdentity: true,
+      }),
     );
     expect(await principalOf(on)).toBe(hostile.theirs);
     expect(hostile.theirs).not.toBe(principal);

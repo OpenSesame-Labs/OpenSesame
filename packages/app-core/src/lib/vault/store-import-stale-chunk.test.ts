@@ -8,8 +8,7 @@
  * that reports failure.
  */
 
-/** @vitest-environment jsdom */
-import { WrongPasswordError, createItem } from "@opensesame/vault-core";
+import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { STALE_BUILD, isChunkLoadFailure } from "../chunk-load.js";
@@ -27,9 +26,11 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
+/** @vitest-environment jsdom */
+import { backupKey, sealTestVault } from "./passkey.test-support.js";
+import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 import { storeImportSeams } from "./store-import.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
 const SOURCE_PIN = "48291037";
 const TARGET_PIN = "13579246";
@@ -61,10 +62,11 @@ async function settle(store: VaultStore): Promise<void> {
   await vfsFlush();
 }
 
-/** A PIN-sealed backup holding one note, as the Export key writes it. */
-async function pinBackup(): Promise<string> {
+/** A passkey-sealed backup holding one note, as the Export key writes it. */
+async function passkeyBackup(): Promise<string> {
   const source = new VaultStore();
-  await source.createWithPin(SOURCE_PIN);
+  await sealTestVault(source);
+  await source.enrollPin(SOURCE_PIN);
   await source.saveItem(createItem("note", "Canary"));
   await settle(source);
   const { header, tomb } = source.getSnapshot();
@@ -81,7 +83,8 @@ async function pinBackup(): Promise<string> {
 
 async function freshVault(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.createWithPin(TARGET_PIN);
+  await sealTestVault(store);
+  await store.enrollPin(TARGET_PIN);
   installDeviceKeyCarrier(() => bodyPortOf(store));
   return store;
 }
@@ -101,12 +104,14 @@ afterEach(async () => {
   clearNotices();
 });
 
-describe("restoring a PIN backup", () => {
-  it("opens it with its own PIN and brings its items in", async () => {
-    const backup = await pinBackup();
+describe("restoring a passkey backup", () => {
+  it("opens it with its own passkey and brings its items in", async () => {
+    const backup = await passkeyBackup();
     const target = await freshVault();
 
-    await expect(target.importSealed(backup, SOURCE_PIN)).resolves.toBe(1);
+    await expect(
+      target.importSealed(backup, await backupKey(backup)),
+    ).resolves.toBe(1);
 
     expect(target.getSnapshot().items.map((item) => item.name)).toEqual([
       "Canary",
@@ -114,12 +119,12 @@ describe("restoring a PIN backup", () => {
   });
 
   it("refuses a PIN that is well formed but not the backup's, and writes nothing", async () => {
-    const backup = await pinBackup();
+    const backup = await passkeyBackup();
     const target = await freshVault();
 
     // The target's own PIN is a real PIN; it simply is not this backup's.
     await expect(target.importSealed(backup, TARGET_PIN)).rejects.toThrow(
-      WrongPasswordError,
+      /passkey/,
     );
 
     expect(target.getSnapshot().items).toEqual([]);
@@ -128,12 +133,12 @@ describe("restoring a PIN backup", () => {
 
 describe("a chunk that cannot load before the restore has written", () => {
   it("stops a restore that takes the identity, with the vault as it was", async () => {
-    const backup = await pinBackup();
+    const backup = await passkeyBackup();
     const target = await freshVault();
     storeImportSeams.trust = unreachable;
 
     await expect(
-      target.importSealed(backup, SOURCE_PIN, TAKE),
+      target.importSealed(backup, await backupKey(backup), TAKE),
     ).rejects.toSatisfy(isChunkLoadFailure);
 
     expect(target.getSnapshot().items).toEqual([]);
@@ -141,23 +146,25 @@ describe("a chunk that cannot load before the restore has written", () => {
   });
 
   it("is retried whole once the page is current", async () => {
-    const backup = await pinBackup();
+    const backup = await passkeyBackup();
     const target = await freshVault();
     storeImportSeams.trust = unreachable;
-    await target.importSealed(backup, SOURCE_PIN, TAKE).catch(() => undefined);
+    await target
+      .importSealed(backup, await backupKey(backup), TAKE)
+      .catch(() => undefined);
 
     Object.assign(storeImportSeams, seams);
 
-    await expect(target.importSealed(backup, SOURCE_PIN, TAKE)).resolves.toBe(
-      1,
-    );
+    await expect(
+      target.importSealed(backup, await backupKey(backup), TAKE),
+    ).resolves.toBe(1);
     expect(target.getSnapshot().items.map((item) => item.name)).toEqual([
       "Canary",
     ]);
   });
 
   it("does not touch a restore that never asks for the identity", async () => {
-    const backup = await pinBackup();
+    const backup = await passkeyBackup();
     const target = await freshVault();
     Object.assign(storeImportSeams, {
       trust: unreachable,
@@ -165,7 +172,9 @@ describe("a chunk that cannot load before the restore has written", () => {
       carry: unreachable,
     });
 
-    await expect(target.importSealed(backup, SOURCE_PIN)).resolves.toBe(1);
+    await expect(
+      target.importSealed(backup, await backupKey(backup)),
+    ).resolves.toBe(1);
     expect(target.getSnapshot().items.map((item) => item.name)).toEqual([
       "Canary",
     ]);
@@ -174,15 +183,15 @@ describe("a chunk that cannot load before the restore has written", () => {
 
 describe("a chunk that cannot load after the restore has written", () => {
   it("still reports the restore it made, and says what it could not", async () => {
-    const backup = await pinBackup();
+    const backup = await passkeyBackup();
     const target = await freshVault();
     // The backup carries no identity key, so this restore mints one and tells
     // the person so: the notice is the part that cannot load.
     storeImportSeams.carry = unreachable;
 
-    await expect(target.importSealed(backup, SOURCE_PIN, TAKE)).resolves.toBe(
-      1,
-    );
+    await expect(
+      target.importSealed(backup, await backupKey(backup), TAKE),
+    ).resolves.toBe(1);
 
     expect(target.getSnapshot().items.map((item) => item.name)).toEqual([
       "Canary",
