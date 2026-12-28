@@ -20,6 +20,7 @@ export function useUnlockFormFocus(args: {
   pinRef: RefObject<HTMLInputElement | null>;
   passwordRef: RefObject<HTMLInputElement | null>;
   protectorRef: RefObject<HTMLInputElement | null>;
+  backRef?: RefObject<HTMLButtonElement | null>;
   goRef: RefObject<HTMLButtonElement | null>;
   formRef: RefObject<HTMLFormElement | null>;
 }): PendingFocus {
@@ -32,6 +33,7 @@ export function useUnlockFormFocus(args: {
     awaitingPasskeyDuressCode = false,
     guestKeyless,
     activeMethod,
+    backRef,
     status,
     totpRef,
     pinRef,
@@ -50,13 +52,18 @@ export function useUnlockFormFocus(args: {
       activeMethod === "passkey" ||
       activeMethod === "agePasskey"
     ) {
-      if (!landFocus(goRef.current)) landFocus(firstControl(formRef.current));
+      if (
+        !landFocus(goRef.current) &&
+        !landFocus(firstControl(formRef.current))
+      )
+        landFocus(backRef?.current);
     } else if (activeMethod === "pin") landFocus(pinRef.current);
     else if (activeMethod === "recovery" || activeMethod === "age")
       landFocus(protectorRef.current);
     else landFocus(passwordRef.current);
   }, [
     activeMethod,
+    backRef,
     awaitingSecondStep,
     awaitingPasskeyDuressCode,
     guestKeyless,
