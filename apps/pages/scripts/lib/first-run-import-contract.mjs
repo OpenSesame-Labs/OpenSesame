@@ -20,10 +20,12 @@ import {
   openNewSecret,
   sealLocalOnly,
   unlockWithPasskey,
+  unlockWithPin,
   waitOpen,
 } from "./pages-journey.mjs";
 import { expect } from "./patient-expect.mjs";
 import { toTheList } from "./phone-vault.mjs";
+import { seedPinVault } from "./seeded-vault.mjs";
 
 /** A second PIN, so a restore that "worked" could not be the same key twice. */
 const TARGET_PIN = "13579246";
@@ -34,8 +36,9 @@ const WRONG_PIN_MESSAGE = "That credential did not unlock the vault.";
 /** A backup the Export key writes, from a vault sealed with `PIN`. */
 async function exportBackup(h, browser, ORIGIN, BASE, out) {
   const { page, context } = await h.newPage(browser);
+  await seedPinVault(context, ORIGIN, PIN);
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await sealAt(page, PIN);
+  await unlockWithPin(page);
   await openNewSecret(page);
   await save(page, CANARY.name, CANARY.secret);
   await page.getByRole("button", { name: "Export" }).first().click();
@@ -80,16 +83,6 @@ async function chooseFile(page, check, file, what) {
     (await page.getByRole("button", { name: "Sign in instead" }).count()) === 0,
     `${what}: a vault with a file waiting is sealed here, not signed in to`,
   );
-}
-
-async function sealAt(page, pin) {
-  await page.getByRole("button", { name: "Choose a passkey device" }).click();
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(pin);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
-  await waitOpen(page);
-  await remindMeLater(page);
 }
 
 const importSheet = (page) =>
