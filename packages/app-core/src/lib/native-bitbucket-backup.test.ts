@@ -1,5 +1,4 @@
-import { createItem } from "@opensesame/vault-core";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import { kvFlush } from "./kv.js";
 import { configureNativeApiConnector } from "./native-api-connectors.js";
@@ -13,57 +12,39 @@ import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
-import { verifyRestore } from "./native-repository-backup.test-support.js";
-import { setActiveProject } from "./projects.js";
 import {
-  type SecretBackendBackupHandle,
-  backUpVaultToSecretBackend,
-} from "./secret-backends/backup-transfer.js";
+  repositoryBackup,
+  verifyRestore,
+} from "./native-repository-backup.test-support.js";
+import { backUpVaultToSecretBackend } from "./secret-backends/backup-transfer.js";
 import { vaultStore } from "./vault/store.js";
 
-let fixture: Awaited<ReturnType<typeof nativeBitbucketBackupFixture>>;
-const handles: SecretBackendBackupHandle[] = [];
-const tasks: Promise<unknown>[] = [];
-beforeEach(async () => {
-  fixture = await nativeBitbucketBackupFixture();
+const { current, open, prepared } = repositoryBackup({
+  name: "Bitbucket",
+  fixture: nativeBitbucketBackupFixture,
+  connect: openNativeBitbucketBackup,
+  target: bitbucketBackupTarget,
+  token: bitbucketBackupToken,
+  corruptions: ["path", "size", "ciphertext", "large", "ref", "link"],
+  statuses: [400, 401, 403, 404, 409, 422, 429, 500],
+  async edit(fixture) {
+    fixture.state.hold = "";
+    await configureNativeApiConnector(
+      {
+        ...fixture.draft,
+        connectionId: fixture.saved.connectionId,
+        revision: readNativeConnector(fixture.saved.connectionId)?.revision,
+        displayName: "Changed backup token connection",
+      },
+      fixture.transport,
+    );
+  },
 });
-afterEach(async () => {
-  for (const open of handles.splice(0))
-    await open.backend.disconnect(open.session);
-  await Promise.allSettled(tasks.splice(0));
-  vi.restoreAllMocks();
-  await setActiveProject("personal");
-  await fixture.close();
-});
-async function open() {
-  const handle = await openNativeBitbucketBackup(
-    fixture.saved.connectionId,
-    bitbucketBackupTarget,
-    {
-      vault: vaultStore,
-      transport: fixture.transport,
-      signal: fixture.action.signal,
-    },
-  );
-  handles.push(handle);
-  return handle;
-}
-async function prepared() {
-  const entry = createItem("secret", "Bitbucket source only");
-  entry.value = "bitbucket-native-encrypted-vault-canary";
-  await vaultStore.saveItem(entry);
-  const handle = await open();
-  const backup = await backUpVaultToSecretBackend(
-    handle,
-    "Native Bitbucket backup",
-  );
-  const stored = await handle.backend.getItem(backup.id, handle.session);
-  return { entry, handle, backup, stored };
-}
 function createInput(notes: string) {
   return { name: "Encrypted vault", kind: "note" as const, notes, secret: "" };
 }
 it("uses actual Contents/ref TLS requests and independently decrypts ciphertext, then restores into a separate passkey vault", async () => {
+  const fixture = current();
   await vaultStore.enrollPin("83619472");
   const { entry, handle, backup, stored } = await prepared();
   const blob = fixture.state.files.get(backup.id);
@@ -95,6 +76,7 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
   ).toBe("api-key");
 });
 it("performs documented branch-parent CAS updates and rejects stale heads, concurrent409 and create collisions", async () => {
+  const fixture = current();
   const { handle, backup, stored } = await prepared();
   const update = handle.backend.updateItem;
   if (!update) throw new Error("Missing native CAS update");
@@ -135,6 +117,7 @@ it("performs documented branch-parent CAS updates and rejects stale heads, concu
   ).toBe(stored.fields?.commit);
 });
 it("rejects an invalid Source API201 commit reply", async () => {
+  const fixture = current();
   const handle = await open();
   fixture.state.corrupt = "write";
   await expect(
@@ -143,6 +126,7 @@ it("rejects an invalid Source API201 commit reply", async () => {
   expect(fixture.state.files.size).toBe(1);
 });
 it("reads the immutable write receipt and refuses success when common-consumer verification sees replaced ciphertext", async () => {
+  const fixture = current();
   const handle = await open();
   fixture.state.afterWriteRace = true;
   await expect(
@@ -158,111 +142,11 @@ it("reads the immutable write receipt and refuses success when common-consumer v
   expect(reads[0]?.url).not.toContain(fixture.state.head);
   expect(reads[1]?.url).toContain(fixture.state.head);
 });
-it.each(["path", "size", "ciphertext", "large", "ref", "link"])(
-  "rejects actual malformed %s provider data",
-  async (corrupt) => {
-    const { handle, backup } = await prepared();
-    fixture.state.corrupt = corrupt;
-    await expect(
-      handle.backend.getItem(backup.id, handle.session),
-    ).rejects.toThrow();
-  },
-);
-it.each([400, 401, 403, 404, 409, 422, 429, 500])(
-  "sanitizes actual HTTP %s and invalidates only refused credentials",
-  async (status) => {
-    const handle = await open();
-    fixture.state.deny = status;
-    let message = "";
-    try {
-      await handle.backend.getItem(
-        "opensesame-vault.backup.json",
-        handle.session,
-      );
-    } catch (error) {
-      message = String(error);
-    }
-    expect(message).not.toContain(bitbucketBackupToken);
-    expect(message).not.toBe("");
-    expect(
-      readNativeConnector(fixture.saved.connectionId)?.status === "connected",
-    ).toBe(status !== 401);
-  },
-);
-it.each(["provider", "action", "vault", "edit", "disconnect"] as const)(
-  "drains actual held I/O when %s authority ends",
-  async (withdrawal) => {
-    const handle = await open();
-    fixture.state.hold = "GET";
-    const pending = handle.backend.getItem(
-      "opensesame-vault.backup.json",
-      handle.session,
-    );
-    tasks.push(pending);
-    const rejected = expect(pending).rejects.toThrow();
-    await expect.poll(() => fixture.state.held).toBeDefined();
-    if (withdrawal === "provider") fixture.provider.abort();
-    if (withdrawal === "action") fixture.action.abort();
-    if (withdrawal === "vault") vaultStore.lock();
-    if (withdrawal === "disconnect")
-      await handle.backend.disconnect(handle.session);
-    if (withdrawal === "edit") {
-      fixture.state.hold = "";
-      await configureNativeApiConnector(
-        {
-          ...fixture.draft,
-          connectionId: fixture.saved.connectionId,
-          revision: readNativeConnector(fixture.saved.connectionId)?.revision,
-          displayName: "Changed backup token connection",
-        },
-        fixture.transport,
-      );
-    }
-    await rejected;
-    await expect.poll(() => fixture.state.held?.premature).toBe(true);
-    const count = fixture.state.requests.length;
-    await expect(
-      handle.backend.getItem("opensesame-vault.backup.json", handle.session),
-    ).rejects.toThrow();
-    expect(fixture.state.requests).toHaveLength(count);
-  },
-);
-it("validates target, session, ciphertext, size and expected SHA before protected writes", async () => {
-  await expect(
-    openNativeBitbucketBackup(
-      fixture.saved.connectionId,
-      { ...bitbucketBackupTarget, branch: "../main" },
-      { vault: vaultStore, transport: fixture.transport },
-    ),
-  ).rejects.toMatchObject({ code: "configuration" });
-  const handle = await open();
-  const count = fixture.state.requests.length;
-  await expect(
-    handle.backend.getItem("../foreign", handle.session),
-  ).rejects.toMatchObject({ code: "configuration" });
-  await expect(
-    handle.backend.getItem("opensesame-vault.backup.json", {
-      ...handle.session,
-    }),
-  ).rejects.toMatchObject({ code: "stale" });
-  const create = handle.backend.createItem;
-  const update = handle.backend.updateItem;
-  if (!create || !update) throw new Error("Missing native backup methods");
-  await expect(
-    create(createInput("plaintext"), handle.session),
-  ).rejects.toMatchObject({ code: "response" });
-  await expect(
-    create(createInput("é".repeat(262145)), handle.session),
-  ).rejects.toMatchObject({ code: "unsupported" });
-  await expect(
-    update("opensesame-vault.backup.json", createInput("{}"), handle.session),
-  ).rejects.toMatchObject({ code: "configuration" });
-  expect(fixture.state.requests).toHaveLength(count);
-});
 
 it.each(["account", "project", "ref"])(
   "refuses changed actual %s identity before backup publication",
   async (corrupt) => {
+    const fixture = current();
     fixture.state.corrupt = corrupt;
     await expect(open()).rejects.toThrow();
     expect(
@@ -271,6 +155,7 @@ it.each(["account", "project", "ref"])(
   },
 );
 it("preserves account-only verification with optional blank backup fields", async () => {
+  const fixture = current();
   const start = fixture.state.requests.length;
   const record = await configureNativeApiConnector(
     { ...fixture.draft, parameters: {} },
