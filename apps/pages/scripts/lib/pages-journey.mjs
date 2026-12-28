@@ -310,13 +310,10 @@ export async function accountTypeOn(page) {
 /** Backup interoperability tests inspect a second, portable wrap. Create the
  * vault with a real passkey first, then add an unlock PIN in Settings. */
 export async function addBackupPin(page, pin) {
-  const from = page.url();
-  await openSessionSection(page, "Settings");
-  await page
-    .getByRole("navigation", { name: "Settings sections", exact: true })
-    .getByRole("link", { name: /^security/i })
-    .first()
-    .click();
+  const from = await page.evaluate(
+    () => performance.getEntriesByType("navigation")[0].name,
+  );
+  await openSettingsCategory(page, "Security");
   await page
     .locator("#unlock-methods .sw--method", { hasText: /^PIN/ })
     .getByRole("button", { name: "Add" })
@@ -327,7 +324,11 @@ export async function addBackupPin(page, pin) {
   await sheet.getByRole("button", { name: "Set PIN" }).click();
   await sheet.waitFor({ state: "detached" });
   await page.goto(from);
-  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  const unlock = page.getByRole("button", { name: "Unlock with passkey" });
+  const personal = page.getByRole("button", { name: /^personal/ }).first();
+  await unlock.or(personal).first().waitFor();
+  if (await personal.isVisible()) await personal.click();
+  await unlock.click();
   await waitOpen(page);
 }
 
