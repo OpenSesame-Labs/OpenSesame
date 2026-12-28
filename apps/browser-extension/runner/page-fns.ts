@@ -21,6 +21,7 @@ export function pfWaitFor(
   selector: string,
   timeoutMs: number,
   expectedOrigin: string,
+  enabled = false,
 ): Promise<PageVerdict> {
   if (document.defaultView?.location.origin !== expectedOrigin) {
     return Promise.reject(new Error("off_origin"));
@@ -28,7 +29,12 @@ export function pfWaitFor(
   return new Promise((resolve) => {
     const present = (): boolean | null => {
       try {
-        return document.querySelector(selector) !== null;
+        const node = document.querySelector(selector);
+        return (
+          node !== null &&
+          (!enabled ||
+            !node.matches(':disabled,[aria-disabled="true"],[readonly]'))
+        );
       } catch {
         return null;
       }
@@ -64,6 +70,7 @@ export function pfFill(
   selector: string,
   value: string,
   expectedOrigin: string,
+  expected?: { kind: string; label: string; autocomplete?: string },
 ): "ok" | "no_such_field" | "invalid" | "off_origin" {
   const win = document.defaultView;
   if (!win) return "no_such_field";
@@ -84,6 +91,28 @@ export function pfFill(
       ? element
       : null;
   if (!field) return "no_such_field";
+  if (expected) {
+    if (
+      element?.matches(
+        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
+      )
+    )
+      return "invalid";
+    const label =
+      field.getAttribute("aria-label") ||
+      field.labels?.[0]?.textContent ||
+      field.placeholder ||
+      field.name ||
+      field.id;
+    if (
+      document.querySelectorAll(selector).length !== 1 ||
+      field.type !== expected.kind ||
+      (expected.autocomplete !== undefined &&
+        field.autocomplete !== expected.autocomplete) ||
+      label.trim() !== expected.label
+    )
+      return "invalid";
+  }
   const fillable = (): boolean => {
     const kind =
       field instanceof win.HTMLInputElement
@@ -154,10 +183,10 @@ export function pfPresence(
   return field.value === expected ? "present" : "mismatch";
 }
 
-/** Press the control at `selector`: submit a form, click anything else. */
 export function pfSubmit(
   selector: string,
   expectedOrigin: string,
+  expectedLabel?: string,
 ): "ok" | "no_such_element" | "invalid" | "off_origin" {
   const win = document.defaultView;
   if (!win) return "no_such_element";
@@ -171,6 +200,20 @@ export function pfSubmit(
   if (!element || !(element instanceof win.HTMLElement)) {
     return "no_such_element";
   }
+  if (
+    expectedLabel !== undefined &&
+    (document.querySelectorAll(selector).length !== 1 ||
+      element.matches(':disabled,[aria-disabled="true"]') ||
+      !element.matches(
+        'button:not(:disabled),[role="button"]:not([aria-disabled="true"])',
+      ) ||
+      (
+        element.getAttribute("aria-label") ??
+        element.textContent ??
+        ""
+      ).trim() !== expectedLabel)
+  )
+    return "invalid";
   if (element instanceof win.HTMLFormElement) element.requestSubmit();
   else element.click();
   return "ok";
@@ -307,3 +350,5 @@ export function pfUnmask(expectedOrigin: string): number {
   for (const cover of covers) cover.remove();
   return covers.length;
 }
+
+export { pfBoard, pfControl } from "./control-observation";
