@@ -12,6 +12,8 @@ import { standardSite } from "./standard-site";
 
 function range(mode: string | undefined) {
   switch (mode) {
+    case "held-out":
+      return [160, 172] as const;
     case "architectures":
       return [136, 160] as const;
     case "standard":
@@ -223,7 +225,18 @@ for (let idCase = first; idCase < last; idCase++)
               ...fixture.status(),
             }),
           );
+          if (idCase >= 168) {
+            expect(fixture.status()).toMatchObject({
+              failure: "failed generate_candidate",
+              changed: false,
+              submissions: 0,
+              attempts: 0,
+              loginViews: 1,
+            });
+            return;
+          }
           const status = fixture.status();
+          if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
           if (recovery)
             expect(status).toMatchObject({ requests: 1, redemptions: 1 });
           if (fixture.standard)
