@@ -206,7 +206,16 @@ export function pfAccount(url: string, username: string) {
         ),
     ) &&
     !document.querySelector(
-      "input[type=password],input[autocomplete=one-time-code],[aria-busy=true],[role=alert]",
+      "input[type=password],input[autocomplete=one-time-code],[aria-busy=true]",
+    ) &&
+    !Array.from(document.querySelectorAll('[role="alert"]')).some(
+      (alert) =>
+        alert instanceof HTMLElement &&
+        alert.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) &&
+        !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
     !/\b(captcha|verification code|passkey)\b/i.test(visible)
   );
