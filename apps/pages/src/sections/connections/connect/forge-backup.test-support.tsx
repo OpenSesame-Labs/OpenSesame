@@ -203,7 +203,7 @@ type HeldBackup = {
     received: { path: string; status: number }[];
   };
   replace: () => Promise<NativeConnectorView> | Promise<void>;
-  filePath: string;
+  filePath?: string;
 };
 export async function heldWithdrawal(
   { mountHeld, provider, state, replace, filePath }: HeldBackup,
@@ -255,22 +255,33 @@ export async function heldWithdrawal(
   await waitFor(() =>
     expect(state.held).toMatchObject({ closed: true, premature: true }),
   );
-  expect(
-    state.requests
-      .slice(heldIndex + 1)
-      .filter((row) => row.url.includes(filePath)),
-  ).toEqual([]);
+  if (filePath)
+    expect(
+      state.requests
+        .slice(heldIndex + 1)
+        .filter((row) => row.url.includes(filePath)),
+    ).toEqual([]);
+  else
+    expect(
+      state.requests.some(
+        (row) => row.method === "GET" && row.url.includes("/contents/"),
+      ),
+    ).toBe(false);
   expect(screen.queryByLabelText("Saved backup ID")).toBeNull();
   expect(mounted.onFlash).not.toHaveBeenCalledWith(
     expect.objectContaining({ tone: "ok" }),
   );
 }
 
-export function bindBackupFixture(fixture: {
-  provider: AbortController;
-  transport: NativeProviderTransport;
-  close: () => Promise<void>;
-}) {
+export function bindBackupFixture(
+  fixture: {
+    provider: AbortController;
+    transport: NativeProviderTransport;
+    close: () => Promise<void>;
+    bindConsent?: () => () => void;
+  },
+  oauth = true,
+) {
   const test = createTestContext();
   const ctx = {
     ...test.ctx,
@@ -280,10 +291,12 @@ export function bindBackupFixture(fixture: {
   const activation = createActivation(ctx, "connectors.external");
   bindNativeRuntime(ctx, activation);
   bindNativeApiRuntime(activation);
-  bindNativeOAuthRuntime(activation);
+  if (oauth) bindNativeOAuthRuntime(activation);
+  const releaseConsent = fixture.bindConsent?.();
 
   return async () => {
     cleanup();
+    releaseConsent?.();
     activation.dispose();
     await setActiveProject("personal");
     vaultStore.loadActiveProjectScope();

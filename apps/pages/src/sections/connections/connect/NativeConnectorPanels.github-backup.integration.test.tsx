@@ -1,11 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { ensureDeviceIdentityKey } from "@opensesame/app-core/lib/device-identity-key.js";
 import {
   kvFileName,
@@ -27,26 +25,15 @@ import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-suppo
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createActivation } from "../../../modules/activation.js";
-import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
-import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
-import { createTestContext } from "../../../modules/test-context.js";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { bindBackupFixture, mountBackup } from "./forge-backup.test-support.js";
 
 declareConnectionsTutorial();
 
 let fixture: Awaited<ReturnType<typeof nativeGithubBackupFixture>>;
-let activation: ReturnType<typeof createActivation>;
+let dispose: () => Promise<void>;
 const parameters = {
   backup_owner: "octocat",
   backup_repo: "sealed-vault",
@@ -54,50 +41,11 @@ const parameters = {
 };
 beforeEach(async () => {
   fixture = await nativeGithubBackupFixture(sealRuntimeVault);
-  const test = createTestContext();
-  const ctx = {
-    ...test.ctx,
-    lease: { ...test.ctx.lease, signal: fixture.provider.signal },
-    egress: { ...test.ctx.egress, fetch: fixture.transport.fetch },
-  };
-  activation = createActivation(ctx, "connectors.external");
-  bindNativeRuntime(ctx, activation);
-  bindNativeApiRuntime(activation);
+  dispose = bindBackupFixture(fixture, false);
 });
-afterEach(async () => {
-  cleanup();
-  activation.dispose();
-  await setActiveProject("personal");
-  vaultStore.loadActiveProjectScope();
-  await fixture.close();
-});
+afterEach(() => dispose());
 function mount() {
-  const provider = catalogProvider("github");
-  if (!provider) throw new Error("Missing GitHub catalog row");
-  const onFlash = vi.fn();
-  const connection = deviceConnection(fixture.saved.connectionId);
-  return {
-    ...render(
-      <MemoryRouter>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId="github"
-          connection={connection}
-          connections={connection ? [connection] : []}
-          loading={false}
-          online={true}
-          canConfigure={true}
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
+  return mountBackup("github", fixture.saved.connectionId);
 }
 async function configureTarget() {
   mount();

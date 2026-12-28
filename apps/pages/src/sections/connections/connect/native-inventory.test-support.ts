@@ -1,4 +1,4 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
+import type { BoundaryObject, BoundaryValue } from "@opensesame/os-domain";
 import type { stripeOracle } from "./native-stripe.test-support.js";
 
 type Data = Record<string, string>;
@@ -23,8 +23,9 @@ export type Inventory = {
   id: string;
   regionPattern: RegExp;
   scenarios: [Scenario, Scenario];
-  malformed: BoundaryValue;
+  malformed: BoundaryObject[];
   forbidden: string[];
+  forbiddenParameters?: Data;
   inputs: Data;
   pages: {
     reply: BoundaryValue;
@@ -106,7 +107,7 @@ function marqeta(): Inventory {
     id,
     regionPattern: /users from first page/,
     scenarios: [scenario(false), scenario(true)],
-    malformed: { ...users, data: [{ ...user, active: "yes" }] },
+    malformed: [{ ...users, data: [{ ...user, active: "yes" }] }],
     forbidden: [
       "provider.users.create",
       "provider.users.details",
@@ -135,15 +136,27 @@ function marqeta(): Inventory {
   };
 }
 
-function lithic(): Inventory {
-  const providerId = "lithic";
-  const name = "Lithic";
+function cards(providerId: "privacy" | "lithic"): Inventory {
+  const privacy = providerId === "privacy";
+  const name = privacy ? "Privacy.com" : "Lithic";
   const api_key = `${providerId}-owned:read-only~key`;
-  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-  const card = { token: id, state: "OPEN", type: "VIRTUAL" };
-  const label = `${id} — OPEN (VIRTUAL)`;
-  const reply = { data: [card], has_more: false };
-  const details = { account_token: "private-account" };
+  const id = privacy
+    ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+    : "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const type = privacy ? "UNLOCKED" : "VIRTUAL";
+  const card = { token: id, state: "OPEN", type };
+  const label = `${id} — OPEN (${card.type})`;
+  const reply = privacy
+    ? { data: [card], page: 1, total_entries: 1, total_pages: 1 }
+    : { data: [card], has_more: false };
+  const details = privacy
+    ? {
+        funding: { token: "private-account" },
+        spend_limit: 9999,
+        last_four: "1234",
+      }
+    : { account_token: "private-account" };
+  const absentHeaders = ["lithic-version", "stripe-version"];
   const scenario = (sandbox: boolean): Scenario => {
     const mode = sandbox ? "sandbox" : "production";
     return {
@@ -152,9 +165,11 @@ function lithic(): Inventory {
       field: `${name} ${sandbox ? "Sandbox" : "Production"}`,
       tls: {
         origin: `https://${sandbox ? "sandbox" : "api"}.${providerId}.com`,
-        authorization: api_key,
-        headers: { "api-version": "2026-07-01" },
-        absentHeaders: ["lithic-version", "stripe-version"],
+        authorization: privacy ? `api-key ${api_key}` : api_key,
+        headers: privacy ? {} : { "api-version": "2026-07-01" },
+        absentHeaders: privacy
+          ? ["api-version", "privacy-version", ...absentHeaders]
+          : absentHeaders,
         reply,
       },
       privateReply: {
@@ -177,7 +192,7 @@ function lithic(): Inventory {
     providerId,
     name,
     displayName: "Read-only card inventory",
-    path: "/v1/cards?page_size=20",
+    path: privacy ? "/v1/cards?page=1&page_size=20" : "/v1/cards?page_size=20",
     credentials: { api_key },
     secrets: [
       api_key,
@@ -191,7 +206,7 @@ function lithic(): Inventory {
     id,
     regionPattern: /cards from first page/,
     scenarios: [scenario(true), scenario(false)],
-    malformed: { ...reply, data: [{ ...card, token: api_key }] },
+    malformed: [{ ...reply, data: [{ ...card, token: api_key }] }],
     forbidden: [
       "provider.cards.create",
       "provider.cards.details",
@@ -205,13 +220,96 @@ function lithic(): Inventory {
       card_token: id,
     },
     pages: [
-      {
-        reply: { data: [], has_more: true, next_page },
-        label: "Showing 0 cards from first page; more available",
-        items: [],
-      },
+      privacy
+        ? {
+            reply: { ...reply, total_entries: 21, total_pages: 2, next_page },
+            label: "Showing 1 cards from first page; more available",
+            items: [{ id, label }],
+          }
+        : {
+            reply: { data: [], has_more: true, next_page },
+            label: "Showing 0 cards from first page; more available",
+            items: [],
+          },
     ],
   };
 }
 
-export const inventories = [marqeta(), lithic()];
+function agentcard(): Inventory {
+  const api_key = "agentcard-owned:platform~token";
+  const id = "owned-organization";
+  const scenario = (test_mode: boolean): Scenario => {
+    const mode = test_mode ? "test mode" : "production";
+    const reply = { object: "api_v2", organization_id: id, test_mode };
+    return {
+      name: mode,
+      parameters: {},
+      field: "Agentcard API key",
+      tls: {
+        origin: "https://api.agentcard.sh",
+        authorization: `Bearer ${api_key}`,
+        headers: {},
+        absentHeaders: ["x-user-token", "x-api-version", "cookie"],
+        reply,
+      },
+      privateReply: {
+        ...reply,
+        access_token: "private-access",
+        credentials: { number: "private-pan", cvc: "private-cvc" },
+        member_token: "private-member",
+      },
+      region: `Agentcard platform organization (${mode})`,
+      label: `${id} — ${mode}`,
+    };
+  };
+  return {
+    providerId: "agentcard",
+    name: "Agentcard",
+    displayName: "Platform organization",
+    path: "/api/v2",
+    credentials: { api_key },
+    secrets: [
+      api_key,
+      "private-access",
+      "private-pan",
+      "private-cvc",
+      "private-member",
+    ],
+    action: "Read platform organization",
+    operation: "provider.organization.read",
+    id,
+    regionPattern: /Agentcard platform organization/,
+    scenarios: [scenario(true), scenario(false)],
+    malformed: [
+      { object: "api_v2", organization_id: api_key, test_mode: true },
+      { object: "card", credentials: { number: "private-pan" } },
+      { object: "api_v2", org_id: "wrong", test_mode: true },
+      { object: "api_v2", organization_id: id, test_mode: "true" },
+    ],
+    forbidden: [
+      "provider.cards.read",
+      "provider.cards.create",
+      "provider.tokens.create",
+      "provider.organization.write",
+    ],
+    inputs: {
+      url,
+      user_id: "member",
+      member_token: "private-member",
+      test_mode: "false",
+    },
+    forbiddenParameters: {
+      user_id: "member",
+      host: "other.test",
+      test_mode: "false",
+    },
+    pages: [],
+  };
+}
+
+export const inventories = [
+  marqeta(),
+  cards("lithic"),
+  cards("privacy"),
+  agentcard(),
+];

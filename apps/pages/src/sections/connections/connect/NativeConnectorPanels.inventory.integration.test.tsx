@@ -188,25 +188,39 @@ describe.each(inventories)("$providerId", (spec) => {
       expect(row()).toBeUndefined();
     },
   );
-  it("refuses malformed HTTP200 inventory before saving verification proof", async () => {
-    const o = await oracle();
-    o.reply(spec.malformed);
-    await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
-      code: "response",
+  it.each(spec.malformed)(
+    "refuses malformed HTTP200 inventory %# before saving verification proof",
+    async (reply) => {
+      const o = await oracle();
+      o.reply(reply);
+      await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
+        code: "response",
+      });
+      expect(row()).toBeUndefined();
+    },
+  );
+  if (scenarios[0].parameters.credential_variant)
+    it("refuses changing the selected environment outside the captured native authority", async () => {
+      const o = await oracle();
+      await expect(
+        configureNativeApiConnector(draft(scenarios[1])),
+      ).rejects.toThrow();
+      expect(o.requests).toEqual([]);
+      expect(o.browser).not.toHaveBeenCalled();
     });
-    expect(row()).toBeUndefined();
-  });
-  it("refuses changing the selected environment outside the captured native authority", async () => {
+  it("refuses arbitrary inputs and writes without following links or changing authority", async () => {
     const o = await oracle();
-    await expect(
-      configureNativeApiConnector(draft(scenarios[1])),
-    ).rejects.toThrow();
-    expect(o.requests).toEqual([]);
-    expect(o.browser).not.toHaveBeenCalled();
-  });
-  it("offers only a bounded inventory, refuses arbitrary inputs and does not follow pagination or card details", async () => {
-    const o = await oracle();
-    o.reply(spec.pages[0].reply);
+    if (spec.forbiddenParameters) {
+      for (const [field, value] of Object.entries(spec.forbiddenParameters))
+        await expect(
+          configureNativeApiConnector({
+            ...draft(),
+            parameters: { [field]: value },
+          }),
+        ).rejects.toThrow();
+      expect(o.requests).toEqual([]);
+    }
+    if (spec.pages.length) o.reply(spec.pages[0].reply);
     const s = await saved();
     for (const [index, { reply, ...expected }] of spec.pages.entries()) {
       if (index) o.reply(reply);
@@ -222,6 +236,7 @@ describe.each(inventories)("$providerId", (spec) => {
         s.driver.invoke(s.view.connectionId, operation, { [field]: value }),
       ).rejects.toThrow();
     expect(o.requests).toHaveLength(count);
+    expect(o.browser).not.toHaveBeenCalled();
   });
   it("withdraws retained proof after real authorization loss without browser fallback", async () => {
     const o = await oracle();

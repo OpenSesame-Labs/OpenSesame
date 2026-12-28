@@ -1,4 +1,4 @@
-import { FIRST_ITEM_GUIDE } from "./first-vault-guide.js";
+import { ACCOUNT_FIELDS, FIRST_ITEM_GUIDE } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
 
 /** An empty vault offers the same password journey as first-time setup. */
@@ -50,7 +50,12 @@ export const EXISTING_PASSWORD_GOAL: GuideGoalDescriptor = {
     'wait route "/vault/list" timeout=15000',
     'focus "vault.create" "Select New item (+) to add an account." side=bottom',
     'wait target "vault.create" event=activate timeout=60000',
-    'success "Enter the website and username. Replace the suggestion with your password except for a secret ending. Select Save item. Type that ending after you paste."',
+    ...ACCOUNT_FIELDS,
+    'say "Replace the suggested password with your existing one, leaving out your secret ending. Select Next."',
+    'wait target "item.editor.save" event=ready timeout=60000',
+    'focus "item.editor.save" "Select Save item." side=top',
+    'wait target "item.editor.save" event=activate timeout=60000',
+    'success "Type your secret ending after you paste the saved part."',
     "end",
   ].join("\n"),
 };
@@ -66,7 +71,8 @@ export const CREATE_ITEM_GOAL: GuideGoalDescriptor = {
     'wait route "/vault/list" timeout=15000',
     'focus "vault.create" "Choose the type of item you want in the list, then select New item (+)." side=bottom',
     'wait target "vault.create" event=activate timeout=60000',
-    'success "Enter the details and select Save item."',
+    'focus "item.editor.save" "Enter the details and select Save item." side=top',
+    'wait target "item.editor.save" event=activate timeout=60000',
     "end",
   ].join("\n"),
 };
