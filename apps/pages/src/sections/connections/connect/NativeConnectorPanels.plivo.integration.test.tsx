@@ -17,11 +17,9 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
-import {
-  plivoContracts as catalogContracts,
-  fill,
-  mount,
-} from "./native-api-plivo.test-support.js";
+import { mountContract as mount } from "./connector-mount.test-support.js";
+import { fill } from "./native-api-inventory-cases.test-support.js";
+import { plivoContracts as catalogContracts } from "./native-api-plivo.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
