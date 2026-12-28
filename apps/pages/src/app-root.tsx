@@ -1,10 +1,8 @@
-import { activatePlan } from "@opensesame/app-core/lib/capabilities/change.js";
 import type {
   RouteContribution,
   ShellWrapperContribution,
   UnlockEffectContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
-import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { hasAuthResponse as defaultHasAuthResponse } from "@opensesame/app-core/lib/federation-response.js";
 import { recoverPendingFederatedLink as defaultRecoverPendingFederatedLink } from "@opensesame/app-core/lib/guest-auth.js";
 import type { CapabilityId } from "@opensesame/capability-composition";
@@ -27,17 +25,22 @@ import {
 } from "./app-root-hooks.js";
 import { AppVaultShell } from "./app-vault-shell.js";
 import { useComposition, usePlanSettling } from "./bindings/capabilities.js";
+import {
+  GateActivation,
+  useGateActivation,
+} from "./bindings/gate-activation.js";
 import { ContextMenuLayer } from "./components/context-menu/ContextMenuLayer.js";
 import { ExplainCard } from "./components/explain/ExplainCard.js";
 import { Notices } from "./components/Notices.js";
 import { Framed, UngatedRoute, ungatedRoute } from "./components/RouteFrame.js";
 import {
   MissingPart,
+  VaultContentSkeleton,
   VaultShellSkeleton,
 } from "./components/VaultShellSkeleton.js";
+import { appPath } from "./lib/app-path.js";
 import { usePaneEscape } from "./lib/pane-escape.js";
 import { lazy } from "./lib/stale-asset.js";
-import { useStorageRiskNotice } from "./lib/storage-risk-notice.js";
 import { useSwUpdateHost } from "./lib/sw-update-guard.js";
 import { unlockCeremonyStore } from "./lib/unlock-ceremony-store.js";
 import {
@@ -45,10 +48,7 @@ import {
   useTheme as defaultUseTheme,
   useVault as defaultUseVault,
 } from "./lib/vault/hooks.js";
-import { DeadmanRelease } from "./screens/DeadmanRelease.js";
-import { FederationReturn as DefaultFederationReturn } from "./screens/FederationReturn.js";
 import { UnlockScreen as DefaultUnlockScreen } from "./screens/UnlockScreen.js";
-import { useExportFlow } from "./sections/vault/ExportKey.js";
 import { GateHost } from "./tutorial/gate-seat.js";
 
 export { useCapabilityGate } from "./app-root-hooks.js";
@@ -56,11 +56,13 @@ export { useCapabilityGate } from "./app-root-hooks.js";
 import { useRegistryContributions as defaultUseContributions } from "./bindings/contributions.js";
 import { useShellReady as defaultUseShellReady } from "./bindings/shell-ready.js";
 
-// The core shell (ownership.md §5): unlock, the vault, Settings, and the
-// federation return. Every other section arrives as a `route` contribution
-// from an approved capability's runtime, so nothing optional is imported
-// here — not even lazily. A lazy import is still a reference the bundle graph
-// follows; a contribution is a value a module hands over once it is approved.
+// Optional sections arrive through approved route contributions. Only the
+// core shell and its screens may reference their chunks directly here.
+const UnlockedStorage = lazy(() =>
+  import("./sections/vault/ExportKey.js").then((m) => ({
+    default: m.UnlockedStorage,
+  })),
+);
 const loadAppShell = () => import("./components/AppShell.js");
 const loadVaultSection = () => import("./sections/VaultSection.js");
 const DefaultAppShell = lazy(() =>
@@ -73,15 +75,16 @@ const DefaultVaultWelcome = lazy(() =>
   loadVaultSection().then((m) => ({ default: m.VaultWelcome })),
 );
 
-/**
- * The unlock screen is the only thing between a person and their vault. Warm
- * the shell and its first screen while that gate is still up, so the doors
- * reveal the vault instead of an empty canvas and a second network wait.
- * Failure is allowed to be quiet: the lazy boundaries render the skeleton.
- */
-export function preloadVaultShell(): void {
-  void Promise.all([loadAppShell(), loadVaultSection()]).catch(() => undefined);
-}
+const DeadmanRelease = lazy(() =>
+  import("./screens/DeadmanRelease.js").then((m) => ({
+    default: m.DeadmanRelease,
+  })),
+);
+const DefaultFederationReturn = lazy(() =>
+  import("./screens/FederationReturn.js").then((m) => ({
+    default: m.FederationReturn,
+  })),
+);
 const DefaultHealthPanel = lazy(() =>
   import("./sections/vault/HealthPanel.js").then((m) => ({
     default: m.HealthPanel,
@@ -255,6 +258,21 @@ function VaultApp() {
   // session on the same tomb, or a decoy actor.
   const openVaultKey = useOpenVaultKey(tomb, guest === true);
 
+  // Overlap downloads with activation, without fetching a vault listing
+  // for a locked tab or a deep link to another section.
+  const vaultRoute =
+    location.pathname === "/" ||
+    location.pathname === "/vault" ||
+    location.pathname.startsWith("/vault/");
+  useEffect(() => {
+    if (status !== "unlocked") return;
+    if (slots.AppShell === DefaultAppShell)
+      void loadAppShell().catch(() => undefined);
+    if (vaultRoute && slots.VaultSection === DefaultVaultSection) {
+      void loadVaultSection().catch(() => undefined);
+    }
+  }, [status, vaultRoute, slots.AppShell, slots.VaultSection]);
+
   const shell = (
     <AppVaultShell
       key={JSON.stringify([openVaultKey, decoy === true])}
@@ -300,26 +318,15 @@ export function AppRoot({ slots }: { slots?: Partial<AppSlots> } = {}) {
   const location = useLocation();
   const routes = resolved.useRouteContributions();
   const wrappers = resolved.useShellWrappers();
-  const { status, tomb, items, guest } = resolved.useVault();
-  useRotationQueue(status, tomb, items, guest);
-  // The storage-risk notice's act opens this sheet in place.
-  const exportFlow = useExportFlow();
-  useStorageRiskNotice(status, tomb, items, guest, exportFlow.show);
-  // The sheet belongs to the unlocked vault. A lock closes it, so it neither
-  // stands in front of the first screen (ADR 0090) nor returns on unlock.
-  const unlocked = status === "unlocked";
-  const closeExport = exportFlow.close;
-  useEffect(() => {
-    if (!unlocked) closeExport();
-  }, [unlocked, closeExport]);
+  const vault = resolved.useVault();
+  useRotationQueue(vault.status, vault.tomb, vault.items, vault.guest);
   const isAuthCallback = resolved.hasAuthResponse(location.search);
   const isDeadmanRelease = location.pathname === "/deadman";
-  useEffect(() => activatePlan(compositionStore), []);
-  useEffect(() => {
-    // Unit tests import their own doubles; preloading the real shell there
-    // would register side effects the test did not ask for.
-    if (import.meta.env.MODE !== "test") preloadVaultShell();
-  }, []);
+  const activation = useGateActivation(
+    vault.status === "unlocked" ||
+      appPath(location.pathname) !== "locked" ||
+      isAuthCallback,
+  );
   if (
     import.meta.env.DEV &&
     DevLockV5Demo &&
@@ -337,15 +344,19 @@ export function AppRoot({ slots }: { slots?: Partial<AppSlots> } = {}) {
 
   const ungated = isAuthCallback
     ? null
-    : ungatedRoute(routes, location.pathname, status === "unlocked");
+    : ungatedRoute(routes, location.pathname, vault.status === "unlocked");
   const body = isAuthCallback ? (
     <GateHost wrappers={wrappers}>
-      <resolved.FederationReturn />
+      <Suspense fallback={<VaultContentSkeleton />}>
+        <resolved.FederationReturn />
+      </Suspense>
     </GateHost>
   ) : isDeadmanRelease ? (
     <GateHost wrappers={wrappers}>
       <Framed>
-        <DeadmanRelease />
+        <Suspense fallback={<VaultContentSkeleton />}>
+          <DeadmanRelease />
+        </Suspense>
       </Framed>
     </GateHost>
   ) : ungated ? (
@@ -363,14 +374,26 @@ export function AppRoot({ slots }: { slots?: Partial<AppSlots> } = {}) {
     isAuthCallback ||
     isDeadmanRelease ||
     ungated !== null ||
-    status !== "unlocked";
+    vault.status !== "unlocked";
 
   return (
     <AppSlotsContext.Provider value={resolved}>
-      <Notices shellless={shellless}>{body}</Notices>
-      {unlocked ? exportFlow.element : null}
+      <GateActivation.Provider value={activation}>
+        <Notices shellless={shellless}>{body}</Notices>
+      </GateActivation.Provider>
+      <StorageNotice vault={vault} />
       <ContextMenuLayer />
       <ExplainCard />
     </AppSlotsContext.Provider>
+  );
+}
+
+function StorageNotice({ vault }: { vault: VaultStatus }) {
+  const { status, tomb, guest, items } = vault;
+  if (status !== "unlocked" || !tomb || guest || !items?.length) return null;
+  return (
+    <Suspense fallback={null}>
+      <UnlockedStorage key={tomb} tomb={tomb} items={items} />
+    </Suspense>
   );
 }

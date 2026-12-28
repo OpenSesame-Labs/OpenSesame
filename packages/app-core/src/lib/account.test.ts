@@ -5,33 +5,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 import { describeAccount, personGlyphId } from "./account.js";
 import { type UpstreamIdentity, federationSeams } from "./federation.js";
 import { type IdentitySession, identitySeams } from "./identity.js";
-
-function memoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
 
 const originalIdentity = { ...identitySeams };
 const originalFederation = { ...federationSeams };

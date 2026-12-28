@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { privateSharedTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
@@ -95,7 +95,7 @@ try {
     });
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enable(page);
     for (const [screen, route] of screens) {
       h.setStep(`${phase}-${width}-${screen}`);

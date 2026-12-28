@@ -1,44 +1,13 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
 import { connectPlan } from "./connect-plan.js";
 import { nativeApiVerificationRequest } from "./native-api-auth.js";
 import { projectNativeLithicCards } from "./native-api-lithic.js";
 import { nativeApiResourceActions } from "./native-api-resources.js";
 import { nativeApiFingerprint, nativeApiTarget } from "./native-api-target.js";
+import { paymentFixture } from "./native-payment.test-support.js";
 
-const presets = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../../../spec/connectors/connect-presets.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-const preset = presets.api_key.find(
-  (row: { service: string }) => row.service === "lithic",
-);
-const services = {
-  services: JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../../spec/connectors/connect-services.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  ).services.filter((row: { service: string }) => row.service === "lithic"),
-};
-function plan(row: typeof preset) {
-  return renderPlanJson(
-    services,
-    { oauth: [], api_key: row ? [row] : [] },
-    { providers: [] },
-  )
-    .map((text) => JSON.parse(text))
-    .find((entry) => entry.id === "lithic");
-}
+const { preset, plan } = paymentFixture("lithic");
+
 const token = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const card = { token, state: "OPEN", type: "VIRTUAL" };
 const cards = { data: [card], has_more: false };

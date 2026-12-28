@@ -4,6 +4,8 @@ import { packEntry } from "@opensesame/vault-item-types";
 import { useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 
+import { IconCheck, IconPlus } from "../../components/Icons.js";
+
 type CredentialPack = "api-key" | "ssh-key" | "token" | "oauth-client";
 
 /** Connector credentials have their own storage. Only install the standalone
@@ -16,6 +18,11 @@ export function VaultTypeOffer({ id }: { id: CredentialPack }) {
   const busy = isBusy(status.phase);
   if (!entry || ((installed || busy) && requested !== id)) return null;
 
+  const label = installed
+    ? "Installed"
+    : status.phase === "failed"
+      ? `Retry installing ${entry.title}`
+      : `Install ${entry.title} type`;
   return (
     <div className="field">
       <span aria-live="polite">
@@ -29,7 +36,9 @@ export function VaultTypeOffer({ id }: { id: CredentialPack }) {
       </span>
       <button
         type="button"
-        className="btn btn--sm"
+        className="icon-btn"
+        aria-label={label}
+        title={label}
         aria-disabled={busy || installed}
         onClick={() => {
           if (busy || installed) return;
@@ -37,11 +46,7 @@ export function VaultTypeOffer({ id }: { id: CredentialPack }) {
           enablePack(id);
         }}
       >
-        {installed
-          ? "Installed"
-          : status.phase === "failed"
-            ? `Retry installing ${entry.title}`
-            : `Install ${entry.title} type`}
+        {installed ? <IconCheck size={16} /> : <IconPlus size={16} />}
       </button>
     </div>
   );
