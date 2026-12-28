@@ -19,6 +19,20 @@ function run(command, args) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(`${command} failed`);
 }
+/** A verified row must also show the real transport, mail and commit order. */
+function expected(row, delay) {
+  const t = row.timings;
+  return (
+    row.tokenInvalid &&
+    row.emails === 1 &&
+    row.transport === "MV3" &&
+    row.executor === "rotation-web" &&
+    row.model === "reset-cua/deepsets-int8-v1" &&
+    t.changed - t.submissions >= delay - 1 &&
+    t.changed <= t.attempts &&
+    (row.mail !== "web" || Number.isFinite(t.inboxRead))
+  );
+}
 function suite(name, delay, start, count) {
   const log = join(dir, `${name}.log`);
   const args = [
@@ -49,20 +63,9 @@ function suite(name, delay, start, count) {
   const bad = [],
     unreconciled = [];
   for (const row of stats.rows) {
-    const t = row.timings;
     const verified = pass(row) && row.accountViews === 1 && row.seq === 10;
     if (row.changed && !verified) unreconciled.push(row.idCase);
-    if (
-      !verified ||
-      !row.tokenInvalid ||
-      row.emails !== 1 ||
-      row.transport !== "MV3" ||
-      row.executor !== "rotation-web" ||
-      row.model !== "reset-cua/deepsets-int8-v1" ||
-      !(t.changed - t.submissions >= delay - 1 && t.changed <= t.attempts) ||
-      (row.mail === "web" && !Number.isFinite(t.inboxRead))
-    )
-      bad.push(row.idCase);
+    if (!verified || !expected(row, delay)) bad.push(row.idCase);
   }
   console.log(name, {
     verified: stats.successes,
