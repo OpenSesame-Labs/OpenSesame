@@ -7,8 +7,6 @@ import {
   canSyncFile,
   fileScope,
   observeBackupFile,
-  pauseReason,
-  rememberFile,
   syncLabel,
   syncPaused,
 } from "../lib/backup-file-sync.js";
@@ -16,6 +14,7 @@ import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
 import { useNarrow } from "../lib/use-narrow.js";
 import { useVault } from "../lib/vault/hooks.js";
+import { FileStatus, LocalStatus, accessNotice } from "./BackupFileStatus.js";
 import { FormCommit } from "./FormCommit.js";
 import { RoadButton } from "./GateTools.js";
 import { IconKey } from "./IconKey.js";
@@ -30,39 +29,6 @@ import {
 function useFileState(scope: string) {
   return useSyncExternalStore(backupFile.subscribe, () =>
     backupFile.state(scope),
-  );
-}
-
-const accessNotice = () =>
-  rememberFile()
-    ? "Sync resumes on unlock if your browser remembers file access."
-    : "Reconnect the file after reloading or closing this tab.";
-
-function FileStatus({
-  state,
-  reminder,
-}: {
-  state: ReturnType<typeof useFileState>;
-  reminder: boolean;
-}) {
-  const synced = state === "synced";
-  const failed = syncPaused(state);
-  const supported = canSyncFile();
-  return (
-    <>
-      {supported && <p>{accessNotice()}</p>}
-      {failed && <p>{pauseReason(state)}</p>}
-      {!synced && !failed && reminder && (
-        <p>Clearing browser data can erase this vault.</p>
-      )}
-      {supported && !reminder && (
-        <p>
-          {synced
-            ? "Stopping sync leaves the encrypted file on your device."
-            : "Choose a file for automatic encrypted backups."}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -125,6 +91,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
           </IconKey>
         )}
       </div>
+      <LocalStatus scope={scope} />
       <FileStatus state={state} reminder={!!dismiss} />
       {!dismiss && <p>Download a one-time encrypted copy to import later.</p>}
       {error && <p>Download failed. Try exporting from the vault.</p>}
@@ -332,19 +299,16 @@ export function BackupSetup({ done }: { done: () => void }) {
               Back up your vault
             </h2>
             <p className="door__lede">
-              Clearing browser data can erase your vault. Save a backup to
-              restore it later.
+              Keep a separate backup so you can restore your vault if you clear
+              site data.
             </p>
           </header>
+          {scope && <LocalStatus scope={scope} />}
           <output>
             {busy
               ? "Waiting for file access and the first backup…"
               : message ||
-                (!scope
-                  ? "This vault can’t be exported yet."
-                  : !supported
-                    ? "This browser doesn’t support automatic file updates."
-                    : "")}
+                (!scope ? "This vault can’t be exported yet." : null)}
           </output>
           {supported && <p>{accessNotice()}</p>}
           <fieldset
@@ -364,10 +328,10 @@ export function BackupSetup({ done }: { done: () => void }) {
             )}
             {scope && (
               <RoadButton
-                className="road"
+                className={supported ? "road" : "road road--lead"}
                 name="Download encrypted copy"
                 descriptionId="once-file"
-                description="Save a one-time backup"
+                description="Save a new copy after each change"
                 onClick={download}
                 icon={<IconDownload size={20} />}
               />
@@ -390,7 +354,7 @@ export function BackupSetup({ done }: { done: () => void }) {
             disabled={busy}
             onClick={done}
           >
-            Continue without a backup
+            Skip external backup
           </button>
         </div>
       </div>
