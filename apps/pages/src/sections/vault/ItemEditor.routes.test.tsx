@@ -341,16 +341,19 @@ describe("vault editor route types", () => {
     },
   );
 
-  it("says a type is on its way, then opens its form", async () => {
-    dropPack("account");
-    setStatus("account", { phase: "downloading" });
-    open("/vault/new/account");
-    expect(screen.getByText("Installing Account…")).toBeTruthy();
-    expect(screen.queryByText(/not installed/)).toBeNull();
-    await loadPack("account");
-    act(() => setStatus("account", { phase: "on" }));
-    expect(screen.getByLabelText("Name")).toBeTruthy();
-  });
+  it.each(["/vault/new/account", "/vault/new"])(
+    "says the type %s opens is on its way, then opens its form",
+    async (path) => {
+      dropPack("account");
+      setStatus("account", { phase: "downloading" });
+      open(path);
+      expect(screen.getByText("Installing Account…")).toBeTruthy();
+      expect(screen.queryByText(/not installed/)).toBeNull();
+      await loadPack("account");
+      act(() => setStatus("account", { phase: "on" }));
+      expect(screen.getByLabelText("Name")).toBeTruthy();
+    },
+  );
 
   it("keeps an untyped secret selectable and preserves its name across type changes", async () => {
     open("/vault/new");
