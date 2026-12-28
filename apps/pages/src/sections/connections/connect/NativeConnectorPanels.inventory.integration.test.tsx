@@ -8,8 +8,10 @@ import {
   kvForgetAll,
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
+import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -123,4 +125,151 @@ describe.each(inventories)("$providerId", (spec) => {
       expect(o.browser).not.toHaveBeenCalled();
     },
   );
+  it.each([401, 403])(
+    "shows an accurate HTTP%s refusal without saving or reflecting keys",
+    async (status) => {
+      const o = await oracle();
+      o.reply({ error: api_key }, status);
+      const page = mount();
+      await fill();
+      await screen.findByRole("img", {
+        name:
+          status === 401
+            ? /Provider authorization was refused/
+            : /Provider permissions do not allow/,
+      });
+      expect(row()).toBeUndefined();
+      expect(page.onFlash).toHaveBeenCalledExactlyOnceWith({
+        tone: "err",
+        text:
+          status === 401
+            ? "Provider authorization was refused; verify or replace the saved credential"
+            : "Provider permissions do not allow this operation",
+      });
+      expect(document.body.textContent).not.toContain(api_key);
+      expect(JSON.stringify(page.onFlash.mock.calls)).not.toContain(api_key);
+      expect(o.browser).not.toHaveBeenCalled();
+    },
+  );
+  const draft = ({ parameters } = scenarios[0]) => ({
+    providerId,
+    displayName: spec.displayName,
+    parameters,
+    credentials,
+  });
+  async function saved() {
+    const view = await configureNativeApiConnector(draft());
+    const driver = nativeConnectorDriver("api-key", providerId);
+    return {
+      view,
+      driver,
+      read: (signal?: AbortSignal) =>
+        driver.invoke(view.connectionId, operation, {}, signal),
+    };
+  }
+  it.each(Object.keys(credentials))(
+    "rejects a wrong %s at the independently verified TLS oracle",
+    async (field) => {
+      const o = await oracle();
+      await expect(
+        configureNativeApiConnector({
+          ...draft(),
+          credentials: {
+            ...credentials,
+            [field]: admin_access_token
+              ? "wrong-owned-credential"
+              : "wrong-owned-key",
+          },
+        }),
+      ).rejects.toMatchObject({ code: "authorization" });
+      expect(o.requests).toEqual([
+        { authorized: false, emptyBody: true, path },
+      ]);
+      expect(row()).toBeUndefined();
+    },
+  );
+  it("refuses malformed HTTP200 inventory before saving verification proof", async () => {
+    const o = await oracle();
+    o.reply(spec.malformed);
+    await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
+      code: "response",
+    });
+    expect(row()).toBeUndefined();
+  });
+  it("refuses changing the selected environment outside the captured native authority", async () => {
+    const o = await oracle();
+    await expect(
+      configureNativeApiConnector(draft(scenarios[1])),
+    ).rejects.toThrow();
+    expect(o.requests).toEqual([]);
+    expect(o.browser).not.toHaveBeenCalled();
+  });
+  it("offers only a bounded inventory, refuses arbitrary inputs and does not follow pagination or card details", async () => {
+    const o = await oracle();
+    o.reply(spec.pages[0].reply);
+    const s = await saved();
+    for (const [index, { reply, ...expected }] of spec.pages.entries()) {
+      if (index) o.reply(reply);
+      expect(await s.read()).toEqual(expected);
+    }
+    const count = o.requests.length;
+    for (const forbidden of spec.forbidden)
+      await expect(
+        s.driver.invoke(s.view.connectionId, forbidden, {}),
+      ).rejects.toThrow();
+    for (const [field, value] of Object.entries(spec.inputs))
+      await expect(
+        s.driver.invoke(s.view.connectionId, operation, { [field]: value }),
+      ).rejects.toThrow();
+    expect(o.requests).toHaveLength(count);
+  });
+  it("withdraws retained proof after real authorization loss without browser fallback", async () => {
+    const o = await oracle();
+    const s = await saved();
+    o.reply({ error: api_key }, 401);
+    await expect(s.read()).rejects.toMatchObject({ code: "authorization" });
+    expect(readNativeConnector(s.view.connectionId)?.status).toBe(
+      "reauthorize",
+    );
+    expect(o.browser).not.toHaveBeenCalled();
+  });
+  it.each(["lease", "node", "vault", "caller"])(
+    "physically closes the held TLS body on %s withdrawal",
+    async (kind) => {
+      const o = await oracle();
+      const s = await saved();
+      const caller = new AbortController();
+      const hold = o.hold();
+      const rejected = expect(s.read(caller.signal)).rejects.toThrow();
+      await hold.arrived;
+      if (kind === "lease") o.context.abort();
+      if (kind === "node") o.lifetime.abort();
+      if (kind === "vault") vaultStore.lock({ recordLastVault: false });
+      if (kind === "caller") caller.abort();
+      await rejected;
+      await hold.closed;
+      if (kind !== "caller") {
+        const count = o.requests.length;
+        await expect(s.read()).rejects.toThrow();
+        expect(o.requests).toHaveLength(count);
+      }
+      expect(o.context.egressCalls).toEqual([]);
+      expect(o.browser).not.toHaveBeenCalled();
+    },
+  );
+  it("unmount closes the actual common Settings action stream without a stale result", async () => {
+    const o = await oracle();
+    const s = await saved();
+    const page = mount(s.view.connectionId);
+    const hold = o.hold();
+    await userEvent.click(await screen.findByRole("button", { name: action }));
+    await hold.arrived;
+    page.unmount();
+    await hold.closed;
+    expect(page.onFlash).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("region", { name: spec.regionPattern }),
+    ).toBeNull();
+    expect(o.browser).not.toHaveBeenCalled();
+  });
 });

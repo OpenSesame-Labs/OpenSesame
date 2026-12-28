@@ -11,6 +11,8 @@ import {
   kvForgetFiles,
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
+import type { NativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
+import type { NativeConnectorView } from "@opensesame/app-core/lib/native-connector-view.js";
 import {
   createProject,
   setActiveProject,
@@ -19,9 +21,20 @@ import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-suppo
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
+import { createActivation } from "../../../modules/activation.js";
+import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
+import { bindNativeOAuthRuntime } from "../../../modules/connectors.external/native-oauth-runtime.js";
+import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
+import { createTestContext } from "../../../modules/test-context.js";
 import { ConnectorSettingsPage } from "../SettingsPage.js";
 
 export function mountBackup(providerId: string, connectionId?: string) {
@@ -176,4 +189,104 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     expect([...fixture.local.files.values()].join()).not.toContain(token);
     expect(fixture.state.requests.every((row) => allowed(row.url))).toBe(true);
   });
+}
+
+type Withdrawal = "unmount" | "provider" | "vault" | "replacement";
+type Exchange = { method: string; url: string };
+type HeldBackup = {
+  mountHeld: () => Promise<ReturnType<typeof mountBackup>>;
+  provider: AbortController;
+  state: {
+    hold: string;
+    requests: Exchange[];
+    held?: Exchange;
+    received: { path: string; status: number }[];
+  };
+  replace: () => Promise<NativeConnectorView> | Promise<void>;
+  filePath: string;
+};
+export async function heldWithdrawal(
+  { mountHeld, provider, state, replace, filePath }: HeldBackup,
+  method: "POST" | "GET",
+  withdrawal: Withdrawal,
+) {
+  const mounted = await mountHeld();
+  if (method === "GET") {
+    fireEvent.submit(
+      await screen.findByRole("form", { name: "Back up vault" }),
+    );
+    const saved = await screen.findByLabelText("Saved backup ID");
+    await screen.findByRole("img", {
+      name: "Encrypted vault backup saved and verified",
+    });
+    fireEvent.change(screen.getByLabelText("Backup name or ID"), {
+      target: { value: saved.getAttribute("value") ?? "" },
+    });
+  }
+  mounted.onFlash.mockClear();
+  state.hold = method;
+  fireEvent.submit(
+    await screen.findByRole("form", {
+      name: method === "POST" ? "Back up vault" : "Restore vault backup",
+    }),
+  );
+  await waitFor(() => expect(state.held?.method).toBe(method));
+  await waitFor(() =>
+    expect(state.received.at(-1)).toEqual({
+      path: state.held?.url,
+      status: method === "POST" ? 201 : 200,
+    }),
+  );
+  expect(state.held).toMatchObject({ closed: false, premature: false });
+  expect(
+    screen.getByLabelText(
+      method === "POST" ? "Backup name" : "Backup name or ID",
+    ),
+  ).toHaveProperty("disabled", true);
+  expect(mounted.onFlash).not.toHaveBeenCalledWith(
+    expect.objectContaining({ tone: "err" }),
+  );
+  const heldIndex = state.held ? state.requests.indexOf(state.held) : -1;
+  expect(heldIndex).toBeGreaterThanOrEqual(0);
+  if (withdrawal === "unmount") mounted.unmount();
+  if (withdrawal === "provider") provider.abort();
+  if (withdrawal === "vault") vaultStore.lock();
+  if (withdrawal === "replacement") await replace();
+  await waitFor(() =>
+    expect(state.held).toMatchObject({ closed: true, premature: true }),
+  );
+  expect(
+    state.requests
+      .slice(heldIndex + 1)
+      .filter((row) => row.url.includes(filePath)),
+  ).toEqual([]);
+  expect(screen.queryByLabelText("Saved backup ID")).toBeNull();
+  expect(mounted.onFlash).not.toHaveBeenCalledWith(
+    expect.objectContaining({ tone: "ok" }),
+  );
+}
+
+export function bindBackupFixture(fixture: {
+  provider: AbortController;
+  transport: NativeProviderTransport;
+  close: () => Promise<void>;
+}) {
+  const test = createTestContext();
+  const ctx = {
+    ...test.ctx,
+    lease: { ...test.ctx.lease, signal: fixture.provider.signal },
+    egress: { ...test.ctx.egress, fetch: fixture.transport.fetch },
+  };
+  const activation = createActivation(ctx, "connectors.external");
+  bindNativeRuntime(ctx, activation);
+  bindNativeApiRuntime(activation);
+  bindNativeOAuthRuntime(activation);
+
+  return async () => {
+    cleanup();
+    activation.dispose();
+    await setActiveProject("personal");
+    vaultStore.loadActiveProjectScope();
+    await fixture.close();
+  };
 }
