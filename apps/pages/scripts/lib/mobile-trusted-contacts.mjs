@@ -12,7 +12,7 @@
  * no enrolled people have been selected.
  */
 import { chooseCapabilitiesHere } from "./mobile-capabilities.mjs";
-import { sealWithPin } from "./mobile-protector-unlock.mjs";
+import { sealLocalOnly } from "./mobile-protector-unlock.mjs";
 
 const KEYS = [["Start a circle", "circle"]];
 
@@ -113,7 +113,7 @@ export async function trustedContactsStops(
 ) {
   const run = { harness, audit, stop, openTab: toSection };
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await chooseCapabilitiesHere(page, ["Trusted contacts"], {
     harness,
     openTab: toSection,
