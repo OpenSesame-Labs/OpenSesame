@@ -267,10 +267,17 @@ describe("reset run notice bridge", () => {
         );
       replace("job-1");
       expect(host.listAgentRuns).toHaveBeenCalledTimes(count);
-      replace("job-2");
+      host.listAgentRuns.mockResolvedValueOnce([
+        { id: "run-1", job_id: "job-1", control_state: "awaiting_human" },
+      ]);
+      await vi.advanceTimersByTimeAsync(300_000);
       expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 1);
       await vi.advanceTimersByTimeAsync(15_000);
       expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 2);
+      replace("job-2");
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 3);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 4);
     } finally {
       stop();
       vi.useRealTimers();

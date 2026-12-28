@@ -191,11 +191,10 @@ export function startResetRunNoticeBridge(
       running = false;
       const after = activeRuns();
       if (!controller.signal.aborted && after.length) {
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          delay = intervalMs;
         timer = setTimeout(() => void tick(), hasNewJob(after) ? 0 : delay);
-        delay =
-          JSON.stringify(before) === JSON.stringify(after)
-            ? Math.min(delay * 2, 300_000)
-            : intervalMs;
+        delay = Math.min(delay * 2, 300_000);
       }
     }
   };
