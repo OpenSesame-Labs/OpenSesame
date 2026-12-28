@@ -24,7 +24,7 @@ const TAILSCALE_UI: NativeKeyUi = {
   name: "Tailscale",
   methodLabel: "API access token or OAuth client",
   instructions:
-    "In the Tailscale admin console open Settings → Keys, and either generate an API access token, or create an OAuth client with the scopes you need and paste its ID and secret. Tailscale's cloud API answers no web page, so the call is carried by the OpenSesame connector bridge; the credential is proved by reading your tailnet's devices, an OAuth token is used once and not kept, and nothing Tailscale says back in an error is repeated.",
+    "In Tailscale, open Settings → Keys. Create an API token or OAuth client. The connector bridge checks access by listing devices. Temporary tokens aren’t saved.",
   fields: [
     {
       id: "tailnet",

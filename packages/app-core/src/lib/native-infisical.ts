@@ -6,8 +6,7 @@
  * and the access token it returns lives for one call and is never kept.
  * Nothing Infisical says back in an error is repeated.
  */
-import { canonicalize } from "@opensesame/os-domain";
-import { isJsonObject, isString } from "@opensesame/os-domain";
+import { canonicalize, isJsonObject, isString } from "@opensesame/os-domain";
 import { canonicalProviderId } from "./connector-catalog.js";
 import type { NativeApiConfigureInput } from "./native-api-connectors.js";
 import { NativeApiError } from "./native-api-http.js";
@@ -218,7 +217,7 @@ export function nativeInfisicalUi(): NativeKeyUi {
     name: "Infisical",
     methodLabel: "Machine identity",
     instructions:
-      "In Infisical open Organization Settings → Access Control → Machine Identities, create an identity with Universal Auth, and add a client secret. Paste its client ID and client secret. Infisical's servers answer only its own web app, so the call is carried by the OpenSesame connector bridge; the login proves the identity and the token it returns is used once and not kept.",
+      "In Organization Settings → Access Control → Machine Identities, create a Universal Auth identity and client secret. The connector bridge verifies access. Temporary tokens aren’t saved.",
     fields: [
       {
         id: "site",

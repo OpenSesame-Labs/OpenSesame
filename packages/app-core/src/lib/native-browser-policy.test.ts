@@ -114,11 +114,9 @@ describe("audited browser-only policy", () => {
         });
         expect(decision.advice).toContain(authored.checked_date);
         expect(decision.advice).toContain(authored.audited_origin);
+        expect(decision.advice).toContain("Tailscale connection");
         expect(decision.advice).toContain(
-          "configured native Tailscale HTTP transport",
-        );
-        expect(decision.advice).toContain(
-          "For direct browser requests, the endpoint must permit this site's origin and required headers.",
+          "ask the provider to allow requests from this site",
         );
       } else
         expect(decision).toMatchObject({

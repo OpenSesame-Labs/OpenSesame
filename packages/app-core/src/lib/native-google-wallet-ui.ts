@@ -5,7 +5,7 @@ export const googleWalletUi: NativeKeyUi = {
   name: "Google Wallet",
   methodLabel: "Issuer service account",
   instructions:
-    "Add your service account as a Developer on the Google Wallet issuer, then supply its JSON key and an existing Generic pass class. The approved browser connection reaches Google directly; configured native networking is optional. Verification checks that exact class. Prepare a public pass, then choose Save to Google Wallet to open Google's save flow. A prepared link does not mean a pass has been saved.",
+    "Add your service account as a Google Wallet Developer. Enter its JSON key and an existing Generic pass class. Select Save to Google Wallet to finish saving each public pass.",
   fields: [
     {
       id: "issuer_id",

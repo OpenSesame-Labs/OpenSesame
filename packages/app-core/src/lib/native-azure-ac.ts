@@ -6,9 +6,9 @@
  */
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { canonicalize } from "@opensesame/os-domain";
 import {
   type BoundaryValue,
+  canonicalize,
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
@@ -212,7 +212,7 @@ export function nativeAzureAcUi(): NativeKeyUi {
     name: NAME,
     methodLabel: "Store access key",
     instructions:
-      "In the Azure portal open the store, then Settings, Access settings, and copy a read-only key's ID and secret. Every request is signed in this browser with HMAC-SHA256 and sent only to the store's own address. Verification lists key names, which proves the key may read the store.",
+      "In Azure, open Settings → Access settings and copy a read-only key’s ID and secret. OpenSesame checks access by listing names directly from your store.",
     fields: [
       {
         id: "store",
