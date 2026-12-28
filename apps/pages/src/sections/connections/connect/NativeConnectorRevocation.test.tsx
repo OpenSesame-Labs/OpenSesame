@@ -175,7 +175,7 @@ it("refuses confirmation while the driver's operation deadline is still live", a
   expect(controller.confirmRevocation).not.toHaveBeenCalled();
   expect(
     screen.getByRole("img", {
-      name: /This provider authorization requires recovery before confirmation/,
+      name: /Follow the guide and retry cleanup before confirming/,
     }),
   ).toBeTruthy();
   expect(nativeVerified(view)).toBe(false);
