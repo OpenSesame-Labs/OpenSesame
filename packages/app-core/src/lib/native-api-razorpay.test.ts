@@ -1,43 +1,12 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
 import { connectPlan } from "./connect-plan.js";
 import { nativeApiVerificationRequest } from "./native-api-auth.js";
 import { projectNativeRazorpayPayments } from "./native-api-razorpay.js";
 import { nativeApiTarget } from "./native-api-target.js";
+import { paymentFixture } from "./native-payment.test-support.js";
 
-const presets = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../../../spec/connectors/connect-presets.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-const preset = presets.api_key.find(
-  (row: { service: string }) => row.service === "razorpay",
-);
-const services = {
-  services: JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../../spec/connectors/connect-services.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  ).services.filter((row: { service: string }) => row.service === "razorpay"),
-};
-function plan(row: typeof preset) {
-  return renderPlanJson(
-    services,
-    { oauth: [], api_key: row ? [row] : [] },
-    { providers: [] },
-  )
-    .map((text) => JSON.parse(text))
-    .find((entry) => entry.id === "razorpay");
-}
+const { preset, plan } = paymentFixture("razorpay");
+
 function editRequest(row: typeof preset, change: string) {
   if (change === "write") row.verify.method = "POST";
   if (change === "host")

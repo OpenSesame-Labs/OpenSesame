@@ -59,7 +59,8 @@ function dropBrokenWebStorage(name: "localStorage" | "sessionStorage"): void {
   delete globalThis[name];
 }
 
-function memoryStorage(): Storage {
+/** Create a fresh Web Storage area for each test or host. */
+export function memoryStorage(): Storage {
   const items = new Map<string, string>();
   return {
     get length() {
