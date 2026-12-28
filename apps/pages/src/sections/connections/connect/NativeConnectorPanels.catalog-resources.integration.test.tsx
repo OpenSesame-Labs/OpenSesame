@@ -17,13 +17,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
-import { catalogResources as catalogContracts } from "./native-api-inventory-cases.test-support.js";
+import {
+  catalogResources,
+  remountedResources,
+} from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
 
+const catalogContracts = [...catalogResources, ...remountedResources];
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
 afterEach(async () => {
@@ -80,12 +84,21 @@ it.each(catalogContracts)(
     expect(region.querySelector("img, a")).toBeNull();
     for (const hidden of [
       primaryKey,
+      "private-person",
+      "private-deleted",
+      "private.example",
+      "untrusted.example",
       "private-password",
       "private-env",
       "private@example.test",
       "private-cursor",
       "private-description",
       "private-ci",
+
+      "1234567890",
+      "private-street",
+      "private-balance",
+      "professional_llc",
     ])
       expect(region.textContent).not.toContain(hidden);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
@@ -99,9 +112,19 @@ it.each(catalogContracts)(
     if (!row) throw new Error("Missing sealed provider connection");
     const driver = nativeConnectorDriver("api-key", contract.id);
     await driver.verify(row.connectionId);
-    expect(
-      await driver.invoke(row.connectionId, contract.operation, {}),
-    ).toMatchObject({ label: contract.resultLabel });
+    if (remountedResources.includes(contract)) {
+      cleanup();
+      mount(contract, row.connectionId);
+      expect(screen.getByLabelText(/API key$/)).toHaveProperty("value", "");
+      await userEvent.click(
+        await screen.findByRole("button", { name: contract.action }),
+      );
+      await screen.findByRole("region", { name: contract.resultLabel });
+    } else {
+      expect(
+        await driver.invoke(row.connectionId, contract.operation, {}),
+      ).toMatchObject({ label: contract.resultLabel });
+    }
     expect(o.requests.map((request) => request.path)).toEqual([
       contract.verifyPath,
       contract.readPath,
@@ -206,8 +229,13 @@ it.each(withdrawals)(
     const caller = new AbortController();
     const held = o.hold();
     const pending = s.read(caller.signal);
+    await Promise.race([
+      held.arrived,
+      pending.then(() => {
+        throw new Error("Read completed before held TLS response");
+      }),
+    ]);
     const rejected = expect(pending).rejects.toThrow();
-    await held.arrived;
     if (kind === "lease") o.context.abort();
     if (kind === "node") o.lifetime.abort();
     if (kind === "vault") vaultStore.lock({ recordLastVault: false });
