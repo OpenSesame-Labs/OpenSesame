@@ -16,7 +16,11 @@ import {
   coldNativeSignIn,
   extraNativeFlows,
 } from "./lib/identity-native-browser-flows.mjs";
-import { sealWithPin, unlockWithPin, waitOpen } from "./lib/pages-journey.mjs";
+import {
+  sealLocalOnly,
+  unlockWithPasskey,
+  waitOpen,
+} from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 import { startSupabaseWireFixture } from "./lib/supabase-wire-fixture.mjs";
 
@@ -130,7 +134,7 @@ try {
     await allowLoopbackDevelopment(page, origin);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableConnections(page);
     await visit(page);
     for (const label of [
@@ -315,7 +319,7 @@ try {
   );
   await allowLoopbackDevelopment(page, origin);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await enableConnections(page);
   await configured(page, "byo-identity");
   await page
@@ -336,7 +340,7 @@ try {
       .click(),
   ]);
   await page.waitForURL(`${origin}${base}**`, { timeout: 30_000 });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await expect(
     page.getByText("OIDC Browser Identity", { exact: true }).first(),
   ).toBeVisible();
