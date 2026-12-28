@@ -3,12 +3,14 @@ import test from "node:test";
 import { brandIssues, slogan } from "./brand.mjs";
 
 test("the approved line appears once in the introduction", () => {
+  assert.equal(slogan, "A secure vault for you and your agents");
   const file = "apps/pages/public/index.md";
   const intro = `# OpenSesame\n\n${slogan}`;
   assert.deepEqual(brandIssues(file, intro), []);
   for (const bad of [
     intro.toLowerCase(),
     intro.slice(0, -1),
+    `${intro}.`,
     `<!--${intro}-->`,
     intro + "\n" + slogan,
     "# OpenSesame\n\nOther\n" + slogan,
@@ -45,4 +47,27 @@ test("keep brand claims and jargon out of tasks and spoken labels", () => {
     check("// PRF\nconst WebAuthn = <p>Try another security key.</p>"),
     [],
   );
+});
+
+test("startup, previews and install descriptions reuse the approved line", () => {
+  const home = `<meta name="description" content="${slogan}"><meta property="og:description" content="${slogan}"><main class="boot"><p class="boot__lede">${slogan}</p></main>`;
+  const check = (html) => brandIssues("apps/pages/index.html", html);
+  assert.deepEqual(check(home), []);
+  for (const match of home.matchAll(new RegExp(slogan, "g"))) {
+    assert.ok(
+      check(
+        home.slice(0, match.index) + home.slice(match.index + slogan.length),
+      ).length,
+    );
+  }
+  for (const file of [
+    "apps/pages/pwa-manifest.ts",
+    "apps/pages/scripts/build-iwa-manifest.mjs",
+  ]) {
+    const name = file.endsWith(".ts") ? "pwaManifest" : "manifest";
+    const declaration = `const ${name} = {description: "${slogan}"};`;
+    assert.deepEqual(brandIssues(file, declaration), []);
+    assert.ok(brandIssues(file, `/* ${declaration} */`).length);
+    assert.ok(brandIssues(file, `// description: "${slogan}",`).length);
+  }
 });
