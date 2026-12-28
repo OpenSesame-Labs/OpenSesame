@@ -103,3 +103,14 @@ the passkey site name caused an earlier stop on the change form. All four
 controls were repeated with a neutral heading to exercise login preflight.
 The eight supported cases are from their first visit. The test sites were
 authored in the same project and share templates and server code.
+
+## Local authentication services
+With Chrome and the Rust example built as above, install Mailpit 1.35.1 on PATH or set MAILPIT to its binary. From apps/browser-extension run
+
+```sh
+python3 -m venv /tmp/auth-services
+/tmp/auth-services/bin/pip install Django==5.2.20 django-allauth==65.23.4
+AUTH_PYTHON=/tmp/auth-services/bin/python RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
+```
+
+Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
