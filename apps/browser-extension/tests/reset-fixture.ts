@@ -3,29 +3,11 @@ import type { RunnerStepOutcome } from "@opensesame/api-client";
 import { listen, resetSite } from "./reset-site";
 import { rotationHost } from "./rotation-host";
 
-interface StepOutcome {
-  outcome: string;
-  backed_up?: boolean;
-  filled?: string;
-  presence?: string;
-  verified?: string;
-}
-function succeeded(o: StepOutcome) {
-  return !(
-    o.backed_up === false ||
-    (o.outcome === "filled" && o.filled !== "Ok") ||
-    (o.outcome === "presence" && o.presence !== "Present") ||
-    (o.outcome === "verified" && o.verified !== "Works")
-  );
-}
-/** The executor asks for another step until the last one, then reports the end. */
-async function advanced(
-  executor: Awaited<ReturnType<typeof rotationHost>>,
-  outcome: RunnerStepOutcome,
-  last: boolean,
-) {
-  const completed = await executor.answer(outcome).catch(() => false);
-  return completed === (last ? true : undefined);
+function succeeded(o: RunnerStepOutcome) {
+  if ("backed_up" in o && !o.backed_up) return false;
+  if (o.outcome === "filled") return o.filled === "Ok";
+  if (o.outcome === "presence") return o.presence === "Present";
+  return o.outcome !== "verified" || o.verified === "Works";
 }
 export async function resetFixture(
   id = 0,
@@ -92,6 +74,18 @@ export async function resetFixture(
   let seq = 0;
   let failure = "";
   let blob: { id: string; ciphertext_b64: string } | undefined;
+  const next = () => executor?.request() ?? requests[seq];
+  // The executor asks for another step until the last one, then reports the end.
+  const settle = async (o: RunnerStepOutcome) => {
+    const step = next()?.step;
+    mark(`${seq}-${step}`);
+    const last = seq + 1 === requests.length ? true : undefined;
+    const landed = executor
+      ? (await executor.answer(o).catch(() => false)) === last
+      : o.outcome === expected[seq] && succeeded(o);
+    if (landed) seq++;
+    else failure = `failed ${step}`;
+  };
   const host = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -119,7 +113,7 @@ export async function resetFixture(
         return send({
           run_id: run.id,
           seq,
-          request: executor?.request() ?? requests[seq],
+          request: next(),
           secrets_returned: false,
           claim_expires_at: run.expires_at,
         });
@@ -140,14 +134,8 @@ export async function resetFixture(
           next_after: null,
         });
       case `/api/v1/agent/runs/fixture/steps/${seq}/outcome`: {
-        const { outcome: o } = JSON.parse(body);
-        const step = executor?.request()?.step ?? requests[seq]?.step;
-        mark(`${seq}-${step}`);
-        const landed = executor
-          ? await advanced(executor, o, seq + 1 === requests.length)
-          : o.outcome === expected[seq] && succeeded(o);
-        if (!landed) failure = `failed ${step}`;
-        else seq++;
+        const { outcome } = JSON.parse(body);
+        await settle(outcome);
         return send({ status: "settled" });
       }
       default:

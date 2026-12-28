@@ -1,4 +1,5 @@
 import type { RunnerStepRequest } from "@opensesame/api-client";
+import { canVerify } from "./preflight";
 import { STANDARD, observeForm, standardChange } from "./standard";
 
 /**
@@ -158,6 +159,7 @@ async function custody(
 ): Promise<RunnerStepOutcome> {
   const ctx = ctxOf(d);
   if (request.step === "generate_candidate") {
+    if (!(await canVerify(d))) return failed("transport");
     return (await d.vault.generate(ctx, request.handle))
       ? done()
       : failed("transport");
