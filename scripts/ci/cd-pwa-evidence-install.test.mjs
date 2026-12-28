@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
   evidenceLock,
   evidenceManifest,
+  linkPagesProof,
   verifyInstall,
 } from "./cd-pwa-evidence-install.mjs";
 
@@ -87,4 +91,23 @@ test("prunes unrelated packages and preserves nested and native pins", () => {
     () => evidenceLock({ dependencies: { absent: "1" } }, lock),
     /Missing locked/,
   );
+});
+
+test("the isolated screenshot install resolves local Pages helpers", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "proof-pages-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const load = createRequire(join(root, "capture.mjs"));
+  linkPagesProof(join(root, "node_modules"));
+  const capture = readFileSync(
+    new URL("./pwa-profile-proof-capture.mjs", import.meta.url),
+    "utf8",
+  );
+  const helpers = [...capture.matchAll(/from "(@opensesame\/pages\/[^"]+)"/g)];
+  assert.ok(helpers.length > 0);
+  for (const [, name] of helpers) {
+    assert.equal(
+      load.resolve(name),
+      resolve("apps/pages", name.slice("@opensesame/pages/".length)),
+    );
+  }
 });
