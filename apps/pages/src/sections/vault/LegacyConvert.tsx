@@ -38,7 +38,10 @@ export function LegacyConvert({
 
   const convert = async () => {
     try {
-      const input = await prompt.ask("Convert password", "Earlier pepper");
+      const input = await prompt.ask(
+        "Convert password",
+        "Original secret part",
+      );
       const next = await convertLegacyMethod(account, method, input);
       setWrong(false);
       await onConvert(next);
@@ -49,7 +52,7 @@ export function LegacyConvert({
       setStatusNotice({
         id: `pepper:${method.id}`,
         tone: "err",
-        title: "Earlier pepper",
+        title: "Original secret part",
         body: "That did not open this password.",
       });
     }
@@ -68,7 +71,7 @@ export function LegacyConvert({
               label={
                 wrong
                   ? "That did not open it"
-                  : "Made with an earlier pepper: convert it once"
+                  : "Convert with your original secret part"
               }
             />
             <button

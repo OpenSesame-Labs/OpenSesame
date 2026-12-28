@@ -66,8 +66,8 @@ export function KeepAsFileHint({ onLeave }: { onLeave?: () => void }) {
   return (
     <div className="imp__elsewhere">
       <p>
-        Import reads password exports and vault backups. To keep this file
-        itself in the vault, add it as a file instead.
+        Choose a password export or vault backup. To keep the original file, add
+        it as a file.
       </p>
       <Link className="btn btn--sm" to="/vault/new/file" onClick={onLeave}>
         Add as a file

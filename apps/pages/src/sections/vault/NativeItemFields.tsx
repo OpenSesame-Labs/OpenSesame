@@ -67,8 +67,8 @@ function PasskeyFields({ draft, onChange: patch }: Props) {
       </div>
       <p className="note">
         <span>
-          This records a credential; it does not create one. The private key
-          stays in the authenticator and never enters the vault.
+          This saves a record of an existing passkey. Its private key stays on
+          your device or security key.
         </span>
       </p>
     </div>

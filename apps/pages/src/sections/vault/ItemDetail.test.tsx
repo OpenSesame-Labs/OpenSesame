@@ -220,7 +220,7 @@ describe("ItemDetail", () => {
     );
     expect(
       screen.getByRole("img", {
-        name: /Scan to enroll this authenticator secret/,
+        name: /Scan with your authenticator app/,
       }),
     ).toBeTruthy();
     await userEvent.click(
@@ -445,7 +445,7 @@ describe("ItemDetail", () => {
     renderAt("itm_pk");
     expect(screen.getByText("example.com")).toBeTruthy();
     expect(screen.getByText("OpenSesame synced passkey")).toBeTruthy();
-    expect(screen.getByText("Yes, via WebAuthn PRF")).toBeTruthy();
+    expect(screen.getByText("Yes")).toBeTruthy();
     expect(screen.getByText("OpenSesame synced passkey")).toBeTruthy();
   });
 
