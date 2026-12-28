@@ -1,5 +1,6 @@
 import { decide } from "@opensesame/cua-password-reset/control-decision";
 import { awaitAccount } from "./handoff";
+import { localLabel } from "./local-label";
 import { modelLabel, unchanged } from "./observation";
 import type { StepPages } from "./ports";
 import { semanticBoard } from "./semantic-board";
@@ -38,7 +39,7 @@ export async function observeForm(
 }
 
 export function planForm(fields: StandardField[], task: FormTask) {
-  const normalized = semanticBoard(fields);
+  const normalized = semanticBoard(fields.map(localLabel));
   if (!normalized) return null;
   // The isolated observer has already required a single POST form with
   // browser-standard field purposes, one submit, and no conflicting inputs.

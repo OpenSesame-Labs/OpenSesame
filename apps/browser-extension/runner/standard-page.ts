@@ -79,6 +79,10 @@ export function pfStandard(
       continue;
     if (
       !field.getClientRects().length ||
+      !field.checkVisibility({
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      }) ||
       getComputedStyle(field).visibility !== "visible" ||
       field.closest("[inert],[hidden],[aria-hidden=true]")
     )
@@ -143,6 +147,21 @@ export function pfStandard(
       ? "ok"
       : "stop";
   }
+  // Use the rendered layout in the same isolated document as the write.
+  // An overlay or a clipped control is a reason to stop. No screenshot or
+  // pixels from another tab ever leave the page.
+  el.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "instant",
+  });
+  const rect = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+  );
+  if (!hit || !el.contains(hit) || !el.isConnected || el.form !== form)
+    return "stop";
   if (action.type === "click") {
     if (
       !(el instanceof HTMLButtonElement) ||
@@ -167,7 +186,13 @@ export function pfStandard(
   )?.set;
   if (!setter) return "stop";
   setter.call(el, action.value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(
+    new InputEvent("input", {
+      bubbles: true,
+      composed: true,
+      inputType: "insertText",
+    }),
+  );
   el.dispatchEvent(new Event("change", { bubbles: true }));
   return el.value === action.value ? "ok" : "stop";
 }
