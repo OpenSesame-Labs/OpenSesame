@@ -24,6 +24,7 @@ import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -31,12 +32,24 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useNavigate } from "react-router";
+import { useGateModules } from "../../bindings/gate-activation.js";
 import { RoadButton } from "../../components/GateTools.js";
 import { IconLogin } from "../../components/Icons.js";
+import { lazy } from "../../lib/stale-asset.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
-import { JoinScreen } from "../JoinScreen.js";
+
 import { joinInviteUsed, joinSettled } from "./join-actions.js";
-import { CutLiveLink, LiveJoinGate } from "./LiveJoinGate.js";
+
+const JoinScreen = lazy(() =>
+  import("../JoinScreen.js").then((m) => ({ default: m.JoinScreen })),
+);
+
+const CutLiveLink = lazy(() =>
+  import("./LiveJoinGate.js").then((m) => ({ default: m.CutLiveLink })),
+);
+const LiveJoinGate = lazy(() =>
+  import("./LiveJoinGate.js").then((m) => ({ default: m.LiveJoinGate })),
+);
 
 export const joinRoadDependencies = {
   configuredEndpoint,
@@ -148,8 +161,13 @@ export function useJoinRoad(): JoinRoadState {
       for (const invite of heldBy(joining.captured)) closeInvite(invite);
     show(null);
   };
+  useGateModules(joining !== null);
   return {
-    screen: joining ? joinScreenFor(joining, close) : null,
+    screen: joining ? (
+      <Suspense fallback={<output>Opening session…</output>}>
+        {joinScreenFor(joining, close)}
+      </Suspense>
+    ) : null,
     // Live sessions need no Host, so the road is on every deployment.
     open,
   };
@@ -161,7 +179,11 @@ export function useJoinRoad(): JoinRoadState {
  */
 export function JoinRoadRoute() {
   const navigate = useNavigate();
-  return <LiveJoinGate link={null} onClose={() => navigate("/vault")} />;
+  return (
+    <Suspense fallback={<output>Opening session…</output>}>
+      <LiveJoinGate link={null} onClose={() => navigate("/vault")} />
+    </Suspense>
+  );
 }
 
 /**

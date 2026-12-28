@@ -8,3 +8,22 @@ import type { SupportController } from "./session.js";
  * this undefined at render once.
  */
 export const SupportContext = createContext<SupportController | null>(null);
+
+import type { GuideRouteId } from "@opensesame/app-core/tutorial/registry/routes.js";
+import { useContext, useEffect } from "react";
+export const SupportRouteOverrideContext = createContext<
+  (route: GuideRouteId | null) => void
+>(() => {});
+
+/**
+ * Screens that are not a URL — unlock, setup, the broker popup — declare
+ * themselves so page context names the ceremony the person is actually in,
+ * not the path the router still holds.
+ */
+export function useSupportRoute(route: GuideRouteId): void {
+  const setOverride = useContext(SupportRouteOverrideContext);
+  useEffect(() => {
+    setOverride(route);
+    return () => setOverride(null);
+  }, [route, setOverride]);
+}

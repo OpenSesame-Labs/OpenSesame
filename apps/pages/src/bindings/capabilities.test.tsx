@@ -7,8 +7,9 @@ import {
 } from "@opensesame/app-core/lib/capabilities/__tests__/plan-fixtures.js";
 import { installCompositionProvider } from "@opensesame/app-core/lib/capabilities/openfeature.js";
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCapabilityFlag } from "./capabilities.js";
+import { useGateActivation } from "./gate-activation.js";
 
 const CONNECTORS = "connectors.external";
 
@@ -33,3 +34,27 @@ describe("useCapabilityFlag (S17)", () => {
     unmount();
   });
 });
+
+it.each(["unlock", "support", "setup"])(
+  "starts the coordinator once on %s and preserves revocation on relock",
+  (action) => {
+    const stop = vi.fn();
+    const activatePlan = vi.fn(() => stop);
+    const { result, rerender, unmount } = renderHook(
+      (required: boolean) => useGateActivation(required, activatePlan),
+      { initialProps: false },
+    );
+    expect(activatePlan).not.toHaveBeenCalled();
+    if (action === "support") act(() => result.current.openSupport(true));
+    else if (action === "setup") act(() => result.current.request(true));
+    else rerender(true);
+    expect(activatePlan).toHaveBeenCalledTimes(1);
+    act(() => result.current.openSupport(false));
+    rerender(true);
+    rerender(false);
+    expect(activatePlan).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+    unmount();
+    expect(stop).toHaveBeenCalledOnce();
+  },
+);

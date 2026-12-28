@@ -37,7 +37,7 @@ import {
   currentRoots,
   selectionFor,
 } from "../../sections/settings/useCapabilityChange.js";
-import { useSupportRoute } from "../../tutorial/session.js";
+import { useSupportRoute } from "../../tutorial/support-context.js";
 import { CapabilityReview } from "../capabilities/CapabilityReview.js";
 import "../setup.css";
 import "../unlock.css";

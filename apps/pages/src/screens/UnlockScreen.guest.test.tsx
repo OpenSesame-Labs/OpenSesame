@@ -207,7 +207,9 @@ describe("UnlockScreen — guest unlock", () => {
     openSignIn();
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Continue with Saved BYO Identity" }),
+      await screen.findByRole("button", {
+        name: "Continue with Saved BYO Identity",
+      }),
     ).toBeTruthy();
     expect(document.querySelector(".unlock__form")).toBeNull();
     expect(resumeGuestSession).not.toHaveBeenCalled();
