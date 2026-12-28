@@ -41,9 +41,9 @@ export function RoutesChoice({
         <span>Pair through {routeHosts(routes).join(", ")}</span>
       </label>
       <p className="live-help">
-        <IconInfo size={14} aria-hidden="true" /> This relay exchanges only the
-        sealed connection codes. Vault contents stay between the two browsers.
-        Clear it to use the manual request and reply codes instead.
+        <IconInfo size={14} aria-hidden="true" /> This service exchanges
+        encrypted codes only. Your items stay between browsers. Uncheck to
+        exchange codes yourself.
       </p>
     </>
   );
@@ -70,7 +70,9 @@ export function carrierStanding(state: CarrierState): Standing {
 /** Where each carrier stands, while it has codes to carry. */
 export function CarrierMarks({
   rendezvous,
-}: { rendezvous: Rendezvous | null }) {
+}: {
+  rendezvous: Rendezvous | null;
+}) {
   const [states, setStates] = useState<readonly CarrierState[]>(
     () => rendezvous?.states ?? [],
   );

@@ -25,7 +25,6 @@ import { LiveCatalog } from "./LiveCatalog.js";
 import { ReplyAddresses } from "./LiveJoinAddresses.js";
 import {
   JoinPersonFields,
-  JoinVaultSealFields,
   LiveLinkField,
   PeerTrustField,
 } from "./LiveJoinFields.js";
@@ -139,20 +138,15 @@ function JoinAskFields({
         setName={setName}
         setNote={setNote}
       />
-      {vaultStatus === "empty" || vaultStatus === "locked" ? (
-        <JoinVaultSealFields />
-      ) : null}
-      {vaultStatus === "locked" ? (
-        <p className="live-help">
-          <IconInfo size={14} aria-hidden="true" /> A vault is locked on this
-          device. Joining creates a new vault for this person; the old locked
-          vault and its items stay on the device.
-        </p>
-      ) : null}
       <p className="live-help">
-        <IconInfo size={14} aria-hidden="true" /> The owner sees the name you
-        enter. Your own vault is separate; shared items stay live in this tab
-        while the session is open.
+        <IconInfo size={14} aria-hidden="true" />
+        {vaultStatus === "locked"
+          ? " Create a passkey for a separate vault. Your locked vault stays here."
+          : vaultStatus === "empty"
+            ? " Create a passkey for your own vault."
+            : null}{" "}
+        The owner sees your name. Shared items stay in this tab until the
+        session ends.
       </p>
       <details className="live-advanced">
         <summary>Advanced</summary>
@@ -165,9 +159,8 @@ function JoinAskFields({
           />
         ) : null}
         <p className="live-help">
-          <IconInfo size={14} aria-hidden="true" /> Peer trust is only for a
-          code the owner gave you outside this link. Most people can leave it
-          empty.
+          <IconInfo size={14} aria-hidden="true" /> Leave this blank unless the
+          owner sent you a code separately.
         </p>
         <PeerTrustField
           peerTrust={peerTrust}
@@ -304,8 +297,8 @@ function RequestWaiting({
         <details className="live-verify">
           <summary>Security code</summary>
           <p className="live-help">
-            Compare this with the owner if you are on a call with them. It is
-            not needed when the owner already recognises your request.
+            On a call? Compare this code with the owner if they don’t recognize
+            your request.
           </p>
           <span className="frow__value frow__value--mono live-sas">
             {status.sas}

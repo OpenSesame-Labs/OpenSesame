@@ -48,8 +48,7 @@ export function RequestStep({
   return (
     <>
       <p className="live-help">
-        Send this join request to the owner. They paste it into their live
-        session, then send you their reply code.
+        Send this request to the owner. They’ll send you a reply code.
       </p>
       <FieldRow
         label="Join request"

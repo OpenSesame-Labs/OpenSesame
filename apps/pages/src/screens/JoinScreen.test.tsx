@@ -215,9 +215,11 @@ describe("the invite road", () => {
     typeCode();
     await approveAndVerify();
     fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
-    await screen.findByRole("img", { name: /already opened on this device/ });
+    await screen.findByRole("img", {
+      name: /This invite was opened here already/,
+    });
     // Guidance, not a failed call: the field mark only, nothing in the tray.
-    expect(inTray(/already opened on this device/)).toBe(false);
+    expect(inTray(/This invite was opened here already/)).toBe(false);
     expect(fakes.presentInvite).not.toHaveBeenCalled();
   });
 
@@ -290,8 +292,10 @@ describe("the invite road", () => {
     await approveAndVerify();
     await lookUp();
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    await screen.findByRole("img", { name: /can no longer be used/ });
-    expect(inTray(/can no longer be used/)).toBe(false);
+    await screen.findByRole("img", {
+      name: /This invite was used, canceled or blocked/,
+    });
+    expect(inTray(/This invite was used, canceled or blocked/)).toBe(false);
     expect(store.stash).toBeNull();
   });
 
@@ -308,7 +312,7 @@ describe("the invite road", () => {
     );
     expect(
       screen.getByRole("img", {
-        name: "Not the server this page belongs to. Go on only if you trust it.",
+        name: "This is a different server. Continue only if you trust it.",
       }),
     ).toBeTruthy();
     expect(
