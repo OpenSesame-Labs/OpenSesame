@@ -1,14 +1,11 @@
-import {
-  importVaultKey,
-  unwrapRawVaultKeyFromPassword,
-} from "@opensesame/vault-core";
+import { importVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { kvDelete } from "./kv.js";
 import { authenticator, origin } from "./local-authenticator.fixture.js";
 import { readLocalPasskeys } from "./local-credentials.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
 import { readLocalDirectory } from "./local-directory.js";
+import { changeLocalDirectory } from "./local-directory-admin.js";
 import {
   type LocalIamAccess,
   advanceLocalPasskeyCounter,
@@ -26,8 +23,8 @@ import {
   trustedUnlockView,
   writeTrustedUnlock,
 } from "./trusted-unlock.js";
+import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
 import {
-  PASSWORD,
   installStoreOperationsFixture,
   newStore,
 } from "./vault/store-ops.fixture.js";
@@ -63,13 +60,13 @@ afterEach(() => {
 
 it("an ordinary unlock without a configured quorum does not require guarded IAM writes", async () => {
   const source = newStore();
-  await source.create(PASSWORD);
+  await sealTestVault(source);
   source.lock();
   const prior = transport.writeRawGuarded;
   Reflect.deleteProperty(transport, "writeRawGuarded");
   const store = newStore();
   try {
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(store.isUnlocked()).toBe(true);
     expect(store.getSnapshot().trustedUnlock).toBeNull();
   } finally {
@@ -80,7 +77,7 @@ it("an ordinary unlock without a configured quorum does not require guarded IAM 
 
 async function prepared() {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("location", new URL(origin));
   vi.stubGlobal("navigator", {
@@ -107,7 +104,7 @@ async function prepared() {
   );
   const header = store.getSnapshot().header;
   if (!header) throw new Error("Missing actual vault header");
-  const raw = await unwrapRawVaultKeyFromPassword(header, PASSWORD);
+  const raw = await testVaultKey(header);
   let key: CryptoKey;
   try {
     key = await importVaultKey(raw);

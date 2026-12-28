@@ -4,6 +4,7 @@
  * and waits for the answer, a refusal says where to undo it — and a device
  * catches up when the app is looked at again or comes back online.
  */
+
 import { overlapCast } from "@opensesame/os-domain";
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ import type {
 import { createTestHost } from "../../test-host.js";
 import { kvDelete } from "../kv.js";
 import { type PagesProject, projectSeams } from "../projects.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore, vaultStore } from "../vault/store.js";
 import { vaultsSeams } from "../vaults.js";
 import {
@@ -49,7 +51,6 @@ import {
 import { type DrivePairing, formatPairingCode } from "./pairing.js";
 import { buildDriveSnapshot } from "./snapshot.js";
 
-const PASSWORD = "correct horse battery staple";
 const CODE = formatPairingCode(PAIRING);
 const original = { ...tailnetSyncSeams };
 const originalQuery = networkAccessSeams.query;
@@ -117,7 +118,7 @@ beforeEach(async () => {
     debounceMs: 1,
     intervalMs: 3_600_000,
   });
-  await vaultStore.create(PASSWORD);
+  await sealTestVault(vaultStore);
   startTailnetSync();
   await settle();
 });
@@ -246,7 +247,7 @@ describe("pairing with a project vault this device does not hold", () => {
       }),
     });
     elsewhere.loadActiveProjectScope();
-    await elsewhere.create(PASSWORD);
+    await sealTestVault(elsewhere);
     drive.snapshot = buildDriveSnapshot(await elsewhere.sealedSnapshot());
     drive.generation = 1;
     elsewhere.lock();
