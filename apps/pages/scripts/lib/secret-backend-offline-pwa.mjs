@@ -1,7 +1,7 @@
 /** Installed PWA first-use ZIP import; the actual app origin is unavailable throughout. */
 import { expect } from "@playwright/test";
 import { backupImportFixtures } from "./backup-import-fixtures.mjs";
-import { sealWithPin, unlockWithPin } from "./pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./pages-journey.mjs";
 import {
   trackControlledBirth,
   untilBornControlled,
@@ -77,7 +77,7 @@ async function coldReload(page, context) {
   await context.setOffline(false);
   await context.setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
 }
 async function firstZipImport(page, { base, origin, preset }) {
   await openBackend(page, base, preset);
@@ -144,7 +144,7 @@ export async function coldOfflineBackendImport(
     });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     await untilBornControlled(page, 60_000);
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableBackendConnections(page, base);
     await secretsManagerBrowser(page, {
       base,

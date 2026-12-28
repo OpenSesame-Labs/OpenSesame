@@ -1,7 +1,7 @@
 /** Pick real files, preview while offline, then explicitly import through the actual vault port. */
 import { expect } from "@playwright/test";
 import { backupImportFixtures } from "./backup-import-fixtures.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 import {
   backendCrud,
   connectBackend,
@@ -95,7 +95,7 @@ export async function offlineBackendImports(
   for (const fixture of fixtures)
     await importOfflineFile(page, { fixture, base, presets, width, check });
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   const byo = presets.find(
     (entry) => entry.providerId === "byo-secret-backend",
   );
