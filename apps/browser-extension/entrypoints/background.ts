@@ -81,6 +81,24 @@ function runnerListener(runner: RunnerService) {
 }
 
 export default defineBackground(() => {
+  // Presence only. External callers never enter the runner listener.
+  browser.runtime.onMessageExternal.addListener((message, sender, reply) => {
+    if (
+      message !== "opensesame.present" ||
+      sender.id ||
+      !sender.url ||
+      sender.frameId !== 0
+    )
+      return;
+    const url = new URL(sender.url);
+    if (
+      (url.origin === "https://opensesame-labs.github.io" &&
+        url.pathname.startsWith("/OpenSesame/")) ||
+      (url.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(url.hostname))
+    )
+      reply(true);
+  });
   const cursor = createCursor("extension-device");
   const kv = new SealedKv(browserStore());
   const settings = new RunnerSettings(kv);
