@@ -114,9 +114,8 @@ Object.assign(connectionSeams, {
   submitGithubAppManifest,
 });
 afterAll(() => Object.assign(connectionSeams, originalConnectionSeams));
-const bundledRef: { current: Provider[] } = { current: [] };
-vercelCatalogSeams.providers = () =>
-  bundledRef.current.length > 0 ? bundledRef.current : catalog;
+let bundled: Provider[] = [];
+vercelCatalogSeams.providers = () => (bundled.length > 0 ? bundled : catalog);
 
 import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { installEmbeddedCatalogFixture } from "./connections/embedded-catalog.test-support.js";
@@ -149,7 +148,7 @@ describe("ConnectionsSection gallery", () => {
     connectState.connecting = false;
     connectState.error = null;
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];
@@ -226,7 +225,7 @@ describe("ConnectionsSection gallery", () => {
     const keyed = [
       { ...catalog[1], missingConfig: ["OPENSESAME_CONNECTION_KEY"] },
     ];
-    bundledRef.current = keyed;
+    bundled = keyed;
     embeddedCatalogSeams.bundledProviders = keyed;
     renderAt("/connections");
     await expectInTray(
@@ -270,7 +269,7 @@ describe("ConnectionsSection connector page", () => {
     online.value = true;
     session.current = { principalId: "prn_op" };
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];
@@ -383,7 +382,7 @@ describe("ConnectionsSection remaining branches", () => {
     connectState.connecting = false;
     connectState.error = null;
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];
