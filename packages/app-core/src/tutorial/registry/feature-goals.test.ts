@@ -33,14 +33,14 @@ describe("feature tours on a default plan", () => {
     });
   }
 
-  it("points model and password-reset setup to their actual settings", () => {
+  it("keeps optional automation out of mailbox setup", () => {
     const ai = FEATURE_GOALS.find((goal) => goal.id === "feature.ai")?.guide;
     const reset = FEATURE_GOALS.find(
       (goal) => goal.id === "feature.password-reset",
     )?.guide;
     expect(ai).toContain("Settings › Features › AI");
-    expect(reset).toContain("Integrations › Password reset");
-    expect(reset).toContain("Features › AI");
+    expect(reset).toContain("Reset email");
+    expect(reset).not.toContain("Features › AI");
   });
 
   it("covers the sections that have no surface of their own", () => {
