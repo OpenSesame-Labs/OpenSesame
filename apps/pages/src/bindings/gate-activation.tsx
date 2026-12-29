@@ -9,18 +9,30 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { MissingPart } from "../components/VaultShellSkeleton.js";
 import { allowOfflineDownloads } from "../lib/pwa-refresh.js";
 import { lazy } from "../lib/stale-asset.js";
 
+const agentsAllowed = () =>
+  compositionStore
+    .getSnapshot()
+    .plan?.approvedCapabilities.includes("agents.webmcp") ?? false;
+
 /** A plain lock screen needs the resolved plan, but no routes or jobs yet.
  * Once started, keep the coordinator alive across locks so it can revoke
- * every previous generation. Deep links can need contributions immediately. */
+ * every previous generation. Deep links can need contributions immediately,
+ * and so can a browser agent the person let in: its status and navigation
+ * tools work on the lock screen too. */
 export function useGateActivation(required: boolean, start = activatePlan) {
   const [requested, request] = useState(false);
   const [support, openSupport] = useState(false);
-  const active = required || requested || support;
+  const agents = useSyncExternalStore(
+    compositionStore.subscribe,
+    agentsAllowed,
+  );
+  const active = required || requested || support || agents;
   const [early] = useState(() => {
     if (required || !ambientBootRequested(runtimeConfigSnapshot().ambientAuth))
       return null;
