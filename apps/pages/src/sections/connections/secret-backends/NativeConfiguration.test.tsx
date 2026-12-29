@@ -9,7 +9,14 @@ import {
 } from "@opensesame/app-core/lib/secret-backends/schema.js";
 import type { SecretBackendDraft } from "@opensesame/app-core/lib/secret-backends/types.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -42,10 +49,12 @@ const native = {
 const token = "Service account token";
 const method = "Connection method";
 const account = "1Password account URL";
-async function fillNative(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(field(account), native.baseUrl);
-  await user.type(field(token), native.token);
-  await user.type(field("Vault ID"), native.vaultId);
+async function filledOnePassword() {
+  const view = draw(onePassword);
+  await view.type(account, native.baseUrl);
+  await view.type(token, native.token);
+  await view.type("Vault ID", native.vaultId);
+  return view;
 }
 function displayed(): SecretBackendDraft {
   return {
@@ -59,6 +68,10 @@ function displayed(): SecretBackendDraft {
 }
 
 const field = (label: string) => screen.getByLabelText(label);
+function expectIdle() {
+  expect(dependencies.probeSecretBackend).not.toHaveBeenCalled();
+  expect(dependencies.connectSecretBackend).not.toHaveBeenCalled();
+}
 let stored: SecretBackendDraft | null;
 let lock: () => void;
 function draw(provider: typeof bitwarden, id = provider.id) {
@@ -91,7 +104,6 @@ function draw(provider: typeof bitwarden, id = provider.id) {
     />,
   );
   return {
-    user,
     onFlash,
     onChanged,
     click: (name: string) => user.click(screen.getByRole("button", { name })),
@@ -118,7 +130,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  try {
+    expect(factory.createSecretBackend).not.toHaveBeenCalled();
+    expect(loader.createBrowserOnePasswordClient).not.toHaveBeenCalled();
+    expect(loader.onePasswordBrowserAssets).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
 
 // Boundary actions reject locally so a denied request must leave no workspace.
@@ -168,8 +186,7 @@ it.each(["Test", "Connect"])(
 it.each(["Test", "Connect"])(
   "dispatches explicit native %s with its caller signal and keeps denied authentication out of the workspace",
   async (action) => {
-    const view = draw(onePassword);
-    await fillNative(view.user);
+    const view = await filledOnePassword();
     const { draft, signal } = await rejectAction(action, view);
     expect(draft).toEqual(expect.objectContaining(native));
     expect(signal?.aborted).toBe(true);
@@ -220,8 +237,7 @@ it.each(["bitwarden", "vaultwarden", "byo-secret-backend"])(
       "value",
       expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
-    expect(dependencies.probeSecretBackend).not.toHaveBeenCalled();
-    expect(dependencies.connectSecretBackend).not.toHaveBeenCalled();
+    expectIdle();
   },
 );
 
@@ -266,3 +282,66 @@ it("clears temporary unlock input on target edit, reload, method change, and vau
   await select("bitwarden-api");
   expect(field(master)).toHaveProperty("value", "");
 });
+
+it.each(["1password", "byo-secret-backend"])(
+  "composes real shared native fields for %s",
+  async (id) => {
+    const { select } = draw(onePassword, id);
+    if (id === "byo-secret-backend") await select(native.mode);
+    expect(field(method)).toHaveProperty("value", native.mode);
+    expect(
+      screen.getByRole("option", { name: "1Password native SDK" }),
+    ).toHaveProperty("value", native.mode);
+    expect(field(account)).toHaveProperty(
+      "placeholder",
+      "https://team.1password.com",
+    );
+    expect(field(token)).toMatchObject({
+      type: "password",
+      autocomplete: "new-password",
+    });
+    expect(field("Vault ID")).toHaveProperty("value", "");
+    const form = screen.getByRole("region", {
+      name: "Secret backend configuration",
+    });
+    expect(within(form).getAllByRole("textbox")).toHaveLength(3);
+    expect(screen.queryByLabelText("API base URL")).toBeNull();
+  },
+);
+
+it("saves native metadata through the shared form without invoking the SDK and blanks the displayed token", async () => {
+  const { click, onChanged } = await filledOnePassword();
+  await click("Save secret backend");
+  await screen.findByRole("button", { name: "Connect saved secret backend" });
+  expect(dependencies.saveSecretBackendConnection).toHaveBeenCalledWith(
+    expect.objectContaining(native),
+    undefined,
+  );
+  expect(field(token)).toHaveProperty("value", "");
+  expect(stored?.token).toBe("");
+  expect(onChanged).toHaveBeenCalledOnce();
+  expectIdle();
+});
+
+it("clears native credentials when switching to Connect and back", async () => {
+  const { select, type } = await filledOnePassword();
+  await select("onepassword-connect");
+  expect(field("Access token")).toHaveProperty("value", "");
+  await type("Access token", "connect-only-fixture");
+  await select(native.mode);
+  expect(field(token)).toHaveProperty("value", "");
+});
+
+it.each([
+  ["onepassword-sdk", token, ""],
+  ["onepassword-connect", "Access token", ""],
+  ["file-import", "Export format", "1password-1pux"],
+] as const)(
+  "opens a saved %s record without changing its method or allocating SDK state",
+  (mode, label, value) => {
+    stored = { ...secretBackendDraft("1password"), ...native, mode, token: "" };
+    draw(onePassword);
+    expect(field(method)).toHaveProperty("value", mode);
+    expect(field(label)).toHaveProperty("value", value);
+  },
+);
