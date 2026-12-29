@@ -20,17 +20,40 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         : flask
           ? id >= 216
           : id >= 206;
+  const lab = [
+    "delight",
+    "laravel",
+    "symfonycasts",
+    "djoser",
+    "rest-registration",
+    "rodauth",
+  ][Math.floor((id - 234) / 2)];
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
-    id === 228 || id === 229
-      ? ["tests/asgi_service.py"]
-      : flask
-        ? ["tests/flask_service.py", String(id - 212)]
-        : ["tests/auth_service.py", String(id - 200)],
+    lab
+      ? ["tests/provider_lab.py", lab]
+      : id === 228 || id === 229
+        ? ["tests/asgi_service.py"]
+        : flask
+          ? ["tests/flask_service.py", String(id - 212)]
+          : ["tests/auth_service.py", String(id - 200)],
     {
       stdio: ["pipe", "pipe", "inherit"],
       env: {
         PATH: process.env.PATH,
+        ...(lab
+          ? {
+              AUTH_PHP: process.env.AUTH_PHP,
+              AUTH_RUBY: process.env.AUTH_RUBY,
+              GEM_HOME: process.env.GEM_HOME,
+              GEM_PATH: process.env.GEM_PATH,
+              RUBYLIB: process.env.RUBYLIB,
+              PYTHONPATH: process.env.AUTH_TEST_PACKAGES,
+              AUTH_VENDOR: process.env.AUTH_VENDOR,
+              PHPRC: process.env.PHPRC,
+              LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
+            }
+          : undefined),
         MAILPIT: process.env.MAILPIT,
         AUTH_COMMIT_DELAY_MS: process.env.AUTH_COMMIT_DELAY_MS,
         NO_PROXY: "127.0.0.1",
