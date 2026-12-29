@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { validateJar } from "@opensesame/pages/scripts/verify-ui-model.mjs";
 
-const directory = dirname(fileURLToPath(import.meta.url));
-export function modelFixture(name, { constants = "", limitHeap = true } = {}) {
+export function modelFixture(
+  name,
+  {
+    constants = "",
+    limitHeap = true,
+    directory = import.meta.dirname,
+    configuration,
+  } = {},
+) {
   const source = `${name}.tla`;
   const config = `${name}.cfg`;
   const original = readFileSync(join(directory, source), "utf8");
@@ -20,7 +26,8 @@ export function modelFixture(name, { constants = "", limitHeap = true } = {}) {
       writeFileSync(join(scratch, source), model);
       writeFileSync(
         join(scratch, config),
-        `SPECIFICATION ${spec}\n${constants}CHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
+        configuration?.(invariant) ??
+          `SPECIFICATION ${spec}\n${constants}CHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
       );
       const result = spawnSync(
         "java",
@@ -60,7 +67,8 @@ export function modelFixture(name, { constants = "", limitHeap = true } = {}) {
   return function check(title, invariant, trace, change, spec) {
     test(title, () => {
       const model = change ? mutate(...change) : original;
-      assert.match(counterexample(invariant, model, spec), trace);
+      const output = counterexample(invariant, model, spec);
+      if (trace !== undefined) assert.match(output, trace);
     });
   };
 }
