@@ -12,8 +12,7 @@ const event = {
   screen: "vault",
   ready: 200,
 };
-async function ingest(store) {
-  const body = { store, event };
+async function ingest(store, body = { store, event }) {
   const res = { setHeader() {}, end() {} };
   await events(
     {
@@ -106,4 +105,32 @@ test("only encrypted payloads reach Supabase and replay uses the same provider",
     code: 200,
     body: [event],
   });
+});
+
+test("isolated reports cannot take a replay slot or append to an existing replay", async (t) => {
+  t.mock.property(process, "env", {
+    STORE_URL: "https://redis.example",
+    STORE_TOKEN: "test",
+    EVENT_KEY: "1".repeat(64),
+  });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ result: 204 });
+  });
+  const report = { ...event, screen: "other" };
+  assert.equal(
+    await ingest("upstash", { store: "upstash", report: event }),
+    400,
+  );
+  assert.equal(await ingest("upstash", { store: "upstash", report }), 204);
+  assert.equal(await ingest("upstash"), 204);
+  assert.equal(calls.length, 2);
+  const [isolated, replay] = calls;
+  assert.notEqual(isolated[4], event.session);
+  assert.equal(replay[4], event.session);
+  assert.match(isolated[6], /^reports:/);
+  assert.match(replay[6], /^sessions:/);
+  assert.deepEqual(isolated.slice(-2), [60, "report"]);
+  assert.deepEqual(replay.slice(-2), [10, "replay"]);
 });
