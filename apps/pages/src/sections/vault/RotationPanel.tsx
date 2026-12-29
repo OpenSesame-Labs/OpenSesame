@@ -9,7 +9,7 @@ import { useComposition } from "../../bindings/capabilities.js";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconRefresh } from "../../components/Icons.js";
+import { IconEdit, IconRefresh, IconSettings } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   ROTATION_READY,
@@ -93,11 +93,13 @@ function Explainer({
       {gap ? <p className="hint">{gap.text}</p> : null}
       {setup ? (
         <Link
-          className="btn btn--sm rotation-panel__setup"
+          className="icon-btn rotation-panel__setup"
+          aria-label={setup.label}
+          title={setup.label}
           to={setup.to}
           state={{ fromSetup: true }}
         >
-          {setup.label}
+          <IconSettings size={17} />
         </Link>
       ) : null}
     </>
@@ -166,26 +168,20 @@ export function RotationPanel({
       </section>
     );
   }
-  if (!scope) {
-    const heading =
-      item.kind === "account" ? "Password generator" : "Generator";
-    return (
-      <section className="detail__group" aria-label={heading}>
-        <h2 className="detail__grouphead">{heading}</h2>
-        <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
-          Edit to generate
-        </Link>
-      </section>
-    );
-  }
+  if (!scope) return null;
   if (mode === "automatic" && !eligible) {
     return (
       <section className="detail__group" aria-label="Rotation">
         <h2 className="detail__grouphead">Rotation</h2>
         <p className="hint">{rotationSummary(mode)}</p>
         <p className="hint">{warning}</p>
-        <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
-          Add website
+        <Link
+          className="icon-btn"
+          aria-label="Add website"
+          title="Add website"
+          to={`/vault/${item.id}/edit`}
+        >
+          <IconEdit size={17} />
         </Link>
       </section>
     );

@@ -216,38 +216,30 @@ export function AccountPasswordRow({
   const shown =
     whole ??
     (produced.status === "slotted" ? `${produced.head}${produced.tail}` : "");
-  const empty = produced.status === "slotted" && shown === "";
+  if (produced.status === "slotted" && shown === "") return update;
   return (
     <FieldRow
       label={whole === null ? `${title} · saved part only` : title}
       actions={
-        !empty ? (
-          <PasswordActions
-            out={out}
-            onCopied={whole !== null ? () => offer("copied") : undefined}
-            copyRef={copyRef}
-            completeRef={completeRef}
-            copying={copying}
-            fieldKey={key}
-            revision={method.changedAt}
-            guide={guide}
-            revealed={revealed}
-            onToggle={() => setRevealed((on) => !on)}
-          />
-        ) : null
+        <PasswordActions
+          out={out}
+          onCopied={whole !== null ? () => offer("copied") : undefined}
+          copyRef={copyRef}
+          completeRef={completeRef}
+          copying={copying}
+          fieldKey={key}
+          revision={method.changedAt}
+          guide={guide}
+          revealed={revealed}
+          onToggle={() => setRevealed((on) => !on)}
+        />
       }
     >
-      {empty ? (
-        <output>
-          No generated characters to copy. Select Edit to change this password.
-        </output>
-      ) : (
-        <ConcealedValue
-          value={revealed ? shown : ""}
-          label="password"
-          revealed={revealed}
-        />
-      )}
+      <ConcealedValue
+        value={revealed ? shown : ""}
+        label="password"
+        revealed={revealed}
+      />
       {revealed && whole !== null ? <StrengthBar password={whole} /> : null}
       {update}
     </FieldRow>
