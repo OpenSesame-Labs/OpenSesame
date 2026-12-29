@@ -128,28 +128,33 @@ function checkArrangement(geometry, width, check) {
 
 async function checkProfileLock(page, check, width) {
   const prompt = page.locator(".app-header .rail__prompt");
-  const [promptBox, lockBox, accountBox, keysBox] = await Promise.all([
-    prompt.boundingBox(),
-    prompt.getByRole("button", { name: "Lock vault" }).boundingBox(),
-    prompt.locator(".account-switcher").boundingBox(),
-    // Import and Export share the group; the lock closes it.
-    prompt.locator(".header-prompt__keys").boundingBox(),
-  ]);
+  const [promptBox, lockBox, accountBox, vaultBox, keysBox] = await Promise.all(
+    [
+      prompt.boundingBox(),
+      prompt.getByRole("button", { name: "Lock vault" }).boundingBox(),
+      prompt.locator(".account-switcher").boundingBox(),
+      prompt.locator(".project-switcher").boundingBox(),
+      // Import and Export share the group; the lock closes it.
+      prompt.locator(".header-prompt__keys").boundingBox(),
+    ],
+  );
   check(
     (await page.getByRole("button", { name: "Lock vault" }).count()) === 1 &&
       promptBox &&
       lockBox &&
       accountBox &&
+      vaultBox &&
       keysBox &&
-      lockBox.x >= accountBox.x + accountBox.width &&
-      (width <= 900 || keysBox.x - accountBox.x - accountBox.width <= 32) &&
+      vaultBox.x >= accountBox.x + accountBox.width &&
+      lockBox.x >= vaultBox.x + vaultBox.width &&
+      (width <= 900 || keysBox.x - vaultBox.x - vaultBox.width <= 32) &&
       Math.abs(keysBox.x + keysBox.width - lockBox.x - lockBox.width) < 1 &&
       lockBox.y >= promptBox.y - 1 &&
       lockBox.y + lockBox.height <= promptBox.y + promptBox.height + 1 &&
       Math.abs(
         lockBox.y + lockBox.height / 2 - accountBox.y - accountBox.height / 2,
       ) < 1,
-    `one visible lock follows the vault@account identity at ${width}px`,
+    `one visible lock follows the account@vault identity at ${width}px`,
   );
   if (width <= 900 && lockBox) {
     check(
