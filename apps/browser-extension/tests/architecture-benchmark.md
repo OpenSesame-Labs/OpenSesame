@@ -113,20 +113,20 @@ npm run test:services -- /tmp/service-results.json
 ```
 
 Use Chrome for Testing via PLAYWRIGHT_CHROMIUM, Mailpit 1.35.1 on PATH or
-via MAILPIT, Python 3 with venv, and the repository Rust toolchain. This
-builds the Rust example and extension, provisions the Python dependencies
-in a disposable environment, and runs 28 cases followed by four additional
+via MAILPIT and the repository Rust toolchain. Set AUTH_PYTHON to the absolute
+path of an isolated Python interpreter provisioned from verified packages.
+Include the common and fsqla extras for Flask-Security-Too. The harness
+checks package versions without installing anything. It builds the Rust
+example and extension and runs 28 cases followed by four additional
 one-second write delays across the three frameworks. The process fails on
 missing verdicts, a failed Playwright check, repeated writes or logins,
 out-of-order verification, token reuse or incomplete promotion.
 It removes temporary mailboxes, profiles, databases and diagnostic logs.
 The JSON retains timings and case outcomes. PREBUILT_ROTATION=1 reuses an
-already built debug example. Set AUTH_PYTHON to reuse an environment
-containing the pinned dependencies from tests/service-benchmark.mjs.
+already built debug example. See tests/service-benchmark.mjs for versions.
 
-Half the normal runs select **Save and allow this site for 30 minutes** after
-opening the link. The login URL supplies the site unless it was filled
-explicitly. The other half save first, then select **Allow this site**.
+The service cases save the test profile before requesting a reset. They
+do not cover the combined **Save and allow this site for 30 minutes** action.
 Chrome's native scripting permission is granted in the disposable manifest.
 The harness toggles private-window access for its temporary profile. Both
 actions still require consent in a normal installation.
@@ -137,7 +137,7 @@ For a focused replay with a prepared environment and build, run
 RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
 ```
 
-Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
+Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. The disposable test adapter reads the message through the API or the plain-text view. These cases do not exercise a real webmail UI. The test app stands in for inbox review and the fixture simulates confirmation. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
 
 ### Reset response regression
 
