@@ -71,10 +71,19 @@ function harness(mounted: readonly GuideTargetId[] = TARGETS) {
   });
   const seen: GuideRuntimeSnapshot[] = [];
   runtime.subscribe({ onSnapshot: (snapshot) => seen.push(snapshot) });
-  const settle = async () => {
-    await clock.advance(0);
-  };
-  return { renderer, targets, routes, clock, runtime, seen, settle };
+  const settle = () => clock.advance(0);
+  function move(command: "next" | "back" | "restart") {
+    runtime[command]();
+    return settle();
+  }
+  return { renderer, targets, routes, clock, runtime, seen, settle, move };
+}
+
+async function startTour(mounted: readonly GuideTargetId[] = TARGETS) {
+  const h = harness(mounted);
+  const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
+  await h.settle();
+  return { ...h, outcome };
 }
 
 describe("planGuideSteps", () => {
@@ -125,9 +134,7 @@ describe("planGuideSteps", () => {
 
 describe("tour mode", () => {
   it("accepts Next only after required actions", async () => {
-    const h = harness();
-    const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
+    const h = await startTour();
 
     const steps: string[] = [];
     for (let guard = 0; guard < 8; guard += 1) {
@@ -149,26 +156,22 @@ describe("tour mode", () => {
       "point:3/3",
       "close:3/3",
     ]);
-    await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+    await expect(h.outcome).resolves.toMatchObject({ kind: "completed" });
     expect(h.runtime.snapshot().status).toBe("done");
     expect(h.runtime.snapshot().tour).toBeNull();
+    expect(h.seen.at(-1)).toEqual(h.runtime.snapshot());
   });
 
   it("does not leave a step on its own, however long a person reads", async () => {
-    const h = harness();
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
+    const h = await startTour();
     await h.clock.advance(10 * 60_000);
     expect(h.runtime.snapshot().status).toBe("waiting");
     expect(h.runtime.snapshot().tour?.step).toBe(1);
   });
 
   it("moves on by itself when the person does what the step points at", async () => {
-    const h = harness();
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour();
+    await h.move("next");
     expect(h.runtime.snapshot().tour).toMatchObject({
       step: 2,
       action: true,
@@ -183,23 +186,18 @@ describe("tour mode", () => {
   });
 
   it("goes Back, restores the screen its step expects, and Replays", async () => {
-    const h = harness();
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour();
+    await h.move("next");
     h.targets.activate("vault.create");
     await h.settle();
     expect(h.routes.current()).toBe("/settings");
     expect(h.runtime.snapshot().tour?.canBack).toBe(true);
 
-    h.runtime.back();
-    await h.settle();
+    await h.move("back");
     expect(h.runtime.snapshot().tour?.step).toBe(2);
     expect(h.routes.current()).toBe("/vault");
 
-    h.runtime.restart();
-    await h.settle();
+    await h.move("restart");
     expect(h.runtime.snapshot().tour).toMatchObject({
       step: 1,
       canBack: false,
@@ -207,20 +205,14 @@ describe("tour mode", () => {
   });
 
   it("never goes Back past the first step", async () => {
-    const h = harness();
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.back();
-    await h.settle();
+    const h = await startTour();
+    await h.move("back");
     expect(h.runtime.snapshot().tour?.step).toBe(1);
   });
 
   it("shows a step whose control is missing as text instead of failing", async () => {
-    const h = harness([]);
-    const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour([]);
+    await h.move("next");
     // The control gets a moment to appear before the step gives up on it.
     expect(h.runtime.snapshot().tour?.degraded).toBe(false);
     await h.clock.advance(TOUR_APPEAR_GRACE_MS);
@@ -229,19 +221,15 @@ describe("tour mode", () => {
       degraded: true,
     });
     expect(h.renderer.renderCalls()).toEqual([]);
-    h.runtime.next();
-    await h.settle();
+    await h.move("next");
     expect(h.runtime.snapshot().tour?.step).toBe(2);
     h.runtime.cancel("user");
-    await expect(outcome).resolves.toMatchObject({ kind: "cancelled" });
+    await expect(h.outcome).resolves.toMatchObject({ kind: "cancelled" });
   });
 
   it("points at a control that appears during the grace period", async () => {
-    const h = harness([]);
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour([]);
+    await h.move("next");
     h.targets.appear("vault.create");
     await h.settle();
     expect(h.runtime.snapshot().tour?.degraded).toBe(false);
@@ -262,11 +250,8 @@ describe("tour mode", () => {
   });
 
   it("clears the previous step's overlay before drawing the next", async () => {
-    const h = harness();
-    void h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour();
+    await h.move("next");
     h.targets.activate("vault.create");
     await h.settle();
     const sequence = h.renderer.sequence().join(",");
@@ -274,13 +259,10 @@ describe("tour mode", () => {
   });
 
   it("leaves nothing listening after the person exits", async () => {
-    const h = harness();
-    const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
-    h.runtime.next();
-    await h.settle();
+    const h = await startTour();
+    await h.move("next");
     h.runtime.cancel("user");
-    await expect(outcome).resolves.toMatchObject({
+    await expect(h.outcome).resolves.toMatchObject({
       kind: "cancelled",
       reason: "user",
     });
@@ -330,9 +312,7 @@ describe("tour mode", () => {
 
 describe("what a tour leaves behind", () => {
   it("carries the closing sentence for the transcript, and no step's", async () => {
-    const h = harness();
-    const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
-    await h.settle();
+    const h = await startTour();
     expect(h.runtime.snapshot().message).toBeNull();
     for (let step = 0; step < 3; step += 1) {
       if (step === 1) h.targets.activate("vault.create");
@@ -342,7 +322,7 @@ describe("what a tour leaves behind", () => {
     expect(h.runtime.snapshot().tour?.kind).toBe("close");
     expect(h.runtime.snapshot().message).toBe("That is the tour.");
     h.runtime.next();
-    await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+    await expect(h.outcome).resolves.toMatchObject({ kind: "completed" });
     expect(h.runtime.snapshot().message).toBe("That is the tour.");
   });
 });
