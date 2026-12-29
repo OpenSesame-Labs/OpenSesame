@@ -4,6 +4,7 @@ import {
   guidanceSeams,
   loadGuidance,
   rememberTourAnswered,
+  screenAnsweredThisSession,
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
@@ -244,8 +245,7 @@ describe("declining a first-visit offer", () => {
 
 /**
  * What a device that never chose a mode gets (ADR 0221): the screen's tour
- * starts itself the first time, and is offered after that and in a browser a
- * script drives.
+ * starts on first visit unless a script drives the browser.
  */
 const offered = () => within(seat).queryByRole("complementary");
 
@@ -281,11 +281,44 @@ describe("the first-visit default", () => {
     expect(started).toHaveLength(1);
   });
 
-  it("offers, once this device has met a walkthrough", () => {
+  it("starts a new screen’s tour even after a different walkthrough", () => {
     rememberTourAnswered("vault.item.first");
     const { started } = visit();
+    expect(started).toHaveLength(1);
+    expect(offered()).toBeNull();
+  });
+
+  it("does not consume the editor visit while the previous tour is still loading", () => {
+    const { support, set, started } = stubSupportController("/vault");
+    mount(support);
+    settle();
+    expect(started).toHaveLength(1);
+    act(() => set({ guideReserved: true, route: "/vault/list" }));
+    expect(screenAnsweredThisSession("/vault/list")).toBe(false);
+  });
+
+  it("starts at the name if the first account opened before the tour", () => {
+    const form = document.createElement("form");
+    form.dataset.freshAccount = "true";
+    seat.append(form);
+    firstVisitSeams.editing = () => true;
+    const { support, started } = stubSupportController("/vault/list");
+    mount(support);
+    settle();
+    expect(started).toHaveLength(1);
+    expect(started[0]?.source).toContain('focus "item.editor.name"');
+    expect(started[0]?.source).not.toContain("navigate");
+  });
+
+  it("leaves an account alone once typing has begun", () => {
+    const form = document.createElement("form");
+    form.dataset.freshAccount = "false";
+    seat.append(form);
+    firstVisitSeams.editing = () => true;
+    const { support, started } = stubSupportController("/vault/list");
+    mount(support);
+    settle();
     expect(started).toHaveLength(0);
-    expect(offered()).not.toBeNull();
   });
 
   it("keeps starting on every new screen when a person chose that", () => {

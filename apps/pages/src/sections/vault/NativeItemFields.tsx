@@ -34,6 +34,7 @@ function PasskeyFields({ draft, onChange: patch }: Props) {
           <label htmlFor="pk-user">Account</label>
           <input
             id="pk-user"
+            placeholder="Enter your username or email"
             maxLength={FIELD_LIMITS.line}
             value={draft.username}
             onChange={(event) => patch({ username: event.target.value })}
@@ -59,6 +60,7 @@ function PasskeyFields({ draft, onChange: patch }: Props) {
         <label htmlFor="credid">Credential id</label>
         <input
           id="credid"
+          placeholder="Paste the credential ID"
           maxLength={FIELD_LIMITS.list}
           spellCheck={false}
           value={draft.credentialIdB64}
@@ -113,6 +115,7 @@ function CardEditor({ draft, onPatch }: CardEditorProps) {
           <label htmlFor="cardholder">Cardholder</label>
           <input
             id="cardholder"
+            placeholder="Enter the name on the card"
             autoComplete="off"
             maxLength={FIELD_LIMITS.line}
             value={draft.cardholder}
@@ -140,6 +143,7 @@ function CardEditor({ draft, onPatch }: CardEditorProps) {
         <label htmlFor="number">Number</label>
         <input
           id="number"
+          placeholder="Enter the card number"
           inputMode="numeric"
           autoComplete="off"
           value={formatCardNumber(draft.number, draft.brand)}

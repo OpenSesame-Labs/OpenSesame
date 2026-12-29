@@ -19,7 +19,7 @@ const MODES: readonly { value: GuidanceMode; label: string }[] = [
   { value: "off", label: "Only when I ask" },
 ];
 
-/** The unchosen default: tips on, one tour starts, later ones are offered. */
+/** The unchosen default: tips and first-visit tours on. */
 const DEFAULT_VALUE = "default";
 
 export function TutorialPreference({
@@ -30,7 +30,7 @@ export function TutorialPreference({
   modeRef?: Ref<HTMLSelectElement>;
 }) {
   const guidance = useGuidance();
-  // Tips speak, one tour starts itself and later screens offer theirs, unless
+  // Tips and first-visit tours start automatically unless
   // chosen otherwise (a driven browser is only offered them). Drawn as its own
   // option, always selectable, so "Only when I ask" silences tips too and
   // a person can come back to the default.
@@ -58,7 +58,7 @@ export function TutorialPreference({
           setSessionTutorialsPaused(false);
         }}
       >
-        <option value={DEFAULT_VALUE}>Default (start once, then offer)</option>
+        <option value={DEFAULT_VALUE}>Default (start on new screens)</option>
         {MODES.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

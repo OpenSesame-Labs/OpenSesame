@@ -103,6 +103,21 @@ describe("the card's first move of focus", () => {
     launcher.remove();
   });
 
+  it("moves from Next to the username and keeps the caret as it becomes ready", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(field);
+    const { rerender } = render(<Card />);
+    rerender(<Card stepKey="username" target="item.editor.username" />);
+    expect(document.activeElement).toBe(field);
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "x" }),
+    );
+    rerender(<Card stepKey="username" />);
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
   it("takes it from the page body", () => {
     const { getByRole } = render(<Card />);
     expect(document.activeElement).toBe(getByRole("button", { name: "Next" }));

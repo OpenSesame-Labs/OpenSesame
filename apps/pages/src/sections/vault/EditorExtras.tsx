@@ -207,6 +207,7 @@ export function EditorExtras({
           <label htmlFor="notes">Notes</label>
           <textarea
             id="notes"
+            placeholder="Add details you want to remember"
             maxLength={FIELD_LIMITS.text}
             value={draft.notes}
             rows={draft.kind === "note" ? 12 : 4}
