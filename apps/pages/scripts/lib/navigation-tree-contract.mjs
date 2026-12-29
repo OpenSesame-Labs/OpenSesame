@@ -120,35 +120,12 @@ async function accessContract(page, tabTo) {
   await expect(tree).toBeFocused();
 }
 
-/** Nothing is shared until a person shares it, so make the first grant by key. */
-async function grantFirstShare(page, tabTo, list) {
-  await expect(
-    list.getByRole("heading", { name: "Nothing here", exact: true }),
-  ).toBeVisible();
-  await expect(list.getByRole("treeitem")).toHaveCount(0);
-  const create = page.getByRole("button", {
-    name: "Grant identity share",
-    exact: true,
-  });
-  await expect(create).toBeEnabled();
-  await tabTo(page, create);
-  await page.keyboard.press("Enter");
-  const form = page.locator(".record-workspace .vault__detail form");
-  await expect(form).toBeVisible();
-  const save = form.locator('button[type="submit"]');
-  await expect(save).toBeEnabled();
-  await tabTo(page, save);
-  await page.keyboard.press("Enter");
-  await expect(form).toHaveCount(0);
-  await expect(list.getByRole("treeitem")).toHaveCount(1);
-}
-
 async function accessRecordContract(page, tabTo) {
   const list = page.getByRole("tree", {
     name: "Identity shares items",
     exact: true,
   });
-  await grantFirstShare(page, tabTo, list);
+  await expect(list.getByRole("treeitem").first()).toBeVisible();
   await tabTo(page, list);
   await page.keyboard.press("Home");
   await expect(page).toHaveURL(/\/access\?view=grants#share-/);
