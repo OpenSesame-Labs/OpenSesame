@@ -21,6 +21,7 @@ import type {
 import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { HISTORY_BACKUP_GROUPS } from "@opensesame/app-core/lib/history-backups.js";
 import { connectorPath } from "@opensesame/app-core/sections/connections/path.js";
+import { groupProviders } from "@opensesame/integration-ui";
 
 const INTEGRATION_CATEGORIES: ReadonlySet<ProviderCategory> = new Set(
   INTEGRATIONS.flatMap((integration) => integration.providerCategories),
@@ -51,15 +52,11 @@ export type ProviderTileItem = { provider: Provider; href: string | null };
 function bindingItems(
   providers: readonly Provider[],
 ): Map<ProviderCategory, Provider[]> {
-  const grouped = new Map<ProviderCategory, Provider[]>();
-  for (const provider of providers) {
-    if (!isConnectionCatalogProvider(provider)) continue;
-    if (!INTEGRATION_CATEGORIES.has(provider.category)) continue;
-    const items = grouped.get(provider.category) ?? [];
-    items.push(provider);
-    grouped.set(provider.category, items);
-  }
-  return grouped;
+  return groupProviders(
+    providers,
+    INTEGRATION_CATEGORIES,
+    isConnectionCatalogProvider,
+  );
 }
 
 /**
