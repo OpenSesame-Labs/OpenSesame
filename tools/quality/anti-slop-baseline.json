@@ -11,17 +11,17 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 137,
-    "violations": 493,
+    "files": 134,
+    "violations": 483,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
-      "anti-slop/no-conditional-empty-object-spread": 14,
-      "anti-slop/no-known-value-widening": 169,
+      "anti-slop/no-conditional-empty-object-spread": 13,
+      "anti-slop/no-known-value-widening": 161,
       "anti-slop/no-object-parameters": 5,
       "anti-slop/no-reflect-get": 6,
       "anti-slop/no-runtime-typeof": 148,
       "anti-slop/no-shape-in-symbol-names": 11,
-      "anti-slop/no-unknown-parameters": 32,
+      "anti-slop/no-unknown-parameters": 31,
       "anti-slop/no-unknown-returns": 2,
       "anti-slop/no-unsafe-dictionary-type": 12,
       "anti-slop/require-safety-comment-for-type-assertion": 90
@@ -145,9 +145,6 @@
     "apps/pages/src/sections/settings/item-types/useMarketplaces.ts": {
       "anti-slop/no-unknown-parameters": 1
     },
-    "apps/pages/src/sections/settings/security/AccountFactorsPanel.tsx": {
-      "anti-slop/no-unknown-parameters": 1
-    },
     "packages/app-core/scripts/sops-oracle/oracle.d.mts": {
       "anti-slop/no-unknown-returns": 1
     },
@@ -240,15 +237,8 @@
     "packages/app-core/src/lib/local-passkeys.test.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 2
     },
-    "packages/app-core/src/lib/notification-routing/channels.ts": {
-      "anti-slop/no-conditional-empty-object-spread": 1,
-      "anti-slop/no-known-value-widening": 5
-    },
     "packages/app-core/src/lib/notification-routing/document.ts": {
       "anti-slop/no-known-value-widening": 5
-    },
-    "packages/app-core/src/lib/notification-routing/routing.test.ts": {
-      "anti-slop/no-known-value-widening": 3
     },
     "packages/app-core/src/lib/notification-routing/routing.ts": {
       "anti-slop/no-known-value-widening": 4
