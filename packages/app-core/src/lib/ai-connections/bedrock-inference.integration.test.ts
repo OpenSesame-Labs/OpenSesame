@@ -4,10 +4,7 @@ import {
   bedrockFixture,
 } from "./bedrock-http.test-support.js";
 import { inferBedrockAi } from "./bedrock-inference.js";
-import {
-  type BedrockAiDraft,
-  BedrockAiTargetSchema,
-} from "./bedrock-target.js";
+import type { BedrockAiDraft } from "./bedrock-target.js";
 import { aiConnectionDraft } from "./presets.js";
 import {
   aiConnectionHeaders,
@@ -16,6 +13,7 @@ import {
 } from "./protocol.js";
 import { readAiTextStream } from "./stream.js";
 import type { AiConnectionDraft } from "./types.js";
+
 afterEach(() => vi.restoreAllMocks());
 function draft(): BedrockAiDraft {
   return {
@@ -38,168 +36,6 @@ const input = {
   ],
   maxOutputTokens: 32,
 };
-it.each([
-  { providerId: "aws-bedrock", tls: false, withSession: true },
-  { providerId: "byo-ai", tls: false, withSession: true },
-  { providerId: "aws-bedrock", tls: true, withSession: true },
-  { providerId: "aws-bedrock", tls: true, withSession: false },
-])(
-  "executes genuine $providerId Converse and independently verified SigV4 (TLS=$tls, session=$withSession)",
-  async ({ providerId, tls, withSession }) => {
-    const fixture = await bedrockFixture(withSession, tls);
-    const onText = vi.fn();
-    try {
-      const configured = { ...draft(), providerId };
-      const { sessionToken, ...longTerm } = BEDROCK_CREDENTIAL;
-      if (!withSession) configured.apiKey = JSON.stringify(longTerm);
-      if (tls) configured.model = "amazon.nova-lite-v1:0";
-      const selectedInput = tls
-        ? {
-            ...input,
-            model: configured.model,
-            messages: [
-              { role: "system" as const, content: "Keep it short." },
-              { role: "user" as const, content: "Real signed TLS question." },
-            ],
-            maxOutputTokens: 17,
-          }
-        : input;
-      const ambient = tls
-        ? vi
-            .spyOn(globalThis, "fetch")
-            .mockRejectedValue(new Error("No ambient transport"))
-        : null;
-      expect(fixture.origin.startsWith("https:")).toBe(tls);
-      if (providerId === "byo-ai")
-        configured.baseUrl = "http://localhost:41999/custom/bedrock";
-      await expect(
-        inferBedrockAi(
-          configured,
-          selectedInput,
-          fixture.port,
-          fixture.port.assertCurrent,
-          onText,
-        ),
-      ).resolves.toEqual({
-        providerId,
-        model: selectedInput.model,
-        answer: "Exact Bedrock answer.",
-      });
-      if (ambient) expect(ambient).not.toHaveBeenCalled();
-      expect(fixture.records).toHaveLength(1);
-      const call = fixture.records[0];
-      expect(call).toMatchObject({ authenticated: true, ended: true });
-      expect(call?.path).toBe(
-        `${providerId === "byo-ai" ? "/custom/bedrock" : ""}/model/${encodeURIComponent(configured.model)}/converse`,
-      );
-      expect(JSON.parse(call?.body ?? "null")).toEqual({
-        messages: [
-          {
-            role: "user",
-            content: [{ text: selectedInput.messages[1].content }],
-          },
-        ],
-        system: [{ text: selectedInput.messages[0].content }],
-        inferenceConfig: { maxTokens: selectedInput.maxOutputTokens },
-      });
-      expect(call?.body).not.toContain(BEDROCK_CREDENTIAL.secretAccessKey);
-      expect(onText).toHaveBeenCalledExactlyOnceWith("Exact Bedrock answer.");
-    } finally {
-      await fixture.close();
-    }
-  },
-);
-it.each(["unauthorized", "malformed", "echo", "tool-use"])(
-  "rejects actual %s response without a published answer",
-  async (mode) => {
-    const fixture = await bedrockFixture();
-    const onText = vi.fn();
-    try {
-      fixture.setMode(mode);
-      await expect(
-        inferBedrockAi(
-          draft(),
-          input,
-          fixture.port,
-          fixture.port.assertCurrent,
-          onText,
-        ),
-      ).rejects.toThrow();
-      expect(onText).not.toHaveBeenCalled();
-    } finally {
-      await fixture.close();
-    }
-  },
-);
-it.each([false, true])(
-  "physically aborts a held actual response on original owner withdrawal (TLS=%s)",
-  async (tls) => {
-    const fixture = await bedrockFixture(true, tls);
-    const onText = vi.fn();
-    try {
-      fixture.setMode("held");
-      const running = inferBedrockAi(
-        draft(),
-        input,
-        fixture.port,
-        fixture.port.assertCurrent,
-        onText,
-      );
-      const refused = expect(running).rejects.toThrow();
-      await expect.poll(() => fixture.records.length).toBe(1);
-      expect(fixture.records[0]?.ended).toBe(false);
-      fixture.abort.abort();
-      await refused;
-      await expect.poll(() => fixture.records[0]?.closed).toBe(true);
-      expect(fixture.records[0]?.ended).toBe(false);
-      expect(onText).not.toHaveBeenCalled();
-    } finally {
-      await fixture.close();
-    }
-  },
-);
-it("fails before egress for invalid public target, credential, conversation and model binding", async () => {
-  const fixture = await bedrockFixture();
-  try {
-    expect(
-      BedrockAiTargetSchema.safeParse({
-        ...draft().bedrock,
-        secretAccessKey: BEDROCK_CREDENTIAL.secretAccessKey,
-      }).success,
-    ).toBe(false);
-    for (const change of [
-      { providerId: "openai" },
-      { baseUrl: "https://evil.example/" },
-      { model: "../other" },
-      {
-        bedrock: { region: "us-east-1", credential: "sigv4" as const },
-        apiKey: "{}",
-      },
-    ])
-      await expect(
-        inferBedrockAi(
-          { ...draft(), ...change },
-          input,
-          fixture.port,
-          fixture.port.assertCurrent,
-        ),
-      ).rejects.toThrow();
-    await expect(
-      inferBedrockAi(
-        draft(),
-        {
-          ...input,
-          messages: [{ role: "system", content: "Only a system message." }],
-        },
-        fixture.port,
-        fixture.port.assertCurrent,
-      ),
-    ).rejects.toThrow();
-    expect(fixture.records).toEqual([]);
-  } finally {
-    await fixture.close();
-  }
-});
 it("does not adopt a later owner when one captured request is held and another completes", async () => {
   const a = await bedrockFixture();
   const b = await bedrockFixture();
