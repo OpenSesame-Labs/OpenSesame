@@ -10,7 +10,6 @@ import {
 } from "vitest";
 import {
   type ListingMotion,
-  createKeymapHandler,
   focusRailListing,
   focusVaultListing,
   keymapSeams,
@@ -21,7 +20,6 @@ import {
 } from "./keymap.js";
 import {
   listing,
-  press,
   rail,
   railListing,
   railRow,
@@ -122,12 +120,7 @@ describe("registration identity", () => {
 
 describe("ignore guards", () => {
   it("does not move while typing in input, textarea, select, or contenteditable", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
+    const { tree, handler } = listing();
     const editable = document.createElement("div");
     Object.defineProperty(editable, "isContentEditable", { value: true });
     for (const el of [
@@ -136,134 +129,76 @@ describe("ignore guards", () => {
       document.createElement("select"),
       editable,
     ]) {
-      const event = new KeyboardEvent("keydown", {
-        key: "j",
-        cancelable: true,
-      });
-      Object.defineProperty(event, "target", { value: el });
-      handler(event);
+      targeted(handler, "j", el);
     }
     expect(tree.next).not.toHaveBeenCalled();
-    release();
   });
 
   it("ignores meta and alt but still runs Control paging", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "j", { metaKey: true });
-    press(handler, "j", { altKey: true });
-    press(handler, "d", { ctrlKey: true });
+    const { tree, key } = listing();
+    key("j", { metaKey: true });
+    key("j", { altKey: true });
+    key("d", { ctrlKey: true });
     expect(tree.next).not.toHaveBeenCalled();
     expect(tree.page).toHaveBeenCalledWith(1, "half");
-    release();
   });
 
   it("Ctrl-l focuses the command bar even while typing", () => {
     document.body.innerHTML = '<input id="command-bar-input" />';
     const field = document.createElement("input");
     document.body.append(field);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const event = new KeyboardEvent("keydown", {
-      key: "l",
-      ctrlKey: true,
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: field });
-    handler(event);
+    const event = targeted(shortcuts().handler, "l", field, { ctrlKey: true });
     expect(event.defaultPrevented).toBe(true);
     expect(document.activeElement?.id).toBe("command-bar-input");
   });
 
   it("a dialog without aria-modal does not trap the keymap", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
+    const { tree, key } = listing();
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     document.body.append(dialog);
-    press(handler, "j");
+    key("j");
     expect(tree.next).toHaveBeenCalledWith(1);
-    release();
   });
 });
 
 describe("counts and the g leader", () => {
   it("caps at 999 and treats 990j as nine hundred ninety", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    for (const digit of "9991") press(handler, digit);
-    press(handler, "j");
+    const { tree, type } = listing();
+    type("9991j");
     expect(tree.next).toHaveBeenCalledWith(999);
-    press(handler, "9");
-    press(handler, "9");
-    press(handler, "0");
-    press(handler, "k");
+    type("990k");
     expect(tree.previous).toHaveBeenCalledWith(990);
-    release();
   });
 
   it("Control+1 is not a count", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "1", { ctrlKey: true });
-    press(handler, "j");
+    const { tree, key } = listing();
+    key("1", { ctrlKey: true });
+    key("j");
     expect(tree.next).toHaveBeenCalledWith(1);
-    release();
   });
 
   it("g then 599ms then g is still gg; at 600ms the chord has died", () => {
     vi.useFakeTimers();
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "g");
+    const { tree, key } = listing();
+    key("g");
     vi.advanceTimersByTime(keymapSeams.goTimeoutMs - 1);
-    press(handler, "g");
+    key("g");
     expect(tree.first).toHaveBeenCalledOnce();
-    press(handler, "g");
+    key("g");
     vi.advanceTimersByTime(keymapSeams.goTimeoutMs);
-    press(handler, "g");
+    key("g");
     expect(tree.first).toHaveBeenCalledOnce();
-    release();
   });
 
   it("g V jumps to vault because the section letter is case-insensitive", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const navigate = vi.fn();
-    const handler = createKeymapHandler({ navigate, showHelp: vi.fn() });
-    press(handler, "g");
-    press(handler, "V");
+    const { type, navigate } = listing();
+    type("gV");
     expect(navigate).toHaveBeenCalledWith("/vault");
-    release();
   });
 
   it("g jumps every section letter", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const navigate = vi.fn();
-    const handler = createKeymapHandler({ navigate, showHelp: vi.fn() });
+    const { type, navigate } = listing();
     const jumps = [
       ["c", "/connections"],
       ["i", "/identity"],
@@ -273,64 +208,41 @@ describe("counts and the g leader", () => {
       ["v", "/vault"],
     ] as const;
     for (const [letter, path] of jumps) {
-      press(handler, "g");
-      press(handler, letter);
+      type(`g${letter}`);
       expect(navigate).toHaveBeenCalledWith(path);
     }
-    release();
   });
 
   it("5gg uses toIndex when present and first+next when not", () => {
     const withIndex = vault();
     const releaseIndexed = registerVaultKeymap(withIndex);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "5");
-    press(handler, "g");
-    press(handler, "g");
+    shortcuts().type("5gg");
     expect(withIndex.toIndex).toHaveBeenCalledWith(4);
     expect(withIndex.first).not.toHaveBeenCalled();
     releaseIndexed();
 
-    const { toIndex: _omit, ...rest } = vault();
-    const plain = rest;
-    const releasePlain = registerVaultKeymap(plain);
-    const handlerPlain = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handlerPlain, "5");
-    press(handlerPlain, "g");
-    press(handlerPlain, "g");
+    const { toIndex: _omit, ...plain } = vault();
+    const { type } = listing(plain);
+    type("5gg");
     expect(plain.first).toHaveBeenCalledOnce();
     expect(plain.next).toHaveBeenCalledWith(4);
-    press(handlerPlain, "1");
-    press(handlerPlain, "g");
-    press(handlerPlain, "g");
+    type("1gg");
     expect(plain.first).toHaveBeenCalledTimes(2);
     expect(plain.next).toHaveBeenCalledTimes(1);
-    releasePlain();
   });
 });
 
 describe("bindings", () => {
   it("arrow aliases, Home/End, Backspace and Enter reach the listing", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "ArrowDown");
-    press(handler, "ArrowUp");
-    press(handler, "ArrowRight");
-    press(handler, "ArrowLeft");
-    press(handler, "Backspace");
-    press(handler, "Home");
-    press(handler, "End");
-    press(handler, "Enter");
+    const { tree, key } = listing();
+    key("ArrowDown");
+    key("ArrowUp");
+    key("ArrowRight");
+    key("ArrowLeft");
+    key("Backspace");
+    key("Home");
+    key("End");
+    key("Enter");
     expect(tree.next).toHaveBeenCalledWith(1);
     expect(tree.previous).toHaveBeenCalledWith(1);
     expect(tree.enter).toHaveBeenCalledOnce();
@@ -338,49 +250,25 @@ describe("bindings", () => {
     expect(tree.first).toHaveBeenCalledOnce();
     expect(tree.last).toHaveBeenCalledOnce();
     expect(tree.activate).toHaveBeenCalledOnce();
-    release();
   });
 
   it("a count repeats enter, parent and full-page", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "3");
-    press(handler, "l");
-    press(handler, "2");
-    press(handler, "h");
-    press(handler, "2");
-    press(handler, "PageDown");
-    press(handler, "PageUp");
+    const { tree, key, type } = listing();
+    type("3l2h2");
+    key("PageDown");
+    key("PageUp");
     expect(tree.enter).toHaveBeenCalledTimes(3);
     expect(tree.parent).toHaveBeenCalledTimes(2);
     expect(tree.page).toHaveBeenNthCalledWith(1, 1, "full");
     expect(tree.page).toHaveBeenNthCalledWith(2, 1, "full");
     expect(tree.page).toHaveBeenNthCalledWith(3, -1, "full");
-    release();
   });
 
   it("Control p moves, Control n is left alone, n/p create/previous-verb", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    expect(press(handler, "n", { ctrlKey: true }).defaultPrevented).toBe(false);
-    press(handler, "p", { ctrlKey: true });
-    press(handler, "n");
-    press(handler, "u");
-    press(handler, "e");
-    press(handler, "x");
-    press(handler, ".");
-    press(handler, "/");
-    press(handler, "y");
-    press(handler, "$");
-    press(handler, "?");
+    const { tree, key, type } = listing();
+    expect(key("n", { ctrlKey: true }).defaultPrevented).toBe(false);
+    key("p", { ctrlKey: true });
+    type("nuex./y$?");
     expect(tree.next).not.toHaveBeenCalled();
     expect(tree.previous).toHaveBeenCalledWith(1);
     expect(tree.create).toHaveBeenCalledOnce();
@@ -391,45 +279,27 @@ describe("bindings", () => {
     expect(tree.search).toHaveBeenCalledOnce();
     expect(tree.copySecret).toHaveBeenCalledOnce();
     expect(tree.last).toHaveBeenCalledOnce();
-    release();
   });
 
   it("Control+u/f/b page and H/M/L hit the window edges", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    press(handler, "u", { ctrlKey: true });
-    press(handler, "f", { ctrlKey: true });
-    press(handler, "b", { ctrlKey: true });
-    press(handler, "H");
-    press(handler, "M");
-    press(handler, "L");
+    const { tree, key, type } = listing();
+    key("u", { ctrlKey: true });
+    key("f", { ctrlKey: true });
+    key("b", { ctrlKey: true });
+    type("HML");
     expect(tree.page).toHaveBeenCalledWith(-1, "half");
     expect(tree.page).toHaveBeenCalledWith(1, "full");
     expect(tree.page).toHaveBeenCalledWith(-1, "full");
     expect(tree.edge).toHaveBeenCalledWith("high");
     expect(tree.edge).toHaveBeenCalledWith("mid");
     expect(tree.edge).toHaveBeenCalledWith("low");
-    release();
   });
 
   it("Space preventDefault only when a listing holds the keyboard", () => {
-    const tree = vault();
-    const release = registerVaultKeymap(tree);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const loose = press(handler, " ");
+    const { key, handler } = listing();
+    const loose = key(" ");
     expect(loose.defaultPrevented).toBe(false);
-    const wrap = document.createElement("nav");
-    wrap.className = "railtree";
-    const row = document.createElement("a");
-    wrap.append(row);
-    document.body.append(wrap);
+    const row = railRow();
     const held = new KeyboardEvent("keydown", {
       key: " ",
       bubbles: true,
@@ -437,22 +307,10 @@ describe("bindings", () => {
     });
     row.dispatchEvent(held);
     // The handler is not on the row — dispatch through the handler with target.
-    const heldInTree = new KeyboardEvent("keydown", {
-      key: " ",
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(heldInTree, "target", { value: row });
-    handler(heldInTree);
+    const heldInTree = targeted(handler, " ", row, { bubbles: true });
     expect(heldInTree.defaultPrevented).toBe(true);
-    const stray = new KeyboardEvent("keydown", {
-      key: "z",
-      cancelable: true,
-    });
-    Object.defineProperty(stray, "target", { value: row });
-    handler(stray);
+    const stray = targeted(handler, "z", row);
     expect(stray.defaultPrevented).toBe(false);
-    release();
   });
 });
 

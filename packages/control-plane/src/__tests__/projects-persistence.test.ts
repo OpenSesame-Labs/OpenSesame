@@ -1,5 +1,3 @@
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { AUDIT_METADATA_ALLOWLIST, verifyAuditChain } from "@opensesame/audit";
 import {
   type Database,
@@ -12,7 +10,11 @@ import * as schema from "@opensesame/database/schema";
 import { type AuditEvent, overlapCast } from "@opensesame/os-domain";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import {
+  type App,
+  type Ctx,
+  createTestControlPlane,
+} from "./control-plane-fixture.js";
 import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 
 // Each PGlite test here starts its own database. They used to boot one and
@@ -22,19 +24,6 @@ import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 // copy (migrated-pglite.ts). The 60s budget stays as the margin for load.
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(warmMigratedPGlite, 60_000);
-
-const here = dirname(fileURLToPath(import.meta.url));
-
-type App = ReturnType<typeof createControlPlane>["app"];
-type Ctx = ReturnType<typeof createControlPlane>["ctx"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -94,8 +83,7 @@ async function pgControlPlane() {
   const database: Database = overlapCast(db);
   const repos: Repositories = new PostgresRepositories(database);
   const projectStores: ProjectStores = createPostgresProjectStores(database);
-  const plane = createControlPlane({
-    config: testConfig(),
+  const plane = createTestControlPlane({
     repos,
     projectStores,
   });
@@ -105,7 +93,7 @@ async function pgControlPlane() {
 
 describe("first authenticated session ensures the personal project", () => {
   it("provisions on identity link, through the changelog into the hash chain", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const guest = await provisional(app);
 
     // The anonymous mint does not pre-provision: the personal project appears
@@ -164,7 +152,7 @@ describe("first authenticated session ensures the personal project", () => {
 
 describe("membership mutations record through the audit chain", () => {
   it("keeps the hash chain intact and metadata allowlisted", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
     await linkIdentity(app, owner.accessToken, "chain-owner");
     const member = await provisional(app);

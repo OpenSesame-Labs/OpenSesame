@@ -4,17 +4,7 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -66,7 +56,7 @@ async function createClient(app: App, token: string, body: JsonObject) {
 
 describe("oauth clients routes edge cases", () => {
   it("requires a verified identity for registration and mutation", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const anon = await provisional(app);
 
     const register = await createClient(app, anon.accessToken, clientBody());
@@ -91,7 +81,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("validates registration and gates admission modes and sectors", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-create-owner");
 
     expect((await createClient(app, owner.accessToken, {})).status).toBe(400);
@@ -140,7 +130,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("patches only owned, live clients", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-patch-owner");
     const other = await verified(app, "oauth-patch-other");
 
@@ -180,7 +170,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("preserves origin/claim fields and refuses to clear an operator suspension", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "oauth-origin-patch-owner");
     const origin = "https://origin-patch.example";
     await ctx.oauth.clientStore.insertAtomic({
@@ -229,7 +219,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("rotates a client, retiring the old registration", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-rotate-owner");
 
     expect(
@@ -274,7 +264,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("revokes a client, idempotently", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-revoke-owner");
 
     expect(
@@ -310,7 +300,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("keys the pairwise sub on the registered sector, not the redirect host", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const alice = await verified(app, "oauth-sector-alice");
     const bob = await verified(app, "oauth-sector-bob");
     // Both redirect to the same host; each declares its own sector.
@@ -369,7 +359,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("refuses another spelling of a held sector, and the issuer's own host", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-spelling-owner");
     const other = await verified(app, "oauth-spelling-other");
     const created = await createClient(
@@ -406,7 +396,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("rejects trailing-root-dot and public-suffix sector identifiers", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "oauth-sector-suffix-owner");
     for (const sectorIdentifier of [
       "https://com.",
@@ -433,7 +423,7 @@ describe("oauth clients routes edge cases", () => {
   });
 
   it("refuses rotation of an origin-profile or suspended client", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "oauth-rotate-origin-owner");
     const origin = "https://rotate-origin.example";
     const id = `origin:${origin}`;

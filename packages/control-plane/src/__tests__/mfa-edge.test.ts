@@ -1,16 +1,6 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -35,7 +25,7 @@ function assertBody(credentialId: string) {
 
 describe("mfa routes edge cases", () => {
   it("issues authentication options in dev mode too", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/mfa/passkey/authentication-options", {
       method: "POST",
@@ -48,7 +38,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("rejects malformed dev passkey registrations", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     const missingKey = await app.request("/v1/mfa/passkey/register", {
@@ -79,7 +69,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("rejects malformed passkey assertions before verification", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
 
     const missingSignature = await app.request("/v1/mfa/passkey/assert", {
       method: "POST",
@@ -101,7 +91,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("rate-limits anonymous passkey assertions per fingerprint", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const attempt = (n: number) =>
       app.request("/v1/mfa/passkey/assert", {
         method: "POST",
@@ -121,7 +111,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("does not turn a full failure map into a global denial of service", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     for (let i = 0; i < 4097; i += 1) {
       ctx.stores.mfaFailures.set(`stale:${i}`, 1);
     }
@@ -138,7 +128,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("binds TOTP verification to the authenticated principal", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     const mismatch = await app.request("/v1/mfa/totp/verify", {
@@ -165,7 +155,7 @@ describe("mfa routes edge cases", () => {
   });
 
   it("rejects wrong-length TOTP codes without touching the fence unfairly", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const enroll = await app.request("/v1/mfa/totp/enroll", {
       method: "POST",
