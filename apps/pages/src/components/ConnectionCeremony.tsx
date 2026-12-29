@@ -99,6 +99,7 @@ export function ConnectionCeremony({
             aria-label="Close"
             ref={closeRef}
             onClick={onClose}
+            title="Close"
           >
             <IconX size={18} />
           </button>

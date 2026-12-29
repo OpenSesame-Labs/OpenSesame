@@ -226,10 +226,7 @@ export function RecoveryCeremony({ busy, run }: { busy: boolean; run: Run }) {
   );
 }
 
-/* ------------------------------------------------------------------ *
- * Authenticator app
- * ------------------------------------------------------------------ */
-
+/** Authenticator app enrollment. */
 type TotpStage = "key" | "scan" | "confirm" | "done";
 
 export function Rail({ steps, now }: { steps: string[]; now: number }) {
@@ -393,6 +390,7 @@ export function AuthenticatorCeremony({
                           setCopiedKey(result === "copied"),
                         )
                       }
+                      title={copiedKey ? "Copied" : "Copy setup key"}
                     >
                       <IconCopy size={18} />
                     </button>

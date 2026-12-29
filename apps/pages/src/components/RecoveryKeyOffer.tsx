@@ -1,3 +1,4 @@
+import { IconClock } from "./Icons.js";
 /**
  * "Save your recovery key", once, right after a vault is made (ADR 0232).
  *
@@ -234,12 +235,14 @@ function RecoveryKeySheet({ next }: { next: () => void }) {
           </button>
           <button
             type="button"
-            className="unlock__switch recovery-offer__later"
+            className="icon-btn recovery-offer__later"
             aria-describedby="recovery-offer-later"
             disabled={busy}
             onClick={() => void later()}
+            aria-label="Remind me later"
+            title="Remind me later"
           >
-            Remind me later
+            <IconClock size={17} />
           </button>
           <p id="recovery-offer-later" className="recovery-offer__fate">
             If you choose “Remind me later”, this key stops working.
