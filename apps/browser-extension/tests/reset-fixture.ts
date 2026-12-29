@@ -138,6 +138,18 @@ export async function resetFixture(
         return res.writeHead(409).end();
       }
     }
+    if (req.url === "/test/confirmation") {
+      for (let i = 0; i < 150 && !times.redemptions; i++)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      return send({ confirmed: !!times.redemptions });
+    }
+    if (
+      req.url?.startsWith("/test/") &&
+      ["popup", "options", "privateDenied", "begin"].includes(req.url.slice(6))
+    ) {
+      mark(req.url.slice(6));
+      return send({ ok: true });
+    }
     switch (req.url) {
       case "/api/v1/agent/runs":
         mark("start");
