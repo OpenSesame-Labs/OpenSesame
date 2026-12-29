@@ -959,7 +959,7 @@
         "apps/pages/src/modules/identity.ceremonies/ClaimRoute.test.tsx",
         "apps/pages/src/modules/identity.ceremonies/ClaimRoute.portable-drop.test.tsx"
       ],
-      "review": "Reviewed with the incident remediation; update only with source-path review and executed behavior regressions. 2026-11-10: the portable-drop disclosure changed form, not content. SentDropsPanel.tsx states it as a fact on the row ('Reopens after expiry · cannot be revoked') in place of a caption under it. ShareForm.tsx and drop-card-fields.tsx state it as two field rows ('After expiry: A saved link and code still open it' and 'Revoke: Not possible') in place of a caption, before sealing and on the ready card. Both facts still appear wherever they did, only for a portable drop. No expiry, claim, storage or revocation logic changed, and a portable row still offers no Revoke control. Passed: SentDropsPanel.test.tsx, ClaimRoute.test.tsx, ClaimRoute.portable-drop.test.tsx and the DropCeremony suites (34 tests in 6 files), and outbound-drops.test.ts (8). DropCeremony.share.test.tsx now asserts both facts before sealing as well as on the ready card; the form had no such assertion before. Observed in headless Chromium at 390px against the dev server: both rows render in the share form and on the ready card. Enforcement stays advisory: the disclosure informs the sender and does not stop a saved link and code from reopening the copy. 2026-11-18: Biome reordered imports only; SentDropsPanel regressions passed (6/6) before refreshing the reviewed fingerprint. 2026-12-23: ClaimRoute.tsx loads its two lazy screens through stale-asset.ts, which waits for a file that did not arrive and asks for it again, and shows words and a key where the drop screen (or, for a claim, the different-link key) belongs until it does. Which screen an arrival opens, what it is handed, and when the arrival is taken or forgotten are unchanged. Passed on these bytes: the identity.ceremonies suites with ClaimRoute.test.tsx and ClaimRoute.portable-drop.test.tsx, SentDropsPanel.test.tsx and shell-update.test.ts, in a run of 808 tests in 100 files, and outbound-drops.test.ts (8)."
+      "review": "Reviewed with the incident remediation; update only with source-path review and executed behavior regressions. 2026-11-10: the portable-drop disclosure changed form, not content. SentDropsPanel.tsx states it as a fact on the row ('Reopens after expiry · cannot be revoked') in place of a caption under it. ShareForm.tsx and drop-card-fields.tsx state it as two field rows ('After expiry: A saved link and code still open it' and 'Revoke: Not possible') in place of a caption, before sealing and on the ready card. Both facts still appear wherever they did, only for a portable drop. No expiry, claim, storage or revocation logic changed, and a portable row still offers no Revoke control. Passed: SentDropsPanel.test.tsx, ClaimRoute.test.tsx, ClaimRoute.portable-drop.test.tsx and the DropCeremony suites (34 tests in 6 files), and outbound-drops.test.ts (8). DropCeremony.share.test.tsx now asserts both facts before sealing as well as on the ready card; the form had no such assertion before. Observed in headless Chromium at 390px against the dev server: both rows render in the share form and on the ready card. Enforcement stays advisory: the disclosure informs the sender and does not stop a saved link and code from reopening the copy. 2026-11-18: Biome reordered imports only; SentDropsPanel regressions passed (6/6) before refreshing the reviewed fingerprint. 2026-12-23: ClaimRoute.tsx loads its two lazy screens through stale-asset.ts, which waits for a file that did not arrive and asks for it again, and shows words and a key where the drop screen (or, for a claim, the different-link key) belongs until it does. Which screen an arrival opens, what it is handed, and when the arrival is taken or forgotten are unchanged. Passed on these bytes: the identity.ceremonies suites with ClaimRoute.test.tsx and ClaimRoute.portable-drop.test.tsx, SentDropsPanel.test.tsx and shell-update.test.ts, in a run of 808 tests in 100 files, and outbound-drops.test.ts (8). Reviewed the combined SentDropsPanel suite. All seven cases passed, including the sessions deep link, permanent portable-copy disclosure, absence of revocation controls, and the four-second confirmation limit. No production paths changed."
     },
     {
       "id": "local-vault-activation",
@@ -2597,14 +2597,14 @@
       "861f7c81"
     ],
     "apps/pages/src/sections/access/SentDropsPanel.test.tsx": [
-      "45bf07ac",
-      "97e60e17",
-      "d400af23",
-      "00a25fad",
-      "edf594dc",
-      "a8291386",
-      "0d7fab85",
-      "f08af2d5"
+      "a2b5212d",
+      "180a4990",
+      "7b973881",
+      "7f8f117b",
+      "3c27fb9f",
+      "9d605ef9",
+      "c27ecad4",
+      "f4a3e8bb"
     ],
     "apps/pages/src/sections/access/SentDropsPanel.tsx": [
       "71d97286",
