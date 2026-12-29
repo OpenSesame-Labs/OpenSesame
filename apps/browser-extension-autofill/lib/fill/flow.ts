@@ -101,14 +101,15 @@ export async function status(flow: Flow): Promise<FillStatus> {
   }
   const probe = await arm(flow, here, "popup", null);
   const passkey = probe.passkey === true;
-  if (!probe.field)
-    return {
+  if (!probe.field) {
+    const empty = {
       origin: here.origin,
       enabled: true,
       references: [],
       passkey,
-      ...(probe.outcome ? { error: probe.outcome } : {}),
     };
+    return probe.outcome ? { ...empty, error: probe.outcome } : empty;
+  }
   try {
     const references = [
       ...(await flow.ports.daemon.match(here.origin, probe.field)),
