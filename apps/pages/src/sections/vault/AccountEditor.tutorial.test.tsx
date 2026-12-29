@@ -11,7 +11,7 @@ import {
   installEditorHarness,
   open,
   saveItem,
-} from "./account-editor.test-support.js";
+} from "./item-editor-render.test-support.js";
 
 describe("account tutorial validation", () => {
   installEditorHarness();

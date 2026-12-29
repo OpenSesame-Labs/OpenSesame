@@ -8,13 +8,25 @@ export function loopbackCertificate(
   prefix: string,
   beforeWrite?: (directory: string) => void,
 ) {
+  return createCertificate(prefix, "DNS:localhost,IP:127.0.0.1", beforeWrite);
+}
+
+export function loopbackIpCertificate(prefix: string) {
+  return createCertificate(prefix, "IP:127.0.0.1");
+}
+
+function createCertificate(
+  prefix: string,
+  names: "DNS:localhost,IP:127.0.0.1" | "IP:127.0.0.1",
+  beforeWrite?: (directory: string) => void,
+) {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
     beforeWrite?.(directory);
     const keyFile = join(directory, "key.pem");
     const certFile = join(directory, "cert.pem");
     const args =
-      "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1".split(
+      `req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=${names}`.split(
         " ",
       );
     execFileSync("openssl", [...args, "-keyout", keyFile, "-out", certFile], {

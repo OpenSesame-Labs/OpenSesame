@@ -1,52 +1,23 @@
 /** Real owned TLS/SDK legacy SSE proof using browser-shaped TS fetch, not GoWorker/WASM. */
-import { execFileSync } from "node:child_process";
+
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
+import { loopbackIpCertificate } from "./native-loopback-certificate.test-support.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { configureNativeOAuthClient } from "./native-oauth-client-config.js";
 import { MCP_TOKEN, oauthMcpFixture } from "./native-oauth-mcp.test-support.js";
 import { createNativeOAuthResourceDriver } from "./native-oauth-resource-driver.js";
 import { requireNativeOAuthRecord } from "./native-oauth-session.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
+
 const closes: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
 });
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "configured-legacy-sse-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 const Rpc = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   method: z.string(),
@@ -89,7 +60,7 @@ function reply(rpc: z.infer<typeof Rpc>) {
 async function setup(announce = "/messages") {
   const f = await oauthMcpFixture("client_secret_post");
   closes.push(f.close);
-  const tls = certificate();
+  const tls = loopbackIpCertificate("configured-legacy-sse-");
   const streams = new Map<string, ServerResponse>();
   const rows: {
     path: string;
