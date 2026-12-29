@@ -120,6 +120,19 @@ describe("first-visit tours", () => {
       expect(firstVisitTour("/vault", new Set([id]), all)).toBeNull();
   });
 
+  it("waits for account support instead of teaching an empty vault to lock", () => {
+    const holds = (id: string) => id === "vault.empty";
+    for (const route of ["/vault", "/vault/list"] as const) {
+      expect(
+        firstVisitTour(route, new Set(), { holds, installed: () => false }),
+      ).toBeNull();
+      expect(
+        firstVisitTour(route, new Set(), { holds, installed: () => true })?.goal
+          .id,
+      ).toBe("vault.item.first");
+    }
+  });
+
   it("skips a tour whose requirement does not hold", () => {
     const full = { holds: (predicate: string) => predicate !== "vault.empty" };
     expect(firstVisitTour("/vault", new Set(), full)?.goal.id).toBe(
