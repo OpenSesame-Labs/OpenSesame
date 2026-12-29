@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type ToastMessage,
   arrivalSurface,
@@ -8,9 +8,19 @@ import {
   subscribeToasts,
   toastOf,
 } from "./notice-toast.js";
-import type { Notice } from "./notices.js";
+import {
+  type Notice,
+  clearNotices,
+  dismissNotice,
+  listNotices,
+  pushNotice,
+  subscribeNotices,
+} from "./notices.js";
 
-afterEach(() => setDesktopRinging(false));
+afterEach(() => {
+  setDesktopRinging(false);
+  clearNotices();
+});
 
 describe("arrivalSurface: one surface per arrival", () => {
   it("toasts in front of the person, whatever the desktop setting", () => {
@@ -29,58 +39,44 @@ describe("arrivalSurface: one surface per arrival", () => {
 
 describe("toastOf", () => {
   it("carries the notice's words, tone and route, and defaults the tone to info", () => {
-    const notice: Notice = {
+    const words = {
       id: "n1",
-      kind: "status",
       title: "Host unreachable",
       body: "Retry when it is back.",
-      createdAt: new Date(0).toISOString(),
       open: { to: "/connections", label: "Open connections" },
     };
-    expect(toastOf(notice)).toEqual({
-      id: "n1",
-      tone: "info",
-      title: "Host unreachable",
-      body: "Retry when it is back.",
-      open: { to: "/connections", label: "Open connections" },
-    });
+    const notice: Notice = {
+      ...words,
+      kind: "status",
+      createdAt: new Date(0).toISOString(),
+    };
+    expect(toastOf(notice)).toEqual({ ...words, tone: "info" });
     expect(toastOf({ ...notice, tone: "err" }).tone).toBe("err");
   });
 
   it("carries a worded recommendation's compact preview without replacing its full words", () => {
     const run = vi.fn();
+    const act = { label: "Set up backups", worded: true, run };
     const notice: Notice = {
       id: "recommend.backups",
       kind: "status",
       title: "Back this vault up automatically",
       body: "A connected forge keeps an encrypted copy current.",
       createdAt: new Date(0).toISOString(),
-      act: {
-        label: "Set up backups",
-        worded: true,
-        compactTitle: "Back up vault",
-        run,
-      },
     };
-    expect(toastOf(notice)).toMatchObject({
-      title: notice.title,
-      body: notice.body,
+    const words = { title: notice.title, body: notice.body };
+    expect(
+      toastOf({ ...notice, act: { ...act, compactTitle: "Back up vault" } }),
+    ).toMatchObject({
+      ...words,
       compactTitle: "Back up vault",
       choice: { label: "Set up backups", run },
     });
-    const fallback = toastOf({
-      ...notice,
-      act: { label: "Set up backups", worded: true, run },
-    });
-    expect(fallback.title).toBe(notice.title);
-    expect(fallback.body).toBe(notice.body);
-    expect(fallback.compactTitle).toBeUndefined();
-    const blank = toastOf({
-      ...notice,
-      act: { label: "Set up backups", worded: true, compactTitle: "  ", run },
-    });
-    expect(blank.title).toBe(notice.title);
-    expect(blank.compactTitle).toBeUndefined();
+    for (const fallback of [act, { ...act, compactTitle: "  " }]) {
+      const toast = toastOf({ ...notice, act: fallback });
+      expect(toast).toMatchObject(words);
+      expect(toast.compactTitle).toBeUndefined();
+    }
   });
 });
 
@@ -89,7 +85,8 @@ describe("the toast bus", () => {
     const first = vi.fn<(toast: ToastMessage) => void>();
     const second = vi.fn<(toast: ToastMessage) => void>();
     const offFirst = subscribeToasts(first);
-    const offSecond = subscribeToasts(second);
+    onTestFinished(offFirst);
+    onTestFinished(subscribeToasts(second));
     const toast: ToastMessage = {
       id: "t",
       tone: "warn",
@@ -103,7 +100,6 @@ describe("the toast bus", () => {
     showToast(toast);
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledTimes(2);
-    offSecond();
   });
 
   it("drops a toast nobody is listening for without failing", () => {
@@ -124,5 +120,51 @@ describe("the desktop flag", () => {
     expect(desktopRinging()).toBe(true);
     setDesktopRinging(false);
     expect(desktopRinging()).toBe(false);
+  });
+});
+
+describe("notices", () => {
+  it("keeps a single guest-claim notice and can dismiss it", () => {
+    const title = "Claim this guest session";
+    const claim = (body: string, userCode: string) =>
+      pushNotice({ kind: "guest_claim", title, body, userCode });
+    claim("first", "AAAA-BBBB");
+    claim("second", "CCCC-DDDD");
+    const notices = listNotices();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.body).toBe("second");
+    expect(notices[0]?.userCode).toBe("CCCC-DDDD");
+    dismissNotice(notices[0]?.id ?? "");
+    expect(listNotices()).toHaveLength(0);
+  });
+
+  it("notifies subscribers only for real changes and stops after unsubscribe", () => {
+    let calls = 0;
+    const unsubscribe = subscribeNotices(() => {
+      calls += 1;
+    });
+    onTestFinished(unsubscribe);
+    expect(() => dismissNotice("missing")).not.toThrow();
+    expect(calls).toBe(0);
+    const notice = pushNotice({
+      id: "notice-one",
+      kind: "guest_claim",
+      title: "Claim",
+      body: "Body",
+    });
+    expect(calls).toBe(1);
+    dismissNotice("missing");
+    expect(calls).toBe(1);
+    dismissNotice(notice.id);
+    expect(calls).toBe(2);
+    clearNotices();
+    expect(calls).toBe(2);
+    pushNotice({ kind: "guest_claim", title: "Again", body: "Again" });
+    expect(calls).toBe(3);
+    clearNotices();
+    expect(calls).toBe(4);
+    unsubscribe();
+    pushNotice({ kind: "guest_claim", title: "Silent", body: "Silent" });
+    expect(calls).toBe(4);
   });
 });
