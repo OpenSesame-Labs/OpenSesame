@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost, host } from "../host.js";
 import { localStore, sessionStore } from "../ports.js";
-import { createTestHost } from "../test-host.js";
+import { createTestHost, memoryStorage } from "../test-host.js";
 import {
   fenceLocalSignOut,
   isAutoAuthSuppressed,
@@ -43,31 +43,6 @@ const clearFederation = vi.fn();
 const originalIdentity = { ...identitySeams };
 const originalFederation = { ...federationSeams };
 
-/** Node 24 shadows Storage with an unavailable experimental global. */
-function ensureWebStorage(): void {
-  const memory = (): Storage => {
-    const map = new Map<string, string>();
-    return {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value);
-      },
-      removeItem: (key: string) => {
-        map.delete(key);
-      },
-      clear: () => {
-        map.clear();
-      },
-      get length() {
-        return map.size;
-      },
-      key: (index: number) => [...map.keys()][index] ?? null,
-    };
-  };
-  vi.stubGlobal("localStorage", memory());
-  vi.stubGlobal("sessionStorage", memory());
-}
-
 // Fencing auto sign-in and cancelling ambient transactions belong to the
 // ambient capability, so sign-out reaches them through the seam. This case
 // describes an installation that approved it.
@@ -81,7 +56,8 @@ beforeEach(() => {
 afterEach(resetAmbientAuthSeams);
 
 beforeEach(() => {
-  ensureWebStorage();
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
   sessionStorage.clear();
   localStorage.clear();
   endSession.mockReset();

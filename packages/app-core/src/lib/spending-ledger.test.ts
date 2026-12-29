@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 
 import {
   clearSpendingLedgerStorage,
@@ -11,27 +12,6 @@ import {
   resetSpendingLedgerCache,
   updateBudget,
 } from "./spending-ledger.js";
-
-/** Node 24 shadows Storage with an unavailable experimental global. */
-function ensureLocalStorage(): void {
-  const map = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    clear: () => {
-      map.clear();
-    },
-    get length() {
-      return map.size;
-    },
-    key: (index: number) => [...map.keys()][index] ?? null,
-  } satisfies Storage);
-}
 
 function openSharedTree(): void {
   getSpendingLedger().transact((tx) => {
@@ -57,7 +37,7 @@ function openSharedTree(): void {
 
 describe("spending-ledger", () => {
   beforeEach(() => {
-    ensureLocalStorage();
+    vi.stubGlobal("localStorage", memoryStorage());
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
   });
