@@ -10,7 +10,7 @@ import { isManagedConnector } from "@opensesame/app-core/lib/managed-connectors.
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { catalogTileNote } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { connectorPath } from "@opensesame/app-core/sections/connections/shared.js";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { Link, useLocation } from "react-router";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -103,10 +103,22 @@ export function CatalogPanel({
     return () => pickerRef(null);
   }, [pickerRef]);
   const normalizedQuery = (search.query ?? "").trim().toLocaleLowerCase();
-  const catalogProviders = curatedCatalogProviders(providers ?? [], {
-    includeFeatured: true,
-    includeFamilies: true,
-  }).filter((provider) => matchesCatalog(provider, normalizedQuery));
+  const catalog = useMemo(
+    () =>
+      curatedCatalogProviders(providers ?? [], {
+        includeFeatured: true,
+        includeFamilies: true,
+      }).map((provider) => ({
+        provider,
+        methods: catalogAuthMethods(provider),
+      })),
+    [providers],
+  );
+  const catalogProviders = normalizedQuery
+    ? catalog.filter(({ provider }) =>
+        matchesCatalog(provider, normalizedQuery),
+      )
+    : catalog;
 
   const sealKeyMissing = (providers ?? []).some((provider) =>
     provider.missingConfig.some((name) => name.includes("CONNECTION_KEY")),
@@ -144,11 +156,11 @@ export function CatalogPanel({
             />
 
             <ul className="conn-grid">
-              {catalogProviders.map((provider) => (
+              {catalogProviders.map(({ provider, methods }) => (
                 <ProviderTile
                   key={provider.id}
                   provider={provider}
-                  methods={catalogAuthMethods(provider)}
+                  methods={methods}
                   connection={preferredCatalogConnection(provider, connections)}
                 />
               ))}
