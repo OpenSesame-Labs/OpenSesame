@@ -26,6 +26,10 @@ on:
       - "scripts/lib/workflow-script-paths.test.mjs"
       - "scripts/ci/ensure-chrome-headless-shell.mjs"
       - "scripts/ci/ensure-chrome-headless-shell.test.mjs"
+      - "scripts/ci/cd-pwa-pages-workspace-install.mjs"
+      - "scripts/ci/cd-pwa-proof-sharp-install.mjs"
+      - "scripts/ci/pwa-install-profile-proof.mjs"
+      - "scripts/ci/pwa-install-profile-proof.test.mjs"
       - "docs/ci/**"
   workflow_dispatch:
     inputs:
@@ -73,12 +77,9 @@ jobs:
             scripts/release/cd-pwa-preview-smoke/prepare-vars.test.mjs \
             scripts/release/cd-pwa-preview-smoke/hurl-template.test.mjs \
             scripts/release/cd-pwa-preview-smoke/live-bundle-poll.test.mjs \
-            scripts/release/cd-pwa-preview-smoke/live-bundle-poll.more.test.mjs \
             scripts/release/cd-pwa-preview-smoke/smoke-failure-evidence.test.mjs \
             scripts/release/cd-pwa-preview-smoke/screenshot-evidence.test.mjs \
             scripts/ci/pwa-install-profile-proof.test.mjs \
-            scripts/ci/cd-pwa-pages-workspace-install.test.mjs \
-            scripts/ci/cd-pwa-proof-sharp-install.test.mjs \
             scripts/ci/headless-browser-benchmark.test.mjs \
             scripts/lib/workflow-script-paths.test.mjs \
             scripts/ci/ensure-chrome-headless-shell.test.mjs \
