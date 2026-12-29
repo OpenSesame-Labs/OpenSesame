@@ -17,7 +17,7 @@ struct Bridge {
     promoted: AtomicBool,
 }
 
-fn exchange(request: Value) -> Result<Value, StepError> {
+fn exchange(request: &Value) -> Result<Value, StepError> {
     println!("{request}");
     io::stdout().flush().map_err(|_| StepError::Transport)?;
     let mut line = String::new();
@@ -31,7 +31,7 @@ fn exchange(request: Value) -> Result<Value, StepError> {
 impl StepChannel for Bridge {
     async fn dispatch(&self, request: StepRequest) -> Result<StepOutcome, StepError> {
         let value = serde_json::to_value(request).map_err(|_| StepError::Transport)?;
-        serde_json::from_value(exchange(value)?).map_err(|_| StepError::Transport)
+        serde_json::from_value(exchange(&value)?).map_err(|_| StepError::Transport)
     }
 }
 
@@ -39,7 +39,7 @@ impl StepChannel for Bridge {
 impl CandidateVault for Bridge {
     async fn generate_candidate(&self) -> Result<CandidateHandle, BlockedReason> {
         let req = json!({"step":"generate_candidate","handle":self.handle});
-        if exchange(req).ok() != Some(json!({"outcome":"done"})) {
+        if exchange(&req).ok() != Some(json!({"outcome":"done"})) {
             return Err(BlockedReason::Transport);
         }
         Ok(CandidateHandle::new(self.handle.clone()))
@@ -47,13 +47,13 @@ impl CandidateVault for Bridge {
 
     async fn seal_and_await_backup(&self, _: &CandidateHandle) -> bool {
         let req = json!({"step":"seal_candidate","handle":self.handle});
-        exchange(req).ok() == Some(json!({"outcome":"sealed","backed_up":true}))
+        exchange(&req).ok() == Some(json!({"outcome":"sealed","backed_up":true}))
     }
 
     async fn promote(&self, _: &CandidateHandle) {
         let req = json!({"step":"promote_candidate","handle":self.handle});
         self.promoted.store(
-            exchange(req).ok() == Some(json!({"outcome":"done"})),
+            exchange(&req).ok() == Some(json!({"outcome":"done"})),
             Ordering::SeqCst,
         );
     }
