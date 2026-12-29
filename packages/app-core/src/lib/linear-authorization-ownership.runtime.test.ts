@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -24,14 +25,6 @@ import {
 installLinearRuntimeTests();
 let unbind = () => {};
 afterEach(() => unbind());
-
-function deferred<T>() {
-  let resolve = (_value: T) => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 type Attempt = {
   live: boolean;

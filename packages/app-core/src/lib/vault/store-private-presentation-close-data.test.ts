@@ -1,25 +1,21 @@
 /** Explicit accepted close callback doubles; cleanup custody only, no principal/platform proof. */
+
 import { expect, it } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { disposeOriginalCommandData } from "./original-command-retirement-data.js";
 import {
   closePrivatePresentationData,
   drainPrivatePresentationData,
 } from "./store-private-presentation-close-data.js";
+
 type Outcome = { kind: "fulfilled" } | { kind: "rejected"; cause: unknown };
 type Tracked = {
   outcome: Promise<Outcome>;
   settled: boolean;
   verified: boolean;
 };
-function gate() {
-  let release: () => void = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
 type Fixture = {
-  delivery: ReturnType<typeof gate>;
+  delivery: ReturnType<typeof deferred<void>>;
   tasks: Tracked[];
 };
 function track(f: Fixture, task: Promise<void>): Tracked {
@@ -45,7 +41,7 @@ async function finishTask(task: Tracked) {
   if (!task.verified && outcome.kind === "rejected") throw outcome.cause;
 }
 async function owned(work: (f: Fixture) => Promise<void>) {
-  const f: Fixture = { delivery: gate(), tasks: [] };
+  const f: Fixture = { delivery: deferred(), tasks: [] };
   let failure: ErrorOptions | undefined;
   try {
     await work(f);
@@ -54,7 +50,7 @@ async function owned(work: (f: Fixture) => Promise<void>) {
   }
   const drains = f.tasks.map((task) => () => finishTask(task));
   await disposeOriginalCommandData(failure, undefined, [
-    async () => f.delivery.release(),
+    async () => f.delivery.resolve(),
     ...drains,
   ]);
 }
@@ -77,7 +73,7 @@ async function reentrantAcceptedClose(f: Fixture) {
   if (!selected) throw new Error("Original reentrant drain absent.");
   await Promise.resolve();
   expect(selected.settled).toBe(false);
-  f.delivery.release();
+  f.delivery.resolve();
   const originalClose = await closed.outcome;
   const originalDrain = await selected.outcome;
   expect(originalClose.kind).toBe("fulfilled");
@@ -105,7 +101,7 @@ async function originalRefusedClose(f: Fixture) {
     ),
   );
   const drained = track(f, drainPrivatePresentationData([...retiring]));
-  f.delivery.release();
+  f.delivery.resolve();
   const originalDrain = await drained.outcome;
   const originalClose = await closed.outcome;
   if (originalDrain.kind !== "rejected" || originalClose.kind !== "rejected")
