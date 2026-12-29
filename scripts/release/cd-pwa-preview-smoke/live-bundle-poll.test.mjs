@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { test } from "node:test";
 import {
@@ -11,8 +11,12 @@ import {
   stageManyShellAssets,
 } from "./live-bundle-poll.harness.mjs";
 import {
+  cssUrlRefsFromStylesheet,
+  dynamicImportRefsFromJs,
   listStagedShellAssetPaths,
   pollLiveShellAssets,
+  shellAssetRefs,
+  shellAssetRelative,
 } from "./live-bundle-poll.mjs";
 import { cdnPollBudget } from "./retry-budget.mjs";
 
@@ -246,3 +250,121 @@ test("pollLiveShellAssets rejects oversize Content-Length without consuming body
   assert.equal(acquire.mock.callCount(), 0);
   assert.ok(pulls <= 1, `stream was consumed: ${pulls} pulls`);
 });
+test("shellAssetRefs ignores data-src and reads tags past > inside quotes", () => {
+  const html = [
+    '<div data-src="/OpenSesame/assets/ghost.js">',
+    '<script type="module" src="/OpenSesame/assets/real.js" title="a>b">',
+    '<link rel="stylesheet" data-href="/OpenSesame/assets/fake.css" href="/OpenSesame/assets/app.css">',
+    "</script>",
+  ].join("");
+  assert.deepEqual(shellAssetRefs(html), [
+    "/OpenSesame/assets/real.js",
+    "/OpenSesame/assets/app.css",
+  ]);
+});
+
+test("shellAssetRelative strips query from absolute same-origin URLs", () => {
+  const href = `${pagesBase}assets/main.js?release=abc`;
+  assert.equal(shellAssetRelative(href, pagesBase), main);
+});
+for (const [name, source, expected] of [
+  [
+    "dynamicImportRefsFromJs includes side-effect and minified export-from",
+    'import"./side.js";export{a}from"./peer.js";\n',
+    ["./side.js", "./peer.js"],
+  ],
+  [
+    "dynamicImportRefsFromJs finds newline-separated static imports",
+    'import { a } from "./one.js"\nimport { b } from "./two.js"\nimport "./three.css"\nexport { c } from "./four.js"\n',
+    ["./one.js", "./two.js", "./three.css", "./four.js"],
+  ],
+  [
+    "dynamicImportRefsFromJs allows whitespace after a separator",
+    'import"./a.js"; \n import"./b.js";\n\timport"./c.css"\n',
+    ["./a.js", "./b.js", "./c.css"],
+  ],
+]) {
+  test(name, () =>
+    assert.deepEqual(
+      new Set(dynamicImportRefsFromJs(source)),
+      new Set(expected),
+    ),
+  );
+}
+test("dynamicImportRefsFromJs includes side-effect stylesheet imports", () => {
+  const source = 'import"./async.css";\n';
+  assert.deepEqual(dynamicImportRefsFromJs(source), ["./async.css"]);
+});
+
+test("cssUrlRefsFromStylesheet collects relative font and asset urls", () => {
+  const css =
+    "@font-face{font-family:mark;src:url(./fonts/os-logo.woff2)}.x{background:url(/OpenSesame/assets/bg.png)}";
+  assert.deepEqual(cssUrlRefsFromStylesheet(css), [
+    "./fonts/os-logo.woff2",
+    "/OpenSesame/assets/bg.png",
+  ]);
+});
+
+test("dynamicImportRefsFromJs keeps Vite assets/*.js literals dist-relative", () => {
+  const source = 'const m={"assets/app-root.js":1};\n';
+  assert.deepEqual(dynamicImportRefsFromJs(source), ["assets/app-root.js"]);
+});
+
+test("listStagedShellAssetPaths follows url() dependencies from shell CSS", (t) => {
+  const { dist, write, paths } = stage(t);
+  mkdirSync(join(dist, "assets/fonts"), { recursive: true });
+  write("assets/fonts/os-logo.woff2", "font");
+  write("assets/app.css", '@font-face{src:url("./fonts/os-logo.woff2")}');
+  assert.ok(paths().includes("assets/fonts/os-logo.woff2"));
+});
+test("listStagedShellAssetPaths includes Vite dependency-table CSS for boot chunks", (t) => {
+  const { write, index, paths } = stage(t);
+  write("assets/app-root.css", "body{color:CanvasText}\n");
+  write("assets/app-root.js", "export const x = 1;\n");
+  write(
+    main,
+    'const __vite__mapDeps=()=>["assets/app-root.js","assets/app-root.css"];\n',
+  );
+  index(`/OpenSesame/${main}`);
+  const staged = paths();
+  assert.ok(staged.includes("assets/app-root.css"));
+  assert.ok(staged.includes("assets/app-root.js"));
+});
+for (const [name, source, files, expectedRefs] of [
+  [
+    "listStagedShellAssetPaths includes Vite dependency-table assets under Pages base",
+    'const __vite__mapDeps=()=>["assets/app-root.js"];\n',
+    ["app-root.js"],
+  ],
+  [
+    "listStagedShellAssetPaths follows static import from in the entry chunk",
+    'import { c } from "./child.js";\nexport const m = c;\n',
+    ["child.js"],
+  ],
+  [
+    "listStagedShellAssetPaths follows consecutive newline-separated imports",
+    'import { a } from "./child-a.js"\nimport { b } from "./child-b.js"\n',
+    ["child-a.js", "child-b.js"],
+  ],
+  [
+    "listStagedShellAssetPaths follows dynamic import() from the entry chunk",
+    'export async function boot(){await import("./app-root.js");}\n',
+    ["app-root.js"],
+    ["./app-root.js"],
+  ],
+]) {
+  test(name, (t) => {
+    const { dist, write, index, paths } = stage(t);
+    const dependencies = files.map((file) => `assets/${file}`);
+    for (const file of dependencies)
+      write(file, "export const a = 1, b = 2, c = 1, x = 1;\n");
+    write(main, source);
+    index(`/OpenSesame/${main}`);
+    assert.deepEqual(paths(), [main, ...dependencies]);
+    if (expectedRefs)
+      assert.deepEqual(
+        dynamicImportRefsFromJs(readFileSync(join(dist, main), "utf8")),
+        expectedRefs,
+      );
+  });
+}
