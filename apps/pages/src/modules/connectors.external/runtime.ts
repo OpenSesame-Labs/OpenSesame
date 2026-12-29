@@ -56,16 +56,16 @@ import {
   CONNECTIONS_READ_TOOL,
   OPEN_CONNECT_CEREMONY_TOOL,
 } from "@opensesame/app-core/webmcp/connections-tools.js";
+import { Suspense, createElement } from "react";
 import { resetConnectionsNavigation } from "../../components/ConnectionsNavigation.js";
 import { ConnectionsTreeEntries } from "../../components/ConnectionsTree.js";
+import { VaultContentSkeleton } from "../../components/VaultShellSkeleton.js";
 import { applySavedConnectors } from "../../lib/apply-saved-connectors.js";
 import {
   savedLocalStorageOperation,
   savedPasswordManagerOperation,
 } from "../../lib/local-connector-features.js";
-import { ConnectorsStep } from "../../screens/setup/steps/ConnectorsStep.js";
-import { StorageStep } from "../../screens/setup/steps/StorageStep.js";
-import { ConnectionsSection } from "../../sections/ConnectionsSection.js";
+import { lazy } from "../../lib/stale-asset.js";
 import {
   connectorMarkLookup,
   resetConnectorMarkLookup,
@@ -79,6 +79,44 @@ import { bindProviderRuntime } from "./native-runtime.js";
 import { bindSecretBackendRuntime } from "./secret-backend-runtime.js";
 import { bindTailscaleRuntime } from "./tailscale-runtime.js";
 import { connectorUnlockEffects } from "./unlock-effects.js";
+
+// Register the capability and its transport immediately. Only mounting a
+// route or setup tab should load its catalog, forms and provider views.
+function renderPanel(panel: React.ComponentType) {
+  return createElement(
+    Suspense,
+    { fallback: createElement(VaultContentSkeleton) },
+    createElement(panel),
+  );
+}
+
+function ConnectionsSection() {
+  return renderPanel(LazyConnectionsSection);
+}
+
+const LazyConnectionsSection = lazy(() =>
+  import("../../sections/ConnectionsSection.js").then((m) => ({
+    default: m.ConnectionsSection,
+  })),
+);
+function ConnectorsStep() {
+  return renderPanel(LazyConnectorsStep);
+}
+
+const LazyConnectorsStep = lazy(() =>
+  import("../../screens/setup/steps/ConnectorsStep.js").then((m) => ({
+    default: m.ConnectorsStep,
+  })),
+);
+function StorageStep() {
+  return renderPanel(LazyStorageStep);
+}
+
+const LazyStorageStep = lazy(() =>
+  import("../../screens/setup/steps/StorageStep.js").then((m) => ({
+    default: m.StorageStep,
+  })),
+);
 
 /** The Connections directory in the rail. */
 const CONNECTIONS_SECTION: SectionContribution = {

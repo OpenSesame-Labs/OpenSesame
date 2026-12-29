@@ -72,9 +72,20 @@ export function providerTileItems(
   category: ProviderCategory,
   tile: (provider: Provider) => TileRoad | null,
 ): ProviderTileItem[] {
-  const providers = byoProvidersFirst(getBundledProviders().map(placed));
+  // A tile list only needs its own category. Do not sort the entire catalog
+  // and build every other group again for each mounted list.
+  const providers = getBundledProviders()
+    .filter(
+      (provider) =>
+        (HISTORY_ROADS.has(provider.id)
+          ? "backup_recovery"
+          : provider.category) === category,
+    )
+    .map(placed);
   const items: ProviderTileItem[] = [];
-  for (const provider of bindingItems(providers).get(category) ?? []) {
+  for (const provider of byoProvidersFirst(
+    bindingItems(providers).get(category) ?? [],
+  )) {
     const road = tile(provider);
     if (road === null) continue;
     items.push({

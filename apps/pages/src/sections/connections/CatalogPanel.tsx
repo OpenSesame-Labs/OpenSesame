@@ -10,7 +10,7 @@ import { isManagedConnector } from "@opensesame/app-core/lib/managed-connectors.
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { catalogTileNote } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { connectorPath } from "@opensesame/app-core/sections/connections/shared.js";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -24,6 +24,7 @@ import {
 } from "../../components/Icons.js";
 import { useListingSearch } from "../../components/SlashSearch.js";
 import { StatusMark, statusTone } from "../../components/StatusMark.js";
+import { useNarrow } from "../../lib/use-narrow.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { ConnectorMark } from "./ConnectorMark.js";
 import {
@@ -32,11 +33,12 @@ import {
 } from "./catalog-connector-action.js";
 import {
   catalogAuthMethods,
+  catalogSearchText,
   curatedCatalogProviders,
-  matchesCatalog,
 } from "./catalog-selection.js";
 import { InstalledConnectorActions } from "./InstalledConnectorActions.js";
 import { identityConnectionMethodLabel } from "./identity/identity-ui-values.js";
+import { CONNECTIONS_PAGE_SIZE, nextPageCount } from "./page-cap.js";
 
 export function authKindLabel(provider: Provider): string {
   if (isManagedConnector(provider.id)) return "Managed";
@@ -81,6 +83,81 @@ function focusFirstTile(): boolean {
   return tile !== null && document.activeElement === tile;
 }
 
+function useCatalogWindow(total: number, searching: boolean, hash: string) {
+  const narrow = useNarrow();
+  const [count, setCount] = useState(CONNECTIONS_PAGE_SIZE);
+  // Search and direct targets must work even before the user scrolls.
+  const visible =
+    narrow && !searching && !hash.startsWith("#catalog-") ? count : total;
+  const more = nextPageCount(total, visible);
+  const sentinel = useRef<HTMLButtonElement>(null);
+  const focusFrom = useRef(0);
+  const showMore = useCallback(() => {
+    if (document.activeElement === sentinel.current)
+      focusFrom.current = visible + 1;
+    setCount(visible + more);
+  }, [visible, more]);
+  useEffect(() => {
+    if (focusFrom.current) {
+      const tile = document.querySelector<HTMLElement>(
+        `#catalog .conn-tile:nth-child(${focusFrom.current})`,
+      );
+      (
+        tile?.querySelector<HTMLElement>("a, button:enabled, summary") ?? tile
+      )?.focus();
+    }
+    focusFrom.current = 0;
+    const button = sentinel.current;
+    if (!button || !more || !globalThis.IntersectionObserver) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) showMore();
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [showMore, more]);
+
+  return { visible, more, sentinel, showMore };
+}
+
+function useCatalog(
+  providers: Provider[] | null,
+  query: string | undefined | null,
+  hash: string,
+) {
+  const normalizedQuery = (query ?? "").trim().toLocaleLowerCase();
+  const catalog = useMemo(
+    () =>
+      curatedCatalogProviders(providers ?? [], {
+        includeFeatured: true,
+        includeFamilies: true,
+      }).map((provider) => ({
+        provider,
+        text: catalogSearchText(provider),
+      })),
+    [providers],
+  );
+  const catalogProviders = normalizedQuery
+    ? catalog.filter(({ text }) => text.includes(normalizedQuery))
+    : catalog;
+  const { visible, more, sentinel, showMore } = useCatalogWindow(
+    catalogProviders.length,
+    Boolean(normalizedQuery),
+    hash,
+  );
+  const tiles = useMemo(
+    () =>
+      catalogProviders.slice(0, visible).map(({ provider }) => ({
+        provider,
+        methods: catalogAuthMethods(provider),
+      })),
+    [catalogProviders, visible],
+  );
+  return { tiles, more, sentinel, showMore };
+}
+
 /** The connector catalog: one searchable list, brand-marked tiles. */
 export function CatalogPanel({
   providers,
@@ -102,24 +179,11 @@ export function CatalogPanel({
     pickerRef(document.getElementById("command-bar-input"));
     return () => pickerRef(null);
   }, [pickerRef]);
-  const normalizedQuery = (search.query ?? "").trim().toLocaleLowerCase();
-  const catalog = useMemo(
-    () =>
-      curatedCatalogProviders(providers ?? [], {
-        includeFeatured: true,
-        includeFamilies: true,
-      }).map((provider) => ({
-        provider,
-        methods: catalogAuthMethods(provider),
-      })),
-    [providers],
+  const { tiles, more, sentinel, showMore } = useCatalog(
+    providers,
+    search.query,
+    hash,
   );
-  const catalogProviders = normalizedQuery
-    ? catalog.filter(({ provider }) =>
-        matchesCatalog(provider, normalizedQuery),
-      )
-    : catalog;
-
   const sealKeyMissing = (providers ?? []).some((provider) =>
     provider.missingConfig.some((name) => name.includes("CONNECTION_KEY")),
   );
@@ -156,7 +220,7 @@ export function CatalogPanel({
             />
 
             <ul className="conn-grid">
-              {catalogProviders.map(({ provider, methods }) => (
+              {tiles.map(({ provider, methods }) => (
                 <ProviderTile
                   key={provider.id}
                   provider={provider}
@@ -165,7 +229,17 @@ export function CatalogPanel({
                 />
               ))}
             </ul>
-            {catalogProviders.length === 0 ? (
+            {more > 0 ? (
+              <button
+                type="button"
+                ref={sentinel}
+                className="btn"
+                onClick={showMore}
+              >
+                Load {more} more
+              </button>
+            ) : null}
+            {tiles.length === 0 ? (
               <div className="empty conn-marketplace-empty">
                 <h3>No matching connectors</h3>
                 <p>Try a provider name, tag, or connector ID.</p>
@@ -218,6 +292,7 @@ function ProviderTile({
   const { hash } = useLocation();
   return (
     <li
+      tabIndex={-1}
       className={`conn-tile${hash === `#catalog-${encodeURIComponent(provider.id)}` ? " is-selected" : ""}`}
       id={`catalog-${encodeURIComponent(provider.id)}`}
     >
@@ -255,7 +330,7 @@ function TileBody({
   provider: Provider;
   action: ConnectorCardAction;
   describedBy?: string;
-  children: ReactNode;
+  children: React.ReactNode;
 }) {
   if (action.kind === "configure")
     return (
