@@ -1,14 +1,13 @@
 /** Independent Key Vault list/get authentication oracle over actual CA-verified TLS. */
-import { execFileSync } from "node:child_process";
+
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { z } from "zod";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { deferred } from "./secret-backends/runtime.test-support.js";
 
@@ -55,29 +54,8 @@ function validRoute(url: URL): boolean {
     (!list || url.searchParams.get("maxresults") === "25")
   );
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "azure-native-secrets-"));
-  const key = join(directory, "key.pem");
-  const cert = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return { directory, key, cert };
-}
 export async function azureOracle() {
-  const { directory, key, cert } = certificate();
+  const { directory, key, cert } = loopbackCertificate("azure-native-secrets-");
   const owner = new AbortController();
   const requests: { path: string; authorized: boolean; method: string }[] = [];
   let replacement: { body: BoundaryValue; status: number } | undefined;
@@ -89,7 +67,7 @@ export async function azureOracle() {
       }
     | undefined;
   const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
+    { key, cert },
     async (request, response: ServerResponse) => {
       const url = new URL(request.url ?? "/", azureVault);
       const parts: Buffer[] = [];
@@ -128,7 +106,7 @@ export async function azureOracle() {
   );
   await once(server.listen(0, "127.0.0.1"), "listening");
   const { port } = z.object({ port: z.number() }).parse(server.address());
-  const actual = tlsFetch(readFileSync(cert));
+  const actual = tlsFetch(cert);
   const transport: NativeProviderTransport = {
     signal: owner.signal,
     assertCurrent: () => owner.signal.throwIfAborted(),
