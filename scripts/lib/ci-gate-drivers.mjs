@@ -14,6 +14,7 @@ export const DRIVER_GATES = {
   "verify-static-origin.mjs": ["static"],
   // A first-time visitor with tutorials on ends with a vault (ADR 0232).
   "verify-first-vault.mjs": ["static"],
+  "verify-secret-editors.mjs": null,
   "verify-encrypted-search.mjs": ["static"],
   "verify-portable-drop.mjs": ["static"],
   "verify-auth-flow.mjs": ["auth"],

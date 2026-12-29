@@ -116,16 +116,7 @@ export async function checkExisting(
   await edit.waitFor();
   same(await snapshot(page, base), before, `${title} unchanged`);
   await open();
-  if (editCheck) {
-    const [selector, bad, , message] = editCheck;
-    const field = form.locator(selector);
-    const original = await field.inputValue();
-    await field.fill(bad);
-    await save.click();
-    await expectInTray(page, message);
-    same(await snapshot(page, base), before, `${title} invalid field`);
-    await field.fill(original);
-  }
+  await rejectField(page, base, form, before, editCheck);
   await name.clear();
   await save.click();
   await expectInTray(page, "Give this item a name");
@@ -241,4 +232,17 @@ export async function checkUnscopedRecords(page, base) {
   await page.locator(".vtree__name", { hasText: "Unscoped" }).click();
   await page.getByRole("heading", { name: "Unscoped", exact: true }).waitFor();
   await checkExisting(page, base, "Unscoped", { unscoped: true });
+}
+
+async function rejectField(page, base, form, before, editCheck) {
+  if (!editCheck) return;
+  const save = form.getByRole("button", { name: "Save item", exact: true });
+  const [selector, bad, , message] = editCheck;
+  const field = form.locator(selector);
+  const original = await field.inputValue();
+  await field.fill(bad);
+  await save.click();
+  await expectInTray(page, message);
+  same(await snapshot(page, base), before, "invalid field");
+  await field.fill(original);
 }
