@@ -1,11 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import type { BoundaryObject } from "@opensesame/os-domain";
 import { expect, vi } from "vitest";
@@ -15,6 +12,7 @@ import {
   configureNativeBrowserOAuthConnector,
 } from "./native-browser-oauth-connectors.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { oauthDraft } from "./native-oauth.test-support.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
@@ -226,32 +224,6 @@ async function receive(
     return writeContent(state, url, row.body, response, row.method);
   return reply(response, {}, 405);
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-codeberg-backup-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  const cert = readFileSync(join(directory, "cert.pem"));
-  return { directory, cert, key: readFileSync(join(directory, "key.pem")) };
-}
 function browserPort(state: State) {
   return bindNativeOAuthBrowserPort({
     redirectUri: state.callback,
@@ -314,7 +286,9 @@ export async function nativeCodebergBackupFixture(
   seal?: () => Promise<void>,
 ) {
   const local = await runtimeFixture(seal);
-  const { directory, cert, key } = certificate();
+  const { directory, cert, key } = loopbackCertificate(
+    "native-codeberg-backup-",
+  );
   const state = initialState(options);
   commit(state);
   const server = createServer({ key, cert }, (request, response) => {

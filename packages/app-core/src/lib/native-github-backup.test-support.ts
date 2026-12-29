@@ -1,17 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import type { BoundaryObject } from "@opensesame/os-domain";
 import { expect } from "vitest";
 import { z } from "zod";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
 import { configureNativeGithubPersonal } from "./native-github-personal.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
 
@@ -175,35 +173,9 @@ async function receive(
   if (row.method === "PUT") return writeContent(state, url, row.body, response);
   return reply(response, {}, 405);
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-github-backup-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  const cert = readFileSync(join(directory, "cert.pem"));
-  return { directory, cert, key: readFileSync(join(directory, "key.pem")) };
-}
 export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
   const local = await runtimeFixture(seal);
-  const { directory, cert, key } = certificate();
+  const { directory, cert, key } = loopbackCertificate("native-github-backup-");
   const state: State = {
     files: new Map(),
     snapshots: new Map(),
