@@ -1,4 +1,5 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
+import { defaultCreatableKind } from "@opensesame/app-core/lib/item-kinds.js";
 import {
   acceptsDraftUsername,
   nameForPickedFile,
@@ -24,6 +25,7 @@ import {
   useState,
 } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -64,12 +66,15 @@ import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
+  usePackSnapshot();
   // Each "Save and add another", and each kept draft, is a whole fresh form.
   const batch = readBatchRun(useLocation().state)?.round ?? 0;
   const round = readKeptDraftId(useSearchParams()[0]) ?? batch;
   const [sealed, renew] = useReducer((count: number) => count + 1, 0);
-  if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
-    return <UnknownItemType kind={kind} />;
+  // A link that names no type opens the default one, which can be late too.
+  const type = kind ?? defaultCreatableKind();
+  if (mode === "new" && !itemTypeRegistry().has(type)) {
+    return <UnknownItemType kind={type} named={kind !== undefined} />;
   }
   return (
     <EditorForm
