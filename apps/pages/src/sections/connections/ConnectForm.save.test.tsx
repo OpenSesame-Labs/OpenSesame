@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   ConnectionsError,
   type Provider,
@@ -7,6 +8,7 @@ import {
 import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { memoryStorage } from "@opensesame/app-core/test-host.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,20 +17,6 @@ import { makeConnection } from "./section-fixtures.test-support.js";
 
 const originalSeams = { ...connectionSeams };
 const originalIdentity = { ...identitySeams };
-
-function memoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear: () => map.clear(),
-    getItem: (key) => map.get(key) ?? null,
-    key: (index) => [...map.keys()][index] ?? null,
-    removeItem: (key) => void map.delete(key),
-    setItem: (key, value) => void map.set(key, value),
-  };
-}
 
 function provider(id: string): Provider {
   const found = getBundledProviders().find((row) => row.id === id);
