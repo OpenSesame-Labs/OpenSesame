@@ -1,5 +1,6 @@
-import * as activityLog from "@opensesame/app-core/lib/activity-log.js";
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import type { ActivityEvent } from "@opensesame/app-core/lib/activity-log.js";
+import * as activityLog from "@opensesame/app-core/lib/activity-log.js";
 import { defaultPrefs } from "@opensesame/app-core/lib/vault/prefs.js";
 import type { VaultState } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
@@ -40,15 +41,6 @@ function event(id: string): ActivityEvent {
   };
 }
 
-/** A read that resolves only when the test says so. */
-function deferred() {
-  let resolve: (events: ActivityEvent[]) => void = () => undefined;
-  const promise = new Promise<ActivityEvent[]>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -57,8 +49,8 @@ afterEach(() => {
 
 it("a slow read from the vault before a switch never lands on the new one", async () => {
   const reads = new Map([
-    ["vault-a", deferred()],
-    ["vault-b", deferred()],
+    ["vault-a", deferred<ActivityEvent[]>()],
+    ["vault-b", deferred<ActivityEvent[]>()],
   ]);
   vi.spyOn(activityLog, "listActivityEvents").mockImplementation(
     (tomb: string) => reads.get(tomb)?.promise ?? Promise.resolve([]),
@@ -85,7 +77,7 @@ it("a slow read from the vault before a switch never lands on the new one", asyn
 });
 
 it("shows nothing from the previous vault while the new one's read is pending", async () => {
-  const pendingB = deferred();
+  const pendingB = deferred<ActivityEvent[]>();
   vi.spyOn(activityLog, "listActivityEvents").mockImplementation(
     (tomb: string) =>
       tomb === "vault-a" ? Promise.resolve([event("a-1")]) : pendingB.promise,
