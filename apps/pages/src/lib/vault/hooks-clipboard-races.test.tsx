@@ -1,4 +1,4 @@
-import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
@@ -52,17 +52,44 @@ function stubClipboard(overrides: Partial<ClipboardStub> = {}): ClipboardStub {
   return clipboard;
 }
 
+function promptClipboard(
+  pending?: [value: string, write: Promise<void>],
+  firstPermission?: Promise<{ state: string }>,
+) {
+  let contents = "";
+  const clipboard = stubClipboard({
+    writeText: vi.fn(async (value: string) => {
+      if (pending?.[0] === value) await pending[1];
+      contents = value;
+    }),
+  });
+  const query = vi.fn().mockResolvedValue({ state: "prompt" });
+  if (firstPermission) query.mockReturnValueOnce(firstPermission);
+  Object.defineProperty(navigator, "permissions", {
+    value: { query },
+    configurable: true,
+  });
+  return { ...clipboard, contents: () => contents };
+}
+
+const initialDelay = vaultStore.getSnapshot().prefs?.clipboardClearSeconds ?? 0;
+
 beforeEach(() => {
   vi.useRealTimers();
 });
 
 afterEach(() => {
   cleanup();
+  clearNotices();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe("clipboard lifecycle races", () => {
+  beforeEach(() => {
+    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
+  });
+
   it("keeps a newer identical copy tracked when an old read finishes", async () => {
     const oldRead = deferred<string>();
     let contents = "";
@@ -72,7 +99,6 @@ describe("clipboard lifecycle races", () => {
         contents = value;
       }),
     });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
     const { result } = renderHook(() => useCopySecret());
     await expect(result.current("same-secret")).resolves.toBe("copied");
     contents = "replaced externally";
@@ -93,56 +119,28 @@ describe("clipboard lifecycle races", () => {
 
   it("does not let a stale permission check erase a newer copy", async () => {
     const oldPermission = deferred<{ state: string }>();
-    let contents = "";
-    const clipboard = stubClipboard({
-      writeText: vi.fn().mockImplementation(async (value: string) => {
-        contents = value;
-      }),
-    });
-    Object.defineProperty(navigator, "permissions", {
-      value: {
-        query: vi
-          .fn()
-          .mockReturnValueOnce(oldPermission.promise)
-          .mockResolvedValue({ state: "prompt" }),
-      },
-      configurable: true,
-    });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
+    const clipboard = promptClipboard(undefined, oldPermission.promise);
     const { result } = renderHook(() => useCopySecret());
     await result.current("old-secret");
     clearCopiedSecret();
     await expect(result.current("new-secret")).resolves.toBe("copied");
     oldPermission.resolve({ state: "prompt" });
     await flushClipboard();
-    expect(contents).toBe("new-secret");
+    expect(clipboard.contents()).toBe("new-secret");
     expect(clipboard.readText).not.toHaveBeenCalled();
 
     clearCopiedSecret();
     await flushClipboard();
-    expect(contents).toBe("");
+    expect(clipboard.contents()).toBe("");
   });
 
   it("prevents a late write and its cleanup from erasing a newer copy", async () => {
     const firstWrite = deferred<void>();
     const oldPermission = deferred<{ state: string }>();
-    let contents = "";
-    const clipboard = stubClipboard({
-      writeText: vi.fn().mockImplementation(async (value: string) => {
-        if (value === "old-secret") await firstWrite.promise;
-        contents = value;
-      }),
-    });
-    Object.defineProperty(navigator, "permissions", {
-      value: {
-        query: vi
-          .fn()
-          .mockReturnValueOnce(oldPermission.promise)
-          .mockResolvedValue({ state: "prompt" }),
-      },
-      configurable: true,
-    });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
+    const clipboard = promptClipboard(
+      ["old-secret", firstWrite.promise],
+      oldPermission.promise,
+    );
     const { result } = renderHook(() => useCopySecret());
     const lateCopy = result.current("old-secret");
     clearCopiedSecret();
@@ -151,31 +149,20 @@ describe("clipboard lifecycle races", () => {
 
     firstWrite.resolve();
     await flushClipboard();
-    expect(contents).toBe("old-secret");
+    expect(clipboard.contents()).toBe("old-secret");
     await expect(result.current("new-secret")).resolves.toBe("copied");
     oldPermission.resolve({ state: "prompt" });
     await expect(lateCopy).resolves.toBe("unavailable");
-    expect(contents).toBe("new-secret");
+    expect(clipboard.contents()).toBe("new-secret");
 
     clearCopiedSecret();
     await flushClipboard();
-    expect(contents).toBe("");
+    expect(clipboard.contents()).toBe("");
   });
 
   it("does not start a copy while a clipboard clear write is pending", async () => {
     const clearWrite = deferred<void>();
-    let contents = "";
-    const clipboard = stubClipboard({
-      writeText: vi.fn().mockImplementation(async (value: string) => {
-        if (value === "") await clearWrite.promise;
-        contents = value;
-      }),
-    });
-    Object.defineProperty(navigator, "permissions", {
-      value: { query: vi.fn().mockResolvedValue({ state: "prompt" }) },
-      configurable: true,
-    });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
+    const clipboard = promptClipboard(["", clearWrite.promise]);
     const { result } = renderHook(() => useCopySecret());
     await result.current("old-secret");
     clearCopiedSecret();
@@ -186,36 +173,25 @@ describe("clipboard lifecycle races", () => {
     clearWrite.resolve();
     await flushClipboard();
     await expect(result.current("new-secret")).resolves.toBe("copied");
-    expect(contents).toBe("new-secret");
+    expect(clipboard.contents()).toBe("new-secret");
     clearCopiedSecret();
     await flushClipboard();
   });
 
   it("still clears the old copy if a newer write fails during lock", async () => {
     const newWrite = deferred<void>();
-    let contents = "";
-    const clipboard = stubClipboard({
-      writeText: vi.fn().mockImplementation(async (value: string) => {
-        if (value === "new-secret") await newWrite.promise;
-        contents = value;
-      }),
-    });
-    Object.defineProperty(navigator, "permissions", {
-      value: { query: vi.fn().mockResolvedValue({ state: "prompt" }) },
-      configurable: true,
-    });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
+    const clipboard = promptClipboard(["new-secret", newWrite.promise]);
     const { result } = renderHook(() => useCopySecret());
     await result.current("old-secret");
     const failedCopy = result.current("new-secret");
     clearCopiedSecret();
     await flushClipboard();
-    expect(contents).toBe("old-secret");
+    expect(clipboard.contents()).toBe("old-secret");
     expect(clipboard.writeText).not.toHaveBeenCalledWith("");
     newWrite.reject(new Error("denied"));
     await expect(failedCopy).resolves.toBe("unavailable");
     await flushClipboard();
-    expect(contents).toBe("");
+    expect(clipboard.contents()).toBe("");
   });
 
   it("keeps the clipboard notice through lock and overlapping reads", async () => {
@@ -227,7 +203,6 @@ describe("clipboard lifecycle races", () => {
         .mockReturnValueOnce(firstRead.promise)
         .mockReturnValueOnce(secondRead.promise),
     });
-    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 0 }));
     const { result } = renderHook(() => {
       useSessionGuards();
       return useCopySecret();
@@ -250,5 +225,121 @@ describe("clipboard lifecycle races", () => {
     firstRead.resolve("a newer external value");
     await flushClipboard();
     expect(hasNotice()).toBe(false);
+  });
+});
+
+describe("sensitive clipboard races", () => {
+  beforeEach(() => {
+    act(() => vaultStore.setPrefs({ clipboardClearSeconds: initialDelay }));
+  });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+  function timedCopy() {
+    act(() => vaultStore.setPrefs({ clipboardClearSeconds: 10 }));
+    return renderHook(() => useCopySecret());
+  }
+
+  it("finishes a copy begun before lock by attempting to clear that value", async () => {
+    const write = deferred<void>();
+    const clipboard = stubClipboard({
+      readText: vi.fn().mockResolvedValue("pending-secret"),
+      writeText: vi
+        .fn()
+        .mockReturnValueOnce(write.promise)
+        .mockResolvedValue(undefined),
+    });
+    const { result } = renderHook(() => useCopySecret());
+    const copy = result.current("pending-secret");
+    clearCopiedSecret();
+    await act(async () => {
+      write.resolve();
+      await expect(copy).resolves.toBe("unavailable");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+  });
+
+  it("keeps a newer copy when the previous clear's read completes", async () => {
+    const read = deferred<string>();
+    const clipboard = stubClipboard();
+    clipboard.readText.mockReturnValue(read.promise);
+    const { result } = renderHook(() => useCopySecret());
+    await result.current("first");
+    clearCopiedSecret();
+    await flushClipboard();
+    await expect(result.current("second")).resolves.toBe("copied");
+    await act(async () => {
+      read.resolve("first");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("second");
+    clipboard.readText.mockResolvedValue("second");
+    clearCopiedSecret();
+    await flushClipboard();
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+  });
+
+  it("preserves the previous clear deadline if a second copy is denied", async () => {
+    vi.useFakeTimers();
+    const clipboard = stubClipboard({
+      readText: vi.fn().mockResolvedValue("first"),
+      writeText: vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("denied"))
+        .mockResolvedValue(undefined),
+    });
+    const { result } = timedCopy();
+    await result.current("first");
+    vi.advanceTimersByTime(5_000);
+    await expect(result.current("second")).resolves.toBe("unavailable");
+    await advance(5_000);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+  });
+
+  it("retries as a lock clear if locking occurs during a denied timed read", async () => {
+    vi.useFakeTimers();
+    const read = deferred<string>();
+    const clipboard = stubClipboard();
+    clipboard.readText.mockReturnValue(read.promise);
+    const { result } = timedCopy();
+    await result.current("first");
+    await advance(10_000);
+    clearCopiedSecret();
+    // Both reads fail, so lock falls back to writing an empty clipboard.
+    clipboard.readText.mockRejectedValue(new Error("denied"));
+    await act(async () => {
+      read.reject(new Error("denied"));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+  });
+
+  it("warns when a timed read fails and retains the copy for a lock attempt", async () => {
+    vi.useFakeTimers();
+    const clipboard = stubClipboard({
+      readText: vi.fn().mockRejectedValue(new Error("denied")),
+    });
+    const { result } = timedCopy();
+    await result.current("secret");
+    await advance(10_000);
+    expect(clipboard.writeText).not.toHaveBeenCalledWith("");
+    expect(
+      listNotices().some((notice) => notice.id === "clipboard-clear-failed"),
+    ).toBe(true);
+    clearCopiedSecret();
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+    expect(
+      listNotices().some((notice) => notice.id === "clipboard-clear-failed"),
+    ).toBe(false);
   });
 });
