@@ -195,10 +195,20 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     const buttons = await screen.findAllByRole("button", { name: "Revoke" });
     const button = buttons[0];
     if (!button) throw new Error("Missing revoke control");
+    button.focus();
     fireEvent.click(button);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Confirm revoke" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const restored = screen.getAllByRole("button", { name: "Revoke" })[0];
+    expect(document.activeElement).toBe(restored);
+    if (!restored) throw new Error("Missing restored control");
+    fireEvent.click(restored);
     expect(screen.getByText(/every item in this vault/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
     await screen.findByText(new RegExp(`Manage access · ${count} active`));
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
     expect(screen.getByRole("status").textContent).toBe(String(count - 1));
   }
   expect(screen.queryByText("local_bob")).toBeNull();

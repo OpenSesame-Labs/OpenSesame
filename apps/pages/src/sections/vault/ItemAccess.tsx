@@ -3,7 +3,7 @@ import { assertAccessCapability } from "@opensesame/app-core/lib/local-rbac.js";
 import { revokeLocalShare } from "@opensesame/app-core/lib/local-share-grants.js";
 import { policyLabel } from "@opensesame/app-core/lib/local-share-grants-approvals.js";
 import type { VaultItem } from "@opensesame/vault-core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconCheck, IconTrash, IconX } from "../../components/Icons.js";
@@ -17,6 +17,8 @@ export function ItemAccess({
   item: VaultItem;
 }) {
   const [allowed, setAllowed] = useState<SharingState>();
+  const summary = useRef<HTMLElement>(null);
+  const focusTarget = useRef("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -50,6 +52,14 @@ export function ItemAccess({
   );
   const nameOf = (id: string) =>
     id === ALL_USERS_GROUP.id ? ALL_USERS_GROUP.name : (names.get(id) ?? id);
+  function restoreFocus(id: string) {
+    return (node: HTMLButtonElement | null) => {
+      if (node && focusTarget.current === id) {
+        node.focus();
+        focusTarget.current = "";
+      }
+    };
+  }
   async function revoke(id: string) {
     setBusy(true);
     setFailed(false);
@@ -58,6 +68,7 @@ export function ItemAccess({
     } catch {
       setFailed(true);
     } finally {
+      summary.current?.focus();
       setBusy(false);
       setConfirm("");
     }
@@ -69,7 +80,7 @@ export function ItemAccess({
         if (!event.currentTarget.open) setConfirm("");
       }}
     >
-      <summary>
+      <summary ref={summary}>
         Manage access ·{" "}
         {rows.length
           ? `${rows.length} active ${rows.length === 1 ? "permission" : "permissions"}`
@@ -117,6 +128,7 @@ export function ItemAccess({
                   <IconKey
                     small
                     label="Confirm revoke"
+                    keyRef={restoreFocus(share.id)}
                     armed
                     disabled={busy}
                     onClick={() => void revoke(share.id)}
@@ -127,7 +139,10 @@ export function ItemAccess({
                     small
                     label="Cancel"
                     disabled={busy}
-                    onClick={() => setConfirm("")}
+                    onClick={() => {
+                      focusTarget.current = share.id;
+                      setConfirm("");
+                    }}
                   >
                     <IconX size={16} />
                   </IconKey>
@@ -136,8 +151,12 @@ export function ItemAccess({
                 <IconKey
                   small
                   label="Revoke"
+                  keyRef={restoreFocus(share.id)}
                   disabled={busy}
-                  onClick={() => setConfirm(share.id)}
+                  onClick={() => {
+                    focusTarget.current = share.id;
+                    setConfirm(share.id);
+                  }}
                 >
                   <IconTrash size={16} />
                 </IconKey>

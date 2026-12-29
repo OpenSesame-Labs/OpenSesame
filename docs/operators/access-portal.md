@@ -35,8 +35,9 @@ the sender could not be identified.
 
 ## Review item access
 
-Personal and guest vault setup creates no vault shares. A new item can still
-inherit permissions you granted on its folder or vault. Open the item and
+Earlier setup versions automatically granted owners vault item access and
+gave guests separate Open and Use items permissions. These may still appear.
+A new item inherits active permissions on its folder or vault. Open the item and
 expand **Manage access** to see each active local permission, its recipient,
 scope and expiry. Existing permissions remain visible until revoked or expired.
 
