@@ -340,6 +340,22 @@ describe("ToastStack", () => {
     expect(made[0]?.options.body).not.toContain("Guest");
   });
 
+  it("leaves an offer in the tray when away, desktop on or not (ADR 0221)", () => {
+    setHidden(true);
+    setDesktopRinging(true);
+    renderStack();
+    act(() => {
+      pushNotice({
+        kind: "status",
+        title: "Back this vault up",
+        body: "Everything is only in this browser.",
+        act: { label: "Set up", worded: true, run: () => undefined },
+      });
+    });
+    expect(listNotices()).toHaveLength(1);
+    expect(made).toHaveLength(0);
+  });
+
   it("neither rings nor toasts when away with desktop off", () => {
     setHidden(true);
     setDesktopRinging(false);

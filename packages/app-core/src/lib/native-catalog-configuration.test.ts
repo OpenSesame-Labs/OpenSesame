@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { canonicalize, overlapCast } from "@opensesame/os-domain";
@@ -12,12 +13,13 @@ import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "./device-connector-records.js";
+import { fixtureRoot } from "./kv.entry-lifecycle.test-support.js";
 import { kvFlush, kvForgetAll, kvHydrate } from "./kv.js";
 import {
   configureNativeCatalogConfiguration,
   nativeCatalogConfiguration,
   readNativeCatalogConfiguration,
-  verifyNativeCatalogConfiguration,
+  verifyNativeCatalogConfiguration as verify,
 } from "./native-catalog-configuration.js";
 import type { NativeDriverInput } from "./native-connector-drivers.js";
 import {
@@ -25,18 +27,13 @@ import {
   readNativeConnector,
   updateNativeConnector,
 } from "./native-connector-store.js";
-import type { NativeProviderTransport } from "./native-connector-transport.js";
 
 function walletKey(): string {
-  return generateKeyPairSync("rsa", { modulusLength: 2048 })
-    .privateKey.export({
-      type: "pkcs8",
-      format: "pem",
-    })
-    .toString();
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 }
 const secret = walletKey();
-const secondSecret = walletKey();
+const credential = (service_account_key: string) => ({ service_account_key });
 const input: NativeDriverInput = {
   providerId: "google-wallet",
   method: "native-local",
@@ -47,279 +44,162 @@ const input: NativeDriverInput = {
     class_id: "synthetic-class",
     service_account_email: "synthetic@example.invalid",
   },
-  credentials: { service_account_key: secret },
+  credentials: credential(secret),
   requestedScopes: {},
   targetIds: {},
 };
 
-function encryptedDisk() {
-  const files = new Map<string, string>();
-  return {
-    files,
-    async getFileHandle(name: string, options?: { create?: boolean }) {
-      if (!files.has(name)) {
-        if (!options?.create)
-          throw new DOMException("Missing", "NotFoundError");
-        files.set(name, "");
-      }
-      return {
-        async getFile() {
-          const text = files.get(name) ?? "";
-          return { size: text.length, text: async () => text };
-        },
-        async createWritable() {
-          let staged = files.get(name) ?? "";
-          return {
-            async write(value: string) {
-              staged = value;
-            },
-            async close() {
-              files.set(name, staged);
-            },
-            async abort() {},
-          };
-        },
-      };
-    },
-  };
-}
-
-let disk: ReturnType<typeof encryptedDisk>;
-let transport: NativeProviderTransport;
-let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
-
-beforeEach(() => {
+let disk: ReturnType<typeof fixtureRoot>;
+const transport = { fetch: vi.fn<typeof fetch>(), assertCurrent: () => {} };
+function resetStorage() {
   kvForgetAll();
   forgetAtRestKeyForTest();
-  disk = encryptedDisk();
+}
+
+beforeEach(() => {
+  resetStorage();
+  disk = fixtureRoot();
   configureHost(
     createTestHost({
       originFiles: async () => overlapCast(disk),
       locks: overlapCast(webLocksDouble()),
     }),
   );
-  fetcher = vi.fn<typeof fetch>();
-  transport = { fetch: fetcher, assertCurrent: () => {} };
+  transport.fetch.mockClear();
 });
 
 afterEach(() => {
-  kvForgetAll();
-  forgetAtRestKeyForTest();
+  resetStorage();
   configureHost(createTestHost());
+  expect(transport.fetch).not.toHaveBeenCalled();
   vi.restoreAllMocks();
 });
 
-async function coldReload() {
-  await kvFlush();
-  kvForgetAll();
-  forgetAtRestKeyForTest();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-}
-
-it("seals catalog secrets and survives the store's encrypted cold reload without provider requests", async () => {
-  const saved = await configureNativeCatalogConfiguration(input, transport);
-  expect(saved.status).toBe("connected");
-  expect(saved.configuration.parameters).toEqual(input.parameters);
+const configure = (changes: Partial<NativeDriverInput> = {}) =>
+  configureNativeCatalogConfiguration({ ...input, ...changes }, transport);
+const connected = { status: "connected" };
+const localStatus = {
+  id: "status",
+  label: "Configuration verified locally; provider access was not checked",
+};
+async function verifiedAfterReload(changes: Partial<NativeDriverInput> = {}) {
+  const saved = await configure(changes);
+  const { connectionId } = saved;
+  expect(saved).toMatchObject(connected);
+  const parameters = changes.parameters ?? input.parameters;
+  expect(saved.configuration.parameters).toEqual(parameters);
   expect(saved.identity).toMatchObject({
     kind: "configuration",
     assurance: "credential-valid",
   });
-  expect(
-    loadNativeConnectorRecord(saved.connectionId)?.privateState.verification
-      ?.kind,
-  ).toBe("configuration");
-  expect(JSON.stringify(readDeviceRows())).not.toContain(secret);
-  expect(JSON.stringify(saved)).not.toContain(secret);
-  expect([...disk.files.values()].join()).not.toContain(secret);
-  const sealedFiles = [...disk.files.values()].filter(Boolean);
-  expect(sealedFiles.length).toBeGreaterThan(0);
-  expect(sealedFiles.every(isSealedAtRest)).toBe(true);
-
-  await coldReload();
-  expect(readNativeConnector(saved.connectionId)).toEqual(saved);
-  const verified = await verifyNativeCatalogConfiguration(
-    saved.connectionId,
-    transport,
-  );
-  expect(verified.status).toBe("connected");
-  const reviewed = await readNativeCatalogConfiguration(
-    saved.connectionId,
-    {},
-    transport,
-  );
-  expect(reviewed.items).toContainEqual({
-    id: "status",
-    label: "Configuration verified locally; provider access was not checked",
-  });
+  const state = loadNativeConnectorRecord(connectionId)?.privateState;
+  expect(state?.verification?.kind).toBe("configuration");
+  for (const value of [readDeviceRows(), saved])
+    expect(JSON.stringify(value)).not.toContain(secret);
+  const sealed = [...disk.files.values()].filter(Boolean);
+  expect(sealed.join()).not.toContain(secret);
+  expect(sealed.length).toBeGreaterThan(0);
+  expect(sealed.every(isSealedAtRest)).toBe(true);
+  await kvFlush();
+  resetStorage();
+  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+  expect(readNativeConnector(connectionId)).toEqual(saved);
+  expect(await verify(connectionId, transport)).toMatchObject(connected);
+  const reviewed = await review(connectionId);
   expect(JSON.stringify(reviewed)).not.toContain(secret);
-  expect(reviewed.items).toContainEqual({
-    id: "issuer_id",
-    label: "Issuer id: 1234567890",
-  });
-  expect(fetcher).not.toHaveBeenCalled();
-});
+  return reviewed.items;
+}
 
+it("seals catalog secrets and survives the store's encrypted cold reload without provider requests", async () => {
+  const items = await verifiedAfterReload();
+  expect(items).toContainEqual(localStatus);
+  const issuer = { id: "issuer_id", label: "Issuer id: 1234567890" };
+  expect(items).toContainEqual(issuer);
+});
 it("configures CUA runtimes locally without provider requests", async () => {
   for (const providerId of ["vercel-sandbox", "e2b", "browserbase-cdp"]) {
-    const saved = await configureNativeCatalogConfiguration(
-      {
-        ...input,
-        providerId,
-        displayName: `Synthetic ${providerId}`,
-        parameters: {},
-        credentials: {},
-      },
-      transport,
-    );
-    expect(saved.status).toBe("connected");
-    expect(saved.configuration.parameters).toEqual({});
-    expect(saved.identity).toMatchObject({
-      kind: "configuration",
-      assurance: "credential-valid",
+    const items = await verifiedAfterReload({
+      providerId,
+      displayName: `Synthetic ${providerId}`,
+      parameters: {},
+      credentials: {},
     });
-    await coldReload();
-    expect(readNativeConnector(saved.connectionId)).toEqual(saved);
-    expect(
-      await verifyNativeCatalogConfiguration(saved.connectionId, transport),
-    ).toMatchObject({ status: "connected" });
-    expect(
-      await readNativeCatalogConfiguration(saved.connectionId, {}, transport),
-    ).toMatchObject({
-      items: [
-        {
-          id: "status",
-          label:
-            "Configuration verified locally; provider access was not checked",
-        },
-      ],
-    });
+    expect(items).toMatchObject([localStatus]);
   }
-  expect(fetcher).not.toHaveBeenCalled();
 });
 
+function changeWallet(
+  saved: Awaited<ReturnType<typeof configure>>,
+  edit: Parameters<typeof updateNativeConnector>[3],
+) {
+  const fields = nativeCatalogConfiguration(input.providerId)?.classification;
+  if (!fields) throw new Error("Missing Google Wallet contract");
+  return updateNativeConnector(saved.connectionId, saved, fields, edit);
+}
+function review(id: string) {
+  return readNativeCatalogConfiguration(id, {}, transport);
+}
 it("retains the sealed key on edit and enforces revision and fingerprint guards", async () => {
-  const saved = await configureNativeCatalogConfiguration(input, transport);
-  const renamed = await configureNativeCatalogConfiguration(
-    {
-      ...input,
-      connectionId: saved.connectionId,
-      revision: saved.revision,
-      displayName: "Renamed Wallet",
-      credentials: { service_account_key: "" },
-    },
-    transport,
-  );
-  expect(renamed.status).toBe("connected");
-  expect(
-    loadNativeConnectorRecord(saved.connectionId)?.privateState.credentials
-      .service_account_key,
-  ).toBe(secret);
-
-  await expect(
-    configureNativeCatalogConfiguration(
-      {
-        ...input,
-        connectionId: saved.connectionId,
-        revision: saved.revision,
-      },
-      transport,
-    ),
-  ).rejects.toThrow("changed; reload");
-
-  await updateNativeConnector(
-    saved.connectionId,
-    renamed,
-    nativeCatalogConfiguration("google-wallet")?.classification ?? {
-      publicParameters: [],
-      privateCredentials: [],
-    },
-    (record) => {
-      record.configuration.fingerprint = "f".repeat(64);
-      return record;
-    },
-  );
-  await expect(
-    readNativeCatalogConfiguration(saved.connectionId, {}, transport),
-  ).rejects.toThrow("binding changed");
-  expect(fetcher).not.toHaveBeenCalled();
+  const { connectionId, revision } = await configure();
+  const original = { connectionId, revision };
+  const renamed = await configure({
+    ...original,
+    displayName: "Renamed Wallet",
+    credentials: credential(""),
+  });
+  expect(renamed).toMatchObject(connected);
+  const state = loadNativeConnectorRecord(connectionId)?.privateState;
+  expect(state?.credentials.service_account_key).toBe(secret);
+  await expect(configure(original)).rejects.toThrow("changed; reload");
+  await changeWallet(renamed, (record) => {
+    record.configuration.fingerprint = "f".repeat(64);
+    return record;
+  });
+  await expect(review(connectionId)).rejects.toThrow("binding changed");
 });
 
+const publicFields = ["issuer_id", "class_id", "service_account_email"];
+const withField = (field: string, value: string) => ({
+  parameters: { ...input.parameters, [field]: value },
+});
 it("validates fields locally and admits only complete configuration-only catalog contracts", async () => {
   expect(nativeCatalogConfiguration("google-wallet")?.classification).toEqual({
-    publicParameters: ["issuer_id", "class_id", "service_account_email"],
+    publicParameters: publicFields,
     privateCredentials: ["service_account_key"],
   });
-  expect(nativeCatalogConfiguration("google")).toBeNull();
-  expect(nativeCatalogConfiguration("apple-wallet")).toBeNull();
-  expect(nativeCatalogConfiguration("samsung-wallet")).toBeNull();
-  expect(nativeCatalogConfiguration("vault")).toBeNull();
-  expect(nativeCatalogConfiguration("unknown-provider")).toBeNull();
-  await expect(
-    configureNativeCatalogConfiguration(
-      { ...input, parameters: { ...input.parameters, issuer_id: " " } },
-      transport,
-    ),
-  ).rejects.toThrow("Enter issuer id");
-  await expect(
-    configureNativeCatalogConfiguration(
-      { ...input, parameters: { ...input.parameters, unexpected: "value" } },
-      transport,
-    ),
-  ).rejects.toThrow("unsupported configuration field");
-  await expect(
-    configureNativeCatalogConfiguration(
-      {
-        ...input,
-        parameters: {
-          ...input.parameters,
-          service_account_key: "must-not-be-public",
-        },
-        credentials: {},
-      },
-      transport,
-    ),
-  ).rejects.toThrow("must remain sealed");
+  for (const id of [
+    "google",
+    "apple-wallet",
+    "samsung-wallet",
+    "vault",
+    "unknown-provider",
+  ])
+    expect(nativeCatalogConfiguration(id)).toBeNull();
+  const hidden = withField("service_account_key", "must-not-be-public");
+  for (const [change, message] of [
+    [withField("issuer_id", " "), "Enter issuer id"],
+    [withField("unexpected", "value"), "unsupported configuration field"],
+    [{ ...hidden, credentials: {} }, "must remain sealed"],
+  ] as const)
+    await expect(configure(change)).rejects.toThrow(message);
   expect(readDeviceRows()).toEqual([]);
-  expect(fetcher).not.toHaveBeenCalled();
 });
 
+function fingerprint(
+  parameters = input.parameters,
+  credentials?: Record<string, string>,
+) {
+  const fields = { providerId: input.providerId, parameters };
+  const text = canonicalize(credentials ? { ...fields, credentials } : fields);
+  return bytesToHex(sha256(new TextEncoder().encode(text)));
+}
 it("does not derive a public fingerprint from secret values", async () => {
-  const first = await configureNativeCatalogConfiguration(
-    { ...input, credentials: { service_account_key: secret } },
-    transport,
-  );
-  const second = await configureNativeCatalogConfiguration(
-    { ...input, credentials: { service_account_key: secondSecret } },
-    transport,
-  );
-  expect(first.configuration.fingerprint).toBe(
-    second.configuration.fingerprint,
-  );
-  expect(first.configuration.fingerprint).toBe(
-    bytesToHex(
-      sha256(
-        new TextEncoder().encode(
-          canonicalize({
-            providerId: input.providerId,
-            parameters: input.parameters,
-          }),
-        ),
-      ),
-    ),
-  );
-  expect(first.configuration.fingerprint).not.toBe(
-    bytesToHex(
-      sha256(
-        new TextEncoder().encode(
-          canonicalize({
-            providerId: input.providerId,
-            parameters: input.parameters,
-            credentials: input.credentials,
-          }),
-        ),
-      ),
-    ),
-  );
+  const actual = (await configure()).configuration.fingerprint;
+  const credentials = credential(walletKey());
+  const second = await configure({ credentials });
+  expect(actual).toBe(second.configuration.fingerprint);
+  expect(actual).toBe(fingerprint());
+  expect(actual).not.toBe(fingerprint(input.parameters, input.credentials));
 });
 
 it.each([
@@ -330,69 +210,50 @@ it.each([
 ])(
   "rejects malformed %s without saving or making a request",
   async (field, value) => {
-    await expect(
-      configureNativeCatalogConfiguration(
-        { ...input, parameters: { ...input.parameters, [field]: value } },
-        transport,
-      ),
-    ).rejects.toThrow();
+    await expect(configure(withField(field, value))).rejects.toThrow();
     expect(readDeviceRows()).toEqual([]);
-    expect(fetcher).not.toHaveBeenCalled();
   },
 );
-
 it("rejects a key that is not a valid PKCS#8 RSA private key", async () => {
-  await expect(
-    configureNativeCatalogConfiguration(
-      { ...input, credentials: { service_account_key: "not-a-private-key" } },
-      transport,
-    ),
-  ).rejects.toThrow();
+  const credentials = credential("not-a-private-key");
+  await expect(configure({ credentials })).rejects.toThrow();
   expect(readDeviceRows()).toEqual([]);
-  expect(fetcher).not.toHaveBeenCalled();
 });
-
-it.each(["issuer_id", "class_id", "service_account_email"])(
+const responseError = { code: "response" };
+it.each(publicFields)(
   "refuses a credential duplicated into public %s",
   async (field) => {
-    await expect(
-      configureNativeCatalogConfiguration(
-        { ...input, parameters: { ...input.parameters, [field]: secret } },
-        transport,
-      ),
-    ).rejects.toMatchObject({ code: "response" });
+    const result = configure(withField(field, secret));
+    await expect(result).rejects.toMatchObject(responseError);
     expect(readDeviceRows()).toEqual([]);
-    expect(fetcher).not.toHaveBeenCalled();
   },
 );
-
 it("refuses to render a legacy public value containing the sealed credential", async () => {
-  const saved = await configureNativeCatalogConfiguration(input, transport);
-  const parameters = { ...input.parameters, class_id: secret };
-  const fingerprint = bytesToHex(
-    sha256(
-      new TextEncoder().encode(
-        canonicalize({ providerId: input.providerId, parameters }),
-      ),
-    ),
+  const saved = await configure();
+  const { parameters } = withField("class_id", secret);
+  const digest = fingerprint(parameters);
+  await changeWallet(saved, (record) => {
+    record.configuration.parameters = parameters;
+    record.configuration.fingerprint = digest;
+    if (record.privateState.verification)
+      record.privateState.verification.fingerprint = digest;
+    return record;
+  });
+  await expect(review(saved.connectionId)).rejects.toMatchObject(responseError);
+});
+it("replays shared Google Wallet public vectors through real configuration", async () => {
+  const url = new URL(
+    "../../../../spec/conformance/google-wallet-configuration.json",
+    import.meta.url,
   );
-  await updateNativeConnector(
-    saved.connectionId,
-    saved,
-    nativeCatalogConfiguration("google-wallet")?.classification ?? {
-      publicParameters: [],
-      privateCredentials: [],
-    },
-    (record) => {
-      record.configuration.parameters = parameters;
-      record.configuration.fingerprint = fingerprint;
-      if (record.privateState.verification)
-        record.privateState.verification.fingerprint = fingerprint;
-      return record;
-    },
-  );
-  await expect(
-    readNativeCatalogConfiguration(saved.connectionId, {}, transport),
-  ).rejects.toMatchObject({ code: "response" });
-  expect(fetcher).not.toHaveBeenCalled();
+  const vectors = JSON.parse(readFileSync(url, "utf8"));
+  expect(vectors.public_cases.length).toBeGreaterThan(0);
+  for (const item of vectors.public_cases) {
+    const { issuer_id, class_id, service_account_email } = item;
+    const parameters = { issuer_id, class_id, service_account_email };
+    const result = configure({ parameters });
+    if (item.native_entry_accepted ?? item.accepted)
+      await expect(result, item.name).resolves.toMatchObject(connected);
+    else await expect(result, item.name).rejects.toThrow();
+  }
 });

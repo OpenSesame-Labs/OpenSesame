@@ -7,6 +7,8 @@
   "exports": {
     "./server/json-boundary.mjs": "./server/json-boundary.mjs",
     "./scripts/lib/always-on.mjs": "./scripts/lib/always-on.mjs",
+    "./scripts/lib/ui-property-trace.mjs": "./scripts/lib/ui-property-trace.mjs",
+    "./scripts/verify-ui-model.mjs": "./scripts/verify-ui-model.mjs",
     "./scripts/lib/pages-journey.mjs": "./scripts/lib/pages-journey.mjs",
     "./scripts/lib/verification-checklist-setup.mjs": "./scripts/lib/verification-checklist-setup.mjs",
     "./scripts/lib/verification-checklist-shot.mjs": "./scripts/lib/verification-checklist-shot.mjs"
@@ -57,7 +59,7 @@
     "verify:rotation-mobile": "node scripts/verify-rotation-mobile.mjs",
     "verify:header-layout": "node scripts/verify-header-layout.mjs",
     "verify:local-iam": "vitest run scripts/local-iam-headers.test.mjs && node scripts/verify-local-iam.mjs",
-    "verify:siop": "vitest run scripts/siop-headers.test.mjs && node scripts/verify-siop.mjs",
+    "verify:siop": "vitest run scripts/local-iam-headers.test.mjs && node scripts/verify-siop.mjs",
     "verify:webmcp": "node scripts/verify-webmcp.mjs",
     "verify:transport": "node scripts/verify-transport.mjs",
     "verify:access-pathbar": "node scripts/verify-access-pathbar.mjs",
@@ -122,6 +124,7 @@
     "@opensesame/contracts": "*",
     "@opensesame/guide-lang": "*",
     "@opensesame/guide-runtime": "*",
+    "@opensesame/integration-ui": "*",
     "@opensesame/os-domain": "*",
     "@opensesame/qr": "*",
     "@opensesame/sdk-browser": "*",

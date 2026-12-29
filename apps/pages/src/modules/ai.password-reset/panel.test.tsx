@@ -33,6 +33,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectedReview } from "./MailReview.js";
 import { PasswordResetMailPanel } from "./panel.js";
 
 const mailboxes = () => resetMailboxes(vaultStore.getSnapshot().items);
@@ -350,4 +351,50 @@ it("never reads Fastmail outside an active reset", async () => {
     fireEvent.click(fresh);
   });
   expect(calls).toEqual(["https://api.fastmail.com/jmap/session"]);
+});
+
+it("checks the selected device login without a hosted run only on explicit request", async () => {
+  await open();
+  render(<PasswordResetMailPanel />);
+  await press("Show mail server");
+  type("Reset email", "me@example.com");
+  type("Mail server", "mail.example.com");
+  type("Port", "443");
+  type("Username", "me@example.com");
+  type("Password", "app-password-1");
+  await press("Add reset email");
+  const mailbox = mailboxes()[0];
+  if (!mailbox) throw new Error("no mailbox");
+  const login = createItem("account", "Example");
+  const site = "https://example.com";
+  login.resetEmailId = mailbox.id;
+  login.uris = [{ id: "u", uri: site, match: "domain" }];
+  await act(async () => {
+    await vaultStore.saveItem(login);
+  });
+  let calls = 0;
+  const fetchMail = async () => {
+    calls++;
+    throw new Error("offline");
+  };
+  const device = {
+    mailboxId: mailbox.id,
+    site,
+    since: Date.now(),
+    accountId: login.id,
+  };
+  const review = (change: Partial<typeof device>) => (
+    <ConnectedReview device={{ ...device, ...change }} fetchMail={fetchMail} />
+  );
+  const view = render(review({ accountId: "other" }));
+  expect(view.container.textContent).toBe("");
+  view.rerender(review({ since: Date.now() - 121000 }));
+  const label = "Check me@example.com for a reset at https://example.com";
+  await press(label);
+  expect(calls).toBe(0);
+  view.rerender(review({}));
+  expect(calls).toBe(0);
+  await press(label);
+  expect(calls).toBe(1);
+  expect(view.container.textContent).toContain("Could not read mail");
 });

@@ -7,20 +7,17 @@ import {
 import { CONNECTIONS_GOALS } from "@opensesame/app-core/tutorial/registry/connections-goals.js";
 import { NAV_CONNECTIONS_GOALS } from "@opensesame/app-core/tutorial/registry/section-nav-goals.js";
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readOperationIds } from "../ports-b.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { LeaseAbortedError } from "../signals.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
 import type * as Effects from "./unlock-effects.js";
 
-let runtime: typeof Runtime;
 let effects: typeof Effects;
 
 const CONNECTOR_OPERATIONS =
@@ -59,16 +56,16 @@ describe("connectors.external runtime", () => {
     vi.restoreAllMocks();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
+  const getRuntime = testRuntimeImport(
+    "connectors.external",
+    () => import("./runtime.js"),
+  );
+  beforeAll(async () => {
     effects = await import("./unlock-effects.js");
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("connectors.external");
   });
 
   it("registers exactly the connections contributions and disposes them (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "connectors.external",
       kinds: KINDS,
       count: COUNT,
@@ -77,7 +74,7 @@ describe("connectors.external runtime", () => {
 
   it("names the section, routes, settings, setup and jump entries exactly", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.entries("section").map((s) => [s.id, s.to, s.jump, s.icon, s.order]),
     ).toEqual([["connections", "/connections", "c", "connection", 20]]);
@@ -130,7 +127,7 @@ describe("connectors.external runtime", () => {
 
   it("contributes the connection tools, tagged with the operations they perform", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const tools = t.entries("webmcp-tool");
     expect(tools.map((tool) => tool.name)).toEqual([
       "opensesame_connections_read",
@@ -158,10 +155,10 @@ describe("connectors.external runtime", () => {
         endpoints: { connectCallbackBase: "https://relay.example.test" },
       },
     });
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
-    expect(t.hydrated).toEqual([[...runtime.HYDRATE_KEYS]]);
-    expect(runtime.HYDRATE_KEYS).toContain("connector-directory.v1");
-    expect(runtime.HYDRATE_KEYS).toContain("connections.firstRun.v1");
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
+    expect(t.hydrated).toEqual([[...getRuntime().HYDRATE_KEYS]]);
+    expect(getRuntime().HYDRATE_KEYS).toContain("connector-directory.v1");
+    expect(getRuntime().HYDRATE_KEYS).toContain("connections.firstRun.v1");
     expect(connectCallbackBase()).toBe("https://relay.example.test");
     await handle.dispose();
     expect(connectCallbackBase()).toBe("");
@@ -173,7 +170,7 @@ describe("connectors.external runtime", () => {
       setTimeout(resolve, 0);
     });
     const ctx = { ...t.ctx, hydrate: () => slowHydrate };
-    const pending = runtime.capabilityRuntime.activate(ctx);
+    const pending = getRuntime().capabilityRuntime.activate(ctx);
     t.abort("lock");
     const handle = await pending;
     expect(t.registered).toHaveLength(0);
@@ -191,7 +188,7 @@ describe("connectors.external runtime", () => {
     try {
       // Nothing runs on import or on activate itself.
       const t = createTestContext({ tomb: "personal" });
-      const handle = await runtime.capabilityRuntime.activate(t.ctx);
+      const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
       expect(seal).not.toHaveBeenCalled();
       expect(hydrate).not.toHaveBeenCalled();
 
@@ -260,7 +257,7 @@ describe("connectors.external runtime", () => {
     });
     try {
       const t = createTestContext({ tomb: "personal" });
-      const handle = await runtime.capabilityRuntime.activate(t.ctx);
+      const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
       const hydrateEffect = t
         .entries("unlock-effect")
         .find((effect) => effect.id === "hydrate-vercel-connect");
@@ -281,7 +278,7 @@ describe("connectors.external runtime", () => {
 
   it("stops an effect when its own signal aborts, even with a live lease", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [sealEffect] = t.entries("unlock-effect");
     const own = new AbortController();
     own.abort();

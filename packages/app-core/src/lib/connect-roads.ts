@@ -21,7 +21,7 @@
  */
 
 import type { AuthKind, Provider } from "./connections.js";
-import { catalogProvider } from "./connector-catalog.js";
+import { catalogField } from "./connector-catalog.js";
 import { isGitBackupProvider } from "./git-backup-forges.js";
 import { HISTORY_BACKUP_GROUPS } from "./history-backups.js";
 
@@ -175,7 +175,7 @@ export function connectorActs(
   // These panels draw for an unlocked vault and for nothing else; no service
   // road changes that.
   if (VAULT_SEALED_PANELS.includes(provider.id)) return sealedVault;
-  const kind = catalogProvider(provider.id)?.authKind;
+  const kind = catalogField(provider.id, "authKind");
   return (
     actsLocally(provider.id) ||
     connectRoadSeams.hasConnectRoute(provider.id) ||

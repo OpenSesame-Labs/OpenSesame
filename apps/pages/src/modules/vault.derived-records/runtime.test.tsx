@@ -5,19 +5,17 @@ import {
   isBusy,
   resetPackStateForTests,
   statusOf,
+  subscribePackState,
 } from "@opensesame/app-core/lib/type-packs/state.js";
 import { dropPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
 
-let runtime: typeof Runtime;
 const original = { ...packSeams };
 
 beforeEach(() => {
@@ -26,19 +24,34 @@ beforeEach(() => {
   resetPackStateForTests();
 });
 
-afterEach(() => {
+function packsIdle() {
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (getPackSnapshot().pending !== 0) return;
+      stop();
+      resolve();
+    };
+    const stop = subscribePackState(check);
+    check();
+  });
+}
+
+let release: (() => void) | undefined;
+afterEach(async () => {
+  release?.();
+  release = undefined;
   Object.assign(packSeams, original);
+  await packsIdle();
 });
 
 describe("vault.derived-records runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "vault.derived-records",
+    () => import("./runtime.js"),
+  );
 
   it("registers the sixteen everyday kinds and nothing else (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "vault.derived-records",
       kinds: ["item-kind"],
       count: 16,
@@ -46,10 +59,17 @@ describe("vault.derived-records runtime", () => {
   });
 
   it("registers the kinds before any definition has arrived", async () => {
-    // A fetch that never answers: activation must not wait on it.
-    packSeams.fetchText = () => new Promise(() => undefined);
+    // Hold even cached definitions until teardown, then let the shared queue drain.
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    packSeams.fetchText = async (id) => {
+      await held;
+      return original.fetchText(id);
+    };
+    packSeams.yieldToMain = () => held;
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const kinds = t.entries("item-kind");
     expect(kinds).toHaveLength(16);
     const named = Object.fromEntries(
@@ -68,10 +88,11 @@ describe("vault.derived-records runtime", () => {
     const yielded = vi.fn(() => Promise.resolve());
     packSeams.yieldToMain = yielded;
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(getPackSnapshot().pending).toBeGreaterThan(0);
     expect(isBusy(statusOf("account").phase)).toBe(true);
-    await vi.waitFor(() => expect(getPackSnapshot().pending).toBe(0));
+    await packsIdle();
+    expect(getPackSnapshot().pending).toBe(0);
     expect(statusOf("account").phase).toBe("on");
     expect(statusOf("wifi").phase).toBe("on");
     for (const entry of packEntries()) {
