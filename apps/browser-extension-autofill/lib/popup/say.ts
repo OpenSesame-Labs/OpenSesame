@@ -18,14 +18,13 @@ const SAY = new Map<string, string>(
     permission_not_granted: "Allow site access in your browser",
     passkey_offered: "This page offers a passkey. Use it instead",
     choose_in_popup: "More than one entry matches. Choose one",
-    no_match: "No saved login matches this site",
+    no_match: "No entries match this field and site",
     no_page: "This tab has no web page to fill",
     not_paired: "Not paired with this computer yet",
     approval_required:
       "On this computer, review the request with opensesame daemon fill requests, then run opensesame daemon fill authorize with its ID. Reopen this popup and retry Fill",
-    no_focused_field: "Focus a username or password field first",
-    not_a_login_field:
-      "The focused field is not a username or current password",
+    no_focused_field: "Focus a login, card or one-time code field first",
+    not_a_login_field: "Choose a supported login, card or one-time code field",
     not_top_frame:
       "Only fields in the page itself are filled, never in a frame",
     origin_mismatch: "The page changed, so nothing was filled",

@@ -6,7 +6,7 @@
  * - The site switch asks the browser for exactly this site's host (and the
  *   daemon's loopback host) on the person's own click, and only a grant the
  *   browser reports is passed on; switching off asks for nothing.
- * - It shows the origin in view, the names of entries stored for exactly
+ * - It shows the origin in view, the names of entries matching the field and
  *   that origin, and a pairing code to approve on this computer.
  * - Every status is one mark whose words are its `aria-label` and `title`.
  * - It never receives a value: every answer is a status or an outcome.
@@ -71,7 +71,7 @@ function renderRefs(els: PanelElements, references: readonly string[]): void {
     label.append(radio, ` ${reference}`);
     els.refs.appendChild(label);
   });
-  els.refs.hidden = references.length < 2;
+  els.refs.hidden = references.length === 0;
 }
 
 function statusOutcome(status: FillStatus): Outcome {

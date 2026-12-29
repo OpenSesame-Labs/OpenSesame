@@ -10,6 +10,7 @@ const record = (over: Partial<ArmRecord> = {}): ArmRecord => ({
   tabId: 7,
   origin: "https://example.com",
   reference: "Web/example.com",
+  field: "password",
   trigger: "command",
   armedAt: NOW - 100,
   ...over,
