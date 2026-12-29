@@ -180,7 +180,7 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     return (
       <>
         <output>{marks.get(item.id)?.outgoing}</output>
-        <ItemAccess state={state} item={item} />
+        <ItemAccess tomb={fixture.tomb} state={state} item={item} />
       </>
     );
   }
