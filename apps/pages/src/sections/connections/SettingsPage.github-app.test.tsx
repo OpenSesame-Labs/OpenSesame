@@ -14,13 +14,12 @@ import { stashPendingGithubAppSecret } from "@opensesame/app-core/lib/github-app
 import { configureNativeGithubPersonal } from "@opensesame/app-core/lib/native-github-personal.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   connectorIntegration,
   installConnectorIntegration,
 } from "./connect/native-connector-integration.test-support.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 import { githubAppReturnSeams } from "./useGithubAppReturn.js";
 
@@ -56,23 +55,15 @@ function draw(options: DrawOptions = {}) {
   if (!provider) throw new Error("GitHub catalog row required");
   const flash = vi.fn();
   const view = render(
-    <MemoryRouter initialEntries={[window.location.pathname]}>
-      <ConnectorSettingsPage
-        provider={{ ...provider, configured: true }}
-        providerId="github"
-        connection={options.connection ?? null}
-        connections={options.connection ? [options.connection] : []}
-        loading={false}
-        online={options.online ?? true}
-        canConfigure={true}
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={flash}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
+    settingsPage(
+      { ...provider, configured: true },
+      {
+        ...options,
+        online: options.online ?? true,
+        path: window.location.pathname,
+        onFlash: flash,
+      },
+    ),
   );
   return { ...view, flash };
 }
