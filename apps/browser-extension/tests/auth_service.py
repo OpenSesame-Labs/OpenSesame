@@ -30,8 +30,24 @@ def start_mail(stack):
         api.bind((HOST, 0))
         smtp_port, api_port = smtp.getsockname()[1], api.getsockname()[1]
     inbox = f"http://{HOST}:{api_port}"
+    # Notify the harness only after the local SMTP server accepts mail.
+    path = "/" + secrets.token_hex(24)
+
+    def delivered(env, respond):
+        if env["REQUEST_METHOD"] != "POST" or env["PATH_INFO"] != path:
+            respond("404 Not Found", [])
+            return []
+        emit(event="delivered")
+        respond("200 OK", [])
+        return [b"ok"]
+
+    listener = stack.enter_context(make_server(HOST, 0, delivered, handler_class=Quiet))
+    worker = threading.Thread(target=listener.serve_forever, daemon=True)
+    worker.start()
+    stack.callback(listener.shutdown)
     proc = stack.enter_context(subprocess.Popen([
         os.environ.get("MAILPIT", "mailpit"), "--disable-version-check", "--quiet",
+        "--webhook-url", f"http://{HOST}:{listener.server_port}{path}",
         "--smtp", f"{HOST}:{smtp_port}", "--listen", f"{HOST}:{api_port}",
     ], stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL))
     stack.callback(proc.terminate)

@@ -49,9 +49,17 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     redemptions: 0,
     emails: 0,
   };
+  const stopped = new AbortController();
+  child.once("exit", () => stopped.abort());
+  const delivery = new EventTarget();
+  let delivered = false;
   let changed = false;
   lines.on("line", (line) => {
     const { event } = JSON.parse(line);
+    if (event === "delivered") {
+      delivered = true;
+      delivery.dispatchEvent(new Event("message"));
+    }
     if (event === "changed") changed = true;
     else if (Object.hasOwn(counts, event))
       // SAFETY: Object.hasOwn checked the incoming fixture event against the exact keys of counts.
@@ -62,34 +70,37 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
   // connected provider and this test user confirms the single fresh email.
   async function confirm() {
     mark?.("appOpened");
-    for (let i = 0; i < 100; i++) {
-      const messages = (await (await fetch(`${inbox}/api/v1/messages`)).json())
-        .messages;
-      if (!messages.length) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        continue;
-      }
-      const [m] = messages;
-      if (
-        messages.length !== 1 ||
-        m.Read ||
-        m.To.length !== 1 ||
-        m.To[0].Address !== "person@example.test"
-      )
-        break;
-      const key = encodeURIComponent(m.ID);
-      const body = webmail
-        ? await (await fetch(`${inbox}/view/${key}.txt`)).text()
-        : (await (await fetch(`${inbox}/api/v1/message/${key}`)).json()).Text;
-      const links = (body.match(/https?:\/\/[^\s<>"]+/g) ?? []).filter(
-        (v: string) => new URL(v).origin === origin,
-      );
-      if (links.length !== 1) break;
-      mark?.("inboxRead");
-      // SAFETY: The URL regex produces strings and exactly one same-origin match remains.
-      return links[0] as string;
-    }
-    throw Error("No confirmed message");
+    const signal = AbortSignal.any([
+      stopped.signal,
+      AbortSignal.timeout(10000),
+    ]);
+    if (!delivered) await once(delivery, "message", { signal });
+    const messages = (
+      await (await fetch(`${inbox}/api/v1/messages`, { signal })).json()
+    ).messages;
+    const [m] = messages;
+    if (
+      messages.length !== 1 ||
+      m.Read ||
+      m.To.length !== 1 ||
+      m.To[0].Address !== "person@example.test"
+    )
+      throw Error("Unexpected delivery");
+    const key = encodeURIComponent(m.ID);
+    const body = webmail
+      ? await (await fetch(`${inbox}/view/${key}.txt`, { signal })).text()
+      : (
+          await (
+            await fetch(`${inbox}/api/v1/message/${key}`, { signal })
+          ).json()
+        ).Text;
+    const links = (body.match(/https?:\/\/[^\s<>"]+/g) ?? []).filter(
+      (v: string) => new URL(v).origin === origin,
+    );
+    if (links.length !== 1) throw Error("Expected one link");
+    mark?.("inboxRead");
+    // SAFETY: The URL regex produces strings and exactly one same-origin match remains.
+    return links[0] as string;
   }
   // Observe only after the extension finishes. Never provide mail or a link
   // to the extension. Verify the independently recorded read and invalidation.
@@ -143,6 +154,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
       mail: webmail ? "text" : "api",
     }),
     close: async () => {
+      stopped.abort();
       if (child.exitCode !== null || child.signalCode) return;
       const exited = once(child, "exit");
       child.stdin.end();
