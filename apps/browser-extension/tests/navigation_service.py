@@ -86,6 +86,9 @@ def run(kind):
             stats["unexpected"] += 1
             respond("404 Not Found", [])
             return [b"missing"]
+        if routes[path] is None:
+            respond("410 Gone", [("Content-Length", "0")])
+            return [b""]
         respond("200 OK", [("Content-Type", "text/html"), ("Set-Cookie", "probe=1; Path=/")])
         return [routes[path].encode()]
 
