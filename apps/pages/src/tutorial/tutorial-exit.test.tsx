@@ -10,103 +10,46 @@ import {
   TUTORIAL_PAUSE_NOTICE,
   dequeueTutorial,
   listQueuedTutorials,
+  queueTutorial,
+  resumeTutorialFromNotice,
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { RESUME_WALKTHROUGH } from "@opensesame/app-core/lib/tutorial-queue-present.js";
 import * as targets from "@opensesame/app-core/tutorial/registry/targets.js";
-import { GUIDE_LANG_VERSION, type GuideProgram } from "@opensesame/guide-lang";
-import type {
-  GuideCancelReason,
-  GuideOutcome,
-  GuideTourView,
-} from "@opensesame/guide-runtime";
-import type { SupportSession } from "@opensesame/support-agent";
+import type { GuideOutcome, GuideTourView } from "@opensesame/guide-runtime";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type SupportEngine, createSupportController } from "./session.js";
+import { createSupportController } from "./session.js";
+import {
+  QUEUED_RESUME_PROGRAM,
+  deferred,
+  stubQueuedResumeEngine,
+} from "./session-controller.queue-resume.test-support.js";
 import { stubSupportController } from "./support-controller.test-support.js";
 import { useStepAside } from "./tutorial-exit.js";
 
-const PROGRAM: GuideProgram = {
-  version: GUIDE_LANG_VERSION,
-  goal: "vault.lock",
-  instructions: [{ kind: "end" }],
-};
-
-function idleSession(): SupportSession {
-  return {
-    snapshot: () => ({
-      status: "idle",
-      messages: [],
-      program: null,
-      guideError: null,
-      grounding: null,
-      suggestedQuestions: [],
-      thoughts: null,
-      computer: [],
-      error: null,
-      generation: 0,
-    }),
-    messages: () => [],
-    subscribe: () => () => {},
-    availability: () => Promise.resolve({ kind: "ready" }),
-    ask: () => Promise.resolve(),
-    cancel: () => {},
-    clear: () => {},
-    destroy: () => {},
+function tourController(goal: string) {
+  const engine = stubQueuedResumeEngine(false);
+  const compile = vi.fn((_source: string) => ({
+    ...QUEUED_RESUME_PROGRAM,
+    goal,
+  }));
+  const running = deferred<void>();
+  // Each controller runs one tour. A stop can arrive before runGuide starts.
+  const outcome = deferred<GuideOutcome>();
+  engine.compileAuthored = compile;
+  engine.runGuide = () => {
+    running.resolve();
+    return outcome.promise;
   };
-}
-
-function engineFor(goal: string) {
-  const started: string[] = [];
-  let pending: GuideCancelReason | null = null;
-  let settle: ((outcome: GuideOutcome) => void) | null = null;
-  let markRunning: () => void = () => {};
-  const whenRunning = new Promise<void>((resolve) => {
-    markRunning = resolve;
+  engine.cancelGuide = (reason) =>
+    outcome.resolve({ kind: "cancelled", goal, reason });
+  const controller = createSupportController({
+    loadEngine: () => Promise.resolve(engine),
+    onLock: () => () => {},
+    clearTargets: () => {},
   });
-  const finish = (reason: GuideCancelReason) => {
-    const outcome: GuideOutcome = { kind: "cancelled", goal, reason };
-    if (settle) settle(outcome);
-    else pending = reason;
-  };
-  const engine: SupportEngine = {
-    transport: "none",
-    warning: null,
-    session: idleSession(),
-    compile: () => null,
-    compileAuthored: () => ({ ...PROGRAM, goal }),
-    runGuide: () => {
-      markRunning();
-      return new Promise((resolve) => {
-        if (pending) {
-          resolve({ kind: "cancelled", goal, reason: pending });
-          pending = null;
-          return;
-        }
-        settle = resolve;
-      });
-    },
-    nextStep: () => {},
-    backStep: () => {},
-    restartGuide: () => {},
-    pauseGuide: () => {},
-    cancelGuide: finish,
-    subscribeGuide: () => () => {},
-    acquire: () => Promise.resolve({ kind: "acquired" }),
-    destroy: () => {},
-  };
-  return {
-    engine,
-    started,
-    whenRunning,
-    stop: finish,
-  } satisfies {
-    engine: SupportEngine;
-    started: string[];
-    whenRunning: Promise<void>;
-    stop(reason: GuideCancelReason): void;
-  };
+  return { controller, compile, whenRunning: running.promise };
 }
 
 afterEach(() => {
@@ -117,19 +60,10 @@ afterEach(() => {
 
 describe("leaving a tour", () => {
   it("queues a person's exit and not a superseded stop", async () => {
-    const user = engineFor("vault.lock");
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(user.engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    const navigated: string[] = [];
-    controller.setNavigator((route) => {
-      navigated.push(route);
-      return true;
-    });
+    const { controller, whenRunning } = tourController("vault.lock");
+    controller.setNavigator(() => true);
     const running = controller.startGuide("guide", "authored");
-    await user.whenRunning;
+    await whenRunning;
     controller.stopGuide();
     await running;
     expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
@@ -138,43 +72,24 @@ describe("leaving a tour", () => {
     ).toBe(false);
     controller.destroy();
 
-    const moved = engineFor("settings.danger.review");
-    const other = createSupportController({
-      loadEngine: () => Promise.resolve(moved.engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
+    const { controller: other, whenRunning: moved } = tourController(
+      "settings.danger.review",
+    );
     const leaving = other.startGuide("guide", "authored");
-    await moved.whenRunning;
+    await moved;
     other.stopGuide("superseded");
     await leaving;
     expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
     other.destroy();
-    void user.started;
-    void navigated;
   });
 
   it("resumes a queued tour from its notice", async () => {
-    const home = engineFor("settings.danger.review");
-    const started: string[] = [];
-    home.engine.compileAuthored = (source) => {
-      started.push(source);
-      return { ...PROGRAM, goal: "settings.danger.review" };
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(home.engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    const navigated: string[] = [];
-    controller.setRoute("/vault");
-    controller.setNavigator((route) => {
-      navigated.push(route);
-      return true;
-    });
-    const { queueTutorial, resumeTutorialFromNotice } = await import(
-      "@opensesame/app-core/lib/tutorial-queue.js"
+    const { controller, compile, whenRunning } = tourController(
+      "settings.danger.review",
     );
+    const navigate = vi.fn(() => true);
+    controller.setRoute("/vault");
+    controller.setNavigator(navigate);
     queueTutorial("settings.danger.review", { title: "Tour Settings: Danger" });
     const unbind = controller.bindTutorialResume((goalId, guide, homeRoute) =>
       controller.resumeQueuedWalkthrough(goalId, guide, homeRoute),
@@ -184,11 +99,11 @@ describe("leaving a tour", () => {
     expect(resumeTutorialFromNotice("settings.danger.review")).toBe(true);
     controller.setRoute("/settings");
     unbind();
-    await home.whenRunning;
-    expect(navigated).toEqual(["/settings"]);
-    expect(
-      started.some((source) => source.includes("settings.danger.review")),
-    ).toBe(true);
+    await whenRunning;
+    expect(navigate.mock.calls).toEqual([["/settings"]]);
+    expect(compile).toHaveBeenCalledWith(
+      expect.stringContaining("settings.danger.review"),
+    );
     expect(
       listNotices().some((notice) => notice.act?.label === RESUME_WALKTHROUGH),
     ).toBe(false);
