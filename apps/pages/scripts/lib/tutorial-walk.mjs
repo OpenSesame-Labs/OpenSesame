@@ -20,7 +20,8 @@ import {
   measurementTools,
   readableInstruction,
 } from "./tutorial-measure-tools.mjs";
-import { isFilterAction, pressFilterAction } from "./tutorial-page.mjs";
+import { arrivedAt, pressNext, waitsForMove } from "./tutorial-moves.mjs";
+import { isFilterAction } from "./tutorial-page.mjs";
 
 export { stepChecks };
 
@@ -285,41 +286,6 @@ export async function unlockIfLocked(page) {
   return locked;
 }
 
-/** Presses Next by mouse or by keyboard, whichever this step is owed. */
-async function pressNext(
-  page,
-  { info, byKeyboard, check, label, phone, afterFilter },
-) {
-  const next = page.locator(".coach__btn--go");
-  if (isFilterAction(info)) {
-    await pressFilterAction(page, { info, check, label, phone });
-    return;
-  }
-  if (!byKeyboard) {
-    await next.click();
-    return;
-  }
-  if (afterFilter)
-    check(
-      info.backDisabled,
-      `${label}: Back cannot return to a closed filter sheet`,
-    );
-  if (afterFilter && !info.focusInCard) {
-    await next.focus();
-    check(
-      await next.evaluate((node) => document.activeElement === node),
-      `${label}: Next can take focus after choosing a filter`,
-    );
-  } else {
-    check(
-      info.focusInCard,
-      `${label}: focus is on the card, so Enter reaches Next`,
-    );
-    if (!info.focusInCard) await next.focus();
-  }
-  await page.keyboard.press("Enter");
-}
-
 /** The number of steps shown before the close is the number the tutorial declared. */
 function checkDeclaredTotal({ id, check, shown, total }) {
   if (total === null || !Number.isFinite(total)) return;
@@ -337,14 +303,25 @@ function checkDeclaredTotal({ id, check, shown, total }) {
  */
 export async function walkSteps(
   page,
-  { id, check, phone, total = null, snap = null, press = "alternate" },
+  {
+    id,
+    check,
+    phone,
+    total = null,
+    snap = null,
+    press = "alternate",
+    endsAt = null,
+  },
 ) {
   const seen = [];
   let expected = 1;
   for (let guard = 0; guard < MAX_STEPS; guard += 1) {
     const info = await readStep(page);
     if (!info) {
-      check(false, `${id}: the tutorial ended without a closing card`);
+      check(
+        endsAt !== null && (await arrivedAt(endsAt(page))),
+        `${id}: the tutorial ended without a closing card`,
+      );
       return seen;
     }
     const label = `${id} · ${info.kind} ${info.counter || ""}`.trim();
@@ -366,14 +343,17 @@ export async function walkSteps(
 
     const byKeyboard =
       press === "keyboard" || (press === "alternate" && guard % 2 === 1);
-    const afterFilter = isFilterAction(seen.at(-2));
+    const before = seen.at(-2);
+    const afterFilter = phone && isFilterAction(before);
     await pressNext(page, {
+      id,
       info,
       byKeyboard,
       check,
       label,
       phone,
       afterFilter,
+      afterMove: !afterFilter && waitsForMove(before),
     });
     if (!(await advancedFrom(page, info))) {
       check(false, `${label}: Next did not move the tutorial on`);
