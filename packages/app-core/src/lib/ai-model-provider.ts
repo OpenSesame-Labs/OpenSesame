@@ -5,7 +5,7 @@
  * path, a header or a host from anywhere else.
  */
 import type { ModelApi, Provider } from "./connections.js";
-import { catalogProvider } from "./connector-catalog.js";
+import { catalogModelApi } from "./connector-catalog.js";
 
 export const MODEL_PROTOCOL_LABEL = {
   openai_chat: "OpenAI-compatible",
@@ -23,7 +23,7 @@ export function isAiModelProvider(
 
 /** How the catalog says this provider is spoken to, or `null` for a row that is not a model provider. */
 export function modelApiOf(providerId: string): ModelApi | null {
-  return catalogProvider(providerId)?.modelApi ?? null;
+  return catalogModelApi(providerId);
 }
 
 export function modelProtocolLabel(providerId: string): string | null {

@@ -30,7 +30,7 @@ import {
   mergeLocalGitConnections,
   revokeLocalGitConnection,
 } from "./connections-local-git.js";
-import { catalogProvider } from "./connector-catalog.js";
+import { catalogField } from "./connector-catalog.js";
 import {
   createDeviceConnection,
   deviceConnection,
@@ -151,7 +151,7 @@ function noRoad(providerName: string, what: string): ConnectionsError {
 }
 
 function providerName(providerId: string): string {
-  return catalogProvider(providerId)?.displayName ?? providerId;
+  return catalogField(providerId, "displayName") ?? providerId;
 }
 
 /* --------------------------------------------------------------- requests */
@@ -228,7 +228,7 @@ function createConnectionDefault(body: {
 }): Promise<Connection> {
   if (vercelConnect.usesConnect(body.providerId))
     return vercelConnect.createVercelConnection(body);
-  const kind = catalogProvider(body.providerId)?.authKind;
+  const kind = catalogField(body.providerId, "authKind");
   if (
     !isGitBackupProvider(body.providerId) &&
     (kind === "api_key" || kind === "configuration")
