@@ -135,6 +135,14 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     const link = links[0];
     const reply = await fetch(link, { redirect: "manual" });
     const html = await reply.text();
+    if (site === "better-auth") {
+      const callback = new URL(reply.headers.get("location") ?? "/", origin);
+      return (
+        reply.status === 302 &&
+        callback.origin === origin &&
+        callback.searchParams.get("error") === "INVALID_TOKEN"
+      );
+    }
     if (flask) {
       const location = reply.headers.get("location");
       return (

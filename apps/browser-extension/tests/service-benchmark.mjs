@@ -117,7 +117,7 @@ try {
     worker: createHash("sha256").update(readFileSync(worker)).digest("hex"),
     scope:
       "Disposable loopback accounts. The extension requests recovery. Test mail and explicit user consent are simulated. Installed MV3 changes and verifies. Host and backup adapters are doubles. Latencies exclude provisioning and token reuse check.",
-    normal: suite("normal", 0, 200, 32),
+    normal: suite("normal", 0, 200, 34),
     slow: suite("slow", 1000, 210, 4),
   };
   writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
