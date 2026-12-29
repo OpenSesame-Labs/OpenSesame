@@ -4,8 +4,8 @@
  * (`apps/pages/src/sections/access/HostedRequestsPanel.tsx`). The review
  * itself is ceremony-kit's and tested there (`approval-review.test.ts`).
  */
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "./__tests__/identity-session-support.js";
 import {
   type ApprovalTransport,
   approvalReview,
@@ -14,13 +14,6 @@ import {
   listHostedRequests,
 } from "./approvals.js";
 import { identitySeams } from "./identity.js";
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 const SIMPLE = {
   authReqId: "areq_simple",
