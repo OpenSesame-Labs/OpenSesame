@@ -13,7 +13,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextMenuLayer } from "../../components/context-menu/ContextMenuLayer.js";
 import { closeContextMenu } from "../../components/context-menu/menu-model.js";
 import { gestureLimits } from "../../lib/gestures.js";
-import { makeAccount, makeNote } from "./section-items.test-support.js";
+import {
+  makeAccount,
+  makeNote,
+  makeSecret as sectionSecret,
+} from "./section-items.test-support.js";
 import type { SharedItemMark } from "./use-shared-items.js";
 import { VaultTree, vaultTreeSeams } from "./VaultTree.js";
 import { type VaultTreeActions, vaultRowMenu } from "./vault-menu.js";
@@ -43,23 +47,11 @@ function spies(): VaultTreeActions {
 }
 
 function makeSecret(overrides: Partial<SecretItem> = {}): SecretItem {
-  return {
-    id: "itm_secret",
-    kind: "secret",
+  return sectionSecret({
     name: "Deploy key",
-    folderId: null,
-    favorite: false,
-    notes: "",
-    fields: [],
-    createdAt: "2026-08-01T00:00:00Z",
-    updatedAt: "2026-08-01T00:00:00Z",
-    deletedAt: null,
     value: "canary-secret-value",
-    ceiling: [],
-    grantees: [],
-    connectionRef: "",
     ...overrides,
-  };
+  });
 }
 
 let actions = spies();
