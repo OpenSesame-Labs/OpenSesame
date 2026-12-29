@@ -6,6 +6,7 @@ import {
   storeDouble,
 } from "@opensesame/app-core/lib/capabilities/__tests__/plan-fixtures.js";
 import { installCompositionProvider } from "@opensesame/app-core/lib/capabilities/openfeature.js";
+import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCapabilityFlag } from "./capabilities.js";
@@ -58,3 +59,29 @@ it.each(["unlock", "support", "setup"])(
     expect(stop).toHaveBeenCalledOnce();
   },
 );
+
+it("starts on the lock screen only for a device that lets browser agents in", () => {
+  const resting = compositionStore.getSnapshot();
+  const seen = vi.spyOn(compositionStore, "getSnapshot");
+  const activatePlan = vi.fn(() => () => {});
+  const locked = () =>
+    renderHook(() => useGateActivation(false, activatePlan)).unmount();
+  try {
+    seen.mockReturnValue({ ...resting, plan: approvedPlan([CONNECTORS]) });
+    locked();
+    expect(activatePlan).not.toHaveBeenCalled();
+    const plan = approvedPlan([]);
+    const approvedCapabilities = [
+      ...plan.approvedCapabilities,
+      "agents.webmcp" as const,
+    ];
+    seen.mockReturnValue({
+      ...resting,
+      plan: { ...plan, approvedCapabilities },
+    });
+    locked();
+    expect(activatePlan).toHaveBeenCalledOnce();
+  } finally {
+    seen.mockRestore();
+  }
+});
