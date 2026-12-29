@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import {
   bootPersonalLocal,
   draftFor,
@@ -46,21 +47,10 @@ const copy = vi.fn<(value: string) => Promise<"copied">>();
 let stopActivation: (() => void) | null = null;
 let releasePending: Array<() => void> = [];
 
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {
-    throw new Error("deferred promise not initialized");
-  };
-  const wait = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { wait, resolve };
-}
-
 function gate() {
-  const pending = deferred<void>();
-  const open = () => pending.resolve(undefined);
+  const { promise: wait, resolve: open } = deferred();
   releasePending.push(open);
-  return { wait: pending.wait, open };
+  return { wait, open };
 }
 
 type Gate = ReturnType<typeof gate>;
@@ -238,7 +228,7 @@ describe("CommandBar activation ownership", () => {
     releasePending.push(() => held.resolve(result));
     const interpret = vi.fn(async () => {
       entered.open();
-      return held.wait;
+      return held.promise;
     });
     await activateFixture(interpret);
     const field = renderBar();
@@ -267,7 +257,7 @@ describe("CommandBar activation ownership", () => {
     }
     await act(async () => {
       held.resolve(result);
-      await held.wait;
+      await held.promise;
     });
     await waitFor(() => expect(field).toHaveProperty("disabled", false));
     expect(screen.getByTestId("where").textContent).toBe("/vault");
