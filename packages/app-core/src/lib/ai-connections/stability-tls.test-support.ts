@@ -1,15 +1,13 @@
 /** Independent HTTPS multipart oracle and Pillow-generated actual 2x3 raster fixtures. */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
 import { crc32 } from "node:zlib";
 import { z } from "zod";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { ownedCertificate } from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 export const STABILITY_KEY = "owned-stability-generation-key";
 export const STABILITY_PROMPT = "A small lighthouse above the sea";
@@ -33,46 +31,6 @@ export function pngWithComment(value: string) {
     pngChunk("tEXt", Buffer.from(value)),
     original.subarray(-12),
   ]);
-}
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "stability-owned-tls-"));
-  for (let p = directory; ; p = dirname(p)) {
-    const st = lstatSync(p);
-    if (!st.isDirectory() || st.isSymbolicLink())
-      throw new Error("Unsafe TLS directory");
-    if (p === "/") break;
-  }
-  try {
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "2",
-        "-subj",
-        "/CN=localhost",
-        "-addext",
-        "subjectAltName=DNS:localhost,IP:127.0.0.1",
-        "-keyout",
-        join(directory, "key.pem"),
-        "-out",
-        join(directory, "cert.pem"),
-      ],
-      { stdio: "ignore", timeout: 10000 },
-    );
-    return {
-      directory,
-      key: readFileSync(join(directory, "key.pem")),
-      cert: readFileSync(join(directory, "cert.pem")),
-    };
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
 }
 export type StabilityExchange = {
   path: string;
@@ -224,7 +182,7 @@ export async function stabilityTlsFixture(
   baseUrl = "https://api.stability.ai/v2beta/stable-image",
   model = "sd3.5-medium",
 ) {
-  const material = certificate();
+  const material = ownedCertificate("stability-owned-tls-");
   const base = new URL(baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
   const expectedPath = `${base.pathname}generate/sd3`;
   const records: StabilityExchange[] = [];
