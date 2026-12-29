@@ -1,4 +1,4 @@
-import { featureEnv } from "../host/telemetry-relay.js";
+import { featureEnv } from "../host/capability-artifacts.js";
 /**
  * The shell's recommender (ADR 0221): it listens for what a person just did
  * and makes the one recommendation that act brings up, once.
@@ -212,8 +212,8 @@ function make(entry: Recommendation, navigate: (to: string) => void): void {
           tone: "info",
           title: `${title} is on`,
           body: action.next
-            ? "One step is left: open its settings to finish connecting it."
-            : "It can be switched off again in Settings, under Features.",
+            ? "Open its settings to finish connecting."
+            : "Turn it off in Settings under Features.",
           open: settings,
         });
         return;

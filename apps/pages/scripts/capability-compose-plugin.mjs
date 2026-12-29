@@ -18,7 +18,13 @@
  * precache manifest) and an `enforce: "post"` one (graph + gate, after the
  * HTML plugin has emitted the documents and the worker has been built).
  */
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { encodeGraph } from "../src/sw/graph-records.ts";
 import { buildGraph, spaFallback } from "./lib/capability-build-graph.mjs";
@@ -41,7 +47,6 @@ import {
   partitionable,
   sharedEntryGroup,
 } from "./lib/code-splitting.mjs";
-import { pruneHardenedFiles } from "./lib/hardened-public-files.mjs";
 import { itemTypePackChunk } from "./lib/item-type-pack-chunks.mjs";
 import { walk } from "./lib/verify-dist-checks.mjs";
 
@@ -323,7 +328,13 @@ function mainPlugin(options, ctx) {
           resolved.build.write === false
         )
           return;
-        pruneHardenedFiles(state, ctx.outDir());
+        for (const file of state.publicFiles) {
+          if (state.isExcluded(file.capability))
+            rmSync(join(ctx.outDir(), publicPathTarget(file.path)), {
+              force: true,
+              recursive: true,
+            });
+        }
       },
     },
   };

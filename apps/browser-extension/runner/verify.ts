@@ -20,6 +20,7 @@ import { withinOrigin } from "./origin";
 import type { StepPages } from "./ports";
 import { standardLogin } from "./standard";
 import type { StandardProfile } from "./standard-profile";
+import type { LoginProfile, RunContext } from "./vault";
 import { type RunnerStepOutcome, failed, verified } from "./wire";
 
 export const LOGIN_WINDOW_MS = 20_000;
@@ -43,57 +44,72 @@ async function outcomeOf(
   return "Indeterminate";
 }
 
-/** A candidate that signs in counts only once the journal accepts it. */
-async function confirmed(
-  outcome: "Works" | "Rejected" | "Indeterminate",
-  reference: string,
-  d: DriverDeps,
-) {
-  if (outcome !== "Works" || reference === "current_password") return outcome;
-  return (await d.vault.confirmForm(ctxOf(d), reference))
-    ? outcome
-    : "Indeterminate";
-}
-
 async function verifyStandard(
   reference: string,
-  standard: StandardProfile,
-  username: string,
   d: DriverDeps,
+  ctx: RunContext,
+  username: string,
+  profile: StandardProfile,
 ): Promise<RunnerStepOutcome> {
-  const ctx = ctxOf(d);
   const sealed = await d.vault.sealedForForm(ctx, reference);
-  if (!sealed || !withinOrigin(standard.login, d.run.origin))
+  if (!sealed || !withinOrigin(profile.login, d.run.origin))
     return verified("Indeterminate");
-  const clean = await d.pages.fresh(standard.login);
+  const clean = await d.pages.fresh(profile.login);
   if (!clean) return verified("Indeterminate");
+  const memory = await d.vault
+    .formMemory(d.run.origin, profile)
+    .catch(() => null);
+  let confirmed = false;
   try {
     const ok = await standardLogin(
       clean,
-      standard,
+      profile,
       username,
       sealed,
       d.recheckAfterReview ?? (async () => false),
+      memory,
     );
-    return verified(
-      ok && (await d.vault.confirmForm(ctx, reference))
-        ? "Works"
-        : "Indeterminate",
-    );
+    confirmed = ok && (await d.vault.confirmForm(ctx, reference));
+    return verified(confirmed ? "Works" : "Indeterminate");
   } finally {
+    await memory?.finish(confirmed).catch(() => undefined);
     await clean.close().catch(() => undefined);
   }
+}
+
+function submitLogin(
+  clean: StepPages,
+  profile: LoginProfile,
+  username: string,
+  password: string,
+) {
+  return driveLogin(
+    profile.usernameSelector
+      ? pageControl(clean, profile.usernameSelector, username)
+      : null,
+    pageControl(clean, profile.passwordSelector, password),
+    pageControl(
+      clean,
+      profile.submitSelector,
+      undefined,
+      undefined,
+      profile.usernameSelector
+        ? [profile.usernameSelector, profile.passwordSelector]
+        : undefined,
+    ),
+  );
 }
 
 export async function verifyByFreshLogin(
   reference: string,
   d: DriverDeps,
 ): Promise<RunnerStepOutcome> {
+  const ctx = ctxOf(d);
   const entry = await d.vault.getEntry(d.run.origin);
-  const password = await d.vault.resolve(reference, ctxOf(d));
+  const password = await d.vault.resolve(reference, ctx);
   if (password === null) return failed("transport");
   if (entry?.standard)
-    return verifyStandard(reference, entry.standard, entry.username, d);
+    return verifyStandard(reference, d, ctx, entry.username, entry.standard);
   const profile = entry?.login;
   if (!entry || !profile || !withinOrigin(profile.url, d.run.origin)) {
     return verified("Indeterminate");
@@ -104,21 +120,7 @@ export async function verifyByFreshLogin(
     if ((await clean.waitFor(profile.passwordSelector)) !== "ok") {
       return verified("Indeterminate");
     }
-    const pressed = await driveLogin(
-      profile.usernameSelector
-        ? pageControl(clean, profile.usernameSelector, entry.username)
-        : null,
-      pageControl(clean, profile.passwordSelector, password),
-      pageControl(
-        clean,
-        profile.submitSelector,
-        undefined,
-        undefined,
-        profile.usernameSelector
-          ? [profile.usernameSelector, profile.passwordSelector]
-          : undefined,
-      ),
-    );
+    const pressed = await submitLogin(clean, profile, entry.username, password);
     if (!pressed) return verified("Indeterminate");
     const outcome = await outcomeOf(
       clean,
@@ -126,7 +128,13 @@ export async function verifyByFreshLogin(
       profile.rejectedSelector,
       d.loginWindowMs ?? LOGIN_WINDOW_MS,
     );
-    return verified(await confirmed(outcome, reference, d));
+    if (
+      outcome === "Works" &&
+      reference !== "current_password" &&
+      !(await d.vault.confirmForm(ctx, reference))
+    )
+      return verified("Indeterminate");
+    return verified(outcome);
   } finally {
     await clean.close().catch(() => undefined);
   }

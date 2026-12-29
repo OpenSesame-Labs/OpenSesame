@@ -1,9 +1,14 @@
 /** No registration until a relay is configured and the loader approves the lease. */
+import { TELEMETRY_COLLECTOR_PURPOSE } from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
 import type {
   ApprovedCapabilityContext,
   CapabilityRuntime,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
-import { telemetryRelay } from "../../host/telemetry-relay.js";
+import {
+  sharingTimelines,
+  telemetryRelay,
+  watchTimelineSharing,
+} from "../../host/capability-artifacts.js";
 import { createActivation } from "../activation.js";
 
 export const CAPABILITY = "telemetry.external";
@@ -51,7 +56,8 @@ function monitor(
 
   function send(action: Action) {
     const now = performance.now();
-    if (signal.aborted || !navigator.onLine || pending >= 6) return;
+    if (signal.aborted || !sharingTimelines()) return;
+    if (!navigator.onLine || pending >= 6) return;
     if (now - start >= 30 * 60_000 || sequence >= 500) {
       session = crypto.randomUUID();
       start = now;
@@ -83,7 +89,7 @@ function monitor(
         },
         {
           capability: CAPABILITY,
-          purpose: "an operator-configured telemetry collector",
+          purpose: TELEMETRY_COLLECTOR_PURPOSE,
         },
       )
       .catch(() => undefined)
@@ -142,8 +148,24 @@ export const capabilityRuntime: CapabilityRuntime = {
       activation.onDispose(() => lifetime.abort());
       activation.register("background-job", {
         id: "telemetry.external",
-        start: (signal) =>
-          monitor(ctx, origin, AbortSignal.any([signal, lifetime.signal])),
+        start: (signal) => {
+          const stop = AbortSignal.any([signal, lifetime.signal]);
+          if (stop.aborted) return;
+          let session: AbortController | undefined;
+          const sync = () => {
+            if (!sharingTimelines()) {
+              session?.abort();
+              session = undefined;
+            } else if (!session) {
+              session = new AbortController();
+              monitor(ctx, origin, AbortSignal.any([stop, session.signal]));
+            }
+          };
+          stop.addEventListener("abort", watchTimelineSharing(sync), {
+            once: true,
+          });
+          sync();
+        },
       });
     }
     return activation.handle();

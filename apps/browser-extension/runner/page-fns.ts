@@ -92,6 +92,12 @@ export function pfFill(
     return "no_such_field";
   const field = element;
   const unchanged = (was: NonNullable<typeof expected>): boolean => {
+    if (
+      field.matches(
+        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
+      )
+    )
+      return false;
     const label =
       field.getAttribute("aria-label") ||
       field.labels?.[0]?.textContent ||
@@ -99,9 +105,6 @@ export function pfFill(
       field.name ||
       field.id;
     return (
-      !field.matches(
-        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
-      ) &&
       document.querySelectorAll(selector).length === 1 &&
       field.type === was.kind &&
       (was.autocomplete === undefined ||

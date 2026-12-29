@@ -15,8 +15,11 @@ import {
   registerGuidePredicates,
 } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { readGuidePredicate } from "@opensesame/app-core/tutorial/registry/state.js";
-import { featureEnv } from "../host/telemetry-relay.js";
-import { integrationDraws } from "../sections/settings/provider-tile-items.js";
+import { featureEnv } from "../host/capability-artifacts.js";
+import {
+  integrationCandidates,
+  integrationDraws,
+} from "../sections/settings/provider-tile-items.js";
 import { isTouchPointer } from "./gestures.js";
 import { installState } from "./install.js";
 import { installPanelDraws } from "./install-panel.js";
@@ -41,13 +44,18 @@ export function buildTutorialGateOptions(
   provideGuideSupportModelPicks(
     () => plan?.capabilities["support.local-ai"]?.approved === true,
   );
+  const env = featureEnv(identityApi);
   const drawn = new Set(
-    FEATURES.filter((feature) =>
-      isSwitchable(feature, plan, featureEnv(identityApi)),
-    ).map((feature) => `feature.${feature.id}`),
+    FEATURES.filter((feature) => isSwitchable(feature, plan, env)).map(
+      (feature) => `feature.${feature.id}`,
+    ),
   );
+  const candidates = integrationCandidates();
   for (const integration of INTEGRATIONS) {
-    if (integration.id === "ai" || integrationDraws(integration, tileRoad)) {
+    if (
+      integration.id === "ai" ||
+      integrationDraws(integration, tileRoad, candidates)
+    ) {
       drawn.add(`integration.${integration.id}`);
     }
   }
