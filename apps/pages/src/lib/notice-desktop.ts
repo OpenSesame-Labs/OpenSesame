@@ -28,6 +28,9 @@ export function ringDesktopNotice(
   navigate: (to: string) => void,
 ): void {
   if (globalThis.Notification?.permission !== "granted") return;
+  // An offer (a recommendation, a queued tour) waits in the tray: it is not
+  // something that happened, so it calls nobody back to the app (ADR 0221).
+  if (notice.act?.worded === true) return;
   try {
     const made = new Notification(NOTICE_RING_WORDS.title, {
       body: NOTICE_RING_WORDS.body,
