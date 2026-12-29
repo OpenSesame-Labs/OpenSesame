@@ -7,6 +7,7 @@ import {
 } from "@opensesame/app-core/lib/ai-connections/speech-tls.test-support.js";
 import { readAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
 import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
+import type { AiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/types.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -96,6 +97,41 @@ export function draw(providerId: string, id?: string) {
       router.navigate(`/settings/connections/${provider}`),
   };
 }
+export async function openVault() {
+  vi.stubGlobal("crypto", webcrypto);
+  const vault = await runtimeFixture(sealRuntimeVault);
+  closes.push(vault.close);
+  return vault;
+}
+export function bindFixture<
+  T extends { port: AiConnectionTransport; close(): Promise<void> },
+>(http: T) {
+  closes.push(http.close);
+  const release = bindAiConnectionTransport(http.port);
+  closes.push(async () => release());
+  return http;
+}
+export async function providerForm(
+  providerId: string,
+  family: string,
+  baseUrl: string,
+  model: string,
+  token: string,
+) {
+  const user = userEvent.setup();
+  const mounted = draw(providerId);
+  if (providerId === "byo-ai")
+    await user.selectOptions(screen.getByLabelText("API family"), family);
+  field("API base URL", baseUrl);
+  field("Model ID", model);
+  field("API key", token);
+  return { user, mounted };
+}
+export function providerUrl(providerId: string, url: string) {
+  return providerId === "byo-ai"
+    ? "https://operator.example/custom/runtime"
+    : url;
+}
 export async function setup(providerId = "elevenlabs") {
   // Native Request needs a coherent HTTP realm; uploads retain actual DOM files.
   const form = await new Response("x=y", {
@@ -104,27 +140,20 @@ export async function setup(providerId = "elevenlabs") {
   vi.stubGlobal("FormData", form.constructor);
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  const http = await speechTlsFixture(
-    providerId === "byo-ai"
-      ? "https://operator.example/custom/runtime"
-      : "https://api.elevenlabs.io/v1",
+  const vault = await openVault();
+  const http = bindFixture(
+    await speechTlsFixture(
+      providerUrl(providerId, "https://api.elevenlabs.io/v1"),
+    ),
   );
-  closes.push(vault.close, http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
-  const user = userEvent.setup();
-  const mounted = draw(providerId);
-  if (providerId === "byo-ai")
-    await user.selectOptions(
-      screen.getByLabelText("API family"),
-      "elevenlabs_scribe",
-    );
-  field("API base URL", http.baseUrl);
-  field("Model ID", "scribe_v2");
-  field("API key", SCRIBE_TOKEN);
-  return { vault, http, user, mounted };
+  const formUi = await providerForm(
+    providerId,
+    "elevenlabs_scribe",
+    http.baseUrl,
+    "scribe_v2",
+    SCRIBE_TOKEN,
+  );
+  return { vault, http, ...formUi };
 }
 export function audioFile(
   name = "owned.wav",

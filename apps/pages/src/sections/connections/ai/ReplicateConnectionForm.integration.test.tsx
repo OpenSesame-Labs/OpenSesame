@@ -1,24 +1,78 @@
 /** @vitest-environment jsdom */
-import { REPLICATE_TOKEN } from "@opensesame/app-core/lib/ai-connections/replicate-tls.test-support.js";
+import {
+  REPLICATE_TOKEN,
+  replicateTlsFixture,
+} from "@opensesame/app-core/lib/ai-connections/replicate-tls.test-support.js";
 import { deleteAiConnection } from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import {
+  bindFixture,
   button,
-  clickTerminal,
   cold,
   draw,
   field,
-  heldClosed,
-  operation,
-  save,
-  setup,
+  openVault,
+  providerForm,
+  providerUrl,
+  savedId,
   storedDraft,
-  verification,
-} from "./replicate-ui.test-support.js";
+} from "./provider-ui.test-support.js";
 
+const verification = {
+  subject: "Transient mounted verification",
+  iterations: 1,
+};
+const operation = {
+  subject: "Actual cold model operation",
+  iterations: 3,
+};
+async function setup(providerId = "replicate") {
+  const vault = await openVault();
+  const http = bindFixture(
+    await replicateTlsFixture(
+      providerUrl(providerId, "https://api.replicate.com/v1"),
+    ),
+  );
+  http.state.pollsBeforeSuccess = 0;
+  const formUi = await providerForm(
+    providerId,
+    "replicate_predictions",
+    http.baseUrl,
+    "owner/model",
+    REPLICATE_TOKEN,
+  );
+  return { vault, http, ...formUi };
+}
+type Fixture = Awaited<ReturnType<typeof setup>>;
+async function clickTerminal(f: Fixture, label: string) {
+  let complete = () => {};
+  const terminal = new Promise<void>((resolve) => {
+    complete = resolve;
+  });
+  f.http.state.onTerminal = complete;
+  await act(async () => {
+    await f.user.click(button(label));
+    await terminal;
+  });
+}
+async function save(f: Fixture) {
+  field("Prediction verification input JSON", JSON.stringify(verification));
+  await clickTerminal(f, "Save AI connection");
+  await screen.findByRole("region", { name: "Model inference" });
+  return savedId();
+}
+async function heldClosed(f: Fixture) {
+  await waitFor(() => {
+    const held = [...f.http.requests]
+      .reverse()
+      .find((row) => row.method === "GET");
+    if (!held?.closed || held.ended)
+      throw new Error("Expected original held HTTP to close");
+  });
+}
 it.each(["replicate", "byo-ai"])(
   "reaches the full %s Settings form, performs explicit Test/Save and cold-selected finite inference over actual TLS",
   async (provider) => {
