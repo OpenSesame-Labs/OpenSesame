@@ -2,8 +2,10 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { ConfigSelections } from "./ConfigSelections.js";
 import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
+import type { NativeField, NativeScopeGroup } from "./native-connector-ui.js";
 import {
   nativeUiController,
   nativeUiDescriptor,
@@ -50,11 +52,15 @@ function textField(id: string, label: string, secret = false) {
   return { id, label, kind: "text", secret, required: true } as const;
 }
 
-function oauth(label: string) {
+function oauth(
+  label: string,
+  scopeGroups: NativeScopeGroup[] = [],
+  ...extra: NativeField[]
+) {
   const descriptor = nativeUiDescriptor();
-  const fields = [textField("client_id", client)];
+  const fields = [textField("client_id", client), ...extra];
   descriptor.methods = [
-    { id: "oauth", label, available: true, scopeGroups: [], fields },
+    { id: "oauth", label, available: true, scopeGroups, fields },
   ];
   return descriptor;
 }
@@ -165,3 +171,88 @@ it.each(["configuration", "reauthorize", "cleanup"] as const)(
     expect(button()).toHaveProperty("disabled", true);
   },
 );
+
+it("keeps mandatory account-verification permissions selected while allowing optional scopes to change", async () => {
+  const label = "User permissions";
+  const requiredScopes = ["account.read"];
+  const choices = [
+    permission("account.read", "Verify the account", false),
+    permission("items.read", "Optional item access"),
+  ];
+  const descriptor = oauth("Public browser application", [
+    { actor: "user", label, requiredScopes, choices },
+  ]);
+  const view = nativeUiView();
+  view.configuration.method = "oauth";
+  view.configuration.clientId = "public-client";
+  view.configuration.requestedScopes = {
+    user: ["items.read"],
+    unrelated: ["unlisted"],
+  };
+  const { submit } = form(view, descriptor);
+  await expand(label);
+  const required = checkbox("account.read (required)");
+  expect(required).toHaveProperty("checked", true);
+  expect(required).toHaveProperty("disabled", true);
+  await userEvent.click(required);
+  await userEvent.click(checkbox("items.read"));
+  expect((await submit()).requestedScopes).toEqual({ user: ["account.read"] });
+});
+
+function permission(name: string, description: string, selected = true) {
+  return { name, description, default: selected };
+}
+function expand(label: string) {
+  return userEvent.click(screen.getByLabelText(label, { selector: "summary" }));
+}
+function checkbox(name: string) {
+  return screen.getByRole("checkbox", { name });
+}
+
+it("does not change existing configurable selection controls when required choices are absent", async () => {
+  const onChange = vi.fn();
+  render(
+    <ConfigSelections
+      label="App Scopes"
+      selected={["read"]}
+      choices={[permission("read", "Read workspace")]}
+      onChange={onChange}
+    />,
+  );
+  await expand("App Scopes");
+  const choice = checkbox("read");
+  expect(choice).toHaveProperty("disabled", false);
+  await userEvent.click(choice);
+  expect(onChange).toHaveBeenCalledWith([]);
+});
+
+function pinned(id: string, label: string, defaultValue: string): NativeField {
+  const url = {
+    kind: "url",
+    secret: false,
+    required: false,
+    readOnly: true,
+  } as const;
+  return { ...url, id, label, defaultValue };
+}
+
+it("shows callback registration metadata without sending it as a provider parameter", async () => {
+  const callback = "OAuth callback URL";
+  const url = "https://app.example/connect/callback";
+  const redirect = {
+    ...pinned("redirect_uri", callback, url),
+    displayOnly: true,
+  };
+  const origin = "Pinned provider origin";
+  const instance = pinned("instance_url", origin, "https://gitlab.com");
+  const descriptor = oauth("Public OAuth", [], redirect, instance);
+  const { submit } = form(undefined, descriptor);
+  expect(screen.getByLabelText(callback)).toHaveProperty("readOnly", true);
+  await userEvent.type(screen.getByLabelText(client), "browser-app");
+  const saved = await submit(button("Sign in to Algolia"));
+  expect(saved.parameters).toEqual({
+    client_id: "browser-app",
+    instance_url: "https://gitlab.com",
+  });
+  expect(saved.credentials).toEqual({});
+});

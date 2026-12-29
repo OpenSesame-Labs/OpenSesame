@@ -85,3 +85,57 @@ describe("the unlock-time scrub (ADR 0143)", () => {
     ]);
   });
 });
+async function siblings() {
+  await seal();
+  const work = await projects.createProject("Work");
+  await fork(work.id);
+  const trip = await projects.createProject("Trip");
+  await fork(trip.id);
+  await projects.setActiveProject(personal);
+  store.lock();
+  await unlockPersonal();
+  return { work: work.id, trip: trip.id };
+}
+const ids = () => projects.listProjects().map((p) => p.id);
+async function sealedView() {
+  const bytes = await vfs.readFile(personal, projects.PROJECTS_CONFIG_PATH);
+  return new TextDecoder().decode(bytes);
+}
+describe("the list after unlock (ADR 0143)", () => {
+  it("keeps creation order, and a project nobody sealed yet, across an unlock", async () => {
+    const { work, trip } = await siblings();
+    const draft = await projects.createProject("Draft");
+    expect(vfs.listTombs()).toContain(draft.id);
+    store.lock();
+    await unlockPersonal();
+    expect(ids()).toEqual([personal, work, trip, draft.id]);
+    expect(nameOf(draft.id)).toBe("Draft");
+  });
+});
+describe("a vault that left is not listed by its siblings (ADR 0143)", () => {
+  it("scrubs the name from a sibling's sealed view on its next unlock", async () => {
+    const { work, trip } = await siblings();
+    expect(await sealedView()).toContain("Work");
+    store.lock();
+    await vfs.unregisterTomb(work);
+    await unlockPersonal();
+    expect(ids()).toContain(trip);
+    expect(ids()).not.toContain(work);
+    const view = await sealedView();
+    expect(view).not.toContain("Work");
+    expect(view).not.toContain(work);
+    expect(view).toContain(trip);
+    await vfs.registerTomb(work);
+    await projects.refreshProjectsView();
+    expect(ids()).toContain(work);
+    expect(vfs.listTombs()).toContain(work);
+    await projects.setActiveProject(trip);
+    await vfs.unregisterTomb(trip);
+    await projects.forgetDepartedProjects([trip]);
+    expect(ids()).not.toContain(trip);
+    expect(await sealedView()).not.toContain(trip);
+    store.lock();
+    projects.rehydrateProjects();
+    expect(ids()).not.toContain(trip);
+  });
+});
