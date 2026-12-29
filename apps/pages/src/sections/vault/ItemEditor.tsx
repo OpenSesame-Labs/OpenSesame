@@ -237,7 +237,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     });
 
   persistRef.current = () => {
-    const current = named(draftRef.current, mode);
+    const current = named(draftRef.current, mode, existing);
     if (!current || current.kind === "drop") {
       return Promise.resolve({ ok: false, message: "Nothing to edit" });
     }
@@ -267,7 +267,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const land = batch.begin();
-    const current = named(draftRef.current, mode);
+    const current = named(draftRef.current, mode, existing);
     if (!current) return;
     // The no-backup note's key saves first, so leaving keeps the item.
     const then = takeSaveThen(formRef.current);
@@ -311,7 +311,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
           onBlur={path.blur}
           typeId={draftTypeId}
           onTypeChange={onTypeChange}
-          placeholder={namePlaceholder(draft, mode)}
+          placeholder={namePlaceholder(draft)}
           focusName
           onPin={(favorite) => patch({ favorite })}
         />

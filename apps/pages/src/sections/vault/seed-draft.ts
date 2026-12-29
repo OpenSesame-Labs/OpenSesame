@@ -22,7 +22,6 @@ import {
 import { onVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 import {
   acceptsDraftUsername,
-  generateDraftLabels,
   newItemDraft,
   prefillNewDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
@@ -42,8 +41,7 @@ import {
 } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { withoutListContext } from "../../lib/vault-list-path.js";
-
-import { descriptiveName } from "./draft-name.js";
+import { defaultItemName, hasDefaultName } from "./draft-name.js";
 
 /** A programmatic draft can invent labels and name itself after a URL.
  * In the editor only explicit, validated inputs count as supplied labels. */
@@ -72,13 +70,15 @@ export const blankDraft = (typeId: string, name?: string): VaultItem =>
 export function named(
   draft: VaultItem | null,
   mode: "new" | "edit",
+  existing?: VaultItem,
 ): VaultItem | null {
-  if (draft === null || mode === "edit") return draft;
+  if (draft === null) return draft;
+  if (mode === "edit" && !(existing && hasDefaultName(existing))) return draft;
   // A certificate takes its common name, and asks for that itself.
   if (draft.name.trim() || draft.kind === "certificate") return draft;
   return {
     ...draft,
-    name: descriptiveName(draft) || generateDraftLabels(itemTypeId(draft)).name,
+    name: defaultItemName(draft),
   };
 }
 
@@ -101,7 +101,13 @@ export function seedDraft(
   kindParam: string | undefined,
   search: URLSearchParams,
 ): SeededDraft {
-  if (mode === "edit") return { item: existing ?? null, error: null };
+  if (mode === "edit") {
+    const item =
+      existing && hasDefaultName(existing)
+        ? { ...existing, name: "" }
+        : existing;
+    return { item: item ?? null, error: null };
+  }
   const kind = kindParam ?? defaultCreatableKind();
   try {
     // The list the link was pressed on travels with it; it fills in nothing.

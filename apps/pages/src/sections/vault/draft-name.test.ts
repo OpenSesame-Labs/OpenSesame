@@ -1,7 +1,12 @@
 import { newItemDraft } from "@opensesame/app-core/lib/vault/new-draft.js";
 import { newUri } from "@opensesame/vault-core";
 import { expect, it } from "vitest";
-import { descriptiveName } from "./draft-name.js";
+import {
+  defaultItemName,
+  descriptiveName,
+  displayItemName,
+  displayRows,
+} from "./draft-name.js";
 
 it("uses the username alone or alongside the first usable hostname", () => {
   const draft = newItemDraft("account");
@@ -50,4 +55,43 @@ it("keeps secret values, note bodies and card numbers out of names", () => {
       number: "1234",
     }),
   ).toBe("Visa · Ada");
+});
+
+it("searches by the rendered title and keeps metadata and row actions field-free", () => {
+  const account = newItemDraft("account");
+  if (account.kind !== "account") throw new Error("Expected account");
+  account.name = defaultItemName(account);
+  account.username = "alice";
+  account.uris = [newUri("www.example.com")];
+  const [row] = displayRows([account], [], new Set(), "alice");
+  if (row?.type !== "item") throw new Error("Missing account");
+  expect(row.name).toBe("example.com · alice");
+  expect(row.item).toBe(account);
+  expect(row.item.name).toMatch(/^Account [0-9a-f]{8}$/);
+  expect(displayItemName({ ...account, username: "bob" })).toBe(
+    "example.com · bob",
+  );
+  expect(displayItemName({ ...account, name: "Work" })).toBe("Work");
+});
+
+it("groups accounts by visible hostname and username, keeping favorites first", () => {
+  const account = newItemDraft("account");
+  if (account.kind !== "account") throw new Error("Expected account");
+  account.name = defaultItemName(account);
+  account.uris = [newUri("example.com")];
+  const rows = displayRows(
+    ["bob", "alice", "zoe"].map((username) => ({
+      ...account,
+      username,
+      favorite: username === "zoe",
+    })),
+    [],
+    new Set(),
+    "",
+  );
+  expect(rows.map((row) => row.name)).toEqual([
+    "example.com · zoe",
+    "example.com · alice",
+    "example.com · bob",
+  ]);
 });

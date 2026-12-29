@@ -92,11 +92,11 @@ describe("ItemEditor", () => {
     expect(savedItem().name).toMatch(/^Account [0-9a-f]{8}$/);
   });
 
-  it("previews the website and saves it alongside the username", async () => {
+  it("previews the composite without copying it to agent-visible metadata", async () => {
     renderEditor("/vault/new/account?uri=www.example.com&username=ada");
     expect(inputByLabel("Name").placeholder).toBe("example.com · ada");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    expect(savedItem().name).toBe("example.com · ada");
+    expect(savedItem().name).toMatch(/^Account [0-9a-f]{8}$/);
   });
 
   it("creates a new account and navigates to its detail", async () => {

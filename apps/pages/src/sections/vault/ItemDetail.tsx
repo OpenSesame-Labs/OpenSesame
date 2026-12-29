@@ -14,6 +14,7 @@ import { UpLink } from "../../components/UpLink.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultList } from "../../lib/vault-list-path.js";
 import { DeviceReset } from "./DeviceReset.js";
+import { displayItemName } from "./draft-name.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
@@ -97,7 +98,7 @@ export function ItemDetail() {
           <IconChevronLeft size={17} />
         </UpLink>
         <div className="detail__heading">
-          <h1>{item.name || "Untitled"}</h1>
+          <h1>{displayItemName(item) || "Untitled"}</h1>
           <div className="detail__meta">
             <span>{typeLabel(itemTypeId(item))}</span>
             {folder ? (

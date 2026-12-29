@@ -1,9 +1,12 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import { draftWebsite } from "@opensesame/app-core/lib/vault/new-draft.js";
 import {
+  type Folder,
   type VaultItem,
+  buildRows,
   definitionFor,
   readItemField,
+  sortItems,
 } from "@opensesame/vault-core";
 import {
   displayText,
@@ -71,10 +74,51 @@ export function descriptiveName(draft: VaultItem): string {
     .trim();
 }
 
-export function namePlaceholder(
-  draft: VaultItem,
-  mode: "new" | "edit",
-): string {
-  if (mode === "edit" || draft.name.trim()) return "Name it";
+export function namePlaceholder(draft: VaultItem): string {
+  if (draft.name.trim()) return "Name it";
   return descriptiveName(draft) || "Name it";
+}
+
+// Stored names are visible to metadata-only agents. Use the item's random
+// UUID for the usual eight-digit fallback, so the UI can recognize its own
+// default without putting usernames or manifest values into metadata.
+export function defaultItemName(item: VaultItem): string {
+  return `${definitionFor(item)?.spec.title ?? "Item"} ${item.id.slice(0, 8)}`;
+}
+
+export function hasDefaultName(item: VaultItem): boolean {
+  return /^[0-9a-f]{8}-/.test(item.id) && item.name === defaultItemName(item);
+}
+
+export function displayItemName(item: VaultItem): string {
+  if (!hasDefaultName(item)) return item.name;
+  return descriptiveName(item) || item.name;
+}
+
+// Search the visible labels, but give every action the original record.
+// In particular pinning, moving or sharing must never save the UI label.
+export function displayRows(
+  items: VaultItem[],
+  folders: Folder[],
+  collapsed: ReadonlySet<string>,
+  query: string,
+) {
+  const originals = new Map<VaultItem, VaultItem>();
+  const projected = items.map((item) => {
+    const name = displayItemName(item);
+    if (name === item.name) return item;
+    const view = { ...item, name };
+    originals.set(view, item);
+    return view;
+  });
+  const rows = buildRows(
+    originals.size ? sortItems(projected) : projected,
+    folders,
+    collapsed,
+    query,
+  );
+  for (const row of rows) {
+    if (row.type === "item") row.item = originals.get(row.item) ?? row.item;
+  }
+  return rows;
 }
