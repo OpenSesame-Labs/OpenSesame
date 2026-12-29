@@ -51,6 +51,7 @@ def run(name):
             "/help", "/password", "/login", "/account")]
         nonce = secrets.token_hex()
         signed_in = secrets.token_hex()
+        member = secrets.token_hex()
         ticket = None
         changed = False
 
@@ -80,6 +81,33 @@ def run(name):
             if post:
                 size = int(env["CONTENT_LENGTH"])
                 fields = parse_qs(env["wsgi.input"].read(size).decode())
+            # Independently authenticated regular browser. The private check
+            # after rotation must never accept this pre-reset session.
+            if path == "/entry" and not changed:
+                if not post:
+                    return html('<form method=post><label>Fixture password<input type=password name=initial>'
+                                '</label><button>Enter test workspace</button></form>')
+                if not call("login", fields["initial"][0]):
+                    return html("Rejected", "403 Forbidden")
+                event("workspace")
+                return redirect("/home", "workspace=" + member)
+            if path in ("/home", "/preferences"):
+                if not has("workspace", member) or changed:
+                    return html("Access denied", "403 Forbidden")
+                event("menu")
+                return html("""<h1>Account portal</h1><main aria-busy=true></main><script>
+                  const main=document.querySelector("main");
+                  function step(label, action){
+                    main.removeAttribute("aria-busy");
+                    main.innerHTML="<nav><button>"+label+"</button><button>Help</button></nav>";
+                    main.querySelector("button").onclick=action;
+                  }
+                  setTimeout(()=>{
+                    if(location.pathname==='/home')
+                      step('Account',()=>step('Settings',()=>location.assign('/preferences')));
+                    else step('Security',()=>location.assign('DESTINATION'));
+                  },220);
+                </script>""".replace("DESTINATION", forgot))
             if path == forgot:
                 if not post:
                     return html('<form method=post><label>Account email<input name=email type=email required>'

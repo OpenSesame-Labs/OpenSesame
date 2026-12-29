@@ -22,6 +22,18 @@ export function liveMenu(
     return "stop";
   if (document.querySelector("input[type=password]")) return "form";
   if (document.querySelector("[aria-busy=true]")) return "wait";
+  const email = document.querySelector<HTMLInputElement>("input[type=email]");
+  if (
+    email &&
+    document.forms.length === 1 &&
+    email.form &&
+    email.form.method === "post" &&
+    email.form.action === location.href &&
+    !location.hash &&
+    email.getClientRects().length &&
+    /reset|recover/i.test(email.form.innerText)
+  )
+    return "request";
   const labels: string[] = [];
   const controls: HTMLElement[] = [];
   for (const el of document.querySelectorAll<HTMLElement>(

@@ -93,3 +93,12 @@ Cases 244–245 use Rodauth 2.53.0's internal request API, native account
 creation, password reset key table and password checks. Use Ruby 3.3 with
 rodauth, bcrypt, sequel, sqlite3 and mail installed and set AUTH_RUBY to
 the Ruby executable. The test driver has no access to the provider's tables.
+
+Odd-numbered provider lab cases now start inside a signed-in workspace.
+The simulated person signs in using the disposable fixture credential,
+selects three guide steps in options, uses the highlighted controls across
+a client-rendered menu and a full page load, and approves the request-page
+address. The harness never supplies that address in these cases. The extension
+requests the email, then the test mail adapter simulates confirmation.
+The guide time is measured separately as guideMs. Add it to ms for the
+combined time excluding provisioning and the initial workspace login.

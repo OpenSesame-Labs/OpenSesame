@@ -66,7 +66,9 @@ function fixture($name,$initial){
             }
             if($op==='login'){
                 $auth->login(EMAIL,$value);
-                return $auth->isLoggedIn();
+                $ok=$auth->isLoggedIn();
+                $auth->logOut();
+                return $ok;
             }
             [$selector,$token]=explode('.',$value);
             if($op==='valid')return $auth->canResetPassword($selector,$token);
