@@ -139,16 +139,7 @@ async function openShareForm(page, tabTo) {
   return form;
 }
 
-async function accessRecordContract(page, tabTo) {
-  const list = page.getByRole("tree", {
-    name: "Identity shares items",
-    exact: true,
-  });
-  // Guests start with no standing grants. Share only the test item with
-  // this session's guest, then return to the list with no row selected.
-  await expect(
-    list.getByRole("heading", { name: "Nothing here" }),
-  ).toBeVisible();
+async function grantFixtureToGuest(page, tabTo, list) {
   const draft = await openShareForm(page, tabTo);
   const identity = draft.getByRole("combobox", {
     name: "Identity",
@@ -174,6 +165,19 @@ async function accessRecordContract(page, tabTo) {
   await expect(list.getByRole("treeitem", { selected: true })).toContainText(
     "Keyboard regression fixture",
   );
+}
+
+async function accessRecordContract(page, tabTo) {
+  const list = page.getByRole("tree", {
+    name: "Identity shares items",
+    exact: true,
+  });
+  // Guests start with no standing grants. Share only the test item with
+  // this session's guest, then return to the list with no row selected.
+  await expect(
+    list.getByRole("heading", { name: "Nothing here" }),
+  ).toBeVisible();
+  await grantFixtureToGuest(page, tabTo, list);
   const form = await openShareForm(page, tabTo);
   await tabTo(page, form.getByRole("button", { name: "Cancel", exact: true }));
   await page.keyboard.press("Enter");
