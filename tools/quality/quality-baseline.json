@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 427,
-    "violations": 680,
-    "oversizedLines": 203220
+    "files": 426,
+    "violations": 679,
+    "oversizedLines": 203112
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -108,7 +108,7 @@
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 729,
+      "max-lines": 727,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
@@ -141,7 +141,7 @@
       "max-lines": 814
     },
     "apps/pages/src/sections/IdentitySection.tsx": {
-      "max-lines": 802,
+      "max-lines": 797,
       "max-lines-per-function": 2
     },
     "apps/pages/src/sections/SettingsSection.tsx": {
@@ -199,7 +199,7 @@
     },
     "apps/pages/src/sections/settings/security/SecondStepCeremonies.tsx": {
       "complexity": 2,
-      "max-lines": 854,
+      "max-lines": 852,
       "max-lines-per-function": 3
     },
     "apps/pages/src/sections/vault/HealthPanel.tsx": {
@@ -209,7 +209,7 @@
       "max-lines": 586
     },
     "apps/pages/src/sections/vault/ItemEditor.test.tsx": {
-      "max-lines": 466
+      "max-lines": 417
     },
     "apps/pages/src/sections/vault/ItemEditor.tsx": {
       "complexity": 1,
@@ -220,9 +220,6 @@
     },
     "apps/pages/src/sections/vault/VaultTree.tsx": {
       "max-lines-per-function": 1
-    },
-    "apps/pages/src/tutorial/__tests__/a11y/stylesheet-contract.test.ts": {
-      "max-nested-callbacks": 1
     },
     "apps/pages/src/tutorial/first-visit/FirstVisitOffer.tsx": {
       "max-lines-per-function": 1
