@@ -8,6 +8,7 @@ import {
 } from "./device-connector-records.js";
 import * as kv from "./kv.js";
 import { removeNativeConnectorWithCleanup } from "./native-connector-lifecycle.js";
+import { retryRetainedNativeOAuthGrants } from "./native-oauth-session.js";
 import {
   access,
   backend,
@@ -20,6 +21,7 @@ import {
   interruptReply,
   refresh,
   runtime,
+  signedIn,
   token,
 } from "./native-twitch-device.test-support.js";
 import {
@@ -299,4 +301,97 @@ it("keeps polling finite even if the wall clock moves backwards", async () => {
   });
   await expect(job).rejects.toThrow("expired");
   expect(flow.fetcher).toHaveBeenCalledTimes(3);
+});
+
+const rotated = {
+  ...token,
+  access_token: "test-rotated-access",
+  refresh_token: "test-rotated-one-use-refresh",
+};
+
+it("seals a one-use refreshed pair before verification and revokes the still-valid old access token", async () => {
+  const flow = await signedIn();
+  flow.fetcher.mockImplementationOnce(async (...args) => {
+    const request = form(args);
+    expect(request.get("grant_type")).toBe("refresh_token");
+    expect(request.get("refresh_token")).toBe(refresh);
+    expect(request.get("client_id")).toBe(clientId);
+    expect(request.has("client_secret")).toBe(false);
+    expect(flow.retained()?.filter((value) => value === access)).toHaveLength(
+      2,
+    );
+    return Response.json(rotated);
+  });
+  await flow.rotate();
+  expect(flow.view()?.status).toBe("connected");
+  expect(flow.state()?.grants.user).toMatchObject({
+    accessToken: rotated.access_token,
+    refreshToken: rotated.refresh_token,
+  });
+  expect(flow.revoked()).toEqual([access]);
+});
+
+it.each([
+  [
+    "preserves both known access tokens for actual revocation when disposal interrupts rotated token verification",
+    false,
+  ],
+  [
+    "preserves retryable rotated credentials if storage failure and disposal also prevent immediate compensation",
+    true,
+  ],
+] as const)("%s", async (_, storageFailure) => {
+  const flow = await signedIn();
+  flow.fetcher.mockImplementationOnce(async () => {
+    if (storageFailure) failStorage();
+    flow.dispose();
+    return Response.json(rotated);
+  });
+  await expect(flow.rotate()).rejects.toThrow("disposed");
+  if (storageFailure) await retryRetainedNativeOAuthGrants(flow.id);
+  expect(flow.retained()).toContain(access);
+  expect(flow.retained()).toContain(rotated.access_token);
+  expect(flow.view()?.status).toBe("cleanup");
+});
+it("does not claim a lost refresh reply was revoked and still revokes the old observed access token", async () => {
+  const flow = await signedIn();
+  flow.fetcher.mockRejectedValueOnce(new Error("Lost rotated pair response"));
+  await expect(flow.rotate()).rejects.toThrow("reached");
+  expect(flow.view()?.configuration.parameters.authorization_outcome).toBe(
+    "refresh-unobserved",
+  );
+  expect(flow.state()?.grants).toEqual({});
+  expect(flow.view()?.status).toBe("configuration");
+  expect(flow.revoked()).toContain(access);
+  expect(flow.revoked().every((value) => value === access)).toBe(true);
+});
+
+it("does not revoke a provider's reused access credential after storing its new refresh token", async () => {
+  const flow = await signedIn();
+  flow.fetcher.mockResolvedValueOnce(
+    Response.json({ ...rotated, access_token: access }),
+  );
+  await flow.rotate();
+  expect(flow.view()?.status).toBe("connected");
+  expect(flow.state()?.grants.user?.refreshToken).toBe(rotated.refresh_token);
+  expect(flow.revoked()).toHaveLength(0);
+});
+
+function failStorage() {
+  vi.mocked(kv.kvSeams.kvSetDurable).mockRejectedValueOnce(
+    new Error("Device storage full"),
+  );
+}
+it("immediately compensates both observed access tokens if sealing a one-use rotated pair fails", async () => {
+  const flow = await signedIn();
+  flow.fetcher.mockImplementationOnce(async () => {
+    failStorage();
+    return Response.json(rotated);
+  });
+  await expect(flow.rotate()).rejects.toThrow("could not be sealed");
+  expect(flow.revoked()).toContain(rotated.access_token);
+  expect(flow.revoked()).toContain(access);
+  expect(flow.state()?.grants).toEqual({});
+  expect(flow.state()?.recovery).toEqual([]);
+  expect(flow.view()?.status).toBe("configuration");
 });
