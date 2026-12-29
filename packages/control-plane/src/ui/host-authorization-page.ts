@@ -1,3 +1,4 @@
+import { verificationKeys } from "./action-key.js";
 import { ceremonyClientScript } from "./ceremony-client-script.js";
 
 /** Runs only on the Identity origin: an RP cannot use another origin's passkeys. */
@@ -82,6 +83,5 @@ export const hostAuthorizationPage = `<!doctype html><html lang="en"><head>
 <link rel="stylesheet" href="ceremony.css">
 </head><body><main><h1>Verify Host authorization</h1>
 <p id="message" role="status">Waiting for the requesting window…</p><dl id="facts"></dl>
-<button id="approve" class="btn-primary" type="button" disabled>Verify with passkey</button>
-<button id="cancel" type="button">Cancel</button></main>
+${verificationKeys("Verify with passkey", "Cancel")}</main>
 <script src="ceremony.js"></script></body></html>`;

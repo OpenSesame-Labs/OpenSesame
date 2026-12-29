@@ -12,6 +12,12 @@ const actions = () => ({
 function draw(status: Parameters<typeof renderPanel>[1], run = actions()) {
   const root = document.createElement("div");
   renderPanel(root, status, run);
+  for (const button of root.querySelectorAll("button")) {
+    expect(button.title).toBeTruthy();
+    expect(button.getAttribute("aria-label")).toBe(button.title);
+    expect(button.textContent).toBe("");
+    expect(button.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+  }
   return { root, run };
 }
 
