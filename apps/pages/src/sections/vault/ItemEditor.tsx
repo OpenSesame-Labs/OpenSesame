@@ -33,6 +33,7 @@ import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useOpenedFromList } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
+import { namePlaceholder } from "./draft-name.js";
 import {
   BatchAddNote,
   EditorActions,
@@ -57,7 +58,6 @@ import {
   blankDraft,
   named,
   readKeptDraftId,
-  typedName,
   useKeptDraft,
   useSeededDraft,
 } from "./seed-draft.js";
@@ -187,7 +187,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   ) => {
     path.stage(folder ?? undefined);
     setDraft({
-      ...blankDraft(typeId, name ?? typedName(draft)),
+      ...blankDraft(typeId, name ?? draft.name),
       folderId: folder?.id ?? null,
       notes: draft.notes,
     });
@@ -311,7 +311,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
           onBlur={path.blur}
           typeId={draftTypeId}
           onTypeChange={onTypeChange}
-          placeholder="Name it"
+          placeholder={namePlaceholder(draft, mode)}
           focusName
           onPin={(favorite) => patch({ favorite })}
         />

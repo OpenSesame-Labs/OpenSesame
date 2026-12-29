@@ -22,9 +22,7 @@ import {
 import { onVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 import {
   acceptsDraftUsername,
-  draftWebsite,
   generateDraftLabels,
-  isGeneratedDraftName,
   newItemDraft,
   prefillNewDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
@@ -45,57 +43,30 @@ import {
 import { useLocation, useSearchParams } from "react-router";
 import { withoutListContext } from "../../lib/vault-list-path.js";
 
-const MADE_UP_USERNAME = /^user_[0-9a-f]{16}$/;
+import { descriptiveName } from "./draft-name.js";
 
-/** The same draft, without the labels nobody typed. */
-function withoutMadeUpLabels(draft: VaultItem): VaultItem {
-  // A share is made in one press, under the name it is given here.
+/** A programmatic draft can invent labels and name itself after a URL.
+ * In the editor only explicit, validated inputs count as supplied labels. */
+function editorLabels(
+  draft: VaultItem,
+  name = "",
+  suppliedUsername = false,
+): VaultItem {
   if (draft.kind === "drop") return draft;
-  const typeId = itemTypeId(draft);
-  const name = isGeneratedDraftName(draft.name, typeId) ? "" : draft.name;
+  if (suppliedUsername) return { ...draft, name };
   if (draft.kind === "account" || draft.kind === "passkey") {
-    const username = MADE_UP_USERNAME.test(draft.username)
-      ? ""
-      : draft.username;
-    return { ...draft, name, username };
+    return { ...draft, name, username: "" };
   }
-  if (draft.kind === "typed" && acceptsDraftUsername(typeId)) {
+  if (draft.kind === "typed" && acceptsDraftUsername(itemTypeId(draft))) {
     const { username } = draft.values;
-    const madeUp = isString(username) && MADE_UP_USERNAME.test(username);
-    return madeUp
-      ? { ...draft, name, values: { ...draft.values, username: "" } }
-      : { ...draft, name };
+    if (isString(username) && /^user_[0-9a-f]{16}$/.test(username))
+      return { ...draft, name, values: { ...draft.values, username: "" } };
   }
   return { ...draft, name };
 }
 
-/** An empty form of one type, under a name the person already typed, if any. */
 export const blankDraft = (typeId: string, name?: string): VaultItem =>
-  withoutMadeUpLabels(newItemDraft(typeId, name));
-
-/**
- * The name to carry to another type: what the person typed. A name the
- * previous type generated belongs to that type, so it stays behind.
- */
-export const typedName = (draft: VaultItem): string | undefined =>
-  isGeneratedDraftName(draft.name, itemTypeId(draft)) ? undefined : draft.name;
-
-/**
- * What a new item is called when it is saved with the name left empty: its
- * website, else its type and a few characters that tell two apart. Saving is
- * never refused for want of a name.
- */
-function nameLeftEmpty(draft: VaultItem): string {
-  const site = draft.kind === "account" ? draft.uris[0]?.uri.trim() : "";
-  if (site) {
-    try {
-      return draftWebsite(site).hostname.replace(/^www\./, "");
-    } catch {
-      // A pattern, not an address: it names no one site.
-    }
-  }
-  return generateDraftLabels(itemTypeId(draft)).name;
-}
+  editorLabels(newItemDraft(typeId, name), name);
 
 /** The draft as it will be saved: a new one always has a name. */
 export function named(
@@ -105,7 +76,10 @@ export function named(
   if (draft === null || mode === "edit") return draft;
   // A certificate takes its common name, and asks for that itself.
   if (draft.name.trim() || draft.kind === "certificate") return draft;
-  return { ...draft, name: nameLeftEmpty(draft) };
+  return {
+    ...draft,
+    name: descriptiveName(draft) || generateDraftLabels(itemTypeId(draft)).name,
+  };
 }
 
 export type SeededDraft = {
@@ -132,7 +106,12 @@ export function seedDraft(
   try {
     // The list the link was pressed on travels with it; it fills in nothing.
     const prefill = withoutListContext(search);
-    const item = withoutMadeUpLabels(prefillNewDraft(kind, prefill));
+    const draft = prefillNewDraft(kind, prefill);
+    const item = editorLabels(
+      draft,
+      prefill.has("name") ? draft.name : "",
+      prefill.has("username") || prefill.has("field.username"),
+    );
     return { item, error: null };
   } catch {
     return {
