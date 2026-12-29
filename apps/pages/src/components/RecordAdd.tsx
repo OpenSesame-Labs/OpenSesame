@@ -121,10 +121,7 @@ export function RecordAdd({
             menuEntries(),
           ]);
         }}
-        onClick={(event) => {
-          slide.bind.onClick(event);
-          if (!event.defaultPrevented) createControl.current?.click();
-        }}
+        onClick={() => createControl.current?.click()}
       >
         <IconPlus size={24} />
       </button>
