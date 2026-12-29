@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import {
+  type ListingMotion,
   createKeymapHandler,
   focusRailListing,
   focusVaultListing,
@@ -19,11 +20,18 @@ import {
   showKeymapHelp,
 } from "./keymap.js";
 import {
+  listing,
   press,
   rail,
+  railListing,
+  railRow,
   registerShellJumps,
   resetKeymapDom,
+  rowIn,
+  shortcuts,
+  targeted,
   vault,
+  withRail,
 } from "./keymap.test-harness.js";
 
 let revokeShell = () => {};
@@ -34,41 +42,33 @@ afterAll(() => revokeShell());
 afterEach(resetKeymapDom);
 
 describe("registration identity", () => {
-  it("releasing an old vault target does not clear a newer one", () => {
-    const first = vault();
-    const second = vault();
-    const releaseFirst = registerVaultKeymap(first);
-    const releaseSecond = registerVaultKeymap(second);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    releaseFirst();
-    press(handler, "j");
-    expect(first.next).not.toHaveBeenCalled();
-    expect(second.next).toHaveBeenCalledWith(1);
-    releaseSecond();
-    press(handler, "j");
-    expect(second.next).toHaveBeenCalledTimes(1);
-  });
-
-  it("releasing an old rail target does not clear a newer one", () => {
-    const first = rail();
-    const second = rail();
-    const releaseFirst = registerRailKeymap(first);
-    const releaseSecond = registerRailKeymap(second);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    releaseFirst();
-    press(handler, "j");
-    expect(first.next).not.toHaveBeenCalled();
-    expect(second.next).toHaveBeenCalledWith(1);
-    releaseSecond();
-    press(handler, "j");
-    expect(second.next).toHaveBeenCalledTimes(1);
-  });
+  function replacement<T extends ListingMotion>(
+    make: () => T,
+    register: (target: T) => () => void,
+  ) {
+    return () => {
+      const first = make();
+      const second = make();
+      const releaseFirst = register(first);
+      const releaseSecond = register(second);
+      const { key } = shortcuts();
+      releaseFirst();
+      key("j");
+      expect(first.next).not.toHaveBeenCalled();
+      expect(second.next).toHaveBeenCalledWith(1);
+      releaseSecond();
+      key("j");
+      expect(second.next).toHaveBeenCalledTimes(1);
+    };
+  }
+  it(
+    "releasing an old vault target does not clear a newer one",
+    replacement(vault, registerVaultKeymap),
+  );
+  it(
+    "releasing an old rail target does not clear a newer one",
+    replacement(rail, registerRailKeymap),
+  );
 
   it("showKeymapHelp is a no-op until registered, then only the live show fires", () => {
     showKeymapHelp();
@@ -458,166 +458,54 @@ describe("bindings", () => {
 
 describe("listing focus", () => {
   it("F6 on the vault listing focuses the rail, and the reverse", () => {
-    const items = vault();
-    const nav = rail();
-    const stopVault = registerVaultKeymap(items);
-    const stopRail = registerRailKeymap(nav);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const railEl = document.createElement("nav");
-    railEl.className = "railtree";
-    const railRow = document.createElement("a");
-    railEl.append(railRow);
-    const vaultEl = document.createElement("div");
-    vaultEl.className = "vtree__rows";
-    const vaultRow = document.createElement("div");
-    vaultEl.append(vaultRow);
-    document.body.append(railEl, vaultEl);
-
-    const fromRail = new KeyboardEvent("keydown", {
-      key: "F6",
-      cancelable: true,
-    });
-    Object.defineProperty(fromRail, "target", { value: railRow });
-    handler(fromRail);
-    expect(items.focus).toHaveBeenCalledOnce();
-    expect(nav.focus).not.toHaveBeenCalled();
-
-    const fromVault = new KeyboardEvent("keydown", {
-      key: "F6",
-      cancelable: true,
-    });
-    Object.defineProperty(fromVault, "target", { value: vaultRow });
-    handler(fromVault);
-    expect(nav.focus).toHaveBeenCalledOnce();
-    stopVault();
-    stopRail();
+    const { tree, rail, handler } = withRail();
+    const nav = railRow();
+    const row = rowIn("vtree__rows");
+    targeted(handler, "F6", nav);
+    expect(tree.focus).toHaveBeenCalledOnce();
+    expect(rail.focus).not.toHaveBeenCalled();
+    targeted(handler, "F6", row);
+    expect(rail.focus).toHaveBeenCalledOnce();
   });
 
-  it("Tab leaves the rail when no vault listing exists", () => {
-    const nav = rail();
-    const stopRail = registerRailKeymap(nav);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const railEl = document.createElement("nav");
-    railEl.className = "railtree";
-    const railRow = document.createElement("a");
-    railEl.append(railRow);
-    document.body.append(railEl);
-    const event = new KeyboardEvent("keydown", {
-      key: "Tab",
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: railRow });
-    handler(event);
-    expect(nav.focus).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(false);
-    stopRail();
-  });
+  it.each([
+    ["rail", "vault", railListing, railRow],
+    ["vault", "rail", listing, () => rowIn("vtree__rows")],
+  ] as const)(
+    "Tab leaves the %s when no %s listing exists",
+    (_, __, bind, row) => {
+      const { tree, handler } = bind();
+      const event = targeted(handler, "Tab", row());
+      expect(tree.focus).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    },
+  );
 
   it("j on a vault row drives the vault even when a rail is bound", () => {
-    const items = vault();
-    const nav = rail();
-    const stopVault = registerVaultKeymap(items);
-    const stopRail = registerRailKeymap(nav);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const vaultEl = document.createElement("div");
-    vaultEl.className = "vtree__rows";
-    const vaultRow = document.createElement("div");
-    vaultEl.append(vaultRow);
-    document.body.append(vaultEl);
-    const event = new KeyboardEvent("keydown", {
-      key: "j",
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: vaultRow });
-    handler(event);
-    expect(items.next).toHaveBeenCalledWith(1);
-    expect(nav.next).not.toHaveBeenCalled();
-    stopVault();
-    stopRail();
+    const { tree, rail, handler } = withRail();
+    targeted(handler, "j", rowIn("vtree__rows"));
+    expect(tree.next).toHaveBeenCalledWith(1);
+    expect(rail.next).not.toHaveBeenCalled();
   });
 
-  it("Escape closes search and focuses the listing that holds the keyboard", () => {
-    const items = vault();
-    const nav = rail();
-    const stopVault = registerVaultKeymap(items);
-    const stopRail = registerRailKeymap(nav);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const railEl = document.createElement("nav");
-    railEl.className = "railtree";
-    const railRow = document.createElement("a");
-    railEl.append(railRow);
-    document.body.append(railEl);
-    const event = new KeyboardEvent("keydown", {
-      key: "Escape",
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: railRow });
-    handler(event);
-    expect(items.closeSearch).toHaveBeenCalledOnce();
-    expect(nav.focus).toHaveBeenCalledOnce();
-    stopVault();
-    stopRail();
-  });
-
-  it("Tab leaves the vault when no rail listing exists", () => {
-    const items = vault();
-    const stopVault = registerVaultKeymap(items);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const vaultEl = document.createElement("div");
-    vaultEl.className = "vtree__rows";
-    const vaultRow = document.createElement("div");
-    vaultEl.append(vaultRow);
-    document.body.append(vaultEl);
-    const event = new KeyboardEvent("keydown", {
-      key: "Tab",
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: vaultRow });
-    handler(event);
-    expect(items.focus).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(false);
-    stopVault();
-  });
-
-  it("Escape on a vault row with both listings focuses the vault", () => {
-    const items = vault();
-    const nav = rail();
-    const stopVault = registerVaultKeymap(items);
-    const stopRail = registerRailKeymap(nav);
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
-    const vaultEl = document.createElement("div");
-    vaultEl.className = "vtree__rows";
-    const vaultRow = document.createElement("div");
-    vaultEl.append(vaultRow);
-    document.body.append(vaultEl);
-    const event = new KeyboardEvent("keydown", {
-      key: "Escape",
-      cancelable: true,
-    });
-    Object.defineProperty(event, "target", { value: vaultRow });
-    handler(event);
-    expect(items.closeSearch).toHaveBeenCalledOnce();
-    expect(items.focus).toHaveBeenCalledOnce();
-    expect(nav.focus).not.toHaveBeenCalled();
-    stopVault();
-    stopRail();
+  it.each([
+    [
+      "Escape closes search and focuses the listing that holds the keyboard",
+      "rail",
+    ],
+    ["Escape on a vault row with both listings focuses the vault", "vault"],
+  ] as const)("%s", (_, side) => {
+    const { tree, rail, handler } = withRail();
+    targeted(
+      handler,
+      "Escape",
+      side === "rail" ? railRow() : rowIn("vtree__rows"),
+    );
+    expect(tree.closeSearch).toHaveBeenCalledOnce();
+    if (side === "rail") expect(rail.focus).toHaveBeenCalledOnce();
+    else {
+      expect(tree.focus).toHaveBeenCalledOnce();
+      expect(rail.focus).not.toHaveBeenCalled();
+    }
   });
 });

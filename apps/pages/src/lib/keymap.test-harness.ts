@@ -9,8 +9,14 @@
  */
 
 import { registerLegacyShellData } from "@opensesame/app-core/lib/contributions.test-support.js";
-import { vi } from "vitest";
-import type { ListingMotion, VaultKeymapTarget } from "./keymap.js";
+import { onTestFinished, vi } from "vitest";
+import {
+  type ListingMotion,
+  type VaultKeymapTarget,
+  createKeymapHandler,
+  registerRailKeymap,
+  registerVaultKeymap,
+} from "./keymap.js";
 
 /**
  * The `g` jumps past `v` and `s` are contributions, so a suite that
@@ -31,17 +37,7 @@ export function vault(
   overrides: Partial<VaultKeymapTarget> = {},
 ): VaultKeymapTarget {
   return {
-    next: vi.fn(),
-    previous: vi.fn(),
-    first: vi.fn(),
-    last: vi.fn(),
-    enter: vi.fn(),
-    parent: vi.fn(),
-    activate: vi.fn(),
-    page: vi.fn(),
-    edge: vi.fn(),
-    focus: vi.fn(),
-    toIndex: vi.fn(),
+    ...rail(),
     search: vi.fn(),
     closeSearch: vi.fn(),
     copySecret: vi.fn(),
@@ -79,14 +75,7 @@ export function press(
   key: string,
   init: KeyboardEventInit = {},
 ): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", {
-    key,
-    cancelable: true,
-    shiftKey: init.shiftKey ?? shifted(key),
-    ...init,
-  });
-  handler(event);
-  return event;
+  return targeted(handler, key, null, init);
 }
 
 export function rowIn(className: string): HTMLElement {
@@ -101,7 +90,7 @@ export function rowIn(className: string): HTMLElement {
 export function targeted(
   handler: (event: KeyboardEvent) => void,
   key: string,
-  target: EventTarget,
+  target: EventTarget | null,
   init: KeyboardEventInit = {},
 ): KeyboardEvent {
   const event = new KeyboardEvent("keydown", {
@@ -110,7 +99,44 @@ export function targeted(
     shiftKey: init.shiftKey ?? shifted(key),
     ...init,
   });
-  Object.defineProperty(event, "target", { value: target });
+  if (target) Object.defineProperty(event, "target", { value: target });
   handler(event);
   return event;
+}
+
+export function shortcuts() {
+  const navigate = vi.fn();
+  const showHelp = vi.fn();
+  const handler = createKeymapHandler({ navigate, showHelp });
+  const key = (name: string, init?: KeyboardEventInit) =>
+    press(handler, name, init);
+  const type = (keys: string) => {
+    for (const char of keys) key(char);
+  };
+  return { navigate, showHelp, handler, key, type };
+}
+
+export function listing(tree = vault()) {
+  onTestFinished(registerVaultKeymap(tree));
+  return { tree, ...shortcuts() };
+}
+
+export function railListing(tree = rail()) {
+  onTestFinished(registerRailKeymap(tree));
+  return { tree, ...shortcuts() };
+}
+
+export function withRail(tree = vault()) {
+  const nav = rail();
+  onTestFinished(registerRailKeymap(nav));
+  return { ...listing(tree), rail: nav };
+}
+
+export function railRow() {
+  const nav = document.createElement("nav");
+  nav.className = "railtree";
+  const row = document.createElement("a");
+  nav.append(row);
+  document.body.append(nav);
+  return row;
 }
