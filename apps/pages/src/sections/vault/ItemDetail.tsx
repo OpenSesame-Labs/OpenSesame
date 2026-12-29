@@ -13,6 +13,7 @@ import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultList } from "../../lib/vault-list-path.js";
+import { DeviceReset } from "./DeviceReset.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
@@ -123,6 +124,9 @@ export function ItemDetail() {
         }}
       />
       {share?.open ? null : <VaultSetupTip item={item} />}
+      {!guest && !inTrash && !share?.open ? (
+        <DeviceReset key={JSON.stringify([tomb, item.id])} item={item} />
+      ) : null}
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 

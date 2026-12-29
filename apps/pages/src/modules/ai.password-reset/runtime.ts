@@ -26,7 +26,9 @@ import {
 } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createElement } from "react";
+import { installDeviceReader } from "../../sections/vault/DeviceReset.js";
 import { createActivation } from "../activation.js";
+import { ConnectedReview } from "./MailReview.js";
 import { PasswordResetMailPanel } from "./panel.js";
 import {
   createHostResetRunNoticeBridge,
@@ -93,6 +95,11 @@ export const capabilityRuntime: CapabilityRuntime = {
         },
       }).scan();
     };
+    activation.onDispose(
+      installDeviceReader((device) =>
+        createElement(ConnectedReview, { device, fetchMail }),
+      ),
+    );
     activation.register("background-job", {
       id: "password-reset-run-notices",
       start: createHostResetRunNoticeBridge().start,

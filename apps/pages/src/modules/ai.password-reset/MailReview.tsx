@@ -12,9 +12,11 @@ import {
   type ResetMailbox,
   accountsBoundTo,
   matchResetMail,
+  resetMailboxes,
 } from "@opensesame/app-core/lib/password-reset-mail.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { DeviceRequest } from "../../sections/vault/DeviceReset.js";
 import { MailAction } from "./MailAction.js";
 
 // A fragment can request a review, never authorize a read. Resolve the site
@@ -92,9 +94,13 @@ export function hasSingleMatch(
   return count === 1;
 }
 
-type Props = { mailbox: ResetMailbox; fetchMail: MailFetch };
+type Props = {
+  mailbox: ResetMailbox;
+  fetchMail: MailFetch;
+  device?: DeviceRequest;
+};
 
-export function MailReview({ mailbox, fetchMail }: Props) {
+export function MailReview({ mailbox, fetchMail, device }: Props) {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [fragment, setFragment] = useState(location.hash);
@@ -105,10 +111,22 @@ export function MailReview({ mailbox, fetchMail }: Props) {
   }, []);
   const [, refresh] = useState(0);
   useEffect(() => subscribeVaultResetRuns(() => refresh((v) => v + 1)), []);
-  const request = reviewRequest(fragment, Date.now());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const request = device ?? reviewRequest(fragment, Date.now());
   const item = vaultStore.getSnapshot().items.find((i) => i.id === mailbox.id);
   if (!item || !mailbox.readable) return null;
   const run = request && activeRun(mailbox, request.site);
+  if (
+    device &&
+    (!run || run.itemId !== device.accountId || mailbox.id !== device.mailboxId)
+  )
+    return null;
   if (!request || !run) return reviewButtons(mailbox);
   const { site } = request;
   const since = Math.max(request.since, Date.parse(run.startedAt));
@@ -120,13 +138,20 @@ export function MailReview({ mailbox, fetchMail }: Props) {
       r?.itemId === itemId &&
       r?.scope === scope &&
       vaultStore.getSnapshot().items.includes(item) &&
-      fragment === location.hash &&
-      !!reviewRequest(fragment, Date.now())
+      mounted.current &&
+      (device
+        ? Date.now() >= device.since &&
+          Date.now() - device.since <= 120000 &&
+          document.visibilityState === "visible"
+        : fragment === location.hash && !!reviewRequest(fragment, Date.now()))
     );
   };
   async function read() {
     if (!item || busy) return;
-    if (!active()) return setFragment("");
+    if (!active())
+      return device
+        ? setStatus("Visit the site again or check your inbox.")
+        : setFragment("");
     const connection = connectionOf(item);
     if (!connection) return setStatus("Check the saved mail server and login.");
     setBusy(true);
@@ -193,4 +218,19 @@ function reviewButtons(mailbox: ResetMailbox) {
         />
       ),
   );
+}
+
+export function ConnectedReview({
+  device,
+  fetchMail,
+}: {
+  device: DeviceRequest;
+  fetchMail: MailFetch;
+}) {
+  const mailbox = resetMailboxes(vaultStore.getSnapshot().items).find(
+    (entry) => entry.id === device.mailboxId,
+  );
+  return mailbox ? (
+    <MailReview mailbox={mailbox} device={device} fetchMail={fetchMail} />
+  ) : null;
 }
