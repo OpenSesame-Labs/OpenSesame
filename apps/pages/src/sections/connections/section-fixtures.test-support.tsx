@@ -84,35 +84,16 @@ export const CONNECTIONS_CATALOG: Provider[] = (() => {
   };
 
   const plainProvider: Provider = {
-    id: "plain",
-    displayName: "Plain storage",
+    ...backendProvider("plain", "Plain storage", "https://example.com/docs"),
     category: "local_storage",
-    docsUrl: "https://example.com/docs",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
     autoConfigurable: true,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
   };
 
   const vaultwardenProvider: Provider = {
-    id: "vaultwarden",
-    displayName: "Vaultwarden",
+    ...backendProvider("vaultwarden", "Vaultwarden", "https://example.com/vw"),
     category: "password_managers",
-    docsUrl: "https://example.com/vw",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
     configurationFields: [
       {
         name: "server_url",
@@ -125,17 +106,13 @@ export const CONNECTIONS_CATALOG: Provider[] = (() => {
   };
 
   const betterAuthProvider: Provider = {
-    id: "better-auth",
-    displayName: "Better Auth",
+    ...backendProvider(
+      "better-auth",
+      "Better Auth",
+      "https://better-auth.com/docs/plugins/api-key",
+    ),
     category: "identity",
-    docsUrl: "https://better-auth.com/docs/plugins/api-key",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
     egress: { scheme: "none", authorities: [], pathPrefixes: [] },
     operations: ["identity.configure"],
     configurationFields: [
