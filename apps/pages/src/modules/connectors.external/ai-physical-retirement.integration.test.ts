@@ -1,9 +1,17 @@
 /** @vitest-environment jsdom */
+
 import type { ServerResponse } from "node:http";
+import { aiCompletionSeams } from "@opensesame/app-core/lib/ai-connections/http.js";
+import { inferAiConnection } from "@opensesame/app-core/lib/ai-connections/inference.js";
+import { aiConnectionDraft } from "@opensesame/app-core/lib/ai-connections/presets.js";
 import {
   type CapturedAiRequest,
   aiHttpFixture,
 } from "@opensesame/app-core/lib/ai-connections/protocol.test-support.js";
+import {
+  performSavedAiInference,
+  saveAiConnection,
+} from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import { inferStabilityAi } from "@opensesame/app-core/lib/ai-connections/stability-inference.js";
 import { RASTER_FIXTURES } from "@opensesame/app-core/lib/ai-connections/stability-tls.test-support.js";
 import { captureAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
@@ -24,6 +32,7 @@ async function physical(
   base: string,
   reply: (request: CapturedAiRequest) => Reply,
 ) {
+  const observer = aiCompletionSeams.observe;
   const vault = await runtimeFixture();
   const origin = new URL(base).origin;
   let held: ServerResponse | undefined;
@@ -80,6 +89,7 @@ async function physical(
   const activation = createActivation(ctx, "connectors.external");
   bindAiConnectionRuntime(ctx, activation);
   onTestFinished(async () => {
+    aiCompletionSeams.observe = observer;
     held?.destroy();
     activation.dispose();
     await http.close();
@@ -115,6 +125,7 @@ async function physical(
     expect(signal.aborted).toBe(false);
   }
   return {
+    observer,
     activation,
     caller,
     abortHeld,
@@ -199,3 +210,88 @@ it.each(["wrong-mime", "oversized"] as const)(
     await fixture.expectClosed(false);
   },
 );
+const endpoint = "https://owned-ai.example/custom/v1";
+const answer = "Actual completed stream";
+const sse = `data: ${JSON.stringify({ choices: [{ delta: { content: answer } }] })}\n\ndata: [DONE]\n\n`;
+
+const draft = () => ({
+  ...aiConnectionDraft("byo-ai"),
+  baseUrl: endpoint,
+  model: "actual-model",
+  apiKey: "private-sse-retirement-key",
+});
+const input = {
+  model: "actual-model",
+  messages: [{ role: "user" as const, content: "Question" }],
+};
+const stream = { type: "text/event-stream", body: sse };
+async function savedStream(hold = false) {
+  const fixture = await physical(endpoint, (request) =>
+    JSON.parse(request.body).stream
+      ? { ...stream, hold }
+      : {
+          type: "application/json",
+          body: JSON.stringify({ choices: [{ message: { content: answer } }] }),
+        },
+  );
+  const { connectionId } = await saveAiConnection(draft());
+  const { signal } = fixture.caller;
+  function infer(chunk: (text: string) => void) {
+    return performSavedAiInference(
+      connectionId,
+      input,
+      { signal, assertCurrent: () => signal.throwIfAborted() },
+      chunk,
+    );
+  }
+  return { ...fixture, connectionId, infer };
+}
+
+it("retires physical forwarding after real saved SSE EOF without replacing its Response", async () => {
+  const fixture = await savedStream();
+  const chunks: string[] = [];
+  const result = await fixture.infer((text) => chunks.push(text));
+  expect(result.answer).toBe(answer);
+  expect(chunks).toEqual([answer]);
+  fixture.expectRetired();
+});
+
+it("cancels a real held SSE body on caller withdrawal even after DONE was received", async () => {
+  const fixture = await savedStream(true);
+  const firstText = deferred<void>();
+  await fixture.abortHeld(
+    fixture.infer(() => firstText.resolve()),
+    firstText.promise,
+  );
+});
+
+it("closes a held wrong-content-type response without relying on outer vault abort", async () => {
+  const fixture = await physical(endpoint, () => ({
+    type: "application/json",
+    body: sse,
+    hold: true,
+  }));
+  const transport = captureAiConnectionTransport();
+  const job = inferAiConnection(
+    draft(),
+    input,
+    transport,
+    () => transport.assertCurrent(),
+    () => {},
+  );
+  await expect(job).rejects.toThrow("invalid or incomplete");
+  await fixture.expectClosed(false);
+});
+
+it("keeps logical owner withdrawal authoritative after real SSE EOF retirement", async () => {
+  const { activation, observer, captured, connectionId } = await savedStream();
+  aiCompletionSeams.observe = (event) => {
+    observer?.(event);
+    if (event.phase === "body" && event.format === "sse") activation.dispose();
+  };
+  await expect(
+    performSavedAiInference(connectionId, input, undefined, () => {}),
+  ).rejects.toThrow();
+  expect(captured().response.bodyUsed).toBe(true);
+  expect(captured().signal.aborted).toBe(false);
+});
