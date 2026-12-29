@@ -15,7 +15,7 @@
  *   before it is attempted, and the browser would refuse it anyway for want of
  *   a grant.
  */
-import { isString } from "@opensesame/os-domain";
+import { isNumber, isString } from "@opensesame/os-domain";
 import { pfHandoff } from "./handoff";
 import { matchPattern, withinOrigin } from "./origin";
 import {
@@ -35,7 +35,15 @@ import {
   pfFormReader,
   pfStandard,
 } from "./standard-page";
-import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
+import {
+  type Injector,
+  type Tab,
+  delay,
+  injectorFor,
+  loaded,
+  press,
+  stillOf,
+} from "./tab";
 
 const LOAD_MS = 30_000;
 const SCRIPTING = "scripting" as const;
@@ -63,7 +71,10 @@ export function browserGrants(): Grants {
       }
     },
     async privateAllowed() {
-      return browser.extension.isAllowedIncognitoAccess();
+      return (
+        !!browser.windows?.create &&
+        browser.extension.isAllowedIncognitoAccess()
+      );
     },
   };
 }
@@ -101,6 +112,33 @@ async function privateWindow(url: string, origin: string): Promise<Tab | null> {
   }
 }
 
+async function waitForChange(
+  tabId: number,
+  origin: string,
+  inject: Injector["inject"],
+  from: number | null,
+): Promise<"ok" | "stop"> {
+  const until = Date.now() + 8000;
+  while (Date.now() < until) {
+    // Never repeat a credential write or click. Only repeat the
+    // observation when the old document is replaced during injection.
+    const current = await browser.tabs.get(tabId);
+    if (
+      !current.url ||
+      current.url === "about:blank" ||
+      current.status === "loading"
+    ) {
+      await delay(70);
+      continue;
+    }
+    if (!withinOrigin(current.url, origin)) return "stop";
+    if (await inject(pfChangeFinished, [origin, from], 0).catch(() => false))
+      return "ok";
+    await delay(70);
+  }
+  return "stop";
+}
+
 function pagesForTab(tab: Tab, origin: string): StepPages {
   const { tabId } = tab;
   const injector = injectorFor(tabId, origin);
@@ -109,27 +147,34 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     captureSupported: false,
     async standard(url, task, action) {
       await inject(pfFormReader, [], 0);
-      const result = action
-        ? await inject(pfStandard, [url, task, action], 0)
-        : await inject(pfStandard, [url, task], 0);
-      if (!result || isString(result) || Array.isArray(result)) return result;
-      if (action?.type !== "click" || task !== "change") return "stop";
-      const until = Date.now() + 8000;
-      while (Date.now() < until) {
-        // Never repeat a credential write or click. Only repeat the
-        // observation when the old document is replaced during injection.
-        if (!(await onOrigin())) return "stop";
-        if (
-          await inject(
-            pfChangeFinished,
-            [origin, result.navigationFrom],
-            0,
-          ).catch(() => false)
-        )
-          return "ok";
-        await delay(70);
+      if (action?.type !== "click" || task !== "change") {
+        const result = action
+          ? await inject(pfStandard, [url, task, action], 0)
+          : await inject(pfStandard, [url, task], 0);
+        return result && !isString(result) && !Array.isArray(result)
+          ? "stop"
+          : result;
       }
-      return "stop";
+      // A document can disappear before Firefox delivers the isolated-world
+      // click result. Capture its identity first, then dispatch exactly once.
+      const before = await inject(
+        (expected: string) =>
+          document.URL === expected && window === top
+            ? performance.timeOrigin
+            : null,
+        [url],
+        0,
+      );
+      if (!isNumber(before)) return "stop";
+      const result = await inject(pfStandard, [url, task, action], 0).catch(
+        () => undefined,
+      );
+      if (result != null && (isString(result) || Array.isArray(result)))
+        return "stop";
+      // No receipt requires a *new* document. Never interpret an explicit
+      // refusal as a lost receipt, or a missing receipt as an AJAX success.
+      const from = result == null ? before : result.navigationFrom;
+      return waitForChange(tabId, origin, inject, from);
     },
     handoff: () => inject(pfHandoff, [origin], 0),
     async focusForUser() {
@@ -176,7 +221,11 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     capture: (maskSelectors) => stillOf(tabId, injector, maskSelectors),
     async fresh(url) {
       if (!withinOrigin(url, origin)) return null;
-      if (!(await browser.extension.isAllowedIncognitoAccess())) return null;
+      if (
+        !browser.windows?.create ||
+        !(await browser.extension.isAllowedIncognitoAccess())
+      )
+        return null;
       // Chromium shares the cookie jar across private windows.
       if ((await browser.windows.getAll()).some((w) => w.incognito))
         return null;

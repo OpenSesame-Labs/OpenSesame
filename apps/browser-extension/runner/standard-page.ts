@@ -29,31 +29,24 @@ type FormReader = (
   | "wait"
   | "stop";
 
-declare global {
-  interface Window {
-    /** Set by `pfFormReader`, in the extension's isolated world only. */
-    opensesameForm?: FormReader;
-  }
-}
-
 /** Inject before every `pfStandard`: a page without it is not read or changed. */
 export function pfFormReader(): void {
   const onlyForm = (url: string) => {
+    const native = HTMLFormElement.prototype;
     const [form, second] = Array.from(document.forms).filter((form) =>
       Array.from(form.elements).some(
         (el) => el instanceof HTMLInputElement && el.type === "password",
       ),
     );
     if (!form) return "wait";
-    return !second &&
+    return form instanceof HTMLFormElement &&
+      !second &&
       form.method === "post" &&
       !form.target &&
       // Named controls can shadow form.action. Read the browser's resolved
       // destination directly, including any document base URL.
-      Object.getOwnPropertyDescriptor(
-        HTMLFormElement.prototype,
-        "action",
-      )?.get?.call(form) === url &&
+      Object.getOwnPropertyDescriptor(native, "action")?.get?.call(form) ===
+        url &&
       !document.body.innerText.match(
         /\b(captcha|passkey|one.time code|verification code)\b/i,
       )
@@ -113,19 +106,17 @@ export function pfFormReader(): void {
       disabled: field.matches(':disabled,[aria-disabled="true"]'),
     };
   };
-  window.opensesameForm = (url, task) => {
+  const reader: FormReader = (url, task) => {
     if (document.URL !== url || window.top !== window) return "stop";
     const form = onlyForm(url);
     if (!(form instanceof HTMLFormElement)) return form;
     const nodes: Control[] = [];
     const fields: StandardField[] = [];
     for (const field of Array.from(form.elements)) {
-      if (field.matches("fieldset,input[type=hidden]")) continue;
-      if (
-        !(field instanceof HTMLInputElement) &&
-        !(field instanceof HTMLButtonElement)
-      )
-        return "stop";
+      if (field instanceof HTMLFieldSetElement) continue;
+      const input = field instanceof HTMLInputElement;
+      if (input && field.type === "hidden") continue;
+      if (!input && !(field instanceof HTMLButtonElement)) return "stop";
       const label = labelOf(field);
       if (!known(form, field, label)) return "stop";
       const helper = /^(?:help|show password|hide password)$/i.test(label);
@@ -136,6 +127,7 @@ export function pfFormReader(): void {
     }
     return { form, nodes, fields };
   };
+  Reflect.set(document, Symbol.for("opensesame.formReader"), reader);
 }
 
 export function pfStandard(
@@ -143,9 +135,10 @@ export function pfStandard(
   task: FormTask,
   action?: FormAction,
 ): Observation | ChangeReceipt {
-  // The document can be replaced after the reader is injected. Nothing has been
-  // read or pressed then, so the caller may look again.
-  const read = window.opensesameForm?.(url, task) ?? "wait";
+  // A replacement document has no isolated reader.
+  const key = Symbol.for("opensesame.formReader");
+  const host: Document & { [key]?: FormReader } = document;
+  const read = host[key]?.(url, task) ?? "wait";
   if (read === "stop" || read === "wait") return read;
   const { form, nodes, fields } = read;
   const inputs = fields.filter((f) => f.kind !== "button");
@@ -215,9 +208,7 @@ export function pfStandard(
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return el.value === value ? "ok" : "stop";
   };
-  // Use the rendered layout in the same isolated document as the write.
-  // An overlay or a clipped control is a reason to stop. No screenshot or
-  // pixels from another tab ever leave the page.
+  // Reject overlays or clipping in this document without capturing pixels.
   const reachable = (el: Control) => {
     el.scrollIntoView({
       block: "nearest",
