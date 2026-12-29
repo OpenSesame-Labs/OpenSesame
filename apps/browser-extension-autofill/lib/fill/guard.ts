@@ -9,8 +9,7 @@
  *   popup's fill key — and is seconds old, never a page load or navigation;
  * - this is the top frame, and its origin is exactly the one the background
  *   resolved from the tab;
- * - the focused element is a login field (a current password, or a
- *   username), and no passkey is offered for it — passkeys first;
+ * - the focused element is a supported field, and no passkey is offered for it — passkeys first;
  * - that field is really there for a person to see: enabled, non-zero size,
  *   not `visibility: hidden`, not faded out through its own or an
  *   ancestor's opacity, inside the viewport, and the topmost element at its
@@ -18,6 +17,8 @@
  *   primitives (Tóth, DEF CON 33, 2025): an invisible or covered field that
  *   a person's gesture fills without their knowing.
  */
+
+import type { ValueRequest } from "./wire";
 
 /** The only gestures that may start a fill: both are outside the page. */
 export const TRIGGERS = ["command", "popup"] as const;
@@ -29,8 +30,8 @@ export const GESTURE_WINDOW_MS = 10_000;
 /** A field fainter than this is treated as hidden. */
 export const MIN_OPACITY = 0.5;
 
-export type FieldKind = "password" | "username" | "new_password" | "other";
-export type FillField = "password" | "username";
+export type FillField = ValueRequest["field"];
+export type FieldKind = FillField | "new_password" | "other";
 
 export interface Rect {
   readonly left: number;
@@ -148,7 +149,7 @@ export function decideFill(arm: Arm, page: PageFacts, now: number): Decision {
   if (early) return refuse(early);
   const field = page.field;
   if (!field) return refuse("no_focused_field");
-  if (field.kind !== "password" && field.kind !== "username") {
+  if (field.kind === "other" || field.kind === "new_password") {
     return refuse("not_a_login_field");
   }
   if (page.passkeyOffered) return refuse("passkey_offered");

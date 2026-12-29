@@ -172,12 +172,12 @@ describe("the background fill flow", () => {
 
   it("reports status with a passkey probe and no value", async () => {
     const h = harness();
-    h.guard = (message) => ({ passkey: message.mode === "probe" });
+    h.probe = { passkey: true };
     const service = createFillService(h.ports);
     expect(await service.handle(ask({ op: "status" }), popup)).toEqual({
       origin: "https://example.com",
       enabled: true,
-      references: ["Web/example.com"],
+      references: [],
       passkey: true,
     });
     expect(service.ledger.size).toBe(0);
@@ -193,4 +193,24 @@ describe("the background fill flow", () => {
     expect(status.error).toBe("not_paired");
     expect(status.references).toEqual([]);
   });
+});
+
+it("filters the popup by focused field and refuses a different field after selection", async () => {
+  const h = harness({
+    match: async (_origin, field) =>
+      field === "cc_number" ? ["Card"] : ["Login"],
+  });
+  h.probe = { field: "cc_number" };
+  const service = createFillService(h.ports);
+  expect((await service.status()).references).toEqual(["Card"]);
+  h.guard = async (message) => {
+    const reply = await service.handle(
+      ask({ op: "value", nonce: message.nonce, field: "password" }),
+      guardSender(),
+    );
+    expect(reply).toEqual({ refusal: "focus_moved" });
+    return { outcome: "focus_moved" };
+  };
+  expect(await service.trigger("command")).toEqual({ outcome: "focus_moved" });
+  expect(h.daemonCalls).toEqual([]);
 });

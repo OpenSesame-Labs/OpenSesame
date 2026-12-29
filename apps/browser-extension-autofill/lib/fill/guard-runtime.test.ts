@@ -183,3 +183,28 @@ describe("who may arm the guard", () => {
     expect(armMessage.safeParse(arm()).success).toBe(true);
   });
 });
+
+describe("field-specific suggestions", () => {
+  it.each([
+    ["cc-number", "text", "cc_number", "4111111111111111", "4111111111111111"],
+    ["cc-name", "text", "cc_name", "Example", "Example"],
+    ["cc-exp", "month", "cc_exp", "07/2033", "2033-07"],
+    ["cc-exp-month", "tel", "cc_exp_month", "07", "07"],
+    ["cc-exp-year", "text", "cc_exp_year", "2033", "2033"],
+    ["cc-csc", "password", "cc_csc", "123", "123"],
+    ["one-time-code", "text", "one_time_code", "012345", "012345"],
+  ])("offers and fills only %s", async (hint, type, kind, value, expected) => {
+    const input = field();
+    input.type = type;
+    input.setAttribute("autocomplete", hint);
+    const { port, sent } = runtime(() => ({ value }));
+    expect(await answerArm(window, port, arm({ mode: "probe" }))).toEqual({
+      passkey: false,
+      field: kind,
+    });
+    expect(sent).toEqual([]);
+    expect(await answerArm(window, port, arm())).toEqual({ outcome: "filled" });
+    expect(sent[0]?.field).toBe(kind);
+    expect(input.value).toBe(expected);
+  });
+});

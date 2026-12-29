@@ -50,8 +50,8 @@ describe("a field a person could not see or aim at (DOM-based extension clickjac
       const since = served(session);
       const page = await openLogin(session, path, { focus: "#pass" });
       const popup = await openPopup(session, page);
-      assert.equal(await mark(popup), WORDS.ready, "the popup cannot tell");
-      assert.deepEqual(await pressFill(popup), { outcome });
+      assert.equal(await mark(popup), WORDS.hidden);
+      assert.deepEqual(await sendFill(popup), { outcome });
       assert.equal(await mark(popup), WORDS.hidden);
       await assertUntouched(session, page, "#pass", since);
       await popup.close();
@@ -130,7 +130,7 @@ describe("a field that is not the page's own", () => {
       const frame = await frameOf(page, "inner");
       await frame.locator("#pass").focus();
       const popup = await openPopup(session, page);
-      assert.deepEqual(await pressFill(popup), { outcome: "no_focused_field" });
+      assert.deepEqual(await sendFill(popup), { outcome: "no_focused_field" });
       assert.equal(await frame.locator("#pass").inputValue(), "");
       assert.equal(served(session), since);
       assert.deepEqual(await pageSees(page, session.secret), []);

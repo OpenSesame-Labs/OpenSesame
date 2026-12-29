@@ -1,6 +1,6 @@
 # @opensesame/browser-extension-autofill
 
-The **optional** companion extension that fills a focused login field by
+The **optional** companion extension that fills a focused login, card or one-time code field by
 reference ([ADR 0150 §6.4](../../docs/adr/0150-surrogate-credentials-at-the-last-hop.md)).
 It is the `browser-autofill` plugin in
 [`spec/plugins/catalog.json`](../../spec/plugins/catalog.json) (§7): never part
@@ -16,12 +16,18 @@ person who does not want autofill carries none of this code.
 | **Manifest** | `storage`, `scripting`, `activeTab`, one keyboard command. **No `content_scripts`. No `host_permissions`** — every host, the daemon's loopback included, is an `optional_host_permissions` entry. |
 | **Switching a site on** | The popup's site switch asks the browser for exactly the site in view (and the daemon's loopback host) on the person's own click. Only then is the guard registered for that host with `scripting.registerContentScripts`, top frame only. Switching off unregisters it and gives the grant back. A grant taken back in the browser's settings switches the site off here too. |
 | **Starting a fill** | Only a gesture on extension-owned UI: the popup's fill key or the keyboard command (`Alt+Shift+O`). Never an overlay in the page, never on load. |
-| **The guard** (`entrypoints/fill-guard.ts`, `lib/fill/guard.ts`) | Pure decision over facts it reads: top frame only; `location.origin` exactly the origin the background read from the tab; a focused username or current-password field that is enabled, non-zero in size, `visibility: visible`, not faded out through any ancestor, inside the viewport, and the element `elementFromPoint` finds at its own centre (the DOM-based extension clickjacking case, Tóth, DEF CON 33). Passkeys first: a field or form offering `autocomplete="webauthn"` gets no password (the search is the field's form, else the outermost shadow host it sits under, else its document, and it enters every shadow root below that scope, so a passkey field in a web component counts beside a form or a form-less light-DOM field; a field under a different top-level host is not beside it; a slotted field is faded by the wrappers it is slotted into, and one whose slot assignment cannot be observed — a light-DOM child of a host with a closed root, found through `browser.dom.openOrClosedShadowRoot`, and for a custom element that exposes no open root where that API is absent — is refused as `covered`, because the wrappers that fade or cover it are out of sight), and the popup says a passkey is available. It checks again after the round trip before writing. |
+| **The guard** (`entrypoints/fill-guard.ts`, `lib/fill/guard.ts`) | Pure decision over facts it reads: top frame only; `location.origin` exactly the origin the background read from the tab; a focused, compatible field that is enabled, non-zero in size, `visibility: visible`, not faded out through any ancestor, inside the viewport, and the element `elementFromPoint` finds at its own centre (the DOM-based extension clickjacking case, Tóth, DEF CON 33). Passkeys first: a field or form offering `autocomplete="webauthn"` gets no password (the search is the field's form, else the outermost shadow host it sits under, else its document, and it enters every shadow root below that scope, so a passkey field in a web component counts beside a form or a form-less light-DOM field; a field under a different top-level host is not beside it; a slotted field is faded by the wrappers it is slotted into, and one whose slot assignment cannot be observed — a light-DOM child of a host with a closed root, found through `browser.dom.openOrClosedShadowRoot`, and for a custom element that exposes no open root where that API is absent — is refused as `covered`, because the wrappers that fade or cover it are out of sight), and the popup says a passkey is available. It checks again after the round trip before writing. |
 | **The background** (`lib/fill/service.ts`, `lib/fill/admit.ts`) | Arms one single-use nonce per gesture and re-checks what the browser — not the page — says about the sender: this extension, `frameId === 0`, the armed tab, the exact armed origin, and the site still switched on. |
-| **The value** | Asked of the daemon (`POST /v1/fill`) for one field of one entry, and only when that entry declares exactly this origin. It appears only in the single background → guard reply; it is never logged, stored, cached or shown to the popup. |
+| **The value** | Asked of the daemon (`POST /v1/fill`) for one field of one entry, and only when its site rule matches and the operator approves that exact origin, entry and field. It appears only in the single background → guard reply; it is never logged, stored, cached or shown to the popup. |
 
 Residual, stated in the ADR: page JavaScript can read a value after it is
 filled. An extension cannot close that; passkeys can.
+
+## Site matching
+
+Existing accounts without a website match every enabled site immediately. Saving an account without a website records `*` as a wildcard. To limit suggestions, enter a hostname such as `example.com` or a pattern such as `*.example.com`. Wildcards match the whole hostname regardless of scheme or port. Plain URLs require the exact origin. Select **never** to opt out.
+
+The popup lists entries compatible with the focused field. A password field accepts logins and standalone passwords. A field marked `one-time-code` accepts a current TOTP code from an account or authenticator. The seed stays in the daemon. Card inputs use `cc-name`, `cc-number`, `cc-exp`, `cc-exp-month`, `cc-exp-year` and `cc-csc`. Unscoped cards and standalone credentials are available on enabled sites only for their corresponding fields. The operator approves the exact site, reference and field for each fill.
 
 ## The daemon side
 
@@ -59,7 +65,7 @@ computer. Setup and approvals currently require terminal commands.
    approval for Chrome. Check that the code on your computer matches the
    one in the extension before approving. Keep this code out of the vault's
    plugin field. Pair again after restarting Chrome.
-5. **Fill a login.** Click the username or password field and press
+5. **Fill a login.** Click the login, card or one-time code field and press
    `Alt+Shift+O`. If asked, approve just the requested field on this
    computer and retry. Each fill needs its own approval.
 
@@ -107,7 +113,7 @@ sha256sum apps/browser-extension-autofill/.output/browser-autofill-0.1.0-chrome.
    the daemon rejects all legacy version-1 pairings, so approve a fresh code.
 
 4. Reopen the popup after pairing. Once the entry list is approved, focus
-   the username or password field and press the fill key or `Alt+Shift+O`.
+   the login, card or one-time code field and press the fill key or `Alt+Shift+O`.
 
    Pairing alone authorizes no fills. When approval is requested, run
    `opensesame daemon fill requests` on this computer, review the extension,
