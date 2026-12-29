@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   createCipheriv,
   createDecipheriv,
@@ -6,15 +5,14 @@ import {
   randomBytes,
 } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { expect } from "vitest";
 import { z } from "zod";
 import { kvFlush, kvForgetAll } from "../kv.js";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
@@ -116,35 +114,6 @@ export function initialStore(revision = 1): EncryptedRemoteStore {
         secret: "",
       },
     ],
-  };
-}
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "encrypted-remote-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
   };
 }
 
@@ -277,7 +246,7 @@ async function receive(
 }
 export async function encryptedRemoteFixture(seal?: () => Promise<void>) {
   const local = await runtimeFixture(seal);
-  const tls = certificate();
+  const tls = loopbackCertificate("encrypted-remote-");
   const entered = deferred<void>();
   const release = deferred<void>();
   const requests: Exchange[] = [];
