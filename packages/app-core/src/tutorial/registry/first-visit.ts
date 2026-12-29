@@ -208,6 +208,27 @@ export function firstVisitCandidates(
   return [...authoredTours(route), ...scopedTours(route)];
 }
 
+/** The candidates a vault screen may speak with; other screens keep them all. */
+function vaultFirst(
+  route: GuideRouteId,
+  candidates: readonly GuideGoalId[],
+  options: LibraryOptions,
+): readonly GuideGoalId[] {
+  const list = route === "/vault" || route === "/vault/list";
+  if (!list && route !== "/vault/item") return candidates;
+  // While account support loads, a lock tour would consume the empty
+  // vault's first visit before the password walkthrough becomes available.
+  const empty = list && options.holds?.("vault.empty");
+  // An empty or restricted vault must not fall through to a keyboard,
+  // integration or shell tour when its password guide is unavailable.
+  const basics = TUTORIAL_AREAS.find((area) => area.id === "passwords");
+  return candidates.filter(
+    (id) =>
+      (!empty || id === "vault.item.first") &&
+      (!basics || basics.goals.includes(id)),
+  );
+}
+
 /**
  * The walkthrough to offer on arriving at `route`, or null.
  *
@@ -224,20 +245,7 @@ export function firstVisitTour(
 ): Tutorial | null {
   const candidates = firstVisitCandidates(route);
   if (candidates.some((id) => answered.has(id))) return null;
-  // An empty or restricted vault must not fall through to a keyboard,
-  // integration or shell tour when its password guide is unavailable.
-  const basics =
-    route === "/vault" || route === "/vault/list" || route === "/vault/item"
-      ? TUTORIAL_AREAS.find((area) => area.id === "passwords")
-      : undefined;
-  // While account support loads, a lock tour would consume the empty
-  // vault's first visit before the password walkthrough becomes available.
-  const emptyVault =
-    (route === "/vault" || route === "/vault/list") &&
-    options.holds?.("vault.empty");
-  for (const id of candidates) {
-    if (emptyVault && id !== "vault.item.first") continue;
-    if (basics && !basics.goals.includes(id)) continue;
+  for (const id of vaultFirst(route, candidates, options)) {
     const goal = guideGoal(id);
     if (goal === null) continue;
     if (!tutorialStartsFrom(goal, route)) continue;
