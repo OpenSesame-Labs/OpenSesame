@@ -145,7 +145,7 @@ export async function routeKey(start: string, goal: string) {
 
 // The local control model was trained on small forms. Score each link
 // separately as well, so extra navigation chrome cannot break a tie.
-function localChoice(links: Choice[]) {
+export function localChoice(links: Choice[]) {
   const controls = links.map(({ label }) => ({ kind: "link", label }));
   const board = decide("login", controls);
   const candidates = controls.flatMap((control, i) =>
