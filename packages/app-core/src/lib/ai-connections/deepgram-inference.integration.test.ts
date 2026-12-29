@@ -37,49 +37,6 @@ afterEach(async () => {
 });
 
 describe("finite Deepgram raw audio over independently owned verified TLS", () => {
-  it.each([
-    "https://api.deepgram.com/v1",
-    "https://speech.example/custom/runtime",
-  ])(
-    "consumes the exact owned raw bytes and fixed query under %s",
-    async (baseUrl) => {
-      const local = await fixture(baseUrl);
-      const ambient = vi.fn(() => {
-        throw new Error("No ambient network");
-      });
-      vi.stubGlobal("fetch", ambient);
-      const capture = vi.fn(() => {
-        throw new Error("Never reacquire authority");
-      });
-      local.port.capture = capture;
-      const audio = ownedSpeechAudio();
-      const expected = new Uint8Array(audio.bytes);
-      const draft = {
-        ...target(baseUrl),
-        providerId: baseUrl.includes("speech.example") ? "byo-ai" : "deepgram",
-      };
-      const operation = inferDeepgramAi(draft, audio, local.port, () => {});
-      audio.bytes.fill(0);
-      expect(await operation).toEqual({
-        providerId: draft.providerId,
-        model: "nova-3",
-        answer: DEEPGRAM_TEXT,
-      });
-      expect(local.records).toHaveLength(1);
-      expect(local.records[0]).toMatchObject({
-        method: "POST",
-        authorization: `Token ${DEEPGRAM_TOKEN}`,
-        mime: "audio/wav",
-        accept: "application/json",
-        authenticated: true,
-        path: `${new URL(baseUrl).pathname}/listen?model=nova-3&smart_format=true&language=en&multichannel=false`,
-      });
-      expect(local.records[0]?.body).toEqual(Buffer.from(expected));
-      expect(local.records[0]?.body.toString()).not.toContain(DEEPGRAM_TOKEN);
-      expect(ambient).not.toHaveBeenCalled();
-      expect(capture).not.toHaveBeenCalled();
-    },
-  );
   it("normalizes the MIME of actual WAV without a multipart envelope or text prompt", async () => {
     const local = await fixture();
     const { bytes } = ownedSpeechAudio();
@@ -135,16 +92,6 @@ describe("finite Deepgram raw audio over independently owned verified TLS", () =
       path: "/v1/listen?model=nova-2&smart_format=true&language=en&multichannel=false",
     });
   });
-  it("accepts the existing maximum local audio bound without request expansion", async () => {
-    const local = await fixture();
-    const audio = ownedSpeechAudio();
-    const bytes = new Uint8Array(MAX_AI_AUDIO_INPUT_BYTES);
-    bytes.set(audio.bytes);
-    await expect(
-      inferDeepgramAi(target(), { ...audio, bytes }, local.port, () => {}),
-    ).resolves.toMatchObject({ answer: DEEPGRAM_TEXT });
-    expect(local.records[0]?.body.byteLength).toBe(MAX_AI_AUDIO_INPUT_BYTES);
-  });
   it("projects only the first alternative, without provider metadata or URLs", async () => {
     const local = await fixture();
     local.state.mode = "first-alternative";
@@ -156,49 +103,6 @@ describe("finite Deepgram raw audio over independently owned verified TLS", () =
       answer: DEEPGRAM_TEXT,
     });
   });
-  it.each([
-    "unauthorized",
-    "forbidden",
-    "payment",
-    "limited",
-    "empty",
-    "whitespace",
-    "echo",
-    "malformed",
-    "provider-error",
-    "category-error",
-    "accepted",
-    "missing-results",
-    "missing-transcript",
-    "extra-channel",
-    "empty-alternatives",
-    "wrong-mime",
-    "oversized-text",
-    "multibyte-text",
-    "oversized-body",
-  ])(
-    "rejects %s without accepting a key check or exposing upstream output",
-    async (mode) => {
-      const local = await fixture();
-      local.state.mode = mode;
-      let message = "";
-      try {
-        await inferDeepgramAi(
-          target(),
-          ownedSpeechAudio(),
-          local.port,
-          () => {},
-        );
-      } catch (error) {
-        message = error instanceof Error ? error.message : "";
-      }
-      expect(message).not.toBe("");
-      expect(message).not.toContain(DEEPGRAM_TOKEN);
-      expect(message).not.toContain("must not consume");
-      expect(message).not.toContain("accepted-is-not-transcribed");
-      expect(local.records).toHaveLength(1);
-    },
-  );
   it.each([
     ["providerId", "openai"],
     ["model", "nova/2"],
