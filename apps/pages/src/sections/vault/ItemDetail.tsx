@@ -19,6 +19,7 @@ import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
 import { ItemTools } from "./ItemTools.js";
+import { displayItemName } from "./item-name.js";
 import { updateItemSecret } from "./item-secret-update.js";
 import { RotationPanel } from "./RotationPanel.js";
 import { useItemSharing } from "./use-shared-items.js";
@@ -98,7 +99,7 @@ export function ItemDetail() {
           <IconChevronLeft size={17} />
         </UpLink>
         <div className="detail__heading">
-          <h1>{item.name || "Untitled"}</h1>
+          <h1>{displayItemName(item) || "Untitled"}</h1>
           <div className="detail__meta">
             <span>{typeLabel(itemTypeId(item))}</span>
             {folder ? (

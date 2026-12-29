@@ -33,6 +33,18 @@ export type HarnessEnv = {
   elapse: (upToMs?: number) => void;
 };
 
+export const env: HarnessEnv = {
+  reloads: 0,
+  timers: [],
+  elapse(upToMs = Number.POSITIVE_INFINITY) {
+    for (const timer of [...env.timers]) {
+      if (!timer.live || timer.ms > upToMs) continue;
+      timer.live = false;
+      timer.run();
+    }
+  },
+};
+
 export class FakeStore implements CompositionStoreForWorker {
   private snapshot: CompositionSnapshotForWorker;
   private readonly listeners = new Set<() => void>();
