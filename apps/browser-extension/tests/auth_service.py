@@ -139,6 +139,9 @@ def run():
     with ExitStack() as stack:
         root = stack.enter_context(tempfile.TemporaryDirectory())
         port, inbox = start_mail(stack)
+        if case in (32, 33):
+            subprocess.run(["node", "tests/better-auth.mjs", str(port), inbox], check=True)
+            return
         setup(root, port, provider, engine, rest)
         from django.contrib.auth import get_user_model, user_logged_in
         from django.contrib.auth.decorators import login_required
