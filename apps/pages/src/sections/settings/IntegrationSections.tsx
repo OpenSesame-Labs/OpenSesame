@@ -12,11 +12,11 @@
  */
 
 import type { Integration } from "@opensesame/app-core/lib/capabilities/integrations.js";
+import { IntegrationGroup } from "@opensesame/integration-ui";
 import { useCallback } from "react";
 import { BackupFileSettings } from "../../components/BackupFile.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { AiLabs } from "./AiLabs.js";
-import { SectionHead } from "./CapabilitySwitch.js";
 import { ProviderTiles } from "./ProviderTiles.js";
 import { WithdrawnMark } from "./SectionMarks.js";
 import {
@@ -42,20 +42,13 @@ function IntegrationSection({ integration, first }: SectionProps) {
     },
     [ownHead, listHead, first],
   );
-  const id = `integration-${integration.id}`;
   return (
-    <section
-      className="conn-group capsection"
-      id={id}
-      aria-labelledby={`${id}-title`}
+    <IntegrationGroup
+      id={integration.id}
+      title={integration.title}
+      headRef={headRef}
+      mark={<WithdrawnMark backedBy={integration.backedBy} />}
     >
-      <SectionHead
-        id={`${id}-title`}
-        title={integration.title}
-        headRef={headRef}
-      >
-        <WithdrawnMark backedBy={integration.backedBy} />
-      </SectionHead>
       {integration.id === "backups" && <BackupFileSettings />}
       {integration.providerCategories.map((category) =>
         category === "ai_model_provider" ? (
@@ -74,7 +67,7 @@ function IntegrationSection({ integration, first }: SectionProps) {
           />
         ),
       )}
-    </section>
+    </IntegrationGroup>
   );
 }
 

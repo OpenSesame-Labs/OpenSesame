@@ -6,15 +6,12 @@ import {
 } from "@opensesame/app-core/lib/settings.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
 
-let runtime: typeof Runtime;
 const originalRemote = deviceIdentitySeams.remoteIdentityApi;
 
 describe("notifications.routing runtime", () => {
@@ -23,17 +20,15 @@ describe("notifications.routing runtime", () => {
     deviceIdentitySeams.remoteIdentityApi = originalRemote;
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("notifications.routing");
-  });
+  const getRuntime = testRuntimeImport(
+    "notifications.routing",
+    () => import("./runtime.js"),
+  );
 
   it("registers neither a category nor its walkthrough while no Identity API is named: the page would be one inbox row nobody can change, and the walkthrough navigates to it", async () => {
     deviceIdentitySeams.remoteIdentityApi = () => "";
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("settings-category")).toEqual([]);
     expect(t.entries("tutorial-target")).toEqual([]);
     expect(t.entries("tutorial-goal")).toEqual([]);
@@ -43,7 +38,7 @@ describe("notifications.routing runtime", () => {
 
   it("registers the Notifications settings category and its walkthrough once a service is named", async () => {
     deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "notifications.routing",
       kinds: [
         "settings-category",
@@ -59,7 +54,7 @@ describe("notifications.routing runtime", () => {
     let remote = "";
     deviceIdentitySeams.remoteIdentityApi = () => remote;
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("settings-category")).toHaveLength(0);
     remote = "https://id.example";
     saveSettings(loadSettings());
@@ -79,7 +74,7 @@ describe("notifications.routing runtime", () => {
     deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
     const fetcher = vi.spyOn(globalThis, "fetch");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [category] = t.entries("settings-category");
     expect(category?.id).toBe("notifications");
     expect(category?.label).toBe("Notifications");

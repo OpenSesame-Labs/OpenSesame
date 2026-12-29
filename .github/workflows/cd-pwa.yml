@@ -21,6 +21,7 @@ on:
       - "packages/contracts/**"
       - "packages/guide-lang/**"
       - "packages/guide-runtime/**"
+      - "packages/integration-ui/**"
       - "packages/log-scrub/**"
       - "packages/os-domain/**"
       - "packages/qr/**"

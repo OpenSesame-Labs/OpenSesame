@@ -5,24 +5,42 @@ import {
 } from "@opensesame/pages/server/json-boundary.mjs";
 import { command, configured, open } from "./storage.mjs";
 
+function windowFor({ minutes = "30", limit = "200" } = {}) {
+  if (
+    !["5", "15", "30"].includes(minutes) ||
+    !["25", "100", "200"].includes(limit)
+  )
+    return null;
+  return {
+    cutoff: Date.now() - Math.min(timelineLifetime, Number(minutes) * 60000),
+    limit: Number(limit),
+  };
+}
+
 // Deploy only to the separate Vercel Authentication project (protection: all).
 export default async function replays(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   const reply = (status, value) => res.status(status).json(value);
-  if (!configured()) return reply(503, { error: "Storage is not configured." });
+  if (!configured()) {
+    res.setHeader("X-Relay-Storage", "unconfigured");
+    return reply(503, { error: "Storage is not configured." });
+  }
   try {
     if (req.method === "GET") {
+      const selection = windowFor(req.query);
+      if (!selection) return reply(400, []);
+      const { cutoff, limit } = selection;
       const rows = (
         await command(
           "ZREVRANGEBYSCORE",
           "timelines",
           "+inf",
-          `(${Date.now() - timelineLifetime}`,
+          `(${cutoff}`,
           "WITHSCORES",
           "LIMIT",
           0,
-          200,
+          limit,
         )
       ).flat();
       const result = [];

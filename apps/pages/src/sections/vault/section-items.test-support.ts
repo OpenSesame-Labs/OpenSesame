@@ -6,7 +6,15 @@
  * module-size budget (ADR 0093).
  */
 
-import type { DropItem, NoteItem, SecretItem } from "@opensesame/vault-core";
+import {
+  type DropItem,
+  type NoteItem,
+  type SecretItem,
+  type VaultItem,
+  createTypedItem,
+  itemTypeRegistry,
+  newValues,
+} from "@opensesame/vault-core";
 
 export { makeAccount } from "./account.test-support.js";
 
@@ -63,5 +71,64 @@ export function makeDrop(overrides: Partial<DropItem> = {}): DropItem {
     bearerToken: "osc_clm_clm_1.secret",
     expiresAt: "2027-01-15T10:30:00.000Z",
     ...overrides,
+  };
+}
+
+export const BANK_LOCKER = JSON.stringify({
+  apiVersion: "opensesame.dev/v1alpha1",
+  kind: "VaultItemType",
+  metadata: {
+    id: "safe-deposit",
+    version: "1.0.0",
+    publisher: "https://community.test",
+  },
+  spec: {
+    title: "Safe deposit box",
+    plural: "Safe deposit boxes",
+    extension: ".box",
+    summary: "A box number, the branch that holds it, and the key code.",
+    categories: ["finance"],
+    sections: [
+      {
+        id: "box",
+        title: "Box",
+        fields: [
+          { id: "branch", type: "string", label: "Branch", required: true },
+          { id: "boxNumber", type: "string", label: "Box number" },
+          { id: "keyCode", type: "concealed", label: "Key code" },
+          { id: "aliases", type: "string", label: "Alias", multiple: true },
+          { id: "host", type: "host-port", label: "Endpoint" },
+        ],
+      },
+    ],
+    native: {
+      secret: "keyCode",
+      trailer: [
+        { key: "branch", field: "branch" },
+        { key: "box_number", field: "boxNumber" },
+      ],
+    },
+    cxf: { credential: "custom-fields" },
+    subtitle: ["branch", "boxNumber"],
+    search: ["branch"],
+  },
+});
+
+export function makeBoxItem(name = "Deposit box"): VaultItem {
+  const definition = itemTypeRegistry().get("safe-deposit");
+  if (definition === undefined)
+    throw new Error("safe-deposit is not installed");
+  return {
+    ...createTypedItem(
+      definition,
+      {
+        ...newValues(definition),
+        branch: "High Street",
+        boxNumber: "114",
+        keyCode: "8891",
+      },
+      name,
+    ),
+    id: "itm_box",
   };
 }

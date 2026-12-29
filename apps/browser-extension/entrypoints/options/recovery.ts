@@ -1,7 +1,8 @@
+import { browserGrants } from "../../runner/browser";
 import { drivable, withinOrigin } from "../../runner/origin";
 import { RunnerSettings } from "../../runner/settings";
 import type { SealedKv } from "../../runner/store";
-import { injectorFor, loaded } from "../../runner/tab";
+import { delay, injectorFor } from "../../runner/tab";
 import { grantCleanup } from "../../runner/temporary-grant";
 import type { RunnerVault } from "../../runner/vault";
 import { vaultMailPage, vaultSecurityPage } from "../../runner/vault-app";
@@ -9,7 +10,16 @@ import { vaultMailPage, vaultSecurityPage } from "../../runner/vault-app";
 // Isolated world. Only accept one unambiguous, same-page email POST.
 // No selectors from the service and no retry after submitting.
 function requestEmail(url: string, email: string) {
-  if (window !== top || location.href !== url) return false;
+  const blocked = () =>
+    window !== top ||
+    location.href !== url ||
+    document.querySelector(
+      "iframe,object,embed,[data-sitekey],[autocomplete~='one-time-code'],[autocomplete~='webauthn'],[role=dialog]",
+    ) !== null ||
+    /captcha|security check|verify (?:that )?you|robot check|human verification|challenge|verification code|one.time code|passkey|security key|two.factor|approve (?:this|the) sign.in/i.test(
+      document.body.innerText,
+    );
+  if (blocked()) return false;
   const forms = Array.from(document.forms).filter((f) =>
     Array.from(f.elements).some(
       (e) => e instanceof HTMLInputElement && e.type === "email",
@@ -79,15 +89,19 @@ async function requestAndWait(
 ) {
   const { id } = await browser.tabs.create({
     active: false,
-    url: "about:blank",
+    url: forgot,
   });
   if (id === undefined) throw Error("No tab");
   const since = Date.now();
   try {
+    const deadline = since + 10000;
+    while (Date.now() < deadline) {
+      const tab = await browser.tabs.get(id);
+      if (tab.status === "complete" && tab.url === forgot) break;
+      await delay(50);
+    }
     if (
-      !(await loaded(id, 10000, async () => {
-        await browser.tabs.update(id, { url: forgot });
-      })) ||
+      Date.now() >= deadline ||
       !(await injectorFor(id, origin).inject(requestEmail, [forgot, email], 0))
     )
       throw Error("Request stopped");
@@ -104,9 +118,20 @@ async function requestAndWait(
 }
 
 // The browser prompt needs a fresh click after asynchronous local checks.
+// Existing access still needs confirmation and may be withdrawn while the dialog is open.
+export async function recoveryAccess(
+  origin: string,
+  requestSite: (origin: string) => Promise<boolean>,
+) {
+  const grants = browserGrants();
+  return (await grants.has(origin))
+    ? () => grants.has(origin)
+    : () => requestSite(origin);
+}
+
 function confirmAccess(
   origin: string,
-  requestSite?: (site: string) => Promise<boolean>,
+  requestSite?: () => Promise<boolean>,
   email?: string,
 ) {
   const dialog = document.createElement("dialog");
@@ -139,7 +164,7 @@ function confirmAccess(
       cancel.disabled = true;
       dialog.oncancel = (event) => event.preventDefault();
       try {
-        requestSite(origin).then(resolve, reject);
+        requestSite().then(resolve, reject);
       } catch (error) {
         reject(error);
       }
@@ -212,7 +237,8 @@ export function bindRecovery(
         return say(checked.error ?? "Recovery unavailable.");
       const { app, entry, change } = checked;
       const cleanup = await grantCleanup(origin, new RunnerSettings(kv));
-      if (!(await confirmAccess(origin, requestSite)))
+      const consent = await recoveryAccess(origin, requestSite);
+      if (!(await confirmAccess(origin, consent)))
         return say("Site access declined.");
       release = cleanup;
       await requestAndWait(origin, forgot, entry.username, app, say);

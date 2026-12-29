@@ -12,6 +12,7 @@ export async function grantCleanup(origin: string, settings: RunnerSettings) {
     if (!before.origins?.includes(pattern))
       await browser.permissions.remove({ origins: [pattern] });
     if (before.permissions?.includes("scripting")) return;
+    if ((await settings.armed()).size || (await settings.active()).size) return;
     const remaining = await browser.permissions.getAll();
     if (!remaining.origins?.some((host) => host.startsWith("https://")))
       await browser.permissions.remove({ permissions: ["scripting"] });

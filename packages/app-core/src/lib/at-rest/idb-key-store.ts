@@ -12,9 +12,13 @@
  * sealed under a key the next document will not have.
  */
 
-import { type BoundaryValue, isJsonObject, asBufferSource } from "@opensesame/os-domain";
+import {
+  type BoundaryValue,
+  asBufferSource,
+  isJsonObject,
+} from "@opensesame/os-domain";
 import type { AtRestKeyPort } from "../../ports.js";
-import { openOwnedDatabase } from "../../ports.js";
+import { lockManager, openOwnedDatabase, originFiles } from "../../ports.js";
 import { haltedWriteError, storageWritesHalted } from "../storage-halt.js";
 import { AT_REST_DATABASE } from "../storage-ownership.js";
 import { AT_REST_KEY_BYTES } from "./cipher.js";
@@ -25,6 +29,12 @@ const STORE = "keys";
 const RECORD = "device";
 const WRAP_BINDING = new TextEncoder().encode("opensesame.at-rest.wrap.v1");
 
+// Only a fresh device may opt into indexed files. All previously issued
+// records keep using OPFS even if it temporarily disappears.
+const indexedDevices = new WeakSet<Uint8Array>();
+export function usesIndexedFiles(key: Uint8Array) {
+  return indexedDevices.has(key);
+}
 type KeyRecord = {
   id: typeof RECORD;
   wrappingKey: CryptoKey;
@@ -76,7 +86,14 @@ async function mint(): Promise<KeyRecord> {
     false,
     ["encrypt", "decrypt"],
   );
-  const dataKey = crypto.getRandomValues(new Uint8Array(AT_REST_KEY_BYTES));
+  // A trailing version byte inside the existing device seal selects indexed
+  // storage. The key itself is always exactly AT_REST_KEY_BYTES.
+  // No key has settled yet, so the host still answers for the browser's own files.
+  const indexed = !originFiles() && lockManager() !== undefined;
+  const dataKey = crypto.getRandomValues(
+    new Uint8Array(AT_REST_KEY_BYTES + Number(indexed)),
+  );
+  if (indexed) dataKey[AT_REST_KEY_BYTES] = 1;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const wrapped = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: WRAP_BINDING },
@@ -102,11 +119,21 @@ async function addOrRead(db: IDBDatabase, candidate: KeyRecord) {
 
 async function unwrap(record: KeyRecord): Promise<Uint8Array> {
   const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: asBufferSource(record.iv), additionalData: WRAP_BINDING },
+    {
+      name: "AES-GCM",
+      iv: asBufferSource(record.iv),
+      additionalData: WRAP_BINDING,
+    },
     record.wrappingKey,
     record.wrapped,
   );
-  return new Uint8Array(plain);
+  const data = new Uint8Array(plain);
+  if (data.length !== AT_REST_KEY_BYTES + 1 || data[AT_REST_KEY_BYTES] !== 1)
+    return data;
+  const key = data.slice(0, AT_REST_KEY_BYTES);
+  data.fill(0);
+  indexedDevices.add(key);
+  return key;
 }
 
 /**

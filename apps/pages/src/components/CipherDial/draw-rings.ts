@@ -48,10 +48,14 @@ export function paintDialStaticFrame(input: {
   ink: [number, number, number];
   ringCanvasRefs: Map<number, HTMLCanvasElement>;
   overlay: HTMLCanvasElement | null;
+  /** Only the animation hook may reuse pixels. Layout resets the bitmaps. */
+  reuseRings?: boolean;
 }): void {
   const { layout, rings, lit, ink, ringCanvasRefs, overlay } = input;
   const d = dialPixelRatio(layout.narrow);
   for (const q of rings) {
+    // Illumination belongs to the overlay. Keep the phone's static glyphs.
+    if (input.reuseRings && q.lastK === q.to) continue;
     const cv = ringCanvasRefs.get(q.i);
     const g = cv?.getContext("2d");
     if (g) paintRingLayer(g, layout, q, q.to, ink, d);

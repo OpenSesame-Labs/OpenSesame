@@ -63,8 +63,10 @@ def start_mail(stack):
     raise RuntimeError("Mailpit unavailable")
 
 
-def setup(root, port, provider, engine):
+def setup(root, port, provider, engine, rest):
     apps = ["django.contrib." + name for name in ("auth", "contenttypes", "sessions", "messages")]
+    if rest:
+        apps.extend(["rest_framework", "django_rest_passwordreset"])
     middleware = [
         "django.contrib.sessions.middleware.SessionMiddleware",
         "django.middleware.csrf.CsrfViewMiddleware",
@@ -129,14 +131,18 @@ class Quiet(WSGIRequestHandler):
 def run():
     global urlpatterns
     case = int(sys.argv[1])
-    provider = case % 2 == 1
+    rest = case in (30, 31)
+    provider = not rest and case % 2 == 1
     engine = ("db", "signed_cookies", "cached_db")[case // 2 % 3]
     if case >= 20:
         engine = ("file", "cache")[case // 2 % 2]
     with ExitStack() as stack:
         root = stack.enter_context(tempfile.TemporaryDirectory())
         port, inbox = start_mail(stack)
-        setup(root, port, provider, engine)
+        if case in (32, 33):
+            subprocess.run(["node", "tests/better-auth.mjs", str(port), inbox], check=True)
+            return
+        setup(root, port, provider, engine, rest)
         from django.contrib.auth import get_user_model, user_logged_in
         from django.contrib.auth.decorators import login_required
         from django.contrib.auth.forms import AuthenticationForm
@@ -169,6 +175,56 @@ def run():
         else:
             urlpatterns += [path("members/login/", LoginView.as_view(authentication_form=Login)),
                             path("members/", include("django.contrib.auth.urls"))]
+        if rest:
+            from django.core.mail import send_mail
+            from django.dispatch import receiver
+            from django.shortcuts import redirect
+            from django.middleware.csrf import get_token
+            from django.utils.html import format_html
+            from django_rest_passwordreset.views import ResetPasswordRequestToken, ResetPasswordConfirm
+            from django_rest_passwordreset.signals import reset_password_token_created
+            from django_rest_passwordreset.serializers import ResetTokenSerializer
+
+            @receiver(reset_password_token_created, weak=False)
+            def deliver(sender, reset_password_token, **kwargs):
+                send_mail("Password reset", origin + "/tickets/" + reset_password_token.key,
+                          "support@example.test", [reset_password_token.user.email])
+
+            def request_page(request):
+                if request.method == "POST":
+                    return ResetPasswordRequestToken.as_view()(request)
+                return HttpResponse(format_html(
+                    '<form method=post><input type=hidden name=csrfmiddlewaretoken value="{}">'
+                    '<label>Email<input type=email name=email></label>'
+                    '<button>Send reset link</button></form>', get_token(request)))
+
+            def redeem(request, ticket):
+                from django.http import Http404
+                try:
+                    if not ResetTokenSerializer(data={"token": ticket}).is_valid():
+                        return HttpResponse("Invalid link")
+                except Http404:
+                    return HttpResponse("Invalid link")
+                request.session["reset"] = ticket
+                return redirect("/new-password")
+
+            def confirm(request):
+                ticket = request.session.get("reset")
+                if not ticket:
+                    return HttpResponse("Invalid link")
+                if request.method == "POST":
+                    if request.POST["confirm"] != request.POST["password"] or request.POST["token"] != ticket:
+                        return HttpResponse("Rejected", status=400)
+                    return ResetPasswordConfirm.as_view()(request)
+                return HttpResponse(format_html(
+                    '<form method=post><input type=hidden name=csrfmiddlewaretoken value="{}">'
+                    '<input type=hidden name=token value="{}">'
+                    '<label>New password<input type=password name=password autocomplete=new-password></label>'
+                    '<label>Confirm new password<input type=password name=confirm autocomplete=new-password></label>'
+                    '<button>Save password</button></form>', get_token(request), ticket))
+
+            urlpatterns += [path("request", request_page), path("tickets/<str:ticket>", redeem),
+                            path("new-password", confirm)]
         call_command("migrate", interactive=False, verbosity=0)
         user = get_user_model().objects.create_user(
             username=EMAIL, email=EMAIL, password=sys.stdin.readline().strip())
@@ -183,6 +239,8 @@ def run():
                 "uidb64": urlsafe_base64_encode(str(user.pk).encode()), "token": "set-password"})
         login = reverse("account_login" if provider else "login")
         forgot = reverse("account_reset_password" if provider else "password_reset")
+        if rest:
+            forgot, change = "/request", "/new-password"
         original = user.password
 
         def logged_in(sender, user, request, **kwargs):
@@ -215,7 +273,7 @@ def run():
             origin = f"http://{HOST}:{server.server_port}"
             emit(origin=origin, inbox=inbox, forgot=origin + forgot,
                  standard=dict(change=origin + change, login=origin + login, account=origin + "/account/"),
-                 site=("allauth" if provider else "django") + "-" + engine)
+                 site="drf-passwordreset" if rest else ("allauth" if provider else "django") + "-" + engine)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             sys.stdin.read()
             server.shutdown()

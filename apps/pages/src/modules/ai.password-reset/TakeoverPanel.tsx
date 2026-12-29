@@ -261,7 +261,7 @@ function DrivingInstructions() {
         Keep control until all checks finish. Then select Hand back &amp;
         resume. If a check fails or expires, retry on the site first.
       </p>
-      <p className="hint">
+      <p>
         Your actions are recorded as yours. Never send a code or password to the
         assistant.
       </p>

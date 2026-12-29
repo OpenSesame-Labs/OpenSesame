@@ -112,12 +112,19 @@ describe("TakeoverPanel", () => {
         outcome: "done",
       }),
     );
+    expect(
+      screen
+        .getByText(/Never send a code or password/)
+        .classList.contains("hint"),
+    ).toBe(false);
     const release = await screen.findByRole("button", {
       name: "Hand back & resume",
     });
     client.release.mockRejectedValueOnce(new Error("Cancelled"));
     fireEvent.click(release);
-    await waitFor(() => expect(client.release).toHaveBeenCalledWith("run-9"));
+    expect(release).toHaveProperty("disabled", true);
+    await waitFor(() => expect(release).toHaveProperty("disabled", false));
+    expect(client.release).toHaveBeenCalledWith("run-9");
     expect(screen.getByText(/You have control/)).toBeTruthy();
     client.release.mockResolvedValueOnce({
       id: "run-9",

@@ -23,6 +23,7 @@ export const EDB_SALT = encoder.encode("opensesame.edb.v1");
 
 /** The logical names the app opens, so Reset can derive every one. */
 export const EDB_LOGICAL_NAMES = [
+  "origin-files",
   "history-backups",
   "password-history",
 ] as const;

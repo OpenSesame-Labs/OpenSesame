@@ -12,16 +12,50 @@ type Service = {
 
 export async function localAuth(id: number, mark?: (event: string) => void) {
   const flask = id >= 212 && id < 220;
-  const webmail = id >= 220 ? id >= 224 : flask ? id >= 216 : id >= 206;
+  const webmail =
+    id >= 228
+      ? id % 2 === 1
+      : id >= 220
+        ? id >= 224
+        : flask
+          ? id >= 216
+          : id >= 206;
+  const lab = [
+    "delight",
+    "laravel",
+    "symfonycasts",
+    "djoser",
+    "rest-registration",
+    "rodauth",
+    "pocketbase",
+  ][Math.floor((id - 234) / 2)];
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
-    flask
-      ? ["tests/flask_service.py", String(id - 212)]
-      : ["tests/auth_service.py", String(id - 200)],
+    lab
+      ? ["tests/provider_lab.py", lab]
+      : id === 228 || id === 229
+        ? ["tests/asgi_service.py"]
+        : flask
+          ? ["tests/flask_service.py", String(id - 212)]
+          : ["tests/auth_service.py", String(id - 200)],
     {
       stdio: ["pipe", "pipe", "inherit"],
       env: {
         PATH: process.env.PATH,
+        ...(lab
+          ? {
+              AUTH_PHP: process.env.AUTH_PHP,
+              AUTH_POCKETBASE: process.env.AUTH_POCKETBASE,
+              AUTH_RUBY: process.env.AUTH_RUBY,
+              GEM_HOME: process.env.GEM_HOME,
+              GEM_PATH: process.env.GEM_PATH,
+              RUBYLIB: process.env.RUBYLIB,
+              PYTHONPATH: process.env.AUTH_TEST_PACKAGES,
+              AUTH_VENDOR: process.env.AUTH_VENDOR,
+              PHPRC: process.env.PHPRC,
+              LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
+            }
+          : undefined),
         MAILPIT: process.env.MAILPIT,
         AUTH_COMMIT_DELAY_MS: process.env.AUTH_COMMIT_DELAY_MS,
         NO_PROXY: "127.0.0.1",
@@ -126,6 +160,17 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     const link = links[0];
     const reply = await fetch(link, { redirect: "manual" });
     const html = await reply.text();
+    return invalidated(reply, html);
+  }
+  function invalidated(reply: Response, html: string) {
+    if (site === "better-auth") {
+      const callback = new URL(reply.headers.get("location") ?? "/", origin);
+      return (
+        reply.status === 302 &&
+        callback.origin === origin &&
+        callback.searchParams.get("error") === "INVALID_TOKEN"
+      );
+    }
     if (flask) {
       const location = reply.headers.get("location");
       return (

@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 429,
-    "violations": 682,
-    "oversizedLines": 204485
+    "files": 428,
+    "violations": 681,
+    "oversizedLines": 203898
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1177,9 +1177,6 @@
     },
     "packages/mcp-host/src/tools-act.ts": {
       "max-lines-per-function": 1
-    },
-    "packages/mcp-host/src/tools-handlers.test.ts": {
-      "max-lines": 587
     },
     "packages/mcp-host/src/tools.ts": {
       "max-lines-per-function": 1
