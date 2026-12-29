@@ -23,8 +23,13 @@ it("seals a personal alias, keeps the original name and restores it on reset", a
   expect(listDeviceVaults()[0]?.label).toBe("Home");
   expect(activeProject().name).toBe("Personal");
   expect(vaultLabel(activeProject())).toBe("personal");
-  const other = await createProject("Other vault");
-  await deleteProject(other.id);
+  const creating = createProject("Other vault");
+  await renameVaultForMe(PERSONAL_TOMB, "During registration");
+  const other = await creating;
+  expect(openVaultLabel()).toBe("During registration");
+  const deleting = deleteProject(other.id);
+  await renameVaultForMe(PERSONAL_TOMB, "Home");
+  await deleting;
   expect(openVaultLabel()).toBe("Home");
   const traveling = await createProject("Travel");
   await forgetDepartedProjects([traveling.id]);
