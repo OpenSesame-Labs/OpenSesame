@@ -12,15 +12,11 @@ import { HISTORY_BACKUP_DATABASE } from "@opensesame/app-core/lib/storage-owners
 import { installPasswordDigestStore } from "@opensesame/app-core/lib/vault/password-history.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 afterEach(() => {
   installHistoryRowStore(null);
@@ -30,14 +26,13 @@ afterEach(() => {
 });
 
 describe("storage.encrypted-search runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "storage.encrypted-search",
+    () => import("./runtime.js"),
+  );
 
   it("registers nothing: it routes stores, it draws no surface", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "storage.encrypted-search",
       kinds: [],
       count: 0,
@@ -49,7 +44,7 @@ describe("storage.encrypted-search runtime", () => {
     const names = async () =>
       (await factory.databases()).map((entry) => entry.name ?? "");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
 
     await putHistoryAccount({
       id: "hacc_a",

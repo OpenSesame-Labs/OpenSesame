@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { identityServes } from "@opensesame/app-core/lib/identity-plane.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   approved,
   profilePlan,
   profileSelection,
 } from "../../lib/capabilities/__tests__/vault-profiles.js";
 import {
+  type ImportSideEffects,
   NO_SIDE_EFFECTS,
   expectLifecycle,
   importUnderSpies,
@@ -23,18 +24,26 @@ describe("notifications.local runtime", () => {
     vi.restoreAllMocks();
   });
 
-  it("imports with no fetch, timer, DOM, storage or permission side effect", async () => {
-    const request = vi.fn();
+  let effects: ImportSideEffects;
+  const request = vi.fn();
+  beforeAll(async () => {
     vi.stubGlobal("Notification", {
       permission: "default",
       requestPermission: request,
     });
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
+    try {
+      ({ module: runtime, effects } = await importUnderSpies(
+        () => import("./runtime.js"),
+      ));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("imports with no fetch, timer, DOM, storage or permission side effect", () => {
+    expect(effects).toEqual(NO_SIDE_EFFECTS);
     expect(request).not.toHaveBeenCalled();
-    expect(runtime.capabilityRuntime.capability).toBe("notifications.local");
-    vi.unstubAllGlobals();
+    expect(runtime.capabilityRuntime.capability).toBe(CAPABILITY);
   });
 
   it("registers its panel, its watcher and its walkthrough, and disposes them (LOAD-09)", async () => {
