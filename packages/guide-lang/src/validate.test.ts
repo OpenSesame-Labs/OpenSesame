@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { GUIDE_LANG_HEADER, type GuideProgram } from "./ast.js";
+import {
+  GUIDE_LANG_HEADER,
+  type GuideProgram,
+  AUTHORED_GUIDE_LIMITS as authored,
+  GUIDE_LIMITS as model,
+} from "./ast.js";
 import { MAX_ROUTE_ID_CHARS, isGuideRouteId } from "./ids.js";
+import { parseGuide } from "./parse.js";
 import {
   GUIDE_GOAL_INDEX,
   type GuideValidationErrorCode,
@@ -152,6 +158,59 @@ describe("compileGuide", () => {
 
   it("reports an unusable route as a parse failure, before the vocabulary is consulted", () => {
     expectFailure(programOf('navigate "https://evil.example"'), "parse");
+  });
+});
+
+describe("the budget a program is read under", () => {
+  const goal = "vault.item.create";
+  function tutorial(count: number) {
+    const steps = Array.from(
+      { length: count },
+      (_, i) => `say "Step ${i + 1}."`,
+    );
+    return sourceFor(goal, ...steps, "end");
+  }
+  const long = tutorial(12);
+  const accepts = (text: string) => parseGuide(text, authored).ok;
+
+  it("holds a model's trajectory to eight instructions", () => {
+    expect(parseGuide(tutorial(7)).ok).toBe(true);
+    expect(parseGuide(long)).toMatchObject({
+      ok: false,
+      errors: [{ code: "too_many_instructions" }],
+    });
+  });
+
+  it("lets a checked-in tutorial run longer, and no further than its own budget", () => {
+    // The final end instruction also counts.
+    const max = authored.maxInstructions;
+    expect(accepts(long)).toBe(true);
+    expect(accepts(tutorial(39))).toBe(true);
+    expect(accepts(tutorial(max))).toBe(false);
+    expect(accepts(tutorial(max + 1))).toBe(false);
+  });
+
+  it("widens only the size: the text budget and the timeout range are the same", () => {
+    expect(authored).toEqual({
+      ...model,
+      maxInstructions: 40,
+      maxProgramBytes: 16_384,
+      maxLines: 96,
+    });
+    const wordy = "x".repeat(model.maxMessageChars + 1);
+    expect(accepts(sourceFor(goal, `say "${wordy}"`))).toBe(false);
+  });
+
+  it("is chosen by the caller of the compiler, never by the program", () => {
+    const vocab = { goals: [goal], targets: [], routes: [], predicates: [] };
+    expectFailure(long, "parse", vocab);
+    expect(compileGuide(long, vocab, authored).ok).toBe(true);
+  });
+
+  it("refuses a program that is too many bytes or lines for its budget", () => {
+    const text = tutorial(5);
+    expect(accepts(text + "\n".repeat(120))).toBe(false);
+    expect(accepts(text + " ".repeat(authored.maxProgramBytes))).toBe(false);
   });
 });
 

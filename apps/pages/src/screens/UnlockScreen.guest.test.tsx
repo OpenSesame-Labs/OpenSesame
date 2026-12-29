@@ -4,7 +4,6 @@ import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "@opensesame/app-core/lib/guest-auth.js";
-import { guestVaultLabel } from "@opensesame/app-core/lib/local-guest.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
 import { guestVault, vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
@@ -15,6 +14,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   expectInTray,
@@ -31,15 +31,24 @@ import {
   v,
 } from "./unlock-screen-harness.js";
 
-beforeEach(resetUnlockHarness);
+const initial = { ...v.state };
+beforeEach(() => {
+  resetUnlockHarness();
+  v.state = { ...initial };
+  v.methods = ["password"];
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
+function keylessGuest() {
+  v.state = { ...initial, status: "empty", tomb: "guest" };
+  v.methods = [];
+}
+
 describe("UnlockScreen — guest unlock", () => {
   it("shows the sign-out requirement on the locked-vault guest switch", async () => {
-    v.state.status = "locked";
     continueAsGuest.mockRejectedValueOnce(
       new Error(FRESH_GUEST_SIGN_OUT_MESSAGE),
     );
@@ -55,7 +64,6 @@ describe("UnlockScreen — guest unlock", () => {
   });
 
   it("stays busy for the whole start, and drops a refusal the open vault outran", async () => {
-    v.state.status = "locked";
     let refuse: (reason: Error) => void = () => {};
     continueAsGuest.mockReturnValueOnce(
       new Promise<void>((_, reject) => {
@@ -85,7 +93,6 @@ describe("UnlockScreen — guest unlock", () => {
   });
 
   it("says why the guest start failed while the reset question covers its link", async () => {
-    v.state.status = "locked";
     let refuse: (reason: Error) => void = () => {};
     continueAsGuest.mockReturnValueOnce(
       new Promise<void>((_, reject) => {
@@ -114,7 +121,6 @@ describe("UnlockScreen — guest unlock", () => {
   });
 
   it("offers a retry beside the notice when the connection cannot be checked", async () => {
-    v.state.status = "locked";
     continueAsGuest.mockRejectedValueOnce(
       new Error(FRESH_GUEST_STATUS_UNKNOWN_MESSAGE),
     );
@@ -149,10 +155,7 @@ describe("UnlockScreen — guest unlock", () => {
   );
 
   it("guest Unlock is one commit on a keyless guest tomb, with no key fields", async () => {
-    v.state.status = "empty";
-    v.state.tomb = "guest";
-    v.state.header = null;
-    v.methods = [];
+    keylessGuest();
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { name: "Unlock" })).toBeTruthy();
     expect(
@@ -174,10 +177,7 @@ describe("UnlockScreen — guest unlock", () => {
   });
 
   it("opens saved sign-in choices from a keyless guest and returns to Unlock", async () => {
-    v.state.status = "empty";
-    v.state.tomb = "guest";
-    v.state.header = null;
-    v.methods = [];
+    keylessGuest();
     vi.spyOn(vaultsSeams, "listDeviceVaults").mockReturnValue([guestVault()]);
     const settings = settingsSeams.loadSettings();
     vi.spyOn(settingsSeams, "loadSettings").mockReturnValue({
@@ -215,8 +215,8 @@ describe("UnlockScreen — guest unlock", () => {
     expect(resumeGuestSession).not.toHaveBeenCalled();
     expect(v.store.unlock).not.toHaveBeenCalled();
 
-    fireEvent.click(userMenuTrigger());
-    fireEvent.click(screen.getByRole("menuitem", { name: guestVaultLabel() }));
+    await userEvent.click(userMenuTrigger());
+    fireEvent.click(screen.getByRole("menuitem", { name: "session" }));
     expect(screen.getByRole("heading", { name: "Unlock" })).toBeTruthy();
     expect(
       screen.queryByRole("button", {
