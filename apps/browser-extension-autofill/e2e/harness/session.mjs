@@ -82,6 +82,7 @@ export async function startSession({
   standing = true,
   entries,
   requireApproval = false,
+  externalDaemon,
 } = {}) {
   const workdir = mkdtempSync(path.join(tmpdir(), "opensesame-autofill-e2e-"));
   const sites = await startSites();
@@ -100,7 +101,9 @@ export async function startSession({
   let context;
   try {
     const extension = stage(workdir, standing);
-    daemon = await startDaemonStub({ entries: stored, requireApproval });
+    daemon =
+      externalDaemon ??
+      (await startDaemonStub({ entries: stored, requireApproval }));
     context = await chromium.launchPersistentContext(profile, {
       ...browserChoice(),
       headless: true,
