@@ -19,6 +19,7 @@ import { expectInTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { activateForTest } from "../../modules/runtime-test-kit.js";
 import * as drops from "../../modules/sharing.drops/runtime.js";
+import { primaryFields } from "./editor-focus.test-support.js";
 import { ItemEditor } from "./ItemEditor.js";
 import { choose, shown } from "./path-field.test-support.js";
 
@@ -76,6 +77,11 @@ function open(path: string) {
 }
 
 describe("vault editor route types", () => {
+  it.each(primaryFields)("lands on the primary %s field", (type, label) => {
+    open(`/vault/new/${type}`);
+    expect(document.activeElement).toBe(screen.getByLabelText(label));
+  });
+
   it.each(["note", "card", "passkey", "secret", "certificate", "ssh-key"])(
     "%s uses the shared title, natural order and opt-in extras",
     async (kind) => {
@@ -210,15 +216,9 @@ describe("vault editor route types", () => {
     expect(screen.queryByLabelText("Notes")).toBeNull();
     expect(screen.getByRole("button", { name: "Add notes" })).toBeTruthy();
   });
-  it("adds an explicit wildcard website before username and offers pattern modes", async () => {
+  it("starts in the wildcard website before username and offers pattern modes", async () => {
     open("/vault/new/login");
-    expect(screen.queryByLabelText("Address 1")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
-    await userEvent.type(screen.getByLabelText("Address 1"), "*");
-    await userEvent.selectOptions(
-      screen.getByLabelText("Match rule 1"),
-      "wildcard",
-    );
+    await userEvent.keyboard("*");
     const address = screen.getByLabelText("Address 1");
     expect(address).toHaveProperty("value", "*");
     expect(screen.getByLabelText("Match rule 1")).toHaveProperty(

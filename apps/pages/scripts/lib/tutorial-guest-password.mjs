@@ -34,10 +34,7 @@ async function createGuestAccount(page) {
     .click();
   await page.getByLabel("Name", { exact: true }).fill("Guest test account");
   await page.getByLabel("Username / ID", { exact: true }).fill("example-user");
-  await page.getByRole("button", { name: "Add address" }).click();
-  await page
-    .getByLabel("Address 1", { exact: true })
-    .fill("https://example.test");
+  await page.getByLabel("Address 1", { exact: true }).fill("example.test");
   await page.getByRole("button", { name: "Password options" }).click();
   await page.getByLabel("Type part of the password yourself").uncheck();
   await page.getByRole("button", { name: "Generate another password" }).click();
