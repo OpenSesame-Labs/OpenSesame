@@ -162,6 +162,48 @@ describe("the run's page", () => {
     ]);
   });
 
+  it.each(["lost", "refused"])(
+    "never repeats a change click when the response is %s",
+    async (mode) => {
+      const p = await pages();
+      const url = `${RP}/account/password`;
+      await p.navigate(url);
+      type Answer = number | boolean | "stop";
+      const execute =
+        vi.fn<
+          (details: {
+            args: readonly (string | number | object)[];
+          }) => Promise<
+            { frameId: number; documentId: string; result: Answer }[]
+          >
+        >();
+      vi.stubGlobal("browser", {
+        ...browser,
+        scripting: { executeScript: execute },
+      });
+      const result = (value: Answer) => [
+        { frameId: 0, documentId: "fixture", result: value },
+      ];
+      execute
+        .mockResolvedValueOnce(result(true))
+        .mockResolvedValueOnce(result(123));
+      if (mode === "lost") {
+        execute.mockRejectedValueOnce(new Error("document replaced"));
+        execute.mockResolvedValueOnce(result(true));
+      } else execute.mockResolvedValueOnce(result("stop"));
+      const outcome = await p.standard?.(url, "change", {
+        type: "click",
+        expected: [],
+        index: 0,
+        candidate: "demo",
+      });
+      expect(outcome).toBe(mode === "lost" ? "ok" : "stop");
+      expect(execute).toHaveBeenCalledTimes(mode === "lost" ? 4 : 3);
+      if (mode === "lost")
+        expect(execute.mock.calls[3]?.[0].args).toEqual([RP, 123]);
+    },
+  );
+
   it("distinguishes a disabled control from an enabled one in the actual tab adapter", async () => {
     const p = await pages();
     await p.navigate(`${RP}/account/password`);
