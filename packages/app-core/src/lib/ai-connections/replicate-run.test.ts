@@ -1,9 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { aiHttpFixture } from "./protocol.test-support.js";
+import {
+  type CapturedAiRequest,
+  aiHttpFixture,
+} from "./protocol.test-support.js";
 import { runReplicatePrediction } from "./replicate-run.js";
 import {
   type ReplicateConnection,
+  type ReplicateInput,
+  type ReplicatePrediction,
   ReplicatePredictionInterrupted,
+  type ReplicateRunOptions,
 } from "./replicate-types.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -18,47 +24,71 @@ const connection = (baseUrl: string): ReplicateConnection => ({
   apiKey: "replicate-private-token",
 });
 
-it("waits for real terminal output after starting and processing states", async () => {
-  let polls = 0;
+type Reply = Pick<ReplicatePrediction, "status" | "output"> & {
+  error?: string;
+  httpStatus?: number;
+};
+
+async function prediction(
+  id: string,
+  reply: (request: CapturedAiRequest) => Reply | undefined,
+) {
   const fixture = await aiHttpFixture((request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-1",
-        status:
-          request.method === "POST"
-            ? "starting"
-            : ++polls === 1
-              ? "processing"
-              : "succeeded",
-        output:
-          polls === 2
-            ? {
-                text: "Actual prediction",
-                images: ["https://files.example/result.png"],
-              }
-            : undefined,
-      }),
-    );
+    const result = reply(request);
+    if (!result) return; // A held poll stays open until the caller aborts.
+    const { httpStatus = 200, ...body } = result;
+    response.writeHead(httpStatus, { "content-type": "application/json" });
+    response.end(JSON.stringify({ id, ...body }));
   });
   cleanups.push(fixture.close);
+  const { transport, baseUrl, lifetime, requests } = fixture;
+  function run({
+    input = {},
+    check = transport.assertCurrent,
+    ...options
+  }: ReplicateRunOptions & {
+    input?: ReplicateInput;
+    check?: () => void;
+  } = {}) {
+    return runReplicatePrediction(
+      connection(baseUrl),
+      input,
+      transport,
+      check,
+      options,
+    );
+  }
+  return { run, lifetime, requests };
+}
+
+it("waits for real terminal output after starting and processing states", async () => {
+  let polls = 0;
+  const { run, requests } = await prediction("run-1", ({ method }) => {
+    if (method === "POST") return { status: "starting" };
+    if (++polls === 1) return { status: "processing" };
+    return {
+      status: "succeeded",
+      output:
+        polls === 2
+          ? {
+              text: "Actual prediction",
+              images: ["https://files.example/result.png"],
+            }
+          : undefined,
+    };
+  });
   const states: string[] = [];
-  const result = await runReplicatePrediction(
-    connection(fixture.baseUrl),
-    { prompt: "Hello" },
-    fixture.transport,
-    fixture.transport.assertCurrent,
-    {
-      pollIntervalMs: 10,
-      onPrediction: (prediction) => states.push(prediction.status),
-    },
-  );
+  const result = await run({
+    input: { prompt: "Hello" },
+    pollIntervalMs: 10,
+    onPrediction: (prediction) => states.push(prediction.status),
+  });
   expect(states).toEqual(["starting", "processing", "succeeded"]);
   expect(result.output).toEqual({
     text: "Actual prediction",
     images: ["https://files.example/result.png"],
   });
-  expect(fixture.requests.map((r) => r.method)).toEqual(["POST", "GET", "GET"]);
+  expect(requests.map((r) => r.method)).toEqual(["POST", "GET", "GET"]);
 });
 
 it.each([
@@ -82,61 +112,38 @@ it.each([
     output: null,
     error: "The prediction completed without output.",
   },
-])("does not treat $status metadata as model inference", async (terminal) => {
-  const fixture = await aiHttpFixture((_request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-2",
-        ...terminal,
-        error: "replicate-private-token",
-      }),
-    );
-  });
-  cleanups.push(fixture.close);
-  await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).rejects.toThrow(terminal.error);
-  expect(fixture.requests).toHaveLength(1);
-});
+] as const)(
+  "does not treat $status metadata as model inference",
+  async (terminal) => {
+    const { run, requests } = await prediction("run-2", () => ({
+      ...terminal,
+      error: "replicate-private-token",
+    }));
+    await expect(run()).rejects.toThrow(terminal.error);
+    expect(requests).toHaveLength(1);
+  },
+);
 
 it.each([false, true])(
   "user cancellation reaches the real cancel API; rejection=%s is reported honestly",
   async (rejectCancellation) => {
     const user = new AbortController();
-    const fixture = await aiHttpFixture((request, response) => {
-      const cancel = request.path.endsWith("/cancel");
-      response.writeHead(cancel && rejectCancellation ? 503 : 200, {
-        "content-type": "application/json",
-      });
-      response.end(
-        JSON.stringify({
-          id: "run-3",
-          status: cancel ? "canceled" : "starting",
-        }),
-      );
+    const { run, requests } = await prediction("run-3", ({ path }) => {
+      const cancel = path.endsWith("/cancel");
+      return {
+        httpStatus: cancel && rejectCancellation ? 503 : 200,
+        status: cancel ? "canceled" : "starting",
+      };
     });
-    cleanups.push(fixture.close);
-    const run = runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-      {
-        signal: user.signal,
-        onPrediction: () => user.abort(),
-      },
-    );
-    await expect(run).rejects.toMatchObject({
+    const operation = run({
+      signal: user.signal,
+      onPrediction: () => user.abort(),
+    });
+    await expect(operation).rejects.toMatchObject({
       name: "ReplicatePredictionInterrupted",
       cancellationRequested: !rejectCancellation,
     });
-    expect(fixture.requests.map((r) => r.path)).toEqual([
+    expect(requests.map((r) => r.path)).toEqual([
       "/custom/v1/models/owner/model/predictions",
       "/custom/v1/predictions/run-3/cancel",
     ]);
@@ -144,121 +151,60 @@ it.each([false, true])(
 );
 
 it("vault lock aborts polling and sends no further authenticated cancellation", async () => {
-  const fixture = await aiHttpFixture((_request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify({ id: "run-4", status: "starting" }));
-  });
-  cleanups.push(fixture.close);
-  await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-      {
-        onPrediction: () => fixture.lifetime.abort(),
-      },
-    ),
-  ).rejects.toThrow();
-  expect(fixture.requests).toHaveLength(1);
+  const { run, requests, lifetime } = await prediction("run-4", () => ({
+    status: "starting",
+  }));
+  await expect(run({ onPrediction: () => lifetime.abort() })).rejects.toThrow();
+  expect(requests).toHaveLength(1);
 });
 
-it("revoked custody rejects late create output without polling or cancellation", async () => {
-  let current = true;
-  const fixture = await aiHttpFixture((_request, response) => {
-    current = false;
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-5",
-        status: "succeeded",
-        output: "Must not surface",
-      }),
-    );
+for (const { name, id, error, revokeAt } of [
+  {
+    name: "revoked custody rejects late create output without polling or cancellation",
+    id: "run-5",
+    error: "Credential custody changed",
+    revokeAt: "response",
+  },
+  {
+    name: "rechecks custody after a progress callback before returning successful output",
+    id: "run-callback",
+    error: "Credential custody changed in callback",
+    revokeAt: "callback",
+  },
+] as const) {
+  it(name, async () => {
+    let current = true;
+    const { run, requests } = await prediction(id, () => {
+      if (revokeAt === "response") current = false;
+      return { status: "succeeded", output: "Must not surface" };
+    });
+    const check = () => {
+      if (!current) throw new Error(error);
+    };
+    const onPrediction = () => {
+      current = false;
+    };
+    await expect(
+      run(revokeAt === "callback" ? { check, onPrediction } : { check }),
+    ).rejects.toThrow(error);
+    expect(requests).toHaveLength(1);
   });
-  cleanups.push(fixture.close);
-  const check = () => {
-    if (!current) throw new Error("Credential custody changed");
-  };
-  await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      check,
-    ),
-  ).rejects.toThrow("Credential custody changed");
-  expect(fixture.requests).toHaveLength(1);
-});
-
-it("rechecks custody after a progress callback before returning successful output", async () => {
-  let current = true;
-  const fixture = await aiHttpFixture((_request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-callback",
-        status: "succeeded",
-        output: "Must not surface",
-      }),
-    );
-  });
-  cleanups.push(fixture.close);
-  const check = () => {
-    if (!current) throw new Error("Credential custody changed in callback");
-  };
-  await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      check,
-      {
-        onPrediction: () => {
-          current = false;
-        },
-      },
-    ),
-  ).rejects.toThrow("Credential custody changed in callback");
-  expect(fixture.requests).toHaveLength(1);
-});
+}
 
 it("aborts an in-flight poll and cancels using the still-current credential lifetime", async () => {
   const user = new AbortController();
-  const fixture = await aiHttpFixture((request, response) => {
-    if (request.method === "GET") {
+  const { run, requests } = await prediction("run-6", ({ method, path }) => {
+    if (method === "GET") {
       user.abort();
-      return;
+      return undefined;
     }
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-6",
-        status: request.path.endsWith("/cancel") ? "canceled" : "starting",
-      }),
-    );
+    return { status: path.endsWith("/cancel") ? "canceled" : "starting" };
   });
-  cleanups.push(fixture.close);
   await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-      {
-        signal: user.signal,
-        pollIntervalMs: 10,
-      },
-    ),
+    run({ signal: user.signal, pollIntervalMs: 10 }),
   ).rejects.toBeInstanceOf(ReplicatePredictionInterrupted);
-  expect(fixture.requests.map((r) => r.method)).toEqual([
-    "POST",
-    "GET",
-    "POST",
-  ]);
-  expect(fixture.requests.at(-1)?.path).toBe(
-    "/custom/v1/predictions/run-6/cancel",
-  );
+  expect(requests.map((r) => r.method)).toEqual(["POST", "GET", "POST"]);
+  expect(requests.at(-1)?.path).toBe("/custom/v1/predictions/run-6/cancel");
 });
 
 it("bounds unfinished predictions and requests cancellation on the deadline", async () => {
@@ -269,32 +215,17 @@ it("bounds unfinished predictions and requests cancellation on the deadline", as
     .mockImplementation((ms) =>
       ms === 100 ? deadline.signal : nativeTimeout(ms),
     );
-  const fixture = await aiHttpFixture((request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        id: "run-7",
-        status: request.path.endsWith("/cancel") ? "canceled" : "processing",
-      }),
-    );
-  });
-  cleanups.push(fixture.close);
+  const { run, requests } = await prediction("run-7", ({ path }) => ({
+    status: path.endsWith("/cancel") ? "canceled" : "processing",
+  }));
   await expect(
-    runReplicatePrediction(
-      connection(fixture.baseUrl),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-      {
-        pollIntervalMs: 10,
-        timeoutMs: 100,
-        onPrediction: () => deadline.abort(),
-      },
-    ),
+    run({
+      pollIntervalMs: 10,
+      timeoutMs: 100,
+      onPrediction: () => deadline.abort(),
+    }),
   ).rejects.toMatchObject({ cancellationRequested: true });
-  expect(fixture.requests.at(-1)?.path).toBe(
-    "/custom/v1/predictions/run-7/cancel",
-  );
+  expect(requests.at(-1)?.path).toBe("/custom/v1/predictions/run-7/cancel");
   expect(timeout).toHaveBeenCalledWith(100);
-  expect(fixture.requests).toHaveLength(2);
+  expect(requests).toHaveLength(2);
 });
