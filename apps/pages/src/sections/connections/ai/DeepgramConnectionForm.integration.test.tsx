@@ -49,7 +49,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import * as ui from "./scribe-ui.test-support.js";
+import * as ui from "./provider-ui.test-support.js";
 
 const current = () => {};
 const closes: (() => Promise<void>)[] = [];
