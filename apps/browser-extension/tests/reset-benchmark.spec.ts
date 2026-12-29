@@ -115,6 +115,11 @@ function expectReset(
     seq: fixture.total,
   });
 }
+function createFixture(idCase: number) {
+  const site =
+    idCase >= 112 ? standardSite : recovery ? recoverySite : undefined;
+  return resetFixture(Math.max(0, idCase), site);
+}
 for (let idCase = first; idCase < last; idCase++)
   test(
     idCase < 0
@@ -124,10 +129,7 @@ for (let idCase = first; idCase < last; idCase++)
       test.setTimeout(52000);
       const directory = await mkdtemp(join(tmpdir(), "reset-extension-"));
       const extension = join(directory, "extension");
-      const fixture = await resetFixture(
-        Math.max(0, idCase),
-        idCase >= 112 ? standardSite : recovery ? recoverySite : undefined,
-      );
+      const fixture = await createFixture(idCase);
       try {
         await cp(build, extension, { recursive: true });
         const artifact = JSON.parse(
@@ -248,9 +250,7 @@ for (let idCase = first; idCase < last; idCase++)
             await page
               .getByRole("button", { name: "Allow site access" })
               .click();
-            await expect
-              .poll(() => fixture.times.redemptions, { timeout: 15000 })
-              .toBeDefined();
+            await fixture.waitForRedemption(15000);
             await page
               .getByRole("button", { name: "I verified the account" })
               .click();
@@ -258,16 +258,7 @@ for (let idCase = first; idCase < last; idCase++)
           // Detach before the worker opens its private window. A debugger
           // attached to the regular profile can stall private targets.
           await browser.close();
-          await expect
-            .poll(
-              () =>
-                fixture.status().failure ? fixture.total : fixture.status().seq,
-              {
-                timeout: 38000,
-                intervals: [20],
-              },
-            )
-            .toBe(fixture.total);
+          await fixture.waitForFinish(38000);
           const ms = Math.round(performance.now() - start);
 
           if (idCase < 0) {
