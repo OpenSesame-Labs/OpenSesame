@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
     "test": "vitest run && node --test tests/pact.test.mjs tests/capability-parity.test.mjs tests/runner-pact.test.mjs",
     "test:e2e": "wxt build && playwright test",
     "test:services": "node tests/service-benchmark.mjs",

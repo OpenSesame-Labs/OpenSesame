@@ -82,7 +82,7 @@ function runnerListener(runner: RunnerService) {
 
 export default defineBackground(() => {
   // Presence only. External callers never enter the runner listener.
-  browser.runtime.onMessageExternal.addListener((message, sender, reply) => {
+  browser.runtime.onMessageExternal?.addListener((message, sender, reply) => {
     if (
       message !== "opensesame.present" ||
       sender.id ||
