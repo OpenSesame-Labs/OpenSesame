@@ -116,6 +116,14 @@ async function read(
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
+  // Only an empty Gone response can retire an edge. A denial, redirect,
+  // challenge, transient failure or response containing a page always stops.
+  if (
+    response.status === 410 &&
+    response.url === page &&
+    (await response.text()) === ""
+  )
+    return null;
   if (
     !response.ok ||
     response.url !== page ||
@@ -174,14 +182,12 @@ export async function navigatePublic(
   const visited = new Set<string>();
   const updates = new Map<string, number>();
   let current = start;
+  const observe = (url: string) =>
+    read(url, goal ? url === goal : "discover", signal);
+  let links = await observe(start);
   while (true) {
-    if (visited.has(current) || visited.size > 6) throw Error("loop");
+    if (!links || visited.has(current) || visited.size > 6) throw Error("stop");
     visited.add(current);
-    const links = await read(
-      current,
-      goal ? current === goal : "discover",
-      signal,
-    );
     if (!links.length) {
       const terminal = await sha256Hex(JSON.stringify(["terminal", current]));
       if (saved.get(terminal) !== 99) updates.set(terminal, 99);
@@ -190,22 +196,29 @@ export async function navigatePublic(
     if (visited.size > 6) throw Error("depth");
     const fingerprint = await sha256Hex(JSON.stringify([current, links]));
     const known = saved.get(fingerprint);
-    let index = teach ? undefined : known;
-    let source: Source = "Saved";
-    if (!teach && (index === undefined || !links[index])) {
-      index = localChoice(links);
-      source = "Local model";
+    const cached = known === undefined ? undefined : links[known];
+    let available = links;
+    if (!teach && cached && !visited.has(cached.url)) {
+      report("Saved", cached.url);
+      const page = await observe(cached.url);
+      if (page) {
+        current = cached.url;
+        links = page;
+        continue;
+      }
+      // Only re-evaluate this menu once. Never try the retired URL twice.
+      available = links.filter((link) => link.url !== cached.url);
+      if (!available.length) throw Error("gone");
     }
-    if (index === undefined) {
-      index = await ask(current, links);
-      source = "Your choice";
-    }
+    const inferred = teach ? undefined : localChoice(available);
+    const index = inferred ?? (await ask(current, available));
     signal.throwIfAborted();
-    const next = links[index];
+    const next = available[index];
     if (!next || visited.has(next.url)) throw Error("loop");
-    if (source !== "Saved") updates.set(fingerprint, index);
+    updates.set(fingerprint, links.indexOf(next));
     current = next.url;
-    report(source, current);
+    report(inferred === undefined ? "Your choice" : "Local model", current);
+    links = await observe(current);
   }
 
   signal.throwIfAborted();
