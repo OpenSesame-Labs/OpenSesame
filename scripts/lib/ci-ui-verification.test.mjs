@@ -164,9 +164,7 @@ describe("UI behavior qualifies each candidate", () => {
     expect(steps).toContain("registration-flows-model-fault.test.mjs");
     expect(steps).toContain("saml-replay-model-fault.test.mjs");
     expect(steps).toContain("passkey-race-model-fault.test.mjs");
-    expect(steps).toContain("issuer-trust-model-fault.test.mjs");
-    expect(steps).toContain("federated-pending-model-fault.test.mjs");
-    expect(steps).toContain("federated-trust-model-fault.test.mjs");
+    expect(steps).toContain("federation-model-fault.test.mjs");
     expect(steps).toContain("leanprover/lean4/releases/download/v4.24.0/");
     expect(steps).toContain(
       "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec",
