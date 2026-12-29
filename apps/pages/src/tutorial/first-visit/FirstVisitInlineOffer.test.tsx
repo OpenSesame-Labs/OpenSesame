@@ -12,104 +12,47 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it("returns focus to the actual gate control after an offer is dismissed", async () => {
-  const target = document.createElement("button");
+const pages = {
+  gate: { route: "/unlock/door", title: "Front door", target: "unlock.setup" },
+  setup: { route: "/setup", title: "Setup", target: "setup.finish" },
+  vault: { route: "/vault", title: "Vault" },
+};
+
+function mount(page: keyof typeof pages, body = "A short walkthrough.") {
+  const control = document.createElement("button");
   const host = document.createElement("div");
-  host.dataset.firstVisitReturn = "unlock.setup";
-  document.body.append(target, host);
-  vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(target);
+  document.body.append(control, host);
+  if (page !== "gate") control.focus();
+  if (page !== "vault") {
+    host.dataset.firstVisitReturn = pages[page].target;
+    vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(
+      page === "gate" ? control : null,
+    );
+  }
+  const start = vi.fn();
   const dismiss = vi.fn();
-  render(
-    <FirstVisitInlineOffer
-      offer={{
-        host,
-        route: "/unlock/door",
-        title: "Front door",
-        steps: 2,
-        start: vi.fn(),
-        dismiss,
-      }}
-      body="A short walkthrough."
-      onClose={vi.fn()}
-    />,
-  );
+  const close = vi.fn();
+  const { route, title } = pages[page];
+  const offer = { host, route, title, steps: 2, start, dismiss };
+  render(<FirstVisitInlineOffer offer={offer} body={body} onClose={close} />);
+  return { control, start, dismiss, close };
+}
+
+it.each([
+  ["the actual gate control after an offer is dismissed", "gate"],
+  ["the prior control when an offer has no specific target", "vault"],
+  ["the prior control if the named target has gone away", "setup"],
+] as const)("returns focus to %s", async (_, page) => {
+  const { control, dismiss } = mount(page);
   await userEvent.click(screen.getByRole("button", { name: "Not now" }));
   expect(dismiss).toHaveBeenCalledOnce();
-  expect(document.activeElement).toBe(target);
-});
-
-it("returns focus to the prior control when an offer has no specific target", async () => {
-  const target = document.createElement("button");
-  const host = document.createElement("div");
-  document.body.append(target, host);
-  target.focus();
-  render(
-    <FirstVisitInlineOffer
-      offer={{
-        host,
-        route: "/vault",
-        title: "Vault",
-        steps: 2,
-        start: vi.fn(),
-        dismiss: vi.fn(),
-      }}
-      body="A short walkthrough."
-      onClose={vi.fn()}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "Not now" }));
-  expect(document.activeElement).toBe(target);
-});
-
-it("returns focus to the prior control if the named target has gone away", async () => {
-  const prior = document.createElement("button");
-  const host = document.createElement("div");
-  host.dataset.firstVisitReturn = "setup.finish";
-  document.body.append(prior, host);
-  prior.focus();
-  vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(null);
-  render(
-    <FirstVisitInlineOffer
-      offer={{
-        host,
-        route: "/setup",
-        title: "Setup",
-        steps: 2,
-        start: vi.fn(),
-        dismiss: vi.fn(),
-      }}
-      body="A short walkthrough."
-      onClose={vi.fn()}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "Not now" }));
-  expect(document.activeElement).toBe(prior);
+  expect(document.activeElement).toBe(control);
 });
 
 it("leaves the task focused until the user enters the tip and presses Escape", async () => {
-  const prior = document.createElement("button");
-  const host = document.createElement("div");
-  document.body.append(prior, host);
-  prior.focus();
-  const dismiss = vi.fn();
-  const start = vi.fn();
-  const close = vi.fn();
-  render(
-    <FirstVisitInlineOffer
-      offer={{
-        host,
-        route: "/vault",
-        title: "Vault",
-        steps: 2,
-        start,
-        dismiss,
-      }}
-      body="2 steps"
-      onClose={close}
-    />,
-  );
+  const { control, start, dismiss, close } = mount("vault", "2 steps");
   await userEvent.keyboard("{Escape}");
-  expect(document.activeElement).toBe(prior);
+  expect(document.activeElement).toBe(control);
   expect(dismiss).not.toHaveBeenCalled();
   await userEvent.tab();
   expect(document.activeElement).toBe(
@@ -121,5 +64,5 @@ it("leaves the task focused until the user enters the tip and presses Escape", a
   expect(dismiss).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
   expect(start).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(prior);
+  expect(document.activeElement).toBe(control);
 });
