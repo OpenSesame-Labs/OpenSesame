@@ -1,44 +1,10 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { folderKey } from "@opensesame/app-core/lib/vault/path-suggest.js";
-import {
-  type AccountItem,
-  type Folder,
-  type PasswordMethod,
-  type VaultItem,
-  createItem,
-  passwordMethod,
-} from "@opensesame/vault-core";
+import { type AccountItem, createItem } from "@opensesame/vault-core";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 /** @vitest-environment jsdom */
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import { choose, shown } from "./path-field.test-support.js";
-
-type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
-
-const vault = vi.hoisted(
-  (): VaultFixture => ({ current: { items: [], folders: [] } }),
-);
-const saveItem = vi.hoisted(() => vi.fn<(item: VaultItem) => Promise<void>>());
-
-import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-
-const originalVaultHooksSeams = { ...vaultHooksSeams };
-Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
-  useVaultStore: () => ({ saveItem }),
-  useCopySecret: () => vi.fn().mockResolvedValue("copied"),
-});
-afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
-
+import { describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import {
   type AccountSeed,
@@ -46,9 +12,15 @@ import {
 } from "./account.test-support.js";
 import {
   inputByLabel,
-  renderEditor,
+  installEditorVault,
+  passwordOf,
+  open as renderEditor,
   renderMissingEditor,
+  saveItem,
+  savedItem,
+  vault,
 } from "./item-editor-render.test-support.js";
+import { choose, shown } from "./path-field.test-support.js";
 
 function makeAccount(overrides: AccountSeed = {}): AccountItem {
   return makeAccountBase({
@@ -60,29 +32,8 @@ function makeAccount(overrides: AccountSeed = {}): AccountItem {
   });
 }
 
-function passwordOf(item: VaultItem): PasswordMethod {
-  if (item.kind !== "account") throw new Error("expected a saved account");
-  const method = passwordMethod(item);
-  if (!method) throw new Error("expected a password method");
-  return method;
-}
-
-function savedItem(): VaultItem {
-  const item = saveItem.mock.calls[0]?.[0];
-  if (!item) throw new Error("missing saved vault item");
-  return item;
-}
-
 describe("ItemEditor", () => {
-  beforeEach(() => {
-    vault.current = { items: [], folders: [] };
-    saveItem.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
+  installEditorVault();
 
   it("opens with no invented name or user name, and saves one left empty", async () => {
     renderEditor();
