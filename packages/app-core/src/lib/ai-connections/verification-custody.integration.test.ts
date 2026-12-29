@@ -1,14 +1,12 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { loadNativeConnectorRecord } from "../native-connector-store.js";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { runtimeFixture } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
@@ -26,44 +24,10 @@ afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
   vi.restoreAllMocks();
 });
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "ai-custody-https-"));
-  try {
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "2",
-        "-subj",
-        "/CN=localhost",
-        "-addext",
-        "subjectAltName=DNS:localhost,IP:127.0.0.1",
-        "-keyout",
-        join(directory, "key.pem"),
-        "-out",
-        join(directory, "cert.pem"),
-      ],
-      { stdio: "ignore", timeout: 10000 },
-    );
-    return {
-      directory,
-      key: readFileSync(join(directory, "key.pem")),
-      cert: readFileSync(join(directory, "cert.pem")),
-    };
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
-}
 type TextState = { hold: boolean; held?: ServerResponse };
 type Exchange = { key: string; closed: boolean; finished: boolean };
 async function textTlsFixture() {
-  const tls = certificate();
+  const tls = loopbackCertificate("ai-custody-https-");
   const sockets = new Set<Duplex>();
   const records: Exchange[] = [];
   const state: TextState = { hold: false };
