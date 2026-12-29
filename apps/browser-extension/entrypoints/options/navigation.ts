@@ -1,3 +1,4 @@
+import { isString } from "@opensesame/os-domain";
 import { type Action, actionKey } from "../../runner/action-key";
 import { matchPattern } from "../../runner/origin";
 import {
@@ -105,7 +106,7 @@ async function showRoute(
   const button = (label: Action | { page: string }, action: () => void) => {
     const control = document.createElement("button");
     control.type = "button";
-    if (typeof label === "string") actionKey(control, label);
+    if (isString(label)) actionKey(control, label);
     else {
       control.className = "choice";
       control.textContent = label.page;

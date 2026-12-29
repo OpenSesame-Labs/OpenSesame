@@ -81,7 +81,7 @@ export function reviewUi(review: HTMLElement, signal: AbortSignal): Ui {
         : choices.pages.map((page) => ({ page }));
       labels.forEach((label, i) => {
         const button = document.createElement("button");
-        if (typeof label === "string") {
+        if (isString(label)) {
           actionKey(button, label);
           review.append(label, " ");
         } else {
