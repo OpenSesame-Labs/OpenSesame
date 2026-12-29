@@ -3,8 +3,10 @@ import { sha256Hex } from "../../runner/bytes";
 import { liveMenu } from "../../runner/live-menu";
 import { matchPattern } from "../../runner/origin";
 import { localChoice, publicPage } from "../../runner/public-navigation";
+import { RunnerSettings } from "../../runner/settings";
 import type { SealedKv } from "../../runner/store";
 import { delay, injectorFor } from "../../runner/tab";
+import { grantCleanup } from "../../runner/temporary-grant";
 
 export function bindLive(kv: SealedKv) {
   const form = document.querySelector<HTMLFormElement>("#live");
@@ -47,8 +49,7 @@ export function bindLive(kv: SealedKv) {
           review.append(button);
         });
       });
-    let release = "";
-    let scripting = false;
+    let release: (() => Promise<void>) | undefined;
     try {
       const start = new URL(String(new FormData(form).get("address")));
       const origin = start.origin;
@@ -59,12 +60,12 @@ export function bindLive(kv: SealedKv) {
       const pattern = matchPattern(origin);
       const site = { origins: [pattern] };
       const code = { permissions: ["scripting" as const] };
-      const existing = browser.permissions.contains(site);
-      const permitted = browser.permissions.contains(code);
-      if (!(await browser.permissions.request({ ...site, ...code })))
-        return say("Site access declined.");
-      if (!(await existing)) release = pattern;
-      scripting = !(await permitted);
+      const [cleanup, allowed] = await Promise.all([
+        grantCleanup(origin, new RunnerSettings(kv)),
+        browser.permissions.request({ ...site, ...code }),
+      ]);
+      if (!allowed) return say("Site access declined.");
+      release = cleanup;
       signal.throwIfAborted();
       const key = `guide.${await sha256Hex(start.href)}`;
       const known = await kv.getJson(key);
@@ -161,14 +162,9 @@ export function bindLive(kv: SealedKv) {
     } finally {
       clearTimeout(timer);
       cancel.remove();
-      if (release)
-        await browser.permissions
-          .remove({ origins: [release] })
-          .catch(() => false);
-      if (scripting)
-        await browser.permissions
-          .remove({ permissions: ["scripting"] })
-          .catch(() => false);
+      await release?.().catch(() =>
+        say("Check this site’s permissions in your browser."),
+      );
       active = undefined;
       startButton?.removeAttribute("disabled");
     }
