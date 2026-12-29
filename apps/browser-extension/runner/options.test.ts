@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useClientAtRestKeys } from "@opensesame/browser-at-rest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recoveryAccess } from "../entrypoints/options/recovery";
 import { createRunnerService } from "./service";
 import { RunnerSettings } from "./settings";
 import { SealedKv } from "./store";
@@ -301,5 +302,37 @@ describe("the options page", () => {
         "public RSA-OAEP key",
       );
     });
+  });
+});
+
+describe("recovery site access", () => {
+  it.each([true, false])(
+    "rechecks previously granted access at confirmation (still allowed: %s)",
+    async (allowed) => {
+      const contains = vi
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(allowed);
+      vi.stubGlobal("browser", { permissions: { contains } });
+      const request = vi.fn();
+      const confirm = await recoveryAccess(RP, request);
+      expect(contains).toHaveBeenCalledOnce();
+      expect(await confirm()).toBe(allowed);
+      expect(contains).toHaveBeenCalledTimes(2);
+      expect(contains).toHaveBeenLastCalledWith({
+        permissions: ["scripting"],
+        origins: [`${RP}/*`],
+      });
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+  it("requests missing access only on confirmation and respects refusal", async () => {
+    vi.stubGlobal("browser", { permissions: { contains: async () => false } });
+    const request = vi.fn().mockResolvedValue(false);
+    const confirm = await recoveryAccess(RP, request);
+    expect(request).not.toHaveBeenCalled();
+    const result = confirm();
+    expect(request).toHaveBeenCalledExactlyOnceWith(RP);
+    expect(await result).toBe(false);
   });
 });

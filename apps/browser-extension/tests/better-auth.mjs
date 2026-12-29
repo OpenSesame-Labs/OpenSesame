@@ -57,6 +57,42 @@ const hash = () =>
     .get(owner.user.id).password;
 const original = hash();
 const tickets = new Map();
+async function renew({ req, res, post, fields, html }) {
+  const key = /request=([0-9a-f]+)/.exec(req.headers.cookie ?? "")?.[1];
+  const token = tickets.get(key);
+  if (!token) return html("Invalid link");
+  if (!post)
+    return html(
+      "<form method=post><label>New password<input required type=password autocomplete=new-password name=pw></label><label>Confirm new password<input required type=password autocomplete=new-password name=again></label><button>Update password</button></form>",
+    );
+  event("submissions");
+  if (fields.get("pw") !== fields.get("again")) return res.writeHead(400).end();
+  await auth.api.resetPassword({
+    body: { token, newPassword: fields.get("pw") },
+  });
+  tickets.delete(key);
+  if (hash() !== original) event("changed");
+  return html("Updated");
+}
+
+async function access({ res, post, fields, html, redirect }) {
+  if (!post) {
+    event("loginViews");
+    return html(
+      "<form method=post><label>Email<input type=email autocomplete=username name=address required></label><label>Password<input type=password name=pw autocomplete=current-password required></label><button>Log in</button></form>",
+    );
+  }
+  event("attempts");
+  const reply = await auth.api.signInEmail({
+    body: { email: fields.get("address"), password: fields.get("pw") },
+    asResponse: true,
+  });
+  if (!reply.ok || hash() === original) return res.writeHead(403).end();
+  res.setHeader("Set-Cookie", reply.headers.getSetCookie());
+  event("logins");
+  return redirect("/profile");
+}
+
 async function respond(req, res) {
   const url = new URL(req.url, origin);
   if (url.pathname.startsWith("/api/auth/"))
@@ -97,41 +133,10 @@ async function respond(req, res) {
       event("redemptions");
       return redirect("/renew");
     }
-    case "/renew": {
-      const key = /request=([0-9a-f]+)/.exec(req.headers.cookie ?? "")?.[1];
-      const token = tickets.get(key);
-      if (!token) return html("Invalid link");
-      if (!post)
-        return html(
-          "<form method=post><label>New password<input required type=password autocomplete=new-password name=pw></label><label>Confirm new password<input required type=password autocomplete=new-password name=again></label><button>Update password</button></form>",
-        );
-      event("submissions");
-      if (fields.get("pw") !== fields.get("again"))
-        return res.writeHead(400).end();
-      await auth.api.resetPassword({
-        body: { token, newPassword: fields.get("pw") },
-      });
-      tickets.delete(key);
-      if (hash() !== original) event("changed");
-      return html("Updated");
-    }
-    case "/access": {
-      if (!post) {
-        event("loginViews");
-        return html(
-          "<form method=post><label>Email<input type=email autocomplete=username name=address required></label><label>Password<input type=password name=pw autocomplete=current-password required></label><button>Log in</button></form>",
-        );
-      }
-      event("attempts");
-      const reply = await auth.api.signInEmail({
-        body: { email: fields.get("address"), password: fields.get("pw") },
-        asResponse: true,
-      });
-      if (!reply.ok || hash() === original) return res.writeHead(403).end();
-      res.setHeader("Set-Cookie", reply.headers.getSetCookie());
-      event("logins");
-      return redirect("/profile");
-    }
+    case "/renew":
+      return renew({ req, res, post, fields, html });
+    case "/access":
+      return access({ res, post, fields, html, redirect });
     case "/profile": {
       const session = await auth.api.getSession({
         headers: fromNodeHeaders(req.headers),

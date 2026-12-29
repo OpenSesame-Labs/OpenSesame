@@ -135,6 +135,9 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     const link = links[0];
     const reply = await fetch(link, { redirect: "manual" });
     const html = await reply.text();
+    return invalidated(reply, html);
+  }
+  function invalidated(reply: Response, html: string) {
     if (site === "better-auth") {
       const callback = new URL(reply.headers.get("location") ?? "/", origin);
       return (
