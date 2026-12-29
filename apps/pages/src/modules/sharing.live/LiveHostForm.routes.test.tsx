@@ -193,39 +193,6 @@ describe("a session started right after a route was added", () => {
     await Promise.all(queuedSeals);
   });
 
-  it.each([false, true])(
-    "starts direct with manual codes when no carrier is configured (saved=%s)",
-    async (saved) => {
-      if (saved)
-        files.set(
-          `personal/${TRANSPORT_PATH}`,
-          new TextEncoder().encode(
-            JSON.stringify({
-              addresses: [],
-              ice: [],
-              relay: false,
-              carriers: [],
-            }),
-          ),
-        );
-      const panel = await filledForm();
-      expect(panel.getByRole("img", { name: /^Direct only$/ })).toBeTruthy();
-      start(panel);
-      await waitFor(() => expect(currentHost()).not.toBeNull());
-      const host = currentHost();
-      if (!host) throw new Error("The share form did not start its host.");
-      expect(linkRoutes(host.link)).toEqual({
-        ice: [],
-        relay: false,
-        carriers: [],
-      });
-      expect(currentHostCarriers()?.states ?? []).toEqual([]);
-      expect(opened).toEqual([]);
-      expect(files.size).toBe(saved ? 1 : 0);
-      expect(panel.queryByText("correct horse battery staple")).toBeNull();
-    },
-  );
-
   it("waits for clearing the last carrier and never substitutes another relay", async () => {
     const panel = await filledForm();
     const routes = renderHook(() => useLiveTransport());
@@ -252,35 +219,5 @@ describe("a session started right after a route was added", () => {
       carriers: [],
     });
     expect(opened).toEqual([]);
-  });
-
-  it("uses an explicitly saved ntfy carrier without substituting a different service", async () => {
-    const carriers = [{ kind: "ntfy", url: "https://ntfy.sh" }];
-    files.set(
-      `personal/${TRANSPORT_PATH}`,
-      new TextEncoder().encode(
-        JSON.stringify({ ice: [], relay: false, carriers }),
-      ),
-    );
-    const panel = await filledForm();
-    start(panel);
-    await waitFor(() => expect(currentHost()).not.toBeNull());
-    const host = currentHost();
-    if (!host) throw new Error("The share form did not start its host.");
-    expect(linkRoutes(host.link)).toEqual({ ice: [], relay: false, carriers });
-    await waitFor(() => expect(opened).toEqual(["ntfy https://ntfy.sh"]));
-  });
-
-  it("says why when the saved profile has become unusable, and starts nothing", async () => {
-    const panel = await filledForm();
-    files.set(
-      `personal/${TRANSPORT_PATH}`,
-      new TextEncoder().encode('{"relay": true, "ice": ['),
-    );
-    start(panel);
-    expect(
-      await panel.findByRole("img", { name: "The profile is not valid JSON." }),
-    ).toBeTruthy();
-    expect(currentHost()).toBeNull();
   });
 });

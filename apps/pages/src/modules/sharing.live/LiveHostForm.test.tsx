@@ -1,18 +1,23 @@
 /** @vitest-environment jsdom */
 /** ADR 0196 allows a devices-only session when a connection can be lent. */
+
 import {
   type ConnectionPort,
   bindConnectionPort,
 } from "@opensesame/app-core/lib/live/connection-port.js";
 import { DeviceBroker } from "@opensesame/app-core/lib/live/device-broker.js";
 import { FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
+import type { CarrierFactory } from "@opensesame/app-core/lib/live/rendezvous.js";
+import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import {
   currentHost,
+  currentHostCarriers,
   endHosting,
   leaveLive,
   liveSeams,
   onLiveSessionChange,
 } from "@opensesame/app-core/lib/live/session.js";
+import { DIRECT_TRANSPORT } from "@opensesame/app-core/lib/live/transport.js";
 import { storeSeams } from "@opensesame/app-core/lib/live/transport-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
@@ -21,6 +26,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -41,6 +47,12 @@ import { transportSeams } from "./live-transport-hooks.js";
 const github = createItem("account", "GitHub");
 github.username = "octo";
 withPassword(github, "correct horse battery staple");
+
+const opened: string[] = [];
+const carriers: CarrierFactory = (spec) => {
+  opened.push(`${spec.kind} ${spec.url}`);
+  return new Promise<never>(() => undefined);
+};
 
 const files = new Map<string, Uint8Array>();
 const memory = {
@@ -79,6 +91,8 @@ function replace<T extends object>(seam: T, change: Partial<T>) {
 }
 beforeEach(() => {
   files.clear();
+  opened.length = 0;
+
   replace(transportSeams, { tomb: () => "personal" });
   replace(storeSeams, memory);
   replace(vaultHooksSeams, {
@@ -91,6 +105,7 @@ beforeEach(() => {
   });
   replace(liveSeams, { items: () => [github] });
   replace(liveUiSeams, {
+    carriers,
     transport: new FakeNet().transports(),
     joinUrl: () => "https://example.test/OpenSesame/",
   });
@@ -125,7 +140,7 @@ const choose = (panel: Panel, label: string, option: string) => {
 };
 
 const startKey = (panel: Panel) =>
-  panel.getByRole("button", { name: /^Share this vault/ });
+  panel.getByRole("button", { name: "Share this vault" });
 
 async function start(panel: Panel) {
   type Host = NonNullable<ReturnType<typeof currentHost>>;
@@ -141,6 +156,7 @@ async function start(panel: Panel) {
   });
   await act(async () => {
     fireEvent.click(startKey(panel));
+
     await started;
   });
   return started;
@@ -172,7 +188,8 @@ describe("where there is a connection to lend", () => {
     expect(panel.getByLabelText("Devices")).toBeTruthy();
     choose(panel, "Share", "Nothing");
     // Nothing shared and nothing asked: the key says what is missing.
-    expect(startKey(panel).getAttribute("title")).toBe(
+    const disabled = panel.getByRole("button", { name: /^Share this vault/ });
+    expect(disabled.getAttribute("title")).toBe(
       "Share this vault. Share an item, or let devices ask",
     );
     choose(panel, "Devices", "May ask");
@@ -191,5 +208,48 @@ describe("where there is a connection to lend", () => {
     const { devices } = await start(panel);
     if (ask) expect(devices).toBeInstanceOf(DeviceBroker);
     else expect(devices).toBeNull();
+  });
+});
+
+// ADR 0150: the Routes panel and form hold separate snapshots of one profile.
+describe("a session started right after a route was added", () => {
+  function saveProfile(profile: string) {
+    files.set("personal", new TextEncoder().encode(profile));
+  }
+  const direct = { ice: [], relay: false, carriers: [] };
+  const ntfy = {
+    ice: [],
+    relay: false,
+    carriers: [{ kind: "ntfy", url: "https://ntfy.sh" }],
+  };
+
+  it.each([false, true])(
+    "starts direct with manual codes when no carrier is configured (saved=%s)",
+    async (saved) => {
+      if (saved) saveProfile(JSON.stringify(DIRECT_TRANSPORT));
+      const panel = await withItem();
+      expect(panel.getByRole("img", { name: /^Direct only$/ })).toBeTruthy();
+      const host = await start(panel);
+      expect(linkRoutes(host.link)).toEqual(direct);
+      expect(currentHostCarriers()?.states ?? []).toEqual([]);
+      expect(opened).toEqual([]);
+      expect(files.size).toBe(saved ? 1 : 0);
+      expect(panel.queryByText("correct horse battery staple")).toBeNull();
+    },
+  );
+  it("uses an explicitly saved ntfy carrier without substituting a different service", async () => {
+    saveProfile(JSON.stringify(ntfy));
+    const host = await start(await withItem());
+    expect(linkRoutes(host.link)).toEqual(ntfy);
+    await waitFor(() => expect(opened).toEqual(["ntfy https://ntfy.sh"]));
+  });
+  it("says why when the saved profile has become unusable, and starts nothing", async () => {
+    const panel = await withItem();
+    saveProfile('{"relay": true, "ice": [');
+    fireEvent.click(startKey(panel));
+    expect(
+      await panel.findByRole("img", { name: "The profile is not valid JSON." }),
+    ).toBeTruthy();
+    expect(currentHost()).toBeNull();
   });
 });
