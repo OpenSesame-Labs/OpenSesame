@@ -13,14 +13,21 @@ import {
   saveKeymap,
 } from "@opensesame/app-core/lib/keymap/store.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireKeymapEvent, sectionEvent } from "./keymap-events.js";
 import {
   createKeymapHandler,
   keymapSeams,
   registerRailKeymap,
   registerVaultKeymap,
 } from "./keymap.js";
-import { press, rail, vault } from "./keymap.test-harness.js";
+import {
+  press,
+  rail,
+  rowIn,
+  targeted,
+  vault,
+  withRail,
+} from "./keymap.test-harness.js";
+import { fireKeymapEvent, sectionEvent } from "./keymap-events.js";
 
 function keymap(partial: Partial<KeymapConfig>): void {
   const saved = saveKeymap({
@@ -228,5 +235,96 @@ describe("macros", () => {
     expect(fireKeymapEvent("enter:vault", vi.fn())).toBe(0);
     expect(items.last).toHaveBeenCalledOnce();
     release();
+  });
+});
+
+describe("keys scoped to the vault list", () => {
+  it("run in the vault listing and nowhere else", () => {
+    keymap({ contexts: { vault: { w: "item.edit" } } });
+    const { tree: items, handler } = withRail();
+    targeted(handler, "w", rowIn("vtree__rows"));
+    expect(items.edit).toHaveBeenCalledOnce();
+    targeted(handler, "w", rowIn("railtree"));
+    press(handler, "w");
+    expect(items.edit).toHaveBeenCalledOnce();
+  });
+
+  it("override the global key for that sequence only there", () => {
+    keymap({
+      bindings: { w: "listing.next" },
+      contexts: { vault: { w: "item.edit" } },
+    });
+    const { tree: items, rail: motion, handler } = withRail();
+    targeted(handler, "w", rowIn("vtree__rows"));
+    expect(items.edit).toHaveBeenCalledOnce();
+    expect(items.next).not.toHaveBeenCalled();
+    targeted(handler, "w", rowIn("railtree"));
+    expect(motion.next).toHaveBeenCalledWith(1);
+  });
+
+  it("let nop unbind a key in the vault list while it lives elsewhere", () => {
+    keymap({ contexts: { vault: { j: "nop" } } });
+    const { tree: items, rail: motion, handler } = withRail();
+    targeted(handler, "j", rowIn("vtree__rows"));
+    expect(items.next).not.toHaveBeenCalled();
+    targeted(handler, "j", rowIn("railtree"));
+    expect(motion.next).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("keys scoped to the rail", () => {
+  it("run in the rail tree only", () => {
+    keymap({ contexts: { rail: { w: "listing.next" } } });
+    const { tree: items, rail: motion, handler } = withRail();
+    targeted(handler, "w", rowIn("railtree"));
+    expect(motion.next).toHaveBeenCalledWith(1);
+    targeted(handler, "w", rowIn("vtree__rows"));
+    expect(items.next).not.toHaveBeenCalled();
+  });
+
+  it("follow the keymap saved after the handler was made", () => {
+    const { rail: motion, handler } = withRail();
+    targeted(handler, "w", rowIn("railtree"));
+    expect(motion.next).not.toHaveBeenCalled();
+    keymap({ contexts: { rail: { w: "listing.next" } } });
+    targeted(handler, "w", rowIn("railtree"));
+    expect(motion.next).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("a sequence in a context", () => {
+  it("waits vim's timeout inside the listing, then runs the shorter key", () => {
+    vi.useFakeTimers();
+    keymap({
+      contexts: { vault: { e: "item.edit", "e e": "item.new" } },
+    });
+    const { tree: items, handler } = withRail();
+    const row = rowIn("vtree__rows");
+    targeted(handler, "e", row);
+    expect(items.edit).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(keymapSeams.goTimeoutMs);
+    expect(items.edit).toHaveBeenCalledOnce();
+    targeted(handler, "e", row);
+    targeted(handler, "e", row);
+    expect(items.create).toHaveBeenCalledOnce();
+  });
+
+  it("does not wait outside the listing, where the prefix does not exist", () => {
+    keymap({
+      contexts: { vault: { "w w": "item.new" } },
+      bindings: { w: "item.edit" },
+    });
+    const { tree: items, handler } = withRail();
+    press(handler, "w");
+    expect(items.edit).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a motion's meaning after a scoped prefix", () => {
+    keymap({ contexts: { vault: { "w x": "item.new" } } });
+    const { tree: items, handler } = withRail();
+    const row = rowIn("vtree__rows");
+    targeted(handler, "w", row);
+    targeted(handler, "j", row);
+    expect(items.next).toHaveBeenCalledWith(1);
   });
 });
