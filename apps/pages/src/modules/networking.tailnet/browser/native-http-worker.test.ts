@@ -1,6 +1,8 @@
 /** @vitest-environment node */
 // SDK admission/ownership doubles only; actual Go/WASM HTTP is proved separately.
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "./native-http-stream-worker.test-support.js";
 import {
   Configuration,
   type HostEvent,
@@ -12,15 +14,7 @@ import {
 } from "./protocol.js";
 import type { loadBrowserNode } from "./sdk.js";
 import type { BrowserNodeWorker } from "./worker.js";
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 const config = Configuration.parse({
   hostname: "owned-worker",
   controlURL: "https://control.example",
