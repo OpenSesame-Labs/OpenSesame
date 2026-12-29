@@ -358,3 +358,18 @@ async fn unscoped_entries_are_suggested_only_for_compatible_fields() {
     assert_eq!(code.len(), 6);
     assert!(code.bytes().all(|b| b.is_ascii_digit()));
 }
+
+#[test]
+fn pass_style_authenticator_uses_its_declared_origin() {
+    let record = Entry::parse(
+        "fixture\nurl: https://example.com\notpauth://totp/test?secret=JBSWY3DPEHPK3PXP",
+    );
+    let site = WebOrigin::parse_request("https://example.com").unwrap();
+    let other = WebOrigin::parse_request("https://other.test").unwrap();
+    let field = Field::OneTimeCode;
+    assert!(fields::eligible(&record, &site, Some(field)));
+    assert!(!fields::eligible(&record, &other, Some(field)));
+    assert!(fields::resolve(&record, "Test", &other, field).is_err());
+    let code = fields::resolve(&record, "Test", &site, field).unwrap();
+    assert_eq!(code.value.len(), 6);
+}

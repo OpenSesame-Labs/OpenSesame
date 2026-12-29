@@ -77,8 +77,16 @@ pub(super) fn eligible(entry: &Entry, origin: &WebOrigin, field: Option<Field>) 
         return entry_matches(&entry.trailer, origin);
     };
     let Some(meta) = account_meta(&entry.trailer) else {
-        return matches!(field, Field::Username | Field::Password)
-            && entry_matches(&entry.trailer, origin);
+        return entry_matches(&entry.trailer, origin)
+            && match field {
+                Field::Username => true,
+                Field::Password => !entry.secret.is_empty(),
+                Field::OneTimeCode => entry
+                    .otp
+                    .as_ref()
+                    .is_some_and(|otp| otp.kind == OtpKind::Totp),
+                _ => false,
+            };
     };
     if !matches_sites(&meta, origin) || meta["values"]["retiredAt"].is_string() {
         return false;
@@ -135,16 +143,17 @@ pub(super) fn resolve(
     let value = match field {
         Field::Password => return password_of(entry),
         Field::Username => login_of(reference, &entry.trailer),
+        Field::OneTimeCode => {
+            let meta = account_meta(&entry.trailer).unwrap_or(Value::Null);
+            let otp = authenticator(entry, &meta).ok_or(SourceError::Missing)?;
+            let now = u64::try_from(opensesame_time::Utc::now().timestamp())
+                .map_err(|_| SourceError::Failed)?;
+            totp_code(&otp, now).map_err(|_| SourceError::Failed)?
+        }
         _ => {
             let meta = account_meta(&entry.trailer).ok_or(SourceError::Missing)?;
             let part = |key| card_part(entry, &meta, key).ok_or(SourceError::Missing);
             match field {
-                Field::OneTimeCode => {
-                    let otp = authenticator(entry, &meta).ok_or(SourceError::Missing)?;
-                    let now = u64::try_from(opensesame_time::Utc::now().timestamp())
-                        .map_err(|_| SourceError::Failed)?;
-                    totp_code(&otp, now).map_err(|_| SourceError::Failed)?
-                }
                 Field::CcExp => format!(
                     "{:0>2}/{}",
                     part(Field::CcExpMonth)?,
