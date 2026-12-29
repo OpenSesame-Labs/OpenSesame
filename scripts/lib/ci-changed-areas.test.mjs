@@ -17,181 +17,101 @@ const pushDirs = [
   "packages/os-domain",
 ];
 
-function areas(paths, dirs = pages, push = pushDirs) {
-  return areasForPaths(paths, dirs, push);
+function check(paths, enabled, dirs = pages) {
+  expect(areasForPaths(paths, dirs, pushDirs), paths.join(", ")).toEqual({
+    typescript: enabled.includes("typescript"),
+    bundle: enabled.includes("bundle"),
+    rust: enabled.includes("rust"),
+    mtls: enabled.includes("mtls"),
+    push: enabled.includes("push"),
+  });
 }
+
+const pagesChecks = ["typescript", "bundle"];
+const rustTransport = ["rust", "mtls"];
 
 describe("ci changed areas", () => {
   it("runs Pages checks for a journey script and skips Rust and mTLS", () => {
-    expect(areas(["apps/pages/scripts/lib/j-travel-journey.mjs"])).toEqual({
-      typescript: true,
-      bundle: true,
-      rust: false,
-      mtls: false,
-      push: false,
-    });
+    check(["apps/pages/scripts/lib/j-travel-journey.mjs"], pagesChecks);
   });
 
   it("runs Rust alone for a crate outside the mTLS set", () => {
-    expect(areas(["crates/sealed-store/src/lib.rs"])).toEqual({
-      typescript: false,
-      bundle: false,
-      rust: true,
-      mtls: false,
-      push: false,
-    });
+    check(["crates/sealed-store/src/lib.rs"], ["rust"]);
   });
 
   it("runs Rust and mTLS for the gateway and the transport crates", () => {
-    expect(
-      areas(["crates/gateway/src/routes/taskbus_config_tests.rs"]).mtls,
-    ).toBe(true);
-    expect(areas(["crates/gateway/src/lib.rs"])).toMatchObject({
-      rust: true,
-      mtls: true,
-      typescript: false,
-      bundle: false,
-    });
-    expect(areas(["crates/transport-security/src/lib.rs"]).mtls).toBe(true);
-    expect(areas(["crates/task-bus/src/lib.rs"]).mtls).toBe(true);
+    for (const path of [
+      "crates/gateway/src/routes/taskbus_config_tests.rs",
+      "crates/gateway/src/lib.rs",
+      "crates/transport-security/src/lib.rs",
+      "crates/task-bus/src/lib.rs",
+    ]) {
+      check([path], rustTransport);
+    }
   });
 
   it("runs mTLS for the packages and Pages files that suite executes", () => {
-    expect(
-      areas(["packages/os-domain/src/index.ts"], ["packages/os-domain"]),
-    ).toMatchObject({
-      typescript: true,
-      bundle: true,
-      mtls: true,
-      rust: false,
-    });
-    expect(areas(["packages/oauth-provider/src/index.ts"], [])).toEqual({
-      typescript: true,
-      bundle: false,
-      rust: false,
-      mtls: true,
-      push: false,
-    });
-    expect(areas(["packages/control-plane/src/app.ts"], [])).toEqual({
-      typescript: true,
-      bundle: false,
-      rust: false,
-      mtls: false,
-      push: true,
-    });
-    expect(
-      areas(["packages/control-plane/src/transport/mod.ts"], []).mtls,
-    ).toBe(true);
-    expect(areas(["apps/pages/scripts/lib/transport-journey.mjs"]).mtls).toBe(
-      true,
+    check(
+      ["packages/os-domain/src/index.ts"],
+      [...pagesChecks, "mtls", "push"],
+      ["packages/os-domain"],
     );
-    expect(areas(["apps/pages/scripts/verify-transport.mjs"]).mtls).toBe(true);
-    expect(areas(["packages/app-core/src/lib/transport-status.ts"]).mtls).toBe(
-      true,
+    check(["packages/oauth-provider/src/index.ts"], ["typescript", "mtls"], []);
+    check(["packages/control-plane/src/app.ts"], ["typescript", "push"], []);
+    check(
+      ["packages/control-plane/src/transport/mod.ts"],
+      ["typescript", "push", "mtls"],
+      [],
     );
+    for (const path of [
+      "apps/pages/scripts/lib/transport-journey.mjs",
+      "apps/pages/scripts/verify-transport.mjs",
+      "packages/app-core/src/lib/transport-status.ts",
+    ]) {
+      check([path], [...pagesChecks, "mtls"]);
+    }
   });
 });
 
 describe("docs and workflow files", () => {
   it("runs nothing heavy for docs, and ignores docs beside a real change", () => {
-    expect(
-      areas(["docs/adr/0090-static.md", "AGENTS.md", "README.md"]),
-    ).toEqual({
-      typescript: false,
-      bundle: false,
-      rust: false,
-      mtls: false,
-      push: false,
-    });
-    expect(areas(["crates/foo/README.md", "crates/foo/src/lib.rs"])).toEqual({
-      typescript: false,
-      bundle: false,
-      rust: true,
-      mtls: false,
-      push: false,
-    });
-    expect(areas([])).toEqual({
-      typescript: false,
-      bundle: false,
-      rust: false,
-      mtls: false,
-      push: false,
-    });
+    check(["docs/adr/0090-static.md", "AGENTS.md", "README.md"], []);
+    check(["crates/foo/README.md", "crates/foo/src/lib.rs"], ["rust"]);
+    check([], []);
   });
 
   it("runs the TypeScript contract when the workflow changes, not Rust", () => {
-    expect(areas([".github/workflows/ci.yml"])).toEqual({
-      typescript: true,
-      bundle: false,
-      rust: false,
-      mtls: false,
-      push: true,
-    });
-    expect(areas(["scripts/lib/ci-changed-areas.mjs"], [])).toMatchObject({
-      typescript: true,
-      rust: false,
-      bundle: false,
-      mtls: false,
-      push: false,
-    });
+    check([".github/workflows/ci.yml"], ["typescript", "push"]);
+    check(["scripts/lib/ci-changed-areas.mjs"], ["typescript"], []);
   });
 });
 
 describe("Pages graph and required check names", () => {
   it("rebuilds Pages for a Pages dependency and not for Identity", () => {
-    expect(areas(["packages/app-core/src/lib/vaults.ts"])).toMatchObject({
-      typescript: true,
-      bundle: true,
-      rust: false,
-      mtls: false,
-      push: false,
-    });
-    expect(areas(["packages/vault-core/src/index.ts"]).bundle).toBe(true);
-    expect(areas(["packages/control-plane/src/app.ts"]).bundle).toBe(false);
-    expect(areas(["tools/quality/bundle-budgets.json"]).bundle).toBe(true);
-    expect(areas(["marketplace/item-types/builtin/login.json"])).toEqual({
-      typescript: true,
-      bundle: true,
-      rust: true,
-      mtls: false,
-      push: false,
-    });
+    check(["packages/app-core/src/lib/vaults.ts"], pagesChecks);
+    check(["packages/vault-core/src/index.ts"], pagesChecks);
+    check(["packages/control-plane/src/app.ts"], ["typescript", "push"]);
+    check(["tools/quality/bundle-budgets.json"], [...pagesChecks, "push"]);
+    check(
+      ["marketplace/item-types/builtin/login.json"],
+      [...pagesChecks, "rust"],
+    );
   });
 
   it("treats the lockfiles as the package managers they belong to", () => {
-    expect(areas(["Cargo.lock"])).toEqual({
-      typescript: false,
-      bundle: false,
-      rust: true,
-      mtls: true,
-      push: false,
-    });
-    expect(areas(["package-lock.json"])).toEqual({
-      typescript: true,
-      bundle: true,
-      rust: false,
-      mtls: true,
-      push: true,
-    });
-    expect(areas(["package-lock.json"])).toEqual({
-      typescript: true,
-      bundle: true,
-      rust: false,
-      mtls: true,
-      push: true,
-    });
-    expect(areas(["crates/sealed-store/Cargo.toml"]).mtls).toBe(false);
-    expect(areas(["crates/gateway/Cargo.toml"]).mtls).toBe(true);
+    check(["Cargo.lock"], rustTransport);
+    for (const path of ["package-lock.json", "pnpm-workspace.yaml"]) {
+      check([path], [...pagesChecks, "mtls", "push"]);
+    }
+    check(["crates/sealed-store/Cargo.toml"], ["rust"]);
+    check(["crates/gateway/Cargo.toml"], rustTransport);
   });
 
   it("fails open on a path it does not recognize", () => {
-    expect(areas(["ops/compose/docker-compose.yml"])).toEqual({
-      typescript: true,
-      bundle: true,
-      rust: true,
-      mtls: true,
-      push: true,
-    });
+    check(
+      ["ops/compose/docker-compose.yml"],
+      [...pagesChecks, ...rustTransport, "push"],
+    );
   });
 
   it("walks the real Pages production graph", () => {
