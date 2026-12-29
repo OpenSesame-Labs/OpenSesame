@@ -1,10 +1,7 @@
 /** @vitest-environment jsdom */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { nativeAuthChannel } from "@opensesame/app-core/browser/native-auth-message.js";
 import { nativeBrowserOAuthCleanup } from "@opensesame/app-core/lib/native-browser-oauth-cleanup.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
@@ -14,6 +11,7 @@ import {
   type NativeProviderTransport,
   bindNativeProviderTransport,
 } from "@opensesame/app-core/lib/native-connector-transport.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import {
   bindNativeOAuthBrowserPort,
   nativeOAuthBrowserPort,
@@ -251,66 +249,38 @@ it("does not adopt a later popup port when the original consent port has no capt
   expect(f.requests).toEqual([]);
 });
 async function twitchTls() {
-  const directory = mkdtempSync(join(tmpdir(), "saved-twitch-tls-"));
-  const key = join(directory, "key.pem");
-  const cert = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
+  const { directory, key, cert } = loopbackCertificate("saved-twitch-tls-");
   const requests: { path: string; authorization: string; body: string }[] = [];
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    async (request, response) => {
-      let body = "";
-      for await (const chunk of request) body += chunk.toString();
-      const path = request.url ?? "";
-      const authorization = request.headers.authorization ?? "";
-      requests.push({ path, authorization, body });
-      response.setHeader("content-type", "application/json");
-      if (path === "/oauth2/token")
-        response.end(
-          JSON.stringify({
-            access_token: validationAccess,
-            refresh_token: "rotated-refresh",
-            token_type: "bearer",
-            expires_in: 14400,
-            scope: validationReply.scopes,
-          }),
-        );
-      else if (path === "/oauth2/validate")
-        response.end(JSON.stringify(validationReply));
-      else if (path === "/helix/users")
-        response.end(
-          JSON.stringify({
-            data: [
-              { id: "12345", login: "engineer", display_name: "Engineer" },
-            ],
-          }),
-        );
-      else {
-        response.writeHead(404);
-        response.end();
-      }
-    },
-  );
+  const server = createServer({ key, cert }, async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk.toString();
+    const path = request.url ?? "";
+    const authorization = request.headers.authorization ?? "";
+    requests.push({ path, authorization, body });
+    response.setHeader("content-type", "application/json");
+    if (path === "/oauth2/token")
+      response.end(
+        JSON.stringify({
+          access_token: validationAccess,
+          refresh_token: "rotated-refresh",
+          token_type: "bearer",
+          expires_in: 14400,
+          scope: validationReply.scopes,
+        }),
+      );
+    else if (path === "/oauth2/validate")
+      response.end(JSON.stringify(validationReply));
+    else if (path === "/helix/users")
+      response.end(
+        JSON.stringify({
+          data: [{ id: "12345", login: "engineer", display_name: "Engineer" }],
+        }),
+      );
+    else {
+      response.writeHead(404);
+      response.end();
+    }
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   closes.push(async () => {
@@ -319,7 +289,7 @@ async function twitchTls() {
     rmSync(directory, { recursive: true, force: true });
   });
   const { port } = z.object({ port: z.number() }).parse(server.address());
-  const secure = tlsFetch(readFileSync(cert));
+  const secure = tlsFetch(cert);
   const controller = new AbortController();
   const fetchOriginal: typeof fetch = (input, init) => {
     const url = new URL(String(input));

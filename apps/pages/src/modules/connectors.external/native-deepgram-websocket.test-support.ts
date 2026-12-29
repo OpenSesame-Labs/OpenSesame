@@ -1,11 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   FAMILY_POLICY,
   approvedPlan,
@@ -18,6 +15,7 @@ import {
 } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { registerNativeProviderCleanup } from "@opensesame/app-core/lib/native-connector-lifecycle.js";
 import { nativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import type { EffectivePlan } from "@opensesame/capability-composition";
@@ -35,35 +33,6 @@ afterEach(() => {
   for (const close of disposers.splice(0).reverse()) close();
 });
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-deepgram-wss-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 export function audio() {
   const bytes = new Uint8Array(364);
   const view = new DataView(bytes.buffer);
@@ -129,7 +98,7 @@ function sendResult(
 }
 
 export async function providerFixture() {
-  const tls = certificate();
+  const tls = loopbackCertificate("native-deepgram-wss-");
   const peers = new Set<WebSocket>();
   const media: Buffer[] = [];
   const controls: string[] = [];

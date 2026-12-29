@@ -1,12 +1,10 @@
 /** Controlled typed Worker port and real owned HTTPS wire stand-in; no WASM claim. */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { createServer, request as httpsRequest } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { expect, vi } from "vitest";
 import { z } from "zod";
 import { BrowserNodeRequests } from "./controller-requests.js";
@@ -105,35 +103,6 @@ export async function credit(f: Fixture, id = 1, sequence = 1) {
     expect(f.sent).toContainEqual({ kind: "pullHTTP", id, sequence }),
   );
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "controller-native-stream-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 type WireEntry = {
   close(): void;
   incoming?: IncomingMessage;
@@ -214,7 +183,7 @@ function pullWire(
     });
 }
 export async function ownedTLS(f: Fixture) {
-  const tls = certificate();
+  const tls = loopbackCertificate("controller-native-stream-");
   const entered = deferred();
   const closed = deferred();
   const sockets = new Set<Duplex>();
