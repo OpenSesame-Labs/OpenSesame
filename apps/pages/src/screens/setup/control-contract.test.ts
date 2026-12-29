@@ -1,9 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import { lintSections } from "./design-lint.test-support.js";
 
 /**
  * A control is never red, a sheet has one way out, and a hint is a fact.
@@ -16,10 +12,6 @@ import { beforeAll, describe, expect, it } from "vitest";
  * Every case is a file in one throwaway tree and the lint sweeps that tree
  * once; a case passes or fails by whether the lint named its own file.
  */
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "..", "..", "..", "..", "..");
-const lint = join(root, "scripts", "quality", "design-lint.mjs");
 
 type Case = { rule: string; file: string; why: string; text: string };
 
@@ -233,37 +225,15 @@ export const PRF = <p>Try another security key.</p>;`,
   },
 ];
 
-let output = "";
-
+let flagged: ReturnType<typeof lintSections>["flagged"];
 beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "design-lint-controls-"));
-  const sections = join(dir, "apps/pages/src/sections");
-  mkdirSync(sections, { recursive: true });
-  for (const item of [...SHOULD_FAIL, ...SHOULD_PASS])
-    writeFileSync(join(sections, item.file), item.text);
-  try {
-    output = execFileSync(process.execPath, [lint, "--root", dir], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NODE_OPTIONS: "" },
-    });
-  } catch (error) {
-    const failure: { stdout?: string; stderr?: string } = Object(error);
-    output = `${failure.stdout ?? ""}${failure.stderr ?? ""}`;
-  }
+  const files = new Map(
+    [...SHOULD_FAIL, ...SHOULD_PASS].map(({ file, text }) => [file, text]),
+  );
+  const result = lintSections(files);
+  expect(result.code).toBe(1);
+  flagged = result.flagged;
 });
-
-/** Whether the sweep named `rule` against `file`. */
-function flagged(file: string, rule: string): boolean {
-  return output
-    .split("\n")
-    .some(
-      (line) =>
-        line.startsWith(`apps/pages/src/sections/${file}:`) &&
-        line.includes(rule),
-    );
-}
 
 describe("a red control, a second way out or a hint caption fails design lint", () => {
   it.each(SHOULD_FAIL.map((item) => [item.why, item] as const))(
