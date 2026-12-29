@@ -28,10 +28,22 @@ signed in to it ([browser-local IAM](browser-local-iam.md)).
 The Vault list shows a received item as **Shared by &lt;name&gt;** on its row and
 in the item details. When an item has been received from someone else, the
 filter sheet and the desktop rail gain **Shared with me** and **Owned by me**
-roads with live counts. An outgoing grant remains **Shared with N identities**;
-it is not presented as something received. Shares written before attribution
-was recorded still count as outgoing where possible, but an unknown sender is
-shown as **Another user** rather than inventing a name.
+roads with live counts. **Shared with N identities** counts distinct local
+recipients across item, folder and vault permissions. The count excludes the
+current identity when known. A group counts once. **Unknown grantor** means
+the sender could not be identified.
+
+## Review item access
+
+Personal and guest vault setup creates no vault shares. A new item can still
+inherit permissions you granted on its folder or vault. Open the item and
+expand **Manage access** to see each active local permission, its recipient,
+scope and expiry. Existing permissions remain visible until revoked or expired.
+
+An operator can select **Revoke** and confirm. Revoking a folder or vault
+permission affects every item in that scope. Review the remaining permissions
+because the same recipient may have other ways to access the item. If you
+suspect someone copied a password, change it at the service that issued it.
 
 ## Operate
 
