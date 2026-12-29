@@ -1,39 +1,46 @@
 // Runs only in the top frame in an isolated world. No events, input values,
-// arbitrary page text or cookies cross this boundary. It is sent to the page as
-// source, so every helper has to stay inside it.
+// arbitrary page text or cookies cross this boundary.
 export function liveMenu(
   origin: string,
   selection?: { labels: string[]; index: number; pageUrl: string },
 ) {
-  const elsewhere = () =>
+  if (
     window.top !== window ||
     location.origin !== origin ||
-    location.search !== "" ||
-    (location.hash !== "" && !/^#\/?[a-z/-]{1,64}$/i.test(location.hash));
-  const challenged = () =>
+    location.search ||
+    (location.hash && !/^#\/?[a-z/-]{1,64}$/i.test(location.hash))
+  )
+    return "stop";
+  if (
     document.querySelector(
       "iframe,object,embed,[data-sitekey],input[autocomplete~='one-time-code'],[autocomplete~='webauthn'],[role=dialog]",
-    ) !== null ||
+    ) ||
     /captcha|security check|verify (?:that )?you|robot check|human verification|challenge|verification code|one.time code|passkey|security key|two.factor|approve (?:this|the) sign.in/i.test(
       document.body.innerText,
-    );
-  const unusable = (el: HTMLElement) =>
-    el.closest("form,[hidden],[inert],[aria-hidden=true],[contenteditable]") !==
-      null ||
-    el.matches(":disabled,[aria-disabled=true],[download],[target]") ||
-    !el.getClientRects().length ||
-    !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-  const leaves = (el: HTMLElement) => {
-    if (!(el instanceof HTMLAnchorElement)) return false;
-    const url = new URL(el.href);
-    return (
-      url.origin !== origin ||
-      url.username !== "" ||
-      url.password !== "" ||
-      url.search !== ""
-    );
-  };
-  const labelOf = (el: HTMLElement) => {
+    )
+  )
+    return "stop";
+  if (document.querySelector("input[type=password]")) return "form";
+  if (document.querySelector("[aria-busy=true]")) return "wait";
+  const labels: string[] = [];
+  const controls: HTMLElement[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "a[href],nav button,[role=navigation] button,[role=menuitem],[role=tab]",
+  )) {
+    if (
+      el.closest(
+        "form,[hidden],[inert],[aria-hidden=true],[contenteditable]",
+      ) ||
+      el.matches(":disabled,[aria-disabled=true],[download],[target]") ||
+      !el.getClientRects().length ||
+      !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    )
+      continue;
+    if (el instanceof HTMLAnchorElement) {
+      const url = new URL(el.href);
+      if (url.origin !== origin || url.username || url.password || url.search)
+        continue;
+    }
     const referenced = el
       .getAttribute("aria-labelledby")
       ?.trim()
@@ -41,44 +48,13 @@ export function liveMenu(
       .map((id) => document.getElementById(id)?.textContent?.trim())
       .filter(Boolean)
       .join(" ");
-    return (referenced || el.getAttribute("aria-label")?.trim() || el.innerText)
+    const label = (
+      referenced ||
+      el.getAttribute("aria-label")?.trim() ||
+      el.innerText
+    )
       .trim()
       .replace(/\s+/g, " ");
-  };
-  const highlight = (el: HTMLElement) => {
-    el.scrollIntoView({ block: "center" });
-    const box = el.getBoundingClientRect();
-    const top = document.elementFromPoint(
-      box.x + box.width / 2,
-      box.y + box.height / 2,
-    );
-    if (!el.contains(top)) return false;
-    el.animate(
-      [{ outline: "4px solid #095bd6" }, { outline: "4px solid #ef8a00" }],
-      { duration: 850, direction: "alternate", iterations: 10 },
-    );
-    return true;
-  };
-  const labels: string[] = [];
-  const controls: HTMLElement[] = [];
-  // The menu must still be the one the person chose from.
-  const chosen = (pick: NonNullable<typeof selection>) => {
-    const el = controls[pick.index];
-    return (
-      location.href === pick.pageUrl &&
-      el !== undefined &&
-      JSON.stringify(labels) === JSON.stringify(pick.labels) &&
-      highlight(el)
-    );
-  };
-  if (elsewhere() || challenged()) return "stop";
-  if (document.querySelector("input[type=password]")) return "form";
-  if (document.querySelector("[aria-busy=true]")) return "wait";
-  for (const el of document.querySelectorAll<HTMLElement>(
-    "a[href],nav button,[role=navigation] button,[role=menuitem],[role=tab]",
-  )) {
-    if (unusable(el) || leaves(el)) continue;
-    const label = labelOf(el);
     if (
       !/^(?:my |your )?(?:menu|account|profile|account settings|preferences|settings|security|security settings|account security|password(?: and security)?|privacy|privacy and security|manage account|login|log in|sign in|sign-in options|forgot password\??|password reset|change password|reset password|recover account|help)$/i.test(
         label,
@@ -94,5 +70,26 @@ export function liveMenu(
     new Set(labels.map((s) => s.toLowerCase())).size !== labels.length
   )
     return "stop";
-  return selection && !chosen(selection) ? "stop" : labels;
+  if (selection) {
+    if (location.href !== selection.pageUrl) return "stop";
+    const el = controls[selection.index];
+    if (!el || JSON.stringify(labels) !== JSON.stringify(selection.labels))
+      return "stop";
+    el.scrollIntoView({ block: "center" });
+    const box = el.getBoundingClientRect();
+    if (
+      !el.contains(
+        document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        ),
+      )
+    )
+      return "stop";
+    el.animate(
+      [{ outline: "4px solid #095bd6" }, { outline: "4px solid #ef8a00" }],
+      { duration: 850, direction: "alternate", iterations: 10 },
+    );
+  }
+  return labels;
 }
