@@ -21,13 +21,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const run = { id: "run:1", origin: RP };
+const passwordUrl = `${RP}/account/password`;
+
+function tabId() {
+  const [id] = fake.tabs.keys();
+  if (id === undefined) throw new Error("no tab");
+  return id;
+}
+
 async function pages() {
   fake.granted.permissions.add("scripting");
   fake.granted.origins.add(`${RP}/*`);
-  const factory = browserPages(settings);
-  const opened = await factory({ id: "run:1", origin: RP });
+  const opened = await browserPages(settings)(run);
   if (!opened) throw new Error("no pages");
   return opened;
+}
+
+async function passwordPage() {
+  const p = await pages();
+  expect(await p.navigate(passwordUrl)).toBe("ok");
+  return p;
 }
 
 describe("temporary permissions", () => {
@@ -128,26 +142,24 @@ describe("grants", () => {
 
 describe("the run's page", () => {
   it("opens one background tab, remembers it, and finds it again after a restart", async () => {
-    const first = await pages();
+    await pages();
     expect(fake.tabs.size).toBe(1);
     expect([...fake.tabs.values()][0]?.incognito).toBe(false);
-    const held = (await settings.active()).get("run:1");
+    const held = (await settings.active()).get(run.id);
     expect(held?.tabId).toBe([...fake.tabs.keys()][0]);
-    await browserPages(settings)({ id: "run:1", origin: RP });
+    await browserPages(settings)(run);
     expect(fake.tabs.size).toBe(1);
-    void first;
   });
 
   it("opens a new tab when the remembered one is gone", async () => {
     await pages();
     fake.tabs.clear();
-    await browserPages(settings)({ id: "run:1", origin: RP });
+    await browserPages(settings)(run);
     expect(fake.tabs.size).toBe(1);
   });
 
   it("navigates, fills, checks and submits through injected page functions", async () => {
-    const p = await pages();
-    expect(await p.navigate(`${RP}/account/password`)).toBe("ok");
+    const p = await passwordPage();
     expect(await p.waitFor("#new")).toBe("ok");
     expect(await p.fill("#new", "abc")).toBe("ok");
     expect(await p.presence("#new", "abc")).toBe("present");
@@ -165,25 +177,18 @@ describe("the run's page", () => {
   it.each(["lost", "refused"])(
     "never repeats a change click when the response is %s",
     async (mode) => {
-      const p = await pages();
-      const url = `${RP}/account/password`;
-      await p.navigate(url);
+      const p = await passwordPage();
       type Answer = number | boolean | "stop";
+      const result = (value: Answer) => [
+        { frameId: 0, documentId: "fixture", result: value },
+      ];
+      type Details = { args: readonly (string | number | object)[] };
       const execute =
-        vi.fn<
-          (details: {
-            args: readonly (string | number | object)[];
-          }) => Promise<
-            { frameId: number; documentId: string; result: Answer }[]
-          >
-        >();
+        vi.fn<(input: Details) => Promise<ReturnType<typeof result>>>();
       vi.stubGlobal("browser", {
         ...browser,
         scripting: { executeScript: execute },
       });
-      const result = (value: Answer) => [
-        { frameId: 0, documentId: "fixture", result: value },
-      ];
       execute
         .mockResolvedValueOnce(result(true))
         .mockResolvedValueOnce(result(123));
@@ -191,7 +196,7 @@ describe("the run's page", () => {
         execute.mockRejectedValueOnce(new Error("document replaced"));
         execute.mockResolvedValueOnce(result(true));
       } else execute.mockResolvedValueOnce(result("stop"));
-      const outcome = await p.standard?.(url, "change", {
+      const outcome = await p.standard?.(passwordUrl, "change", {
         type: "click",
         expected: [],
         index: 0,
@@ -205,8 +210,7 @@ describe("the run's page", () => {
   );
 
   it("distinguishes a disabled control from an enabled one in the actual tab adapter", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
+    const p = await passwordPage();
     const tab = [...fake.tabs.values()][0];
     const field = tab?.dom.window.document.querySelector("#new");
     if (!field) throw new Error("missing fixture field");
@@ -223,26 +227,26 @@ describe("the run's page", () => {
   });
 
   it("will not inject into a tab that has left the origin", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
-    const [id] = [...fake.tabs.keys()];
-    if (id === undefined) throw new Error("no tab");
-    fake.navigateTab(id, "https://evil.example/");
+    const p = await passwordPage();
+    fake.navigateTab(tabId(), "https://evil.example/");
     const before = fake.injected.length;
     await expect(p.fill("#new", "x")).rejects.toThrow("off_origin");
     expect(fake.injected).toHaveLength(before);
   });
 
-  it("refuses a cross-origin navigation between the tab check and credential injection", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
-    const [id] = [...fake.tabs.keys()];
-    if (id === undefined) throw new Error("no tab");
+  async function changingOrigin() {
+    const p = await passwordPage();
+    const id = tabId();
     // Another armed run, or a manifest host, can make the new origin
     // accessible to scripting even though it is not this run's origin.
     fake.granted.origins.add("https://other.example/*");
     fake.beforeNextInjection = () =>
       fake.navigateTab(id, "https://other.example/account/password");
+    return { p, id };
+  }
+
+  it("refuses a cross-origin navigation between the tab check and credential injection", async () => {
+    const { p, id } = await changingOrigin();
     await expect(p.fill("#new", "credential-canary")).resolves.toBe(
       "off_origin",
     );
@@ -254,13 +258,7 @@ describe("the run's page", () => {
   });
 
   it("also refuses an origin race before comparing a credential", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
-    const [id] = [...fake.tabs.keys()];
-    if (id === undefined) throw new Error("no tab");
-    fake.granted.origins.add("https://other.example/*");
-    fake.beforeNextInjection = () =>
-      fake.navigateTab(id, "https://other.example/account/password");
+    const { p } = await changingOrigin();
     await expect(p.presence("#new", "credential-canary")).rejects.toThrow(
       "off_origin",
     );
@@ -269,61 +267,48 @@ describe("the run's page", () => {
   it.each(["submit", "readDom", "layout", "waitFor"] as const)(
     "refuses an origin race before %s",
     async (operation) => {
-      const p = await pages();
-      await p.navigate(`${RP}/account/password`);
-      const [id] = [...fake.tabs.keys()];
-      if (id === undefined) throw new Error("no tab");
-      fake.granted.origins.add("https://other.example/*");
+      const { p } = await changingOrigin();
       const clicked = vi.fn();
       fake.onClick = clicked;
-      fake.beforeNextInjection = () =>
-        fake.navigateTab(id, "https://other.example/account/password");
-      const pending =
-        operation === "submit"
-          ? p.submit("#go")
-          : operation === "readDom"
-            ? p.readDom([])
-            : operation === "layout"
-              ? p.layout()
-              : p.waitFor("#new");
-      await expect(pending).rejects.toThrow("off_origin");
+      const actions = {
+        submit: () => p.submit("#go"),
+        readDom: () => p.readDom([]),
+        layout: () => p.layout(),
+        waitFor: () => p.waitFor("#new"),
+      };
+      await expect(actions[operation]()).rejects.toThrow("off_origin");
       expect(clicked).not.toHaveBeenCalled();
     },
   );
 
   it("waits out a navigation and looks again, for a step that can be repeated", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
+    const p = await passwordPage();
     fake.failNextInjection = new Error("Frame with ID 0 was removed");
-    const [id] = [...fake.tabs.keys()];
-    if (id !== undefined) fake.navigateTab(id, `${RP}/account/password`);
+    fake.navigateTab(tabId(), passwordUrl);
     expect(await p.fill("#new", "abc")).toBe("ok");
     expect(fake.injected.at(-1)).toBe("pfFill");
   });
 
   it("never retries a submit, and reads a torn-down frame after navigation as the click it was", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
-    const [id] = [...fake.tabs.keys()];
+    const p = await passwordPage();
+    const id = tabId();
     fake.failNextInjection = new Error("Frame with ID 0 was removed");
     // The click navigated the tab before it could answer.
     const submitting = p.submit("#go");
-    if (id !== undefined) fake.navigateTab(id, `${RP}/account/password/done`);
+    fake.navigateTab(id, `${RP}/account/password/done`);
     expect(await submitting).toBe("ok");
     // Exactly one attempt: a second click would be a second submit.
     expect(fake.injected).toEqual(["pfSubmit"]);
   });
 
   it("a submit that failed without navigating is an error, not a pass", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
+    const p = await passwordPage();
     fake.failNextInjection = new Error("boom");
     await expect(p.submit("#go")).rejects.toThrow("boom");
   });
 
   it("refuses screenshots without capturing another tab or touching masks", async () => {
-    const p = await pages();
-    await p.navigate(`${RP}/account/password`);
+    const p = await passwordPage();
     const update = vi.spyOn(browser.tabs, "update");
     expect(await p.capture(["#new", "#current"])).toBe("unsupported");
     expect(fake.captures).toEqual([]);
@@ -337,7 +322,7 @@ describe("the run's page", () => {
     const result = await runStep(
       { step: "screenshot_redacted", epoch: 0, mask_selectors: ["#new"] },
       {
-        run: { id: "run:1", origin: RP },
+        run,
         pages: p,
         vault,
         backup: null,
@@ -377,49 +362,37 @@ describe("the run's page", () => {
   });
 
   it("closes the run's tab, and a tab already gone is already closed", async () => {
-    const p = await pages();
-    const held = (await settings.active()).get("run:1")?.tabId ?? null;
+    await pages();
+    const held = (await settings.active()).get(run.id)?.tabId ?? null;
     await closeRunTab(held);
     expect(fake.tabs.size).toBe(0);
     await expect(closeRunTab(held)).resolves.toBeUndefined();
     await expect(closeRunTab(null)).resolves.toBeUndefined();
-    void p;
   });
 });
 
 it("refuses a control whose label changed during review", async () => {
-  const p = await pages();
-  await p.navigate(`${RP}/account/password`);
+  const p = await passwordPage();
   expect((await p.control?.("#go"))?.label).toBe("Change");
   expect(await p.submit("#go", "Save password")).toBe("invalid");
 });
 
 it("observes completion even if tabs.get resolves with a stale loading snapshot", async () => {
+  await browser.tabs.create({});
+  const current = tabId();
+  const tab = {
+    ...(await browser.tabs.get(current)),
+    status: "loading" as const,
+  };
   const events = browser.tabs.onUpdated;
   const subscribe = vi.spyOn(events, "addListener");
   const unsubscribe = vi.spyOn(events, "removeListener");
   vi.spyOn(browser.tabs, "get").mockImplementationOnce(async (id) => {
     const listener = subscribe.mock.calls[0]?.[0];
     if (!listener) throw new Error("no load listener");
-    const tab = {
-      id,
-      status: "loading" as const,
-      lastAccessed: 0,
-      index: 0,
-      pinned: false,
-      active: false,
-      highlighted: false,
-      windowId: 1,
-      incognito: false,
-      selected: false,
-      discarded: false,
-      autoDiscardable: true,
-      groupId: -1,
-      frozen: false,
-    };
     listener(id, { status: "complete" }, tab);
     return tab;
   });
-  expect(await loaded(123, 500)).toBe(true);
+  expect(await loaded(current, 500)).toBe(true);
   expect(unsubscribe).toHaveBeenCalledWith(subscribe.mock.calls[0]?.[0]);
 });
