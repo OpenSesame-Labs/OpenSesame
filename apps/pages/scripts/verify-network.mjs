@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { verifyMobileBudgets } from "./lib/mobile-budgets.mjs";
 import {
   checkBudget,
   monitorTransport,
@@ -175,6 +176,8 @@ try {
   assert.equal(external, 0, "worker startup contacted an external origin");
   checkTransport();
   console.log("browser and isolated worker transports verified");
+  await context.close();
+  await verifyMobileBudgets(browser, server.href);
 } finally {
   await browser.close();
   await server.close();
