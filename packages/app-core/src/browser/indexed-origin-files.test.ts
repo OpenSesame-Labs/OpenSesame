@@ -89,7 +89,17 @@ it("rejects plaintext and stale closes after deletion and recreation", async () 
   const file = await directory.getFileHandle(name);
   const writable = await file.createWritable();
   await expect(writable.write("plaintext")).rejects.toThrow();
-  await writable.write(await (await file.getFile()).text());
+  const sealed = await (await file.getFile()).text();
+  for (const chunk of [
+    new Blob([sealed]),
+    new TextEncoder().encode(sealed),
+    { type: "write", data: sealed } as const,
+  ]) {
+    await expect(writable.write(chunk)).rejects.toThrow(
+      "Expected an encrypted local record",
+    );
+  }
+  await writable.write(sealed);
   await directory.removeEntry(name);
   await kv.kvSetDurable(key, "replacement");
   await expect(writable.close()).rejects.toThrow();
@@ -106,13 +116,15 @@ it("stores binary parts, aborts writes and leaves no database on reset", async (
     create: true,
   });
   const stream = await file.createWritable();
-  await stream.write(new Uint8Array([42]));
+  const bytes = new Uint8Array([0, 42, 0]);
+  await stream.write(new DataView(bytes.buffer, 1, 1));
+  bytes.fill(0);
   await stream.close();
   const aborted = await file.createWritable();
   await aborted.write(new Uint8Array([0]));
   await aborted.abort();
-  expect(new Uint8Array(await (await file.getFile()).arrayBuffer())[0]).toBe(
-    42,
+  expect(new Uint8Array(await (await file.getFile()).arrayBuffer())).toEqual(
+    new Uint8Array([42]),
   );
   haltStorageWrites();
   await clearDatabases();
