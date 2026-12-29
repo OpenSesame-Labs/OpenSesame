@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type {
   ErrorReply,
@@ -15,17 +17,18 @@ function byId<T extends HTMLElement>(id: string, kind: new () => T): T {
   return found;
 }
 
+const popup = readFileSync(
+  join(__dirname, "../../entrypoints/popup/index.html"),
+  "utf8",
+);
+
 function elements(): PanelElements {
-  document.body.innerHTML = `
-    <p id="o"></p>
-    <button id="site" role="switch" aria-label="Autofill on this site" title="Autofill on this site"></button>
-    <button id="pair" aria-label="Pair" title="Pair"></button>
-    <output id="code"></output>
-    <fieldset id="refs"><legend>Entry</legend></fieldset>
-    <button id="go" aria-label="Fill" title="Fill"></button>
-    <span id="mark" role="img"></span>`;
+  document.body.innerHTML = new DOMParser().parseFromString(
+    popup,
+    "text/html",
+  ).body.innerHTML;
   return {
-    origin: byId("o", HTMLParagraphElement),
+    origin: byId("origin", HTMLParagraphElement),
     site: byId("site", HTMLButtonElement),
     pair: byId("pair", HTMLButtonElement),
     code: byId("code", HTMLOutputElement),
@@ -247,4 +250,17 @@ describe("the companion popup", () => {
     expect(els.mark.dataset.tone).toBe("warn");
     expect(els.go.hidden).toBe(true);
   });
+});
+
+it("names each icon key and hides unavailable entries with their legend", async () => {
+  const els = elements();
+  for (const button of document.querySelectorAll("button")) {
+    expect(button.title).toBeTruthy();
+    expect(button.getAttribute("aria-label")).toBe(button.title);
+    expect(button.textContent?.trim()).toBe("");
+    expect(button.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+  }
+  await mountPanel(els, fake({ status: OFF }));
+  expect(els.refs.hidden).toBe(true);
+  expect(els.go.hidden).toBe(true);
 });
