@@ -33,8 +33,43 @@ export class ProjectSession {
   #cached: ProjectsState | null = null;
   #activeTomb: string | null = null;
   #generation = 0;
+  #temporaryName = "";
   #changed: () => void;
   #legacy: (ids: readonly string[]) => Promise<string[]>;
+
+  localName(tomb: string, owner: string): string {
+    if (isGuestVaultId(tomb) || tomb === "guest-scratch")
+      return this.#temporaryName;
+    return this.#activeTomb === tomb
+      ? (this.#cached?.aliases?.find((alias) => alias.owner === owner)?.name ??
+          "")
+      : "";
+  }
+
+  async setLocalName(tomb: string, owner: string, name: string): Promise<void> {
+    if (isGuestVaultId(tomb) || tomb === "guest-scratch") {
+      this.#temporaryName = name;
+      this.#changed();
+      return;
+    }
+    if (!tombUnlocked(tomb) || this.#activeTomb !== tomb)
+      throw new Error("Reopen this vault before renaming it.");
+    const state = this.state();
+    const aliases = (state.aliases ?? []).filter(
+      (alias) => alias.owner !== owner,
+    );
+    if (name) aliases.push({ owner, name });
+    const next = { ...state, aliases };
+    const generation = ++this.#generation;
+    await writeFile(
+      tomb,
+      PROJECTS_CONFIG_PATH,
+      new TextEncoder().encode(JSON.stringify(next)),
+    );
+    if (generation !== this.#generation) return;
+    this.#cached = next;
+    this.#changed();
+  }
 
   constructor(
     changed: () => void,
@@ -81,6 +116,7 @@ export class ProjectSession {
   }
 
   reset(): void {
+    this.#temporaryName = "";
     this.#generation++;
     this.#cached = this.boot();
     this.#activeTomb = null;
