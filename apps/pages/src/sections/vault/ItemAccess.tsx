@@ -3,7 +3,14 @@ import { assertAccessCapability } from "@opensesame/app-core/lib/local-rbac.js";
 import { revokeLocalShare } from "@opensesame/app-core/lib/local-share-grants.js";
 import { policyLabel } from "@opensesame/app-core/lib/local-share-grants-approvals.js";
 import type { VaultItem } from "@opensesame/vault-core";
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconCheck, IconTrash, IconX } from "../../components/Icons.js";
@@ -11,51 +18,44 @@ import { type SharingState, targetIds } from "./use-shared-items.js";
 
 type Grant = SharingState["grants"][number];
 
-/** A new vault or item starts with nothing armed. */
-export function ItemAccess({
-  tomb,
-  state,
-  item,
-}: {
-  tomb: string;
-  state: SharingState | null | undefined;
-  item: VaultItem;
-}) {
-  if (!tomb) return null;
-  return (
-    <ItemPermissions
-      key={JSON.stringify([tomb, item.id])}
-      state={state}
-      item={item}
-    />
-  );
-}
-
-/** Whether this person may revoke. Each loaded state disarms and asks again. */
+/**
+ * Whether this person may revoke here. Refreshing the ledger does not change
+ * who is confirming. The write still checks manage_grants under the ledger lock.
+ */
 function useCanRevoke(
   state: SharingState | null | undefined,
-  setConfirm: (id: string) => void,
+  itemId: string,
+  disarm: () => void,
 ): boolean {
-  const [allowed, setAllowed] = useState<SharingState>();
+  const scopeKey = state
+    ? JSON.stringify([state.tomb, state.actorId, itemId])
+    : undefined;
+  const [allowed, setAllowed] = useState<string>();
+  const canRevoke = scopeKey !== undefined && allowed === scopeKey;
   useEffect(() => {
     let live = true;
-    setConfirm("");
     if (state)
       void assertAccessCapability(state.tomb, "manage_grants")
         .then(() => {
-          if (live) setAllowed(state);
+          if (live) setAllowed(scopeKey);
         })
         .catch(() => {
-          if (live) setAllowed(undefined);
+          if (live) {
+            setAllowed(undefined);
+            disarm();
+          }
         });
     return () => {
       live = false;
     };
-  }, [state, setConfirm]);
-  return Boolean(state) && allowed === state;
+  }, [state, scopeKey, disarm]);
+  useEffect(() => {
+    if (!canRevoke) disarm();
+  }, [canRevoke, disarm]);
+  return canRevoke;
 }
 
-function ItemPermissions({
+export function ItemAccess({
   state,
   item,
 }: {
@@ -67,7 +67,8 @@ function ItemPermissions({
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const canRevoke = useCanRevoke(state, setConfirm);
+  const disarm = useCallback(() => setConfirm(""), []);
+  const canRevoke = useCanRevoke(state, item.id, disarm);
 
   if (!state)
     return (

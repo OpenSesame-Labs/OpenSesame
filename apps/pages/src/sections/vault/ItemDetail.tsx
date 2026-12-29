@@ -120,7 +120,13 @@ export function ItemDetail() {
         />
       </div>
 
-      <ItemAccess tomb={tomb} state={state} item={item} />
+      {tomb ? (
+        <ItemAccess
+          key={JSON.stringify([tomb, item.id])}
+          state={state}
+          item={item}
+        />
+      ) : null}
       <ItemFields
         item={item}
         revealed={revealed}
