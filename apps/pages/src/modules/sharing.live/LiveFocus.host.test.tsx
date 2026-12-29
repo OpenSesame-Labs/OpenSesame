@@ -1,5 +1,11 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, renderHook } from "@testing-library/react";
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
+import {
+  currentGuest,
+  endHosting,
+} from "@opensesame/app-core/lib/live/session.js";
+import { webRtc } from "@opensesame/app-core/lib/live/webrtc.js";
+import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useLandWhenSettled } from "./live-focus.js";
 import {
@@ -10,11 +16,34 @@ import {
   installLiveFocusTests,
   landsOn,
   openJoin,
+  pairedJoiner,
   press,
+  submit,
   type,
 } from "./live-focus-test-support.js";
 
+import { liveUiSeams } from "./live-hooks.js";
+
 installLiveFocusTests();
+
+function joinForm(code: string) {
+  const joiner = openJoin();
+  type(joiner.getByLabelText("Code"), code);
+  const name = joiner.getByLabelText("Your name");
+  type(name, "Ada");
+  return { joiner, name };
+}
+
+async function pendingRequest() {
+  const { panel, session } = await hosted();
+  const request = await asked(openJoin(), session?.code ?? "");
+  const field = () => panel.getByLabelText("Paste a join request");
+  function paste(code = request) {
+    type(field(), code);
+    enter(field());
+  }
+  return { panel, field, paste };
+}
 
 /** A 640px pane that scrolls, under a 52px sticky strip, holding one control. */
 function phonePane(controlTop: number, scrolled: number): HTMLElement {
@@ -69,14 +98,10 @@ describe("the keyboard after the host's swaps", () => {
   });
 
   it("returns to the request field after a paste, and lands on the reply code after Let in", async () => {
-    const { panel, session } = await hosted();
-    const joiner = openJoin();
-    const request = await asked(joiner, session?.code ?? "");
-    const field = panel.getByLabelText("Paste a join request");
-    type(field, request);
-    enter(field);
+    const { panel, paste, field } = await pendingRequest();
+    paste();
     const letIn = await panel.findByRole("button", { name: "Let Ada in" });
-    await landsOn(panel.getByLabelText("Paste a join request"));
+    await landsOn(field());
     press(letIn);
     const reply = await panel.findByRole("button", {
       name: "Copy the reply code for Ada",
@@ -100,27 +125,19 @@ describe("the keyboard after the host's swaps", () => {
   });
 
   it("returns to the request field after Turn away, and after a code it cannot read", async () => {
-    const { panel, session } = await hosted();
-    const joiner = openJoin();
-    const request = await asked(joiner, session?.code ?? "");
-    const field = panel.getByLabelText("Paste a join request");
-    type(field, "not a code");
-    enter(field);
+    const { panel, paste, field } = await pendingRequest();
+    paste("not a code");
     await panel.findByRole("img", { name: "Not a request code" });
-    await landsOn(panel.getByLabelText("Paste a join request"));
-    type(panel.getByLabelText("Paste a join request"), request);
-    enter(panel.getByLabelText("Paste a join request"));
+    await landsOn(field());
+    paste();
     press(await panel.findByRole("button", { name: "Turn Ada away" }));
     await panel.findByRole("img", { name: "Turned away" });
-    await landsOn(panel.getByLabelText("Paste a join request"));
+    await landsOn(field());
   });
 
   it("does not move a mouse user's focus when a guest is turned away", async () => {
-    const { panel, session } = await hosted();
-    const joiner = openJoin();
-    const request = await asked(joiner, session?.code ?? "");
-    type(panel.getByLabelText("Paste a join request"), request);
-    enter(panel.getByLabelText("Paste a join request"));
+    const { panel, paste } = await pendingRequest();
+    paste();
     const away = await panel.findByRole("button", { name: "Turn Ada away" });
     const other = document.createElement("input");
     document.body.append(other);
@@ -129,5 +146,96 @@ describe("the keyboard after the host's swaps", () => {
     await panel.findByRole("img", { name: "Turned away" });
     await landsOn(other);
     other.remove();
+  });
+});
+
+describe("the keyboard after the joiner's swaps", () => {
+  it("lands on the request code's copy key after asking", async () => {
+    const { joiner, name } = joinForm((await hosted()).session?.code ?? "");
+    enter(name);
+    const copy = await joiner.findByRole("button", {
+      name: "Copy your join request",
+    });
+    await landsOn(copy);
+    // No walkthrough offer may push these controls down while they are used.
+    expect(copy.closest("[data-holds-tour]")).not.toBeNull();
+  });
+
+  it("does not move a mouse user's focus when asking", async () => {
+    const { joiner, name } = joinForm((await hosted()).session?.code ?? "");
+    const close = joiner.getByRole("button", { name: "Close" });
+    act(() => close.focus());
+    submit(name);
+    await joiner.findByRole("button", { name: "Copy your join request" });
+    await landsOn(close);
+  });
+
+  it("lands on the joined status after Connect, so the next Tab is the first shared field", async () => {
+    const joiner = await pairedJoiner();
+    const status = joiner.getByRole("img", { name: "Joined Team" });
+    await landsOn(status.closest(".live-status"));
+    expect(document.body.contains(document.activeElement)).toBe(true);
+  });
+
+  it("returns to the reply field, error and all, after a wrong reply", async () => {
+    const { session } = await hosted();
+    const joiner = openJoin();
+    await asked(joiner, session?.code ?? "");
+    const guest = currentGuest();
+    if (!guest) throw new Error("Expected a pending guest");
+    const accept = guest.accept.bind(guest);
+    const gate = deferred();
+    guest.accept = async (reply) => {
+      await gate.promise;
+      return accept(reply);
+    };
+    const field = joiner.getByLabelText("The owner's reply code");
+    type(field, "osl-reply.nope.nope");
+    enter(field);
+    expect(field).toHaveProperty("disabled", true);
+    await act(async () => gate.resolve());
+    await joiner.findByRole("img", {
+      name: "That reply is not for this request",
+    });
+    await landsOn(joiner.getByLabelText("The owner's reply code"));
+  });
+
+  it("lands on Start over when the session ends under a removed control, and on the form after it", async () => {
+    const joiner = await pairedJoiner("read");
+    act(() =>
+      joiner.getByRole("button", { name: "Copy GitHub Password" }).focus(),
+    );
+    act(() => endHosting());
+    await joiner.findByRole("img", { name: "The session ended" });
+    const again = joiner.getByRole("button", { name: "Start over" });
+    await landsOn(again);
+    press(again);
+    await joiner.findByLabelText("Your name");
+    await landsOn(joiner.getByLabelText("Code"));
+  });
+
+  it("leaves a focus the person chose when the session ends", async () => {
+    const joiner = await pairedJoiner();
+    const leave = joiner.getByRole("button", { name: "Leave the session" });
+    act(() => leave.focus());
+    act(() => endHosting());
+    await joiner.findByRole("img", { name: "The session ended" });
+    await landsOn(leave);
+  });
+
+  it("returns the keyboard to the form when this browser cannot make a request", async () => {
+    const { session } = await hosted();
+    liveUiSeams.transport = webRtc(() => {
+      throw new Error("no WebRTC here");
+    });
+    const { joiner, name } = joinForm(session?.code ?? "");
+    enter(name);
+    await joiner.findByRole("img", {
+      name: "This browser could not make a request code",
+    });
+    await waitFor(() => {
+      const form = joiner.getByLabelText("Your name").closest("form");
+      expect(form?.contains(document.activeElement)).toBe(true);
+    });
   });
 });
