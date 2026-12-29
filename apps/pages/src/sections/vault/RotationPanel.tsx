@@ -9,7 +9,7 @@ import { useComposition } from "../../bindings/capabilities.js";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconEdit, IconRefresh, IconSettings } from "../../components/Icons.js";
+import { IconRefresh, IconSettings } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   ROTATION_READY,
@@ -169,23 +169,7 @@ export function RotationPanel({
     );
   }
   if (!scope) return null;
-  if (mode === "automatic" && !eligible) {
-    return (
-      <section className="detail__group" aria-label="Rotation">
-        <h2 className="detail__grouphead">Rotation</h2>
-        <p className="hint">{rotationSummary(mode)}</p>
-        <p className="hint">{warning}</p>
-        <Link
-          className="icon-btn"
-          aria-label="Add website"
-          title="Add website"
-          to={`/vault/${item.id}/edit`}
-        >
-          <IconEdit size={17} />
-        </Link>
-      </section>
-    );
-  }
+  if (mode === "automatic" && !eligible) return null;
 
   return (
     <section className="detail__group" aria-label="Rotation">

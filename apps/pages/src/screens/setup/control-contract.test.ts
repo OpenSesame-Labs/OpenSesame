@@ -270,6 +270,15 @@ const lintVerb = (
 
 describe("word-verb buttons fail design lint", () => {
   it.each([
+    ["apps/pages/index.html", "Apply choice"],
+    ["ops/vercel/telemetry/index.html", "Play"],
+    ["ops/vercel/telemetry/dashboard.jsx", "Test connection"],
+    ["apps/pages/src/components/RecoveryKeyOffer.tsx", "Print"],
+  ])("checks actions in %s", (path, action) => {
+    const result = lintVerb(`<button>${action}</button>`, path);
+    expect(result.output).toContain("word-verb-button");
+  });
+  it.each([
     [
       "an arrow function in onClick",
       `<button type="button" className="btn btn--sm" onClick={(event) => select(event)}>Review request</button>`,

@@ -362,6 +362,12 @@ describe("the recovery key sheet", () => {
   });
   it("prints, and downloads; a cancelled download changes nothing", async () => {
     await open();
+    for (const name of ["Print", "Download"]) {
+      const key = screen.getByRole("button", { name });
+      expect(key.textContent).toBe("");
+      expect(key.querySelector("svg")).toBeTruthy();
+      expect(key.title).toBe(name);
+    }
     pressKey("Print");
     expect(print).toHaveBeenCalledTimes(1);
     saveFile.mockResolvedValueOnce("cancelled");
