@@ -1,8 +1,5 @@
 /** @vitest-environment jsdom */
-import type {
-  Connection,
-  Provider,
-} from "@opensesame/app-core/lib/connections.js";
+
 import { secretBackendDraft } from "@opensesame/app-core/lib/secret-backends/presets.js";
 import { publicSecretBackendDraft } from "@opensesame/app-core/lib/secret-backends/schema.js";
 import type { SecretBackendDraft } from "@opensesame/app-core/lib/secret-backends/types.js";
@@ -10,52 +7,29 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  backendConnection,
+  backendProvider,
+} from "../section-fixtures.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
 import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
 
-const provider: Provider = {
-  id: "bitwarden",
-  displayName: "Bitwarden",
-  category: "developer",
-  authKind: "configuration",
-  configured: false,
-  docsUrl: "https://bitwarden.com/help/bitwarden-apis/",
-  supportsRefresh: false,
-  autoConfigurable: false,
-  missingConfig: [],
-  callbackUrl: null,
-  scopes: [],
-  egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-  operations: [],
-};
 let stored: SecretBackendDraft | null;
 let lock: () => void;
-function connection(): Connection {
-  return {
+const provider = backendProvider(
+  "bitwarden",
+  "Bitwarden",
+  "https://bitwarden.com/help/bitwarden-apis/",
+);
+function connection() {
+  return backendConnection({
     connectionId: "saved-native",
-    providerId: "bitwarden",
-    connectionRef: "secret-backend://bitwarden/fixture",
-    logicalName: "bitwarden/fixture",
+    providerId: provider.id,
+    connectionRef: `secret-backend://${provider.id}/fixture`,
+    logicalName: `${provider.id}/fixture`,
     displayName: "Saved native",
-    integrationId: null,
     status: "pending",
-    statusDetail: null,
-    organizationId: "",
-    projectId: null,
-    ownerKind: "person",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
-    createdAt: "",
-    updatedAt: "",
-  };
+  });
 }
 function draw(id = "bitwarden") {
   const onFlash = vi.fn();
