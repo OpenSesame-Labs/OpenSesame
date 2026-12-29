@@ -11,13 +11,19 @@
  * on the first attempt, whatever the outcome, so a refused try cannot be
  * retried and an admitted one cannot be replayed.
  */
-import { GESTURE_WINDOW_MS, type Trigger, isWebOrigin } from "./guard";
+import {
+  type FillField,
+  GESTURE_WINDOW_MS,
+  type Trigger,
+  isWebOrigin,
+} from "./guard";
 
 export interface ArmRecord {
   readonly nonce: string;
   readonly tabId: number;
   readonly origin: string;
   readonly reference: string;
+  readonly field: FillField;
   readonly trigger: Trigger;
   readonly armedAt: number;
 }

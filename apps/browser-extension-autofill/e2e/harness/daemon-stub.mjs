@@ -19,11 +19,25 @@ import { createOperatorApproval } from "./operator-approval.mjs";
 export const DAEMON_PORT = 18790;
 
 // The bodies the daemon's routes accept, and nothing else.
-const matchBody = z.strictObject({ origin: z.string() });
+const fieldKind = z.enum([
+  "password",
+  "username",
+  "one_time_code",
+  "cc_number",
+  "cc_exp",
+  "cc_exp_month",
+  "cc_exp_year",
+  "cc_csc",
+  "cc_name",
+]);
+const matchBody = z.strictObject({
+  origin: z.string(),
+  field: fieldKind.optional(),
+});
 const fillBody = z.strictObject({
   reference: z.string(),
   origin: z.string(),
-  field: z.enum(["password", "username"]),
+  field: fieldKind,
 });
 
 /** The canonical origin `location.origin` would give, or null. */
@@ -81,8 +95,14 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
   const approvals = createOperatorApproval(() => state.requireApproval);
 
   // An entry declares a URL, which may carry a path; its origin is what counts.
-  const declaring = (origin) =>
-    entries.filter((entry) => new URL(entry.url).origin === origin);
+  const declaring = (origin, field) =>
+    entries.filter(
+      (entry) =>
+        (!entry.url || new URL(entry.url).origin === origin) &&
+        (entry.fields
+          ? Object.hasOwn(entry.fields, field)
+          : !field || field === "username" || field === "password"),
+    );
 
   async function match(req, res) {
     const who = admission.pairedCaller(req, res);
@@ -92,7 +112,9 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
     const origin = canonicalOrigin(asked.data.origin);
     if (!origin) return refuse(res, 400, "invalid_origin");
     if (!approvals.authorized(who, res, { origin })) return null;
-    const references = declaring(origin).map((entry) => entry.name);
+    const references = declaring(origin, asked.data.field).map(
+      (entry) => entry.name,
+    );
     reply(res, 200, { references, truncated: false });
     return null;
   }
@@ -108,12 +130,16 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
     if (!approvals.authorized(who, res, { origin, reference, field }))
       return null;
     // A reference for another site answers exactly like one that is absent.
-    const entry = declaring(origin).find((one) => one.name === reference);
+    const entry = declaring(origin, field).find(
+      (one) => one.name === reference,
+    );
     if (!entry) return refuse(res, 404, "no_match");
     inflight++;
     await later(state.fillDelayMs);
     inflight--;
-    const value = field === "password" ? entry.secret : entry.login;
+    const value =
+      entry.fields?.[field] ??
+      (field === "password" ? entry.secret : entry.login);
     reply(res, 200, { field, value });
     return { reference, origin, field };
   }

@@ -23,18 +23,42 @@ function tokens(value: string | null): string[] {
   return (value ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** What kind of login field `input` is, from its type and autocomplete. */
+const specialised = new Map<string, FieldKind>([
+  ["one-time-code", "one_time_code"],
+  ["cc-number", "cc_number"],
+  ["cc-name", "cc_name"],
+  ["cc-exp", "cc_exp"],
+  ["cc-exp-month", "cc_exp_month"],
+  ["cc-exp-year", "cc_exp_year"],
+  ["cc-csc", "cc_csc"],
+]);
+
+/** What kind of form field `input` is, from its type and autocomplete. */
 export function fieldKind(input: HTMLInputElement): FieldKind {
   const type = input.type.toLowerCase();
   const auto = tokens(input.getAttribute("autocomplete"));
-  if (type === "password") {
-    if (auto.includes("new-password")) return "new_password";
-    if (auto.includes("one-time-code")) return "other";
-    return "password";
+  if (auto.includes("new-password")) return "new_password";
+  const hints = auto.filter(
+    (token) => token.startsWith("cc-") || token === "one-time-code",
+  );
+  if (hints.length) {
+    if (
+      hints.length !== 1 ||
+      auto.some((token) =>
+        ["username", "email", "current-password"].includes(token),
+      )
+    )
+      return "other";
+    const kind = specialised.get(hints[0] ?? "");
+    if (!kind || !["text", "tel", "password", "number", "month"].includes(type))
+      return "other";
+    if (type === "month" && kind !== "cc_exp") return "other";
+    if (kind === "cc_name" && type !== "text") return "other";
+    return kind;
   }
+  if (type === "password") return "password";
   if (type !== "text" && type !== "email" && type !== "tel") return "other";
   if (auto.includes("username") || auto.includes("email")) return "username";
-  if (auto.includes("one-time-code")) return "other";
   if (type === "email") return "username";
   const named = `${input.name} ${input.id}`;
   return USERNAME_HINT.test(named) ? "username" : "other";
