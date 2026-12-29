@@ -72,79 +72,46 @@ describe("pageSteps", () => {
     expect(pageSteps(scroller(0), false)).toBe(10);
   });
 
-  it("falls back on a zero-height scroller even when a row is there to measure", () => {
-    const el = scroller(0);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(5);
-    expect(pageSteps(el, false)).toBe(10);
-  });
-
-  it("a 1px scroller with a taller row is a one-row page, not the fallback", () => {
-    const el = scroller(1);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(1);
-    expect(pageSteps(el, false)).toBe(1);
-  });
-
-  it("measures a 1px row against a tall scroller instead of falling back", () => {
-    const el = scroller(20);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 1 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(10);
-    expect(pageSteps(el, false)).toBe(19);
-  });
-
   it("falls back when no row is in the scroller to measure", () => {
     expect(pageSteps(scroller(280), false)).toBe(10);
   });
 
-  it("measures a role=treeitem row", () => {
-    const el = scroller(280);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(5);
-    expect(pageSteps(el, false)).toBe(9);
-  });
-
-  it("measures a railtree row when there is no treeitem", () => {
-    const el = scroller(280);
-    const row = document.createElement("div");
-    row.className = "railtree__row";
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(5);
-    expect(pageSteps(el, false)).toBe(9);
-  });
-
-  it("never returns a zero-sized page when only one row fits", () => {
-    const el = scroller(28);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(1);
-    expect(pageSteps(el, false)).toBe(1);
-  });
-
-  it("uses two visible rows as a one-row half page and a one-row full page", () => {
-    const el = scroller(56);
-    const row = document.createElement("div");
-    row.setAttribute("role", "treeitem");
-    Object.defineProperty(row, "offsetHeight", { value: 28 });
-    el.append(row);
-    expect(pageSteps(el, true)).toBe(1);
-    expect(pageSteps(el, false)).toBe(1);
-  });
+  type Page = [
+    height: number,
+    rowHeight: number,
+    half: number,
+    full: number,
+    rail?: boolean,
+  ];
+  const cases = {
+    "falls back on a zero-height scroller even when a row is there to measure":
+      [0, 28, 5, 10],
+    "a 1px scroller with a taller row is a one-row page, not the fallback": [
+      1, 28, 1, 1,
+    ],
+    "measures a 1px row against a tall scroller instead of falling back": [
+      20, 1, 10, 19,
+    ],
+    "measures a role=treeitem row": [280, 28, 5, 9],
+    "measures a railtree row when there is no treeitem": [280, 28, 5, 9, true],
+    "never returns a zero-sized page when only one row fits": [28, 28, 1, 1],
+    "uses two visible rows as a one-row half page and a one-row full page": [
+      56, 28, 1, 1,
+    ],
+  } satisfies Record<string, Page>;
+  for (const [title, [height, rowHeight, half, full, rail]] of Object.entries(
+    cases,
+  )) {
+    it(title, () => {
+      const el = scroller(height);
+      const row = rowAt(0, rowHeight);
+      if (rail) row.className = "railtree__row";
+      else row.setAttribute("role", "treeitem");
+      el.append(row);
+      expect(pageSteps(el, true)).toBe(half);
+      expect(pageSteps(el, false)).toBe(full);
+    });
+  }
 });
 
 describe("viewportIndex", () => {
@@ -154,63 +121,63 @@ describe("viewportIndex", () => {
     expect(viewportIndex(scroller(40), [], "mid")).toBe(-1);
   });
 
-  it("picks high, mid and low of the whole list without a viewport", () => {
-    const rows = [0, 1, 2, 3, 4].map(() => rowAt(0));
-    expect(viewportIndex(null, rows, "high")).toBe(0);
-    expect(viewportIndex(null, rows, "mid")).toBe(2);
-    expect(viewportIndex(null, rows, "low")).toBe(4);
-  });
-
-  it("mid of two rows without a viewport is the first", () => {
-    const rows = [rowAt(0), rowAt(20)];
-    expect(viewportIndex(null, rows, "mid")).toBe(0);
-  });
-
-  it("a zero-height scroller is the whole list, not a degenerate window", () => {
-    const rows = [rowAt(0, 20), rowAt(20, 20), rowAt(40, 20)];
-    const scrolled = scroller(0, 25);
-    expect(viewportIndex(scrolled, rows, "high")).toBe(0);
-    expect(viewportIndex(scrolled, rows, "low")).toBe(2);
-    expect(viewportIndex(scrolled, rows, "mid")).toBe(1);
-  });
-
-  it("picks high, mid and low of three visible rows", () => {
-    const el = scroller(60, 20);
-    const rows = [0, 1, 2, 3, 4].map((i) => rowAt(i * 20));
-    // Window [20, 80]: rows 1, 2, 3.
-    expect(viewportIndex(el, rows, "high")).toBe(1);
-    expect(viewportIndex(el, rows, "mid")).toBe(2);
-    expect(viewportIndex(el, rows, "low")).toBe(3);
-  });
-
-  it("skips holes in the row list instead of throwing", () => {
-    const el = scroller(40, 0);
-    const rows = [rowAt(0), null, undefined, rowAt(20)];
-    expect(viewportIndex(el, rows, "high")).toBe(0);
-    expect(viewportIndex(el, rows, "low")).toBe(3);
-  });
-
-  it("a 1px scroller still windows the first overlapping row", () => {
-    const el = scroller(1, 0);
-    const rows = [rowAt(0, 20), rowAt(20, 20), rowAt(40, 20)];
-    expect(viewportIndex(el, rows, "high")).toBe(0);
-    expect(viewportIndex(el, rows, "mid")).toBe(0);
-    expect(viewportIndex(el, rows, "low")).toBe(0);
-  });
-
-  it("falls back to the whole list when the window overlaps no row", () => {
-    const el = scroller(40, 1000);
-    const rows = [0, 1, 2, 3, 4].map((i) => rowAt(i * 20));
-    expect(viewportIndex(el, rows, "high")).toBe(0);
-    expect(viewportIndex(el, rows, "mid")).toBe(2);
-    expect(viewportIndex(el, rows, "low")).toBe(4);
-  });
-
-  it("a single visible row is high, mid and low", () => {
-    const el = scroller(20, 40);
-    const rows = [0, 1, 2].map((i) => rowAt(i * 20));
-    expect(viewportIndex(el, rows, "high")).toBe(2);
-    expect(viewportIndex(el, rows, "mid")).toBe(2);
-    expect(viewportIndex(el, rows, "low")).toBe(2);
-  });
+  type WindowCase = [
+    scroll: [height: number, top?: number] | null,
+    tops: (number | null | undefined)[],
+    expected: [high: number, mid: number, low: number],
+  ];
+  const cases = {
+    "picks high, mid and low of the whole list without a viewport": [
+      null,
+      [0, 0, 0, 0, 0],
+      [0, 2, 4],
+    ],
+    "mid of two rows without a viewport is the first": [
+      null,
+      [0, 20],
+      [0, 0, 1],
+    ],
+    "a zero-height scroller is the whole list, not a degenerate window": [
+      [0, 25],
+      [0, 20, 40],
+      [0, 1, 2],
+    ],
+    "picks high, mid and low of three visible rows": [
+      [60, 20],
+      [0, 20, 40, 60, 80],
+      [1, 2, 3],
+    ],
+    "skips holes in the row list instead of throwing": [
+      [40],
+      [0, null, undefined, 20],
+      [0, 0, 3],
+    ],
+    "a 1px scroller still windows the first overlapping row": [
+      [1],
+      [0, 20, 40],
+      [0, 0, 0],
+    ],
+    "falls back to the whole list when the window overlaps no row": [
+      [40, 1000],
+      [0, 20, 40, 60, 80],
+      [0, 2, 4],
+    ],
+    "a single visible row is high, mid and low": [
+      [20, 40],
+      [0, 20, 40],
+      [2, 2, 2],
+    ],
+  } satisfies Record<string, WindowCase>;
+  for (const [title, [scroll, tops, expected]] of Object.entries(cases)) {
+    it(title, () => {
+      const el = scroll ? scroller(scroll[0], scroll[1]) : null;
+      const rows = tops.map((top) =>
+        top === null || top === undefined ? top : rowAt(top),
+      );
+      const positions = ["high", "mid", "low"] as const;
+      expect(positions.map((where) => viewportIndex(el, rows, where))).toEqual(
+        expected,
+      );
+    });
+  }
 });
