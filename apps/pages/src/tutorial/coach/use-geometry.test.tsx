@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
-import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
+  appendNode,
+  bindTarget,
   manualFrames,
   scrollTarget,
   trackRect,
@@ -11,43 +12,25 @@ import {
 } from "./geometry.test-support.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
 it("probes and places through one coordinate story when pinch zoom offsets the visual viewport", () => {
   const frame = manualFrames();
   // A pinch-zoomed phone: the visual viewport shows [60,540]x[120,920] of
   // the layout viewport, so its offset from the layout origin is non-zero.
-  const viewport = Object.assign(new EventTarget(), {
-    width: 480,
-    height: 800,
-    scale: 2,
-    offsetLeft: 60,
-    offsetTop: 120,
-  });
-  vi.stubGlobal("visualViewport", viewport);
+  Object.assign(visualViewport(480, 800, 120), { scale: 2, offsetLeft: 60 });
   vi.stubGlobal("innerWidth", 540);
   vi.stubGlobal("innerHeight", 920);
-  const button = document.createElement("button");
+  const button = appendNode("button");
   button.getBoundingClientRect = () => new DOMRect(100, 200, 120, 60);
-  document.body.append(button);
-  const card = document.createElement("div");
+  const card = appendNode("div");
   card.getBoundingClientRect = () => new DOMRect(0, 0, 200, 80);
-  document.body.append(card);
-  // jsdom ships no hit testing; stand in for it and record the coordinates
-  // it is asked about, so the probe's coordinate space is the assertion.
+  // jsdom has no hit testing. Record which coordinates the probe uses.
   const prior = document.elementsFromPoint;
-  const probed: Array<[number, number]> = [];
-  // The original is restored before the test ends.
-  // SAFETY: the double implements elementsFromPoint's same (x, y) => Element[] contract.
-  document.elementsFromPoint = ((x: number, y: number) => {
-    probed.push([x, y]);
-    return [button];
-  }) as typeof document.elementsFromPoint;
-  const unbind = mountGuideTarget("item.edit", button);
+  const probe = vi.fn((_x: number, _y: number) => [button]);
+  document.elementsFromPoint = probe;
+  onTestFinished(() => {
+    document.elementsFromPoint = prior;
+  });
+  bindTarget("item.edit", button);
   const ref = { current: card };
   const tour = {
     kind: "point",
@@ -60,17 +43,15 @@ it("probes and places through one coordinate story when pinch zoom offsets the v
     degraded: false,
     canBack: false,
   } satisfies GuideTourView;
-  const { result, unmount } = renderHook(() =>
-    useCoachLayout(1, tour, ref, false),
-  );
+  const { result } = renderHook(() => useCoachLayout(1, tour, ref, false));
 
   frame();
 
   // The probe asks in the layout viewport's client coordinates — the space
   // `getBoundingClientRect` and pointer `clientX`/`clientY` report — with
   // no offset added or removed: the rect's centre is (160, 230) there.
-  expect(probed.some(([x, y]) => x === 160 && y === 230)).toBe(true);
-  expect(probed.length).toBeGreaterThan(0);
+  expect(probe).toHaveBeenCalledWith(160, 230);
+  expect(probe.mock.calls.length).toBeGreaterThan(0);
   // The hole stays in the same layout coordinates the rect was read in.
   expect(result.current.hole).toEqual({
     left: 94,
@@ -88,11 +69,6 @@ it("probes and places through one coordinate story when pinch zoom offsets the v
     facing: "top",
     notch: 88,
   });
-  unmount();
-  unbind();
-  document.elementsFromPoint = prior;
-  button.remove();
-  card.remove();
 });
 
 it("reveals a clipped target after a resize without following later scrolling", () => {
@@ -170,14 +146,13 @@ it("retries at a bounded rate when layout ignores earlier reveal requests", () =
 it("switches semantic recovery targets even when their bounds are identical", async () => {
   const box = () => new DOMRect(20, 20, 44, 44);
   const makeTarget = () => {
-    const node = document.createElement("button");
+    const node = appendNode("button");
     node.getBoundingClientRect = box;
-    document.body.append(node);
     return node;
   };
   const edit = makeTarget();
   edit.setAttribute("data-guide-pepper-recovery", "edit");
-  const unbindEdit = mountGuideTarget("item.edit", edit);
+  const unbindEdit = bindTarget("item.edit", edit);
   const tour = {
     kind: "point",
     target: "item.editor.save",
@@ -204,17 +179,16 @@ it("switches semantic recovery targets even when their bounds are identical", as
   const pepper = makeTarget();
   let unbindSave = () => {};
   let unbindOptions = () => {};
-  let unbindPepper = () => {};
   act(() => {
     unbindEdit();
-    unbindSave = mountGuideTarget("item.editor.save", save);
-    unbindOptions = mountGuideTarget("editor.password-options", options);
+    unbindSave = bindTarget("item.editor.save", save);
+    unbindOptions = bindTarget("editor.password-options", options);
   });
   await waitFor(() =>
     expect(result.current.target).toBe("editor.password-options"),
   );
   act(() => {
-    unbindPepper = mountGuideTarget("editor.pepper-options", pepper);
+    bindTarget("editor.pepper-options", pepper);
   });
   await waitFor(() =>
     expect(result.current.target).toBe("editor.pepper-options"),
@@ -226,7 +200,7 @@ it("switches semantic recovery targets even when their bounds are identical", as
   unbindOptions();
   const generate = makeTarget();
   generate.setAttribute("data-guide-pepper-recovery", "generate");
-  const unbindGenerate = mountGuideTarget("editor.generate-password", generate);
+  bindTarget("editor.generate-password", generate);
   const generation = renderHook(() =>
     useCoachLayout(
       2,
@@ -240,10 +214,6 @@ it("switches semantic recovery targets even when their bounds are identical", as
   await waitFor(() =>
     expect(generation.result.current.target).toBe("editor.generate-password"),
   );
-  generation.unmount();
-  unbindGenerate();
-  unbindPepper();
-  for (const node of [edit, save, options, pepper, generate]) node.remove();
 });
 
 it.each(["wheel", "touch", "drag", "keyboard", "tab", "other field"])(
@@ -254,14 +224,9 @@ it.each(["wheel", "touch", "drag", "keyboard", "tab", "other field"])(
       1,
       "one",
     );
-    const other = document.createElement("input");
-    const coach = document.createElement("div");
+    const other = appendNode("input");
+    const coach = appendNode("div");
     coach.className = "coach";
-    document.body.append(other, coach);
-    onTestFinished(() => {
-      other.remove();
-      coach.remove();
-    });
     const move = () =>
       act(() => {
         if (intent === "wheel") window.dispatchEvent(new WheelEvent("wheel"));

@@ -1,37 +1,26 @@
 /** @vitest-environment jsdom */
 
-import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
+  appendNode,
+  bindTarget,
   scrollTarget,
   trackRect,
   visualViewport,
 } from "./geometry.test-support.js";
 import { useCoachLayout } from "./use-coach-layout.js";
-import {
-  observeResize,
-  readSafeInsets,
-  useLiveRect,
-  useViewport,
-} from "./use-geometry.js";
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+import { observeResize, readSafeInsets, useViewport } from "./use-geometry.js";
 
 it("guides recovery from an empty copied password through edit and save", async () => {
-  const edit = document.createElement("a");
-  const save = document.createElement("button");
-  const pepper = document.createElement("div");
-  const copy = document.createElement("button");
-  document.body.append(edit, save, pepper, copy);
+  const edit = appendNode("a");
+  const save = appendNode("button");
+  const pepper = appendNode("div");
+  const copy = appendNode("button");
   edit.setAttribute("data-guide-pepper-recovery", "edit");
   save.setAttribute("data-guide-pepper-recovery", "save");
-  const unbindEdit = mountGuideTarget("item.edit", edit);
+  const unbindEdit = bindTarget("item.edit", edit);
   const tour = {
     kind: "point",
     target: "item.copy-generated",
@@ -43,7 +32,7 @@ it("guides recovery from an empty copied password through edit and save", async 
     degraded: true,
     canBack: false,
   } satisfies GuideTourView;
-  const { result, rerender, unmount } = renderHook(
+  const { result, rerender } = renderHook(
     ({ enabled }) => useCoachLayout(1, tour, { current: null }, enabled),
     { initialProps: { enabled: true } },
   );
@@ -56,8 +45,8 @@ it("guides recovery from an empty copied password through edit and save", async 
   act(() => {
     unbindEdit();
     save.style.display = "none";
-    unbindSave = mountGuideTarget("item.editor.save", save);
-    unbindPepper = mountGuideTarget("editor.pepper-options", pepper);
+    unbindSave = bindTarget("item.editor.save", save);
+    unbindPepper = bindTarget("editor.pepper-options", pepper);
   });
   act(() => {
     save.style.display = "";
@@ -68,18 +57,14 @@ it("guides recovery from an empty copied password through edit and save", async 
   );
   act(() => save.removeAttribute("data-guide-pepper-recovery"));
   await waitFor(() => expect(result.current.target).toBe("item.editor.save"));
-  let unbindCopy = () => {};
   act(() => {
     unbindSave();
     unbindPepper();
-    unbindCopy = mountGuideTarget("item.copy-generated", copy);
+    bindTarget("item.copy-generated", copy);
   });
   await waitFor(() =>
     expect(result.current.target).toBe("item.copy-generated"),
   );
-  unmount();
-  unbindCopy();
-  for (const node of [edit, save, pepper, copy]) node.remove();
 });
 
 it("defers and coalesces resize measurements and cancels them on cleanup", () => {
@@ -142,9 +127,7 @@ describe("readSafeInsets", () => {
 });
 
 it("does not highlight a target that remains fully clipped after scrolling", () => {
-  vi.stubGlobal("requestAnimationFrame", () => 1);
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const clip = document.createElement("div");
+  const clip = appendNode("div");
   clip.style.overflow = "hidden";
   clip.getBoundingClientRect = () => new DOMRect(0, 0, 200, 30);
   Object.defineProperties(clip, {
@@ -155,24 +138,11 @@ it("does not highlight a target that remains fully clipped after scrolling", () 
   button.getBoundingClientRect = () => new DOMRect(10, 80, 44, 44);
   button.scrollIntoView = vi.fn();
   clip.append(button);
-  document.body.append(clip);
-  const { result, unmount } = renderHook(() =>
-    useLiveRect(() => button, "step"),
-  );
-  expect(result.current).toBeNull();
-  unmount();
-  clip.remove();
+  expect(trackRect(button).result.current).toBeNull();
 });
 
 it("tracks the visual viewport when a mobile keyboard opens or shifts it", () => {
-  const viewport = Object.assign(new EventTarget(), {
-    width: 390,
-    height: 844,
-    scale: 1,
-    offsetLeft: 0,
-    offsetTop: 0,
-  });
-  vi.stubGlobal("visualViewport", viewport);
+  const viewport = Object.assign(visualViewport(390, 844), { scale: 1 });
   vi.stubGlobal("innerHeight", 844);
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
   const { result } = renderHook(() => useViewport());
@@ -219,93 +189,59 @@ it("tracks the visual viewport when a mobile keyboard opens or shifts it", () =>
 });
 
 it("scrolls a returning target into view once without following later scrolling", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const button = document.createElement("button");
+  const button = appendNode("button");
   const scroll = vi.fn();
   button.scrollIntoView = scroll;
-  document.body.append(button);
-  let target: HTMLElement | null = null;
-  const { unmount } = renderHook(() => useLiveRect(() => target, "step"));
-  const frame = () => act(() => nextFrame(0));
-
-  target = button;
+  const { frame, setTarget } = trackRect(null);
+  setTarget(button);
   frame();
   expect(scroll).toHaveBeenCalledOnce();
   frame();
   expect(scroll).toHaveBeenCalledOnce();
-  target = null;
+  setTarget(null);
   frame();
-  target = button;
+  setTarget(button);
   frame();
   expect(scroll).toHaveBeenCalledTimes(2);
-  unmount();
-  button.remove();
 });
 
 it("refits on keyboard reopen after scrolling the coach, but respects page scrolling", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
+  const viewport = Object.assign(visualViewport(320, 568), { scale: 1 });
+  const { node, box, scroll } = scrollTarget("input", {
+    top: 300,
+    revealTop: 40,
   });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const viewport = Object.assign(new EventTarget(), {
-    width: 320,
-    height: 568,
-    scale: 1,
-    offsetLeft: 0,
-    offsetTop: 0,
-  });
-  vi.stubGlobal("visualViewport", viewport);
-  let top = 300;
-  const input = document.createElement("input");
-  input.getBoundingClientRect = () => new DOMRect(10, top, 100, 44);
-  const scroll = vi.fn(() => {
-    top = 40;
-  });
-  input.scrollIntoView = scroll;
-  const coach = document.createElement("div");
+  const coach = appendNode("div");
   coach.className = "coach";
-  document.body.append(input, coach);
-  const { unmount } = renderHook(() => useLiveRect(() => input, "pin"));
-  const frame = () => act(() => nextFrame(0));
-  const swipe = (node: Element) => {
+  const { frame } = trackRect(node, "pin");
+  function swipe(element: Element) {
     const event = new Event("touchmove", { bubbles: true });
     Object.defineProperty(event, "touches", { value: [{}] });
-    act(() => node.dispatchEvent(event));
-  };
+    act(() => element.dispatchEvent(event));
+  }
+  function resize(height: number) {
+    viewport.height = height;
+    act(() => viewport.dispatchEvent(new Event("resize")));
+  }
   swipe(coach);
-  viewport.height = 200;
-  act(() => viewport.dispatchEvent(new Event("resize")));
+  resize(200);
   frame();
   expect(scroll).toHaveBeenCalledOnce();
 
-  viewport.height = 568;
-  top = 300;
-  act(() => viewport.dispatchEvent(new Event("resize")));
+  box.top = 300;
+  resize(568);
   frame();
   swipe(document.body);
-  viewport.height = 200;
-  act(() => viewport.dispatchEvent(new Event("resize")));
+  resize(200);
   frame();
   expect(scroll).toHaveBeenCalledOnce();
 
   // Opening the keyboard on the field itself asks for the field again.
-  viewport.height = 568;
-  act(() => viewport.dispatchEvent(new Event("resize")));
-  input.focus();
-  viewport.height = 200;
-  act(() => viewport.dispatchEvent(new Event("resize")));
+  resize(568);
+  node.focus();
+  resize(200);
   frame();
   expect(scroll).toHaveBeenCalledTimes(2);
-  unmount();
-  input.remove();
-  coach.remove();
 });
 
 it.each([
