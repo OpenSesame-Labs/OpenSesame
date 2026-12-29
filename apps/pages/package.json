@@ -57,7 +57,7 @@
     "verify:rotation-mobile": "node scripts/verify-rotation-mobile.mjs",
     "verify:header-layout": "node scripts/verify-header-layout.mjs",
     "verify:local-iam": "vitest run scripts/local-iam-headers.test.mjs && node scripts/verify-local-iam.mjs",
-    "verify:siop": "vitest run scripts/siop-headers.test.mjs && node scripts/verify-siop.mjs",
+    "verify:siop": "vitest run scripts/local-iam-headers.test.mjs && node scripts/verify-siop.mjs",
     "verify:webmcp": "node scripts/verify-webmcp.mjs",
     "verify:transport": "node scripts/verify-transport.mjs",
     "verify:access-pathbar": "node scripts/verify-access-pathbar.mjs",
