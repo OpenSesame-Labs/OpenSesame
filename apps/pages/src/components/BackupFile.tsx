@@ -3,8 +3,13 @@ import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-his
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router";
 import {
-  backupFile,
+  awaitingPicker,
   canSyncFile,
+  onBackupReturn,
+  waitForPicker,
+} from "../lib/backup-access.js";
+import {
+  backupFile,
   fileScope,
   observeBackupFile,
   syncLabel,
@@ -61,7 +66,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
   const [error, setError] = useState(false);
   const synced = state === "synced";
   const failed = syncPaused(state);
-  const supported = canSyncFile();
+  const supported = useSyncExternalStore(onBackupReturn, canSyncFile);
   const { syncButton, stopButton, busy, changeFile } = useFileChoice(
     scope,
     dismiss,
@@ -186,12 +191,17 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     }
   }, [state]);
   const failed = syncPaused(state);
+  const upgrade =
+    state === "off" &&
+    canSyncFile() &&
+    awaitingPicker() &&
+    !persistenceProvided();
   const before = useRef<Element | null>(null);
   const closed =
     inEditor ||
     location.pathname === "/settings/integrations" ||
-    hidden ||
-    (!failed && (!saved || state !== "off"));
+    (hidden && !upgrade) ||
+    (!upgrade && !failed && (!saved || state !== "off"));
   useEffect(() => {
     if (!closed) return;
     if (keyboardIsIdle()) landFocus(before.current);
@@ -203,8 +213,22 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     if (from instanceof Element && !event.currentTarget.contains(from))
       before.current = from;
   };
-  const dismiss = () => setHidden(true);
-  const choices = <Options scope={scope} dismiss={dismiss} />;
+  const dismiss = () => {
+    if (upgrade) waitForPicker(false);
+    setHidden(true);
+    setSaved(false);
+  };
+  const choices = (
+    <>
+      {upgrade && (
+        <p>
+          Your browser can now update an encrypted file on this device. Choose a
+          new file to keep a backup if you clear site data.
+        </p>
+      )}
+      <Options scope={scope} dismiss={dismiss} />
+    </>
+  );
   if (narrow)
     return (
       <details
@@ -212,7 +236,13 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
         aria-label="Vault backup"
         onFocusCapture={remember}
       >
-        <summary>{failed ? "File sync paused" : "Back up your vault"}</summary>
+        <summary>
+          {failed
+            ? "File sync paused"
+            : upgrade
+              ? "File backup now available"
+              : "Back up your vault"}
+        </summary>
         <div className="notice-card">{choices}</div>
       </details>
     );
@@ -241,7 +271,7 @@ function useBackupSetup(done: () => void) {
   const scope = fileScope(useVault());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const supported = canSyncFile();
+  const supported = useSyncExternalStore(onBackupReturn, canSyncFile);
   async function choose() {
     if (!scope || busy) return;
     setBusy(true);
@@ -252,9 +282,11 @@ function useBackupSetup(done: () => void) {
     }
     setBusy(false);
     setMessage(
-      outcome === "cancelled"
-        ? "File access wasn’t granted. Try again or choose another option."
-        : "File sync couldn’t start. Check write access or choose another option.",
+      outcome === "changed"
+        ? "That file already has data. Choose a new file to keep both copies."
+        : outcome === "cancelled"
+          ? "File access wasn’t granted. Try again or choose another option."
+          : "File sync couldn’t start. Check write access or choose another option.",
     );
   }
 

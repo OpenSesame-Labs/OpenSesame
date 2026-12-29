@@ -238,6 +238,7 @@ it("waits for a grant, the initial write and a saved binding before completing s
     .mockRejectedValueOnce(new DOMException("cancelled", "AbortError"))
     .mockResolvedValue({
       requestPermission,
+      getFile: async () => ({ size: 0 }),
       createWritable: async () => ({
         write,
         close,
@@ -398,3 +399,110 @@ it.each(["lock", "reset"])(
     expect(await backupFile.run(scope, "stop")).toBe("off");
   },
 );
+
+it("offers newly available file sync after reopening without prompting or nagging", async () => {
+  vi.spyOn(policy, "persistenceProvided").mockReturnValue(false);
+  vi.stubGlobal("showSaveFilePicker", undefined);
+  mount();
+  cleanup();
+  const pick = vi.fn();
+  supportFileSync(pick);
+  mount();
+  await screen.findByText(/Your browser can now update/);
+  expect(pick).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Dismiss backup reminder" }),
+  );
+  fireEvent.focus(window);
+  await waitFor(() =>
+    expect(backupFile.state(fileScope(vaultStore.getSnapshot()) ?? "")).toBe(
+      "off",
+    ),
+  );
+  expect(screen.queryByText(/Your browser can now update/)).toBeNull();
+  expect(pick).not.toHaveBeenCalled();
+});
+
+it("refreshes an open settings panel and pauses a missing picker until it returns", async () => {
+  const choose = vi.fn();
+  supportFileSync(choose);
+  vi.stubGlobal("showSaveFilePicker", undefined);
+  let text = "";
+  const handle = {
+    getFile: async () => ({ size: text.length, text: async () => text }),
+    createWritable: async () => ({
+      write: async (value: string) => {
+        text = value;
+      },
+      close: async () => undefined,
+    }),
+  };
+  choose.mockResolvedValue(handle);
+  let binding: Binding | undefined;
+  vi.spyOn(fileBindings, "read").mockImplementation(async () => binding);
+  vi.spyOn(fileBindings, "save").mockImplementation(async (key, value) => {
+    binding = value;
+    return key;
+  });
+  mount(true);
+  expect(screen.queryByRole("button", { name: "Sync to file" })).toBeNull();
+  vi.stubGlobal("showSaveFilePicker", choose);
+  fireEvent(window, new Event("pageshow"));
+  const buttons = await screen.findAllByRole("button", {
+    name: "Sync to file",
+  });
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(buttons[0]);
+  await screen.findByText("File sync is on");
+  const before = text;
+  vi.stubGlobal("showSaveFilePicker", undefined);
+  fireEvent.focus(window);
+  await screen.findAllByText(/File access is unavailable/);
+  expect(screen.queryByText("File sync is on")).toBeNull();
+  await act(() => vaultStore.saveItem(secret));
+  expect(text).toBe(before);
+  vi.stubGlobal("showSaveFilePicker", choose);
+  fireEvent(document, new Event("visibilitychange"));
+  await screen.findByText("File sync is on");
+  expect(choose).toHaveBeenCalledOnce();
+  expect((await readBackup(text)).items[0]?.name).toBe(secret.name);
+});
+
+it("keeps existing bytes when a different file is selected", async () => {
+  const createWritable = vi.fn();
+  supportFileSync(async () => ({
+    getFile: async () => ({ size: 42 }),
+    createWritable,
+  }));
+  const done = setup();
+  fireEvent.click(screen.getByRole("button", { name: "Sync to file" }));
+  await screen.findByText(/already has data/);
+  expect(createWritable).not.toHaveBeenCalled();
+  expect(done).not.toHaveBeenCalled();
+});
+
+it("reconnects a matching snapshot after reload and catches up after Stop", async () => {
+  const scope = fileScope(vaultStore.getSnapshot());
+  if (!scope) throw new Error("Missing vault");
+  let data = "";
+  const handle = {
+    getFile: async () => ({ size: data.length, text: async () => data }),
+    createWritable: async () => ({
+      write: async (text: string) => {
+        data = text;
+      },
+      close: async () => {},
+    }),
+  };
+  supportFileSync(async () => handle);
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect(await backupFile.run(scope, "stop")).toBe("off");
+  await vaultStore.saveItem(secret);
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect((await readBackup(data)).items[0]?.name).toBe(secret.name);
+  await backupFile.run(scope, "stop");
+  data = "external edit";
+  expect(await backupFile.choose(scope)).toBe("changed");
+  expect(data).toBe("external edit");
+});
