@@ -63,7 +63,7 @@ describe("Tailnet devices", () => {
     expect(
       screen.getByRole("dialog", { name: "Connect a device manager" }),
     ).toBeTruthy();
-    expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Pairing code"));
   });
 
   it("refreshes external changes only while the paired view is visible", async () => {
