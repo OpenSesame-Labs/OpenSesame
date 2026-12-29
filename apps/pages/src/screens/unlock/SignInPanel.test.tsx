@@ -6,6 +6,7 @@ import {
   defaultSignInMethods,
   settingsSeams,
 } from "@opensesame/app-core/lib/settings.js";
+import { memoryStorage } from "@opensesame/app-core/test-host.js";
 import {
   cleanup,
   fireEvent,
@@ -91,27 +92,7 @@ function idp(overrides: Partial<OperatorIdp> = {}): OperatorIdp {
 function ensureLocalStorage(): Storage {
   const existing = globalThis.localStorage;
   if (existing) return existing;
-  const map = new Map<string, string>();
-  const storage: Storage = {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
+  const storage = memoryStorage();
   Object.defineProperty(globalThis, "localStorage", {
     value: storage,
     configurable: true,
