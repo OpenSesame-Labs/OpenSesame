@@ -7,16 +7,16 @@ import {
 } from "./local-access-requests.js";
 import { configureLocalApplication } from "./local-applications.js";
 import { authenticator, origin } from "./local-authenticator.fixture.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
 import {
   type LocalDirectoryChange,
   readLocalDirectory,
 } from "./local-directory.js";
+import { changeLocalDirectory } from "./local-directory-admin.js";
 import { enrollLocalPasskey } from "./local-passkeys.js";
 import { createLocalApplicationRequest } from "./local-request-authorization.js";
 import type { LocalSession } from "./local-sessions.js";
 import { signInLocalIdentity } from "./local-sessions.js";
-import { unlockTomb } from "./vfs.js";
+import { lockAllTombs, unlockTomb } from "./vfs.js";
 
 export async function consumedApplicationRequest(
   tomb: string,
@@ -122,4 +122,17 @@ export function authorizationConfiguration(
       roles: ["owner" as const],
     })),
   };
+}
+
+// Match jsdom's typed arrays to the Node buffers returned by TextEncoder.
+export function stubNodeArrays() {
+  const bytes = new TextEncoder().encode("");
+  vi.stubGlobal("Uint8Array", bytes.constructor);
+  vi.stubGlobal("ArrayBuffer", bytes.buffer.constructor);
+}
+
+export function resetLocalRequest() {
+  lockAllTombs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 }
