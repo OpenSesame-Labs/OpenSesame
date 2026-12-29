@@ -120,12 +120,7 @@ async function accessContract(page, tabTo) {
   await expect(tree).toBeFocused();
 }
 
-/** Nothing is shared until a person shares it, so make the first grant by key. */
-async function grantFirstShare(page, tabTo, list) {
-  await expect(
-    list.getByRole("heading", { name: "Nothing here", exact: true }),
-  ).toBeVisible();
-  await expect(list.getByRole("treeitem")).toHaveCount(0);
+async function openShareForm(page, tabTo) {
   const create = page.getByRole("button", {
     name: "Grant identity share",
     exact: true,
@@ -133,14 +128,15 @@ async function grantFirstShare(page, tabTo, list) {
   await expect(create).toBeEnabled();
   await tabTo(page, create);
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    /\/access\?view=grants&draft=new#identity-shares$/,
+  );
+  await expect(
+    page.getByRole("heading", { name: "New identity share", exact: true }),
+  ).toBeVisible();
   const form = page.locator(".record-workspace .vault__detail form");
   await expect(form).toBeVisible();
-  const save = form.locator('button[type="submit"]');
-  await expect(save).toBeEnabled();
-  await tabTo(page, save);
-  await page.keyboard.press("Enter");
-  await expect(form).toHaveCount(0);
-  await expect(list.getByRole("treeitem")).toHaveCount(1);
+  return form;
 }
 
 async function accessRecordContract(page, tabTo) {
@@ -148,8 +144,44 @@ async function accessRecordContract(page, tabTo) {
     name: "Identity shares items",
     exact: true,
   });
-  await grantFirstShare(page, tabTo, list);
+  // Guests start with no standing grants. Share only the test item with
+  // this session's guest, then return to the list with no row selected.
+  await expect(
+    list.getByRole("heading", { name: "Nothing here" }),
+  ).toBeVisible();
+  const draft = await openShareForm(page, tabTo);
+  const identity = draft.getByRole("combobox", {
+    name: "Identity",
+    exact: true,
+  });
+  await tabTo(page, identity);
+  await page.keyboard.press("g");
+  await expect(identity.locator("option:checked")).toHaveText(/^guest-\d+$/);
+  const resource = draft.getByRole("combobox", {
+    name: "Resource",
+    exact: true,
+  });
+  await tabTo(page, resource);
+  await page.keyboard.press("End");
+  await expect(resource).toHaveValue("item");
+  await expect(draft.locator("#share-resource option:checked")).toHaveText(
+    "Keyboard regression fixture",
+  );
+  const grant = draft.getByRole("button", { name: "Grant", exact: true });
+  await expect(grant).toBeEnabled();
+  await tabTo(page, grant);
+  await page.keyboard.press("Enter");
+  await expect(list.getByRole("treeitem", { selected: true })).toContainText(
+    "Keyboard regression fixture",
+  );
+  const form = await openShareForm(page, tabTo);
+  await tabTo(page, form.getByRole("button", { name: "Cancel", exact: true }));
+  await page.keyboard.press("Enter");
+  await expect(form).toHaveCount(0);
+  await expect(page).toHaveURL(/\/access\?view=grants#identity-shares$/);
   await tabTo(page, list);
+  await expect(list.getByRole("treeitem", { selected: true })).toHaveCount(0);
+  await expect(list).toBeFocused();
   await page.keyboard.press("Home");
   await expect(page).toHaveURL(/\/access\?view=grants#share-/);
   await expect(list.getByRole("treeitem", { selected: true })).toHaveCount(1);
@@ -161,25 +193,15 @@ async function accessRecordContract(page, tabTo) {
   await expect(
     page.locator(".record-workspace .detail__head h1"),
   ).toBeVisible();
-  const create = page.getByRole("button", {
-    name: "Grant identity share",
-    exact: true,
-  });
-  await tabTo(page, create);
-  await expect(create).toBeEnabled();
+  const revoke = page.getByRole("button", { name: "Revoke", exact: true });
+  await tabTo(page, revoke);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(
-    /\/access\?view=grants&draft=new#identity-shares$/,
-  );
   await expect(
-    page.getByRole("heading", { name: "New identity share", exact: true }),
-  ).toBeVisible();
-  const form = page.locator(".record-workspace .vault__detail form");
-  await expect(form).toBeVisible();
-  await tabTo(page, form.getByRole("button", { name: "Cancel", exact: true }));
+    page.getByRole("button", { name: "Confirm revoke" }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(form).toHaveCount(0);
   await expect(page).toHaveURL(/\/access\?view=grants#identity-shares$/);
+  await expect(list.getByRole("treeitem")).toHaveCount(0);
   await tabTo(page, list);
   await expect(list).toBeFocused();
 }

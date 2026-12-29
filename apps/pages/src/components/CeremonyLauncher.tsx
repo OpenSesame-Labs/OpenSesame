@@ -1,9 +1,9 @@
-import { type ReactNode, useState } from "react";
-
 import type { ConnectorId } from "@opensesame/app-core/lib/connectors.js";
-import { ConnectionCeremony } from "./ConnectionCeremony.js";
-
+import { useState } from "react";
 import { useConnectors } from "../bindings/connectors.js";
+import { ConnectionCeremony } from "./ConnectionCeremony.js";
+import { IconKey } from "./IconKey.js";
+import { IconConnection } from "./Icons.js";
 /**
  * Open a connector's ceremony from anywhere — a section note, an error panel.
  *
@@ -16,20 +16,18 @@ import { useConnectors } from "../bindings/connectors.js";
  */
 export function CeremonyLink({
   id,
-  className = "btn btn--sm",
   children,
 }: {
   id: ConnectorId;
-  className?: string;
-  children: ReactNode;
+  children: string;
 }) {
   const [open, setOpen] = useState<ConnectorId | null>(null);
 
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(id)}>
-        {children}
-      </button>
+      <IconKey small label={children} onClick={() => setOpen(id)}>
+        <IconConnection size={16} />
+      </IconKey>
       {open ? (
         <OpenCeremony
           id={open}

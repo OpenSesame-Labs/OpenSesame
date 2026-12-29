@@ -65,6 +65,7 @@ export function SheetFrame({
             ref={closeRef}
             aria-disabled={busy || undefined}
             onClick={leave}
+            title="Close"
           >
             <IconX size={18} />
           </button>

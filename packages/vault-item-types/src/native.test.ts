@@ -8,6 +8,7 @@ import {
   toNativeEntry,
 } from "./native.js";
 import { parseDefinition } from "./validate.js";
+import { missingRequired } from "./values.js";
 
 // The concrete projection cases — what an account, a note, a drop or a bank
 // account writes and reads back — are `spec/conformance/item-type-cases.json`,
@@ -81,7 +82,12 @@ describe("the community path", () => {
                 label: "Country",
                 required: true,
               },
-              { id: "permitNumber", type: "concealed", label: "Permit number" },
+              {
+                id: "permitNumber",
+                type: "concealed",
+                label: "Permit number",
+                required: true,
+              },
               { id: "expiresAt", type: "date", label: "Expires" },
             ],
           },
@@ -101,6 +107,12 @@ describe("the community path", () => {
     const parsed = parseDefinition(authored, "community");
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
+    expect(
+      missingRequired(parsed.definition, {
+        country: " ",
+        permitNumber: " ",
+      }).map((field) => field.id),
+    ).toEqual(["country"]);
     const entry = toNativeEntry(parsed.definition, {
       country: "NL",
       permitNumber: "Z1234567",
