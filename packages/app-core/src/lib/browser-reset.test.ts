@@ -89,6 +89,7 @@ describe("resetBrowser: only what the app owns", () => {
     ]);
     const databases = databaseFactory([
       "opensesame.backup-files",
+      "opensesame.origin-files",
       "opensesame-history-backups",
       "opensesame-at-rest",
       "their-db",
@@ -145,6 +146,7 @@ describe("resetBrowser: only what the app owns", () => {
       "opensesame-password-history",
       "opensesame-peer-trust",
       "opensesame.backup-files",
+      "opensesame.origin-files",
     ]);
     expect([...databases.live]).toEqual(["their-db"]);
     expect([...caches.live]).toEqual([

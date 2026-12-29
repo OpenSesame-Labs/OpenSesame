@@ -120,6 +120,7 @@ describe("clearDatabases", () => {
       "opensesame-password-history",
       "opensesame-peer-trust",
       "opensesame.backup-files",
+      "opensesame.origin-files",
     ]);
     expect([...databases.live]).toEqual(["x"]);
   });
