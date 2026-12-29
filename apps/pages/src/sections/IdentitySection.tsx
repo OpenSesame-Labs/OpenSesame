@@ -44,6 +44,8 @@ import { FailureNotice } from "../components/FailureNotice.js";
 import { IconKey } from "../components/IconKey.js";
 import {
   IconCheck,
+  IconChevronLeft,
+  IconClock,
   IconCopy,
   IconLogin,
   IconSite,
@@ -218,16 +220,7 @@ export function IdentitySection() {
   );
 }
 
-/* --------------------------------------------------------------- ceremony */
-
-/**
- * "Connect your identity provider" — Tailscale's mandatory signup ceremony
- * mapped onto our brokering. The primary path is the enterprise SSO presets
- * (WorkOS, Okta, Auth0, Better Auth), each a tailored form riding the shipped
- * BYO registration; then the generic custom-OIDC two-step; then the branded
- * first-class row (register + prove the binding in one gesture) as the
- * secondary "Sign-in providers" section.
- */
+/** Provider setup, including enterprise presets and custom OIDC. */
 function IdpCeremony({
   online,
   onRegistered,
@@ -393,17 +386,17 @@ function IdpCeremony({
 
         <button
           type="button"
-          className="identity-ceremony__later"
+          className="icon-btn identity-ceremony__later"
           onClick={onDismiss}
+          aria-label="Set up later"
+          title="Set up later"
         >
-          Set up later
+          <IconClock size={17} />
         </button>
       </div>
     </section>
   );
 }
-
-/* ------------------------------------------------------- BYO two-step submit */
 
 type ByoRegistrationRequest = {
   issuer: string;
@@ -664,11 +657,13 @@ function IdpPresetForm({
       <div className="actions actions--end">
         <button
           type="button"
-          className="btn"
+          className="icon-btn"
           disabled={byo.busy}
           onClick={onBack}
+          aria-label="Back"
+          title="Back"
         >
-          Back
+          <IconChevronLeft size={17} />
         </button>
         <FormCommit
           label={

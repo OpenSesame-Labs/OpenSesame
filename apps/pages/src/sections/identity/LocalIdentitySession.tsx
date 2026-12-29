@@ -3,7 +3,7 @@ import { subscribeLocalIamChanges } from "@opensesame/app-core/lib/local-iam-eve
 import type { LocalSession } from "@opensesame/app-core/lib/local-sessions.js";
 import { MEMBERSHIP_CHANGED_SIGN_IN_AGAIN } from "@opensesame/app-core/sections/identity/member-organizations-model.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconLock, IconPasskey } from "../../components/Icons.js";
+import { IconPasskey, IconSignOut } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { LocalMemberOrganizations } from "./LocalMemberOrganizations.js";
 
@@ -174,7 +174,7 @@ export function LocalIdentitySession({
           aria-label="Sign out locally"
           title="Sign out locally"
         >
-          <IconLock size={16} />
+          <IconSignOut size={16} />
         </button>
         <StatusMark tone={tone} label={label || "No active local session."} />
       </div>
