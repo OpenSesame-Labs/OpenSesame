@@ -4,6 +4,7 @@ import {
   parseCapabilityGraph,
   resolvePlanAssets,
 } from "./graph.js";
+import { offlineTiers } from "./plan-assets.js";
 import {
   CONNECTORS_MODULE,
   CONNECTORS_PLAN_FILES,
@@ -291,4 +292,17 @@ describe("resolvePlanAssets", () => {
       files: ["main.js"],
     });
   });
+});
+
+it("stages the approved shell before features and never expands the plan", () => {
+  const files = [...CONNECTORS_PLAN_FILES];
+  const [first, later] = offlineTiers(graph(), files);
+  expect(first).toEqual(
+    files.filter((file) =>
+      [MAIN_JS, MAIN_CSS, VENDOR_JS, SHELL_ICON].includes(file),
+    ),
+  );
+  expect(later.length).toBeGreaterThan(0);
+  expect([...first, ...later].sort()).toEqual(files.sort());
+  expect(offlineTiers(graph(), [MAIN_JS])).toEqual([[MAIN_JS], []]);
 });
