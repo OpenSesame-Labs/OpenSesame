@@ -1,36 +1,30 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("networking.tailnet runtime", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("networking.tailnet");
-  });
+  const getRuntime = testRuntimeImport(
+    "networking.tailnet",
+    () => import("./runtime.js"),
+  );
 
   it("registers the sync job and the Networking feature panel", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "networking.tailnet",
       kinds: ["background-job", "settings-panel", "shell-wrapper"],
       count: 3,
     });
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("settings-panel").map((panel) => panel.category)).toEqual([
       "features.feature-networking",
     ]);
@@ -39,7 +33,7 @@ describe("networking.tailnet runtime", () => {
 
   it("reaches no network on activation", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.egressCalls).toEqual([]);
     expect(t.hydrated).toEqual([]);
     const [wrapper] = t.entries("shell-wrapper");
@@ -59,7 +53,7 @@ describe("networking.tailnet runtime", () => {
     const clear = vi.spyOn(globalThis, "clearInterval");
     const fetcher = vi.spyOn(globalThis, "fetch");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
 
     const [job] = t.entries("background-job");
     expect(job?.id).toBe("tailnet-vault-sync");
@@ -83,7 +77,7 @@ describe("networking.tailnet runtime", () => {
   it("starts nothing when the job signal is already aborted", async () => {
     const interval = vi.spyOn(globalThis, "setInterval");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [job] = t.entries("background-job");
     const stale = new AbortController();
     stale.abort("superseded");

@@ -11,7 +11,7 @@ import type {
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import type { ContributionKind } from "@opensesame/capability-composition";
-import { expect, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { type TestContextOptions, createTestContext } from "./test-context.js";
 
 export type ImportSideEffects = Readonly<{
@@ -118,6 +118,25 @@ export async function importUnderSpies<T extends object>(
       Reflect.deleteProperty(navigator, "serviceWorker");
     }
   }
+}
+
+/** Keep one cold module graph per file. Filtering or shuffling tests must
+ * never let an activation run before the import is observed. */
+export function testRuntimeImport<T extends Partial<CapabilityModule>>(
+  capability: string,
+  load: () => Promise<T>,
+): () => T {
+  let loaded: SpiedImport<T>;
+  beforeAll(async () => {
+    loaded = await importUnderSpies(load);
+  });
+
+  it("imports with no fetch, timer, DOM or storage side effect", () => {
+    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
+    expect(runtimeOf(loaded.module).capability).toBe(capability);
+  });
+
+  return () => loaded.module;
 }
 
 export function runtimeOf(
