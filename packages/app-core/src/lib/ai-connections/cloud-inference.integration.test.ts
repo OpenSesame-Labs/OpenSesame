@@ -12,6 +12,14 @@ import {
   type BedrockAiDraft,
   BedrockAiTargetSchema,
 } from "./bedrock-target.js";
+import { aiConnectionDraft } from "./presets.js";
+import {
+  aiConnectionHeaders,
+  aiInferenceAnswer,
+  aiInferenceRequest,
+} from "./protocol.js";
+import { readAiTextStream } from "./stream.js";
+import type { AiConnectionDraft } from "./types.js";
 import { TOKEN, vertexFixture } from "./vertex-http.test-support.js";
 import { inferVertexAi } from "./vertex-inference.js";
 import {
@@ -65,7 +73,11 @@ function inference<D extends { model: string }>(
     await expect(run({}, onText)).rejects.toThrow();
     expect(onText).not.toHaveBeenCalled();
   }
-  async function withdraw(mode: string, count = 1) {
+  async function withdraw(
+    mode: string,
+    count = 1,
+    beforeAbort?: () => Promise<void>,
+  ) {
     const held = new Promise<ServerResponse>((resolve) =>
       http.setMode(mode, resolve),
     );
@@ -73,6 +85,7 @@ function inference<D extends { model: string }>(
     const closed = once(await held, "close");
     expect(records).toHaveLength(count);
     expect(records.at(-1)?.ended).toBe(false);
+    await beforeAbort?.();
     http.abort.abort();
     await rejected;
     await closed;
@@ -298,4 +311,81 @@ it("fails before egress for invalid public target, credential, conversation and 
     }),
   ).rejects.toThrow();
   expect(records).toEqual([]);
+});
+
+async function completedOwner(withSession = true) {
+  const { run, records } = await bedrock(withSession);
+  await expect(run()).resolves.toMatchObject({
+    answer: "Exact Bedrock answer.",
+  });
+  expect(records[0]).toMatchObject({ authenticated: true, ended: true });
+}
+it("does not adopt a later owner when one captured request is held and another completes", async () => {
+  const first = await bedrock();
+  await first.withdraw("held", 1, completedOwner);
+});
+it.each(["secretAccessKey", "sessionToken"] as const)(
+  "rejects a wrong actual %s at the independent AWS verifier",
+  async (field) => {
+    const { run, records, onText } = await bedrock(true, true);
+    const apiKey = JSON.stringify({
+      ...BEDROCK_CREDENTIAL,
+      [field]: "wrongCredentialMaterial0123456789",
+    });
+    const rejected = run({ apiKey }, onText);
+    await expect(rejected).rejects.toThrow();
+    await expect(rejected).rejects.toMatchObject({ code: "authentication" });
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ authenticated: false, ended: true });
+    expect(onText).not.toHaveBeenCalled();
+  },
+);
+it("does not expose malformed credential source through its validation error", async () => {
+  const { run, records } = await bedrock();
+  const apiKey = "not JSON secret=privateCredentialMaterial";
+  await expect(run({ apiKey })).rejects.toThrow(
+    "Enter valid AWS credential JSON.",
+  );
+  expect(records).toEqual([]);
+});
+it("supports a long-term AWS key without an invented session token", () =>
+  completedOwner(false));
+it("rejects an ambiguous target and dot-segment model before egress", async () => {
+  const { run, input, records } = await bedrock();
+  await expect(
+    run({ vertex: vertexDraft("access-token").vertex }),
+  ).rejects.toThrow();
+  const model = "..";
+  await expect(
+    run({ model }, undefined, { ...input, model }),
+  ).rejects.toThrow();
+  expect(records).toEqual([]);
+});
+it("refuses Bedrock in every generic API-key/request/answer/SSE boundary", async () => {
+  const draft: AiConnectionDraft = {
+    ...aiConnectionDraft("byo-ai"),
+    family: "bedrock_converse",
+    baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+    model: "amazon.nova-lite-v1:0",
+    apiKey: "must-not-be-a-bearer",
+  };
+  const input = {
+    model: draft.model,
+    messages: [{ role: "user" as const, content: "question" }],
+  };
+  expect(() => aiConnectionHeaders(draft)).toThrow("signed");
+  expect(() => aiInferenceRequest(draft, input)).toThrow("signed");
+  expect(() => aiInferenceAnswer(draft.family, {})).toThrow("finite");
+  const response = Response.json({});
+  await expect(
+    readAiTextStream(
+      response,
+      draft.family,
+      () => {},
+      () => {},
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("finite");
+  expect(response.body?.locked).toBe(false);
+  await response.body?.cancel();
 });
