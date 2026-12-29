@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   linkSync,
@@ -6,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -19,6 +21,8 @@ import {
   saveBoatProviderState,
   withBoatStateLock,
 } from "./boat-provider-state.js";
+
+import { writeBoatStateAtomically } from "./boat-state-write.js";
 
 const directories: string[] = [];
 function directory() {
@@ -169,3 +173,50 @@ describe("Boat registration state storage", () => {
     unlinkSync(join(dir, ".boat-agent-state.lock"));
   });
 });
+
+it("keeps the old state intact when a write fails before rename", () => {
+  const dir = directory();
+  const path = join(dir, ".boat-agent-state.json");
+  writeFileSync(path, '{"claimToken":"old"}', { mode: 0o600 });
+  expect(() =>
+    writeBoatStateAtomically(dir, path, '{"claimToken":"new"}', () => {
+      throw new Error("injected fsync failure");
+    }),
+  ).toThrow("injected fsync failure");
+  expect(readFileSync(path, "utf8")).toBe('{"claimToken":"old"}');
+  expect(readdirSync(dir)).toEqual([".boat-agent-state.json"]);
+});
+
+it("excludes another process and requires explicit recovery after a crash", async () => {
+  const dir = directory();
+  const moduleUrl = new URL("./boat-provider-state.ts", import.meta.url).href;
+  const source = `import { withBoatStateLock } from ${JSON.stringify(moduleUrl)};
+await withBoatStateLock(process.argv[1], async () => {
+  process.send("ready");
+  await new Promise(resolve => process.once("disconnect", resolve));
+});`;
+  const child = spawn(
+    process.execPath,
+    ["--import", "tsx", "--input-type=module", "-e", source, dir],
+    {
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+    },
+  );
+  const exited = once(child, "exit");
+  const acquire = () => withBoatStateLock(dir, async () => {});
+  try {
+    const ready = once(child, "message", {
+      signal: AbortSignal.timeout(10000),
+    });
+    const [message] = await Promise.race([ready, exited]);
+    expect(message).toBe("ready");
+    await expect(acquire()).rejects.toThrow(/locked/);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null)
+      child.kill("SIGKILL");
+    await exited;
+  }
+  await expect(acquire()).rejects.toThrow(/locked/);
+  unlinkSync(join(dir, ".boat-agent-state.lock"));
+  await acquire();
+}, 15000);
