@@ -47,6 +47,7 @@ def start(stack, root, origin, port, password):
         address = f"{HOST}:{sock.getsockname()[1]}"
     server = stack.enter_context(subprocess.Popen(
         [os.environ.get("AUTH_POCKETBASE", "pocketbase"), "serve", "--dev=false",
+         "--dir", str(Path(root, "pb_data")), "--hooksDir", str(hooks),
          "--http", address, "--hooksWatch=false", "--origins", origin],
         cwd=root, env={"PATH": os.environ["PATH"], "LAB_SMTP": str(port), "LAB_ORIGIN": origin},
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
