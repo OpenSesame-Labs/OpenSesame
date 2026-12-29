@@ -1,3 +1,4 @@
+import { browserGrants } from "../../runner/browser";
 import { drivable, withinOrigin } from "../../runner/origin";
 import { RunnerSettings } from "../../runner/settings";
 import type { SealedKv } from "../../runner/store";
@@ -108,9 +109,20 @@ async function requestAndWait(
 }
 
 // The browser prompt needs a fresh click after asynchronous local checks.
+// Existing access still needs confirmation and may be withdrawn while the dialog is open.
+export async function recoveryAccess(
+  origin: string,
+  requestSite: (origin: string) => Promise<boolean>,
+) {
+  const grants = browserGrants();
+  return (await grants.has(origin))
+    ? () => grants.has(origin)
+    : () => requestSite(origin);
+}
+
 function confirmAccess(
   origin: string,
-  requestSite?: (site: string) => Promise<boolean>,
+  requestSite?: () => Promise<boolean>,
   email?: string,
 ) {
   const dialog = document.createElement("dialog");
@@ -143,7 +155,7 @@ function confirmAccess(
       cancel.disabled = true;
       dialog.oncancel = (event) => event.preventDefault();
       try {
-        requestSite(origin).then(resolve, reject);
+        requestSite().then(resolve, reject);
       } catch (error) {
         reject(error);
       }
@@ -216,7 +228,8 @@ export function bindRecovery(
         return say(checked.error ?? "Recovery unavailable.");
       const { app, entry, change } = checked;
       const cleanup = await grantCleanup(origin, new RunnerSettings(kv));
-      if (!(await confirmAccess(origin, requestSite)))
+      const consent = await recoveryAccess(origin, requestSite);
+      if (!(await confirmAccess(origin, consent)))
         return say("Site access declined.");
       release = cleanup;
       await requestAndWait(origin, forgot, entry.username, app, say);
