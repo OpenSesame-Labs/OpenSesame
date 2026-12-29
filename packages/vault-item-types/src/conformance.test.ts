@@ -9,6 +9,7 @@ import cases from "../../../spec/conformance/item-type-cases.json" with {
   type: "json",
 };
 import { builtinRegistry } from "./builtin.js";
+import { FIELD_TYPES, FIELD_TYPE_IDS } from "./catalogue.js";
 import {
   type NativeEntry,
   fromNativeEntry,
@@ -83,13 +84,15 @@ function setPointer(target: JsonObject, pointer: string, value: JsonValue) {
   parent[last] = value;
 }
 
-function refusedCodes(c: DefinitionCase): DefinitionErrorCode[] {
-  const draft: JsonObject = overlapCast(
-    JSON.parse(JSON.stringify(shared.draft)),
-  );
-  for (const [pointer, value] of c.set) setPointer(draft, pointer, value);
-  const result = parseDefinition(JSON.stringify(draft), c.trust ?? "community");
+function codes(text: string, trust: DefinitionTrust = "community") {
+  const result = parseDefinition(text, trust);
   return result.ok ? [] : result.errors.map((error) => error.code);
+}
+
+function refusedCodes(c: DefinitionCase): DefinitionErrorCode[] {
+  const draft = structuredClone(shared.draft);
+  for (const [pointer, value] of c.set) setPointer(draft, pointer, value);
+  return codes(JSON.stringify(draft), c.trust);
 }
 
 describe("item-type conformance: definitions", () => {
@@ -137,4 +140,55 @@ describe("item-type conformance: native projection", () => {
         expect(back.extra).toEqual(c.readback.extra);
     });
   }
+});
+
+// Parser and catalogue invariants outside the shared rejection table.
+describe("parseDefinition", () => {
+  it("refuses a document larger than the cap", () => {
+    const large = structuredClone(shared.draft);
+    setPointer(large, "/spec/summary", "x".repeat(80 * 1024));
+    expect(codes(JSON.stringify(large))).toEqual(["too-large"]);
+  });
+
+  it("refuses malformed JSON", () => {
+    expect(codes("{")).toEqual(["syntax"]);
+  });
+
+  it("has no schema field that could carry a URL a loader would fetch", () => {
+    const result = parseDefinition(JSON.stringify(shared.draft), "community");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const serialised = JSON.stringify(result.definition);
+    for (const smell of [
+      "component",
+      "oci",
+      "src",
+      "href",
+      "endpoint",
+      "script",
+    ]) {
+      expect(serialised).not.toContain(`"${smell}"`);
+    }
+  });
+});
+
+describe("the field-type catalogue", () => {
+  it("lists exactly the entries in the table", () => {
+    expect([...FIELD_TYPE_IDS].sort()).toEqual(Object.keys(FIELD_TYPES).sort());
+  });
+
+  it("marks a record field concealed when any part is", () => {
+    expect(FIELD_TYPES["key-pair"].concealed).toBe(true);
+    expect(FIELD_TYPES["security-question"].concealed).toBe(true);
+    expect(FIELD_TYPES["person-name"].concealed).toBe(false);
+  });
+
+  it("gives every record shape at least one part and every scalar none", () => {
+    for (const id of FIELD_TYPE_IDS) {
+      const entry = FIELD_TYPES[id];
+      if (entry.valueKind === "record")
+        expect(entry.parts.length).toBeGreaterThan(0);
+      else expect(entry.parts).toEqual([]);
+    }
+  });
 });
