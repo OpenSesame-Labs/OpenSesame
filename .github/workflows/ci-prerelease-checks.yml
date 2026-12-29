@@ -277,9 +277,7 @@ jobs:
           node --test spec/auth-verification/registration-flows-model-fault.test.mjs
           node --test spec/auth-verification/saml-replay-model-fault.test.mjs
           node --test spec/auth-verification/passkey-race-model-fault.test.mjs
-          node --test spec/auth-verification/issuer-trust-model-fault.test.mjs
-          node --test spec/auth-verification/federated-pending-model-fault.test.mjs
-          node --test spec/auth-verification/federated-trust-model-fault.test.mjs
+          node --test spec/auth-verification/federation-model-fault.test.mjs
       - name: Prove the parametrized models with an SMT solver
         env:
           APALACHE_JAR: ${{ runner.temp }}/apalache/lib/apalache.jar

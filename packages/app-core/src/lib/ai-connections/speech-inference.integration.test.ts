@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { inferDeepgramAi } from "./deepgram-inference.js";
 import { validateDeepgramSpeechTarget } from "./deepgram-target.js";
@@ -55,10 +56,13 @@ async function fixture(
   const run = (draft = target, owner = () => {}, port = local.port) =>
     infer(draft, audio, port, owner);
   const answer = raw ? DEEPGRAM_TEXT : SCRIBE_TEXT;
-  const closed = () =>
-    vi.waitFor(() => expect(local.records[0]?.closed).toBe(true), {
-      timeout: 5000,
-    });
+  async function closed() {
+    const response = local.state.heldResponse;
+    if (!response) throw new Error("Expected a held TLS response");
+    if (!response.closed)
+      await once(response, "close", { signal: AbortSignal.timeout(5000) });
+    expect(local.records[0]?.closed).toBe(true);
+  }
   return { ...local, target, audio, run, answer, closed };
 }
 
@@ -69,6 +73,7 @@ async function success(
   provider: AiSpeechTarget,
   baseUrl: string,
   model = provider.model,
+  expectedProviderId?: string,
 ) {
   const local = await fixture(provider, baseUrl, model);
   const { port, target, run, records, audio, answer } = local;
@@ -80,7 +85,11 @@ async function success(
   const result = run();
   if (provider === deepgram) audio.bytes.fill(0);
   const transcript = await result;
-  expect(transcript).toEqual({ providerId: target.providerId, model, answer });
+  expect(transcript).toEqual({
+    providerId: expectedProviderId ?? target.providerId,
+    model,
+    answer,
+  });
   expect(JSON.stringify(transcript)).not.toContain(provider.apiKey);
   expect(ambient).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
@@ -169,7 +178,7 @@ async function withdraw(provider: AiSpeechTarget, reason = "transport") {
   local.state.mode = "held";
   const caller = new AbortController();
   const owner = new AbortController();
-  const port = { ...local.port };
+  const port = provider === scribe ? local.port : { ...local.port };
   if (provider === deepgram)
     port.signal = AbortSignal.any([port.signal, caller.signal, owner.signal]);
   const run = () =>
@@ -336,7 +345,7 @@ describe("finite Deepgram raw audio over independently owned verified TLS", () =
     ["byo-ai", custom, "custom_model.v2-tenant"],
   ])(
     "consumes configured %s transcription at %s with model %s",
-    (_id, base, model) => success(deepgram, base, model),
+    (id, base, model) => success(deepgram, base, model, id),
   );
   it("rejects a request when the TLS oracle owns a different configured model", async () => {
     const { target, run, records } = await fixture(deepgram);
