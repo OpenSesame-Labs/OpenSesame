@@ -18,6 +18,7 @@ import {
   loadModelProvider,
   resolveModelPlane,
 } from "@opensesame/app-core/lib/model-provider.js";
+import type { MailFetch } from "@opensesame/app-core/lib/password-reset/jmap.js";
 import { evaluatePasswordResetReadiness } from "@opensesame/app-core/lib/password-reset/readiness.js";
 import {
   VAULT_RESET_RUNS_KEY,
@@ -46,11 +47,16 @@ export const capabilityRuntime: CapabilityRuntime = {
     const activation = createActivation(ctx, CAPABILITY);
     await ctx.hydrate([VAULT_RESET_RUNS_KEY]);
     if (activation.disposed()) return activation.handle();
+    const fetchMail: MailFetch = (url, init) =>
+      ctx.egress.fetch(url, init, {
+        capability: CAPABILITY,
+        purpose: PASSWORD_RESET_MAIL_PURPOSE,
+      });
     activation.register("settings-panel", {
       id: "password-reset-mail",
       label: "Password reset",
       category: PASSWORD_RESET_PANEL_CATEGORY,
-      Panel: PasswordResetMailPanel,
+      Panel: () => createElement(PasswordResetMailPanel, { fetchMail }),
       order: 10,
     });
     const checkMail = async (job: string) => {
