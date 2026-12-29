@@ -12,7 +12,7 @@ import {
   saveItem,
   saved,
   showOptions,
-} from "./account-editor.test-support.js";
+} from "./item-editor-render.test-support.js";
 
 describe("account editor: methods and generators", () => {
   installEditorHarness();

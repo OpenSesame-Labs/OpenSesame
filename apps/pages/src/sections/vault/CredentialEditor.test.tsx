@@ -12,14 +12,14 @@ import {
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { credentialPackSeams } from "./account-secrets.js";
 import {
   installEditorHarness,
   open,
   saveItem,
   saveItems,
   vault,
-} from "./account-editor.test-support.js";
-import { credentialPackSeams } from "./account-secrets.js";
+} from "./item-editor-render.test-support.js";
 
 const enablePack = vi.spyOn(credentialPackSeams, "enable");
 

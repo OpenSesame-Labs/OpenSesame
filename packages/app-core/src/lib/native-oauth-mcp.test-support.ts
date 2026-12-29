@@ -1,16 +1,15 @@
 /** Real owned TLS OAuth + Streamable HTTP resource; no mocked provider responses. */
-import { execFileSync } from "node:child_process";
+
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { JsonObject } from "@opensesame/os-domain";
 import { z } from "zod";
 import type { NativeDriverInput } from "./native-connector-drivers.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import type { NativeOAuthClientOwner } from "./native-oauth-client-config.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
@@ -22,9 +21,7 @@ export const MCP_REFRESH = "owned-mcp-refresh-0123456789";
 const SESSION = "owned-mcp-session-0123456789";
 const VERSION = "2025-03-26";
 export type McpClientMethod =
-  | "none"
-  | "client_secret_basic"
-  | "client_secret_post";
+  "none" | "client_secret_basic" | "client_secret_post";
 type State = {
   challenge: string;
   scope: string;
@@ -46,35 +43,6 @@ type Row = {
   closed: boolean;
   premature: boolean;
 };
-function tlsCertificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-oauth-mcp-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 function validClient(
   request: IncomingMessage,
   form: URLSearchParams,
@@ -316,7 +284,7 @@ export async function oauthMcpFixture(
   approvedScope: "read:tools" | "openid profile" = "read:tools",
 ) {
   const local = await runtimeFixture();
-  const tls = tlsCertificate();
+  const tls = loopbackCertificate("native-oauth-mcp-");
   const rows: Row[] = [];
   const faults: string[] = [];
   const state: State = {
