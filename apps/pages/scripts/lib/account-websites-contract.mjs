@@ -12,13 +12,13 @@ export async function checkAccountWebsites(page, check) {
     await page.setViewportSize({ width, height: 800 });
     await toTheList(page);
     await page.getByRole("link", { name: "New item", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Add address", exact: true })
-      .click();
     const address = page.getByLabel("Address 1", { exact: true });
     const rule = page.getByLabel("Match rule 1", { exact: true });
-    await rule.selectOption("wildcard");
-    await address.fill("*.example.com");
+    await expect(address).toBeFocused();
+    await expect(address).toHaveAttribute("placeholder", "All domains");
+    await expect(rule).toHaveValue("wildcard");
+    await page.keyboard.type("*.example.com");
+    await expect(address).toHaveValue("*.example.com");
     const geometry = await address.evaluate((node) => ({
       before:
         node.getBoundingClientRect().bottom <=
@@ -29,37 +29,13 @@ export async function checkAccountWebsites(page, check) {
       geometry.before && !geometry.overflow,
       `Websites precedes Username without overflow at ${width}px`,
     );
-    await page
-      .getByLabel("Test website", { exact: true })
-      .fill("https://app.example.com/login");
-    await page.getByRole("button", { name: "Test match", exact: true }).click();
-    await expect(
-      page.locator("form.editor output[aria-live=polite]"),
-    ).toHaveText("match", { timeout: MATCH_WAIT_MS });
-    await page
-      .getByLabel("Test website", { exact: true })
-      .fill("https://app.example.com.evil.test");
-    await page.getByRole("button", { name: "Test match", exact: true }).click();
-    await expect(
-      page.locator("form.editor output[aria-live=polite]"),
-    ).toHaveText("no-match", { timeout: MATCH_WAIT_MS });
+    await testSite(page, "https://app.example.com/login", "match");
+    await testSite(page, "https://app.example.com.evil.test", "no-match");
     await rule.selectOption("regex");
     await address.fill("(.*\\.)?example\\.com");
-    await page
-      .getByLabel("Test website", { exact: true })
-      .fill("https://example.com");
-    await page.getByRole("button", { name: "Test match", exact: true }).click();
-    await expect(
-      page.locator("form.editor output[aria-live=polite]"),
-    ).toHaveText("match", { timeout: MATCH_WAIT_MS });
+    await testSite(page, "https://example.com", "match");
     await address.fill("(a+)+");
-    await page
-      .getByLabel("Test website", { exact: true })
-      .fill(`https://${"a".repeat(60)}b.test`);
-    await page.getByRole("button", { name: "Test match", exact: true }).click();
-    await expect(
-      page.locator("form.editor output[aria-live=polite]"),
-    ).toHaveText("timeout", { timeout: MATCH_WAIT_MS });
+    await testSite(page, `https://${"a".repeat(60)}b.test`, "timeout");
     await address.fill("[");
     await page.getByLabel("Name", { exact: true }).fill("Pattern fixture");
     await page.getByRole("button", { name: "Save item", exact: true }).click();
@@ -83,4 +59,13 @@ export async function checkAccountWebsites(page, check) {
     ).toBeVisible();
   }
   if (viewport) await page.setViewportSize(viewport);
+}
+
+async function testSite(page, value, expected) {
+  await page.getByLabel("Test website", { exact: true }).fill(value);
+  await page.getByRole("button", { name: "Test match", exact: true }).click();
+  await expect(page.locator("form.editor output[aria-live=polite]")).toHaveText(
+    expected,
+    { timeout: MATCH_WAIT_MS },
+  );
 }
