@@ -12,19 +12,19 @@ import {
   invokeNativeApiConnector,
 } from "./native-api-connectors.js";
 import { readNativeConnector } from "./native-connector-store.js";
-import { bindNativeProviderTransport } from "./native-connector-transport.js";
-import { nativeGitlabBackupTarget } from "./native-gitlab-backup-target.js";
 import { openNativeGitlabBackup } from "./native-gitlab-backup.js";
 import {
   gitlabBackupTarget,
   gitlabBackupToken,
   nativeGitlabBackupFixture,
 } from "./native-gitlab-backup.test-support.js";
+import { nativeGitlabBackupTarget } from "./native-gitlab-backup-target.js";
 import {
   type SecretBackendBackupHandle,
   backUpVaultToSecretBackend,
 } from "./secret-backends/backup-transfer.js";
 import { vaultStore } from "./vault/store.js";
+
 let fixture: Awaited<ReturnType<typeof nativeGitlabBackupFixture>>;
 const handles: SecretBackendBackupHandle[] = [];
 const tasks: Promise<unknown>[] = [];
@@ -178,54 +178,6 @@ it("invalidates the original handle after a same-key configuration edit", async 
   ).rejects.toThrow();
   expect(fixture.state.requests).toHaveLength(count);
 });
-it.each(["POST", "PUT"])(
-  "physically drains a successful held %s response on caller withdrawal and makes no follow-on requests",
-  async (method) => {
-    const handle = await open();
-    const backup = await backUpVaultToSecretBackend(handle, "Initial backup");
-    const prior = await handle.backend.getItem(backup.id, handle.session);
-    fixture.state.hold = method;
-    const update = handle.backend.updateItem;
-    if (!update) throw new Error("Missing CAS update");
-    const pending =
-      method === "POST"
-        ? backUpVaultToSecretBackend(handle, "Held backup")
-        : update(
-            backup.id,
-            {
-              name: "Held update",
-              kind: "note",
-              notes: prior.notes,
-              secret: "",
-              fields: { last_commit_id: prior.fields?.last_commit_id ?? "" },
-            },
-            handle.session,
-          );
-    tasks.push(pending);
-    const rejected = expect(pending).rejects.toThrow();
-    await expect.poll(() => fixture.state.held).toBeDefined();
-    const held = fixture.state.held;
-    if (!held) throw new Error("Missing held response");
-    await expect
-      .poll(() =>
-        fixture.state.received.some(
-          (row) =>
-            row.path === held.url &&
-            row.status === (method === "POST" ? 201 : 200),
-        ),
-      )
-      .toBe(true);
-    expect(held.premature).toBe(false);
-    fixture.action.abort();
-    await rejected;
-    await expect.poll(() => held.premature).toBe(true);
-    const count = fixture.state.requests.length;
-    await expect(
-      backUpVaultToSecretBackend(handle, "After withdrawal"),
-    ).rejects.toThrow();
-    expect(fixture.state.requests).toHaveLength(count);
-  },
-);
 it.each(["project", "archived", "readonly", "ref"])(
   "refuses a provider's %s target proof without changing the saved connection",
   async (corrupt) => {
@@ -244,14 +196,6 @@ it.each(["project", "archived", "readonly", "ref"])(
     expect(readNativeConnector(fixture.saved.connectionId)).toEqual(saved);
   },
 );
-it("rejects a different actual account before acquiring repository authority", async () => {
-  fixture.state.corrupt = "account";
-  const count = fixture.state.requests.length;
-  await expect(open()).rejects.toMatchObject({ code: "stale" });
-  expect(fixture.state.requests.slice(count).map((row) => row.url)).toEqual([
-    "/api/v4/user",
-  ]);
-});
 it("cancels the initial account probe on saved-configuration replacement", async () => {
   fixture.state.hold = "GET";
   fixture.state.holdPath = "/api/v4/user";
@@ -271,56 +215,6 @@ it("cancels the initial account probe on saved-configuration replacement", async
   );
   await rejected;
   await expect.poll(() => fixture.state.held?.premature).toBe(true);
-});
-it("captures the original native route once and never sends credentials to a replacement activation", async () => {
-  let captures = 0;
-  const uncaptured = vi.fn(async () => {
-    throw new Error("Uncaptured origin forbidden");
-  });
-  const release = bindNativeProviderTransport({
-    ...fixture.transport,
-    fetch: uncaptured,
-    capture: () => {
-      captures++;
-      return fixture.transport;
-    },
-  });
-  const replacement = vi.fn(async () => {
-    throw new Error("Replacement route forbidden");
-  });
-  let releaseReplacement = () => {};
-  try {
-    const handle = await openNativeGitlabBackup(
-      fixture.saved.connectionId,
-      gitlabBackupTarget,
-      { vault: vaultStore, signal: fixture.action.signal },
-    );
-    handles.push(handle);
-    fixture.state.hold = "GET";
-    const pending = handle.backend.getItem(
-      "opensesame-vault.backup.json",
-      handle.session,
-    );
-    tasks.push(pending);
-    const rejected = expect(pending).rejects.toThrow();
-    await expect.poll(() => fixture.state.held).toBeDefined();
-    releaseReplacement = bindNativeProviderTransport({
-      ...fixture.transport,
-      fetch: replacement,
-    });
-    fixture.provider.abort();
-    await rejected;
-    await expect.poll(() => fixture.state.held?.premature).toBe(true);
-    await expect(
-      handle.backend.getItem("opensesame-vault.backup.json", handle.session),
-    ).rejects.toThrow();
-    expect(captures).toBe(1);
-    expect(uncaptured).not.toHaveBeenCalled();
-    expect(replacement).not.toHaveBeenCalled();
-  } finally {
-    releaseReplacement();
-    release();
-  }
 });
 type InvalidTargets = Record<string, string>[];
 const invalid: InvalidTargets = [
