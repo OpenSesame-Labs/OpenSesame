@@ -180,11 +180,11 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     return (
       <>
         <output>{marks.get(item.id)?.outgoing}</output>
-        <ItemAccess state={state} item={item} />
+        <ItemAccess state={state ? { ...state } : state} item={item} />
       </>
     );
   }
-  render(<Detail />);
+  const view = render(<Detail />);
   fireEvent.click(
     await screen.findByText("Manage access · 3 active permissions"),
   );
@@ -197,6 +197,7 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     if (!button) throw new Error("Missing revoke control");
     button.focus();
     fireEvent.click(button);
+    view.rerender(<Detail />);
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Confirm revoke" }),
     );

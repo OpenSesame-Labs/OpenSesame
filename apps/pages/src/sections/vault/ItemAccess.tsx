@@ -16,7 +16,13 @@ export function ItemAccess({
   state: SharingState | null | undefined;
   item: VaultItem;
 }) {
-  const [allowed, setAllowed] = useState<SharingState>();
+  // Refreshing the ledger does not change who is confirming. The write
+  // still checks manage_grants under the ledger lock.
+  const scopeKey = state
+    ? JSON.stringify([state.tomb, state.actorId, item.id])
+    : undefined;
+  const [allowed, setAllowed] = useState<string>();
+  const canRevoke = scopeKey !== undefined && allowed === scopeKey;
   const summary = useRef<HTMLElement>(null);
   const focusTarget = useRef("");
   const [confirm, setConfirm] = useState("");
@@ -24,19 +30,24 @@ export function ItemAccess({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    setConfirm("");
     if (state)
       void assertAccessCapability(state.tomb, "manage_grants")
         .then(() => {
-          if (live) setAllowed(state);
+          if (live) setAllowed(scopeKey);
         })
         .catch(() => {
-          if (live) setAllowed(undefined);
+          if (live) {
+            setAllowed(undefined);
+            setConfirm("");
+          }
         });
     return () => {
       live = false;
     };
-  }, [state]);
+  }, [state, scopeKey]);
+  useEffect(() => {
+    if (!canRevoke) setConfirm("");
+  }, [canRevoke]);
 
   if (!state)
     return (
@@ -86,7 +97,7 @@ export function ItemAccess({
           ? `${rows.length} active ${rows.length === 1 ? "permission" : "permissions"}`
           : "No active local permissions"}
       </summary>
-      {rows.length && allowed !== state ? (
+      {rows.length && !canRevoke ? (
         <p>Only operators can revoke permissions.</p>
       ) : null}
       {rows.map((share) => {
@@ -115,7 +126,7 @@ export function ItemAccess({
                 : "Grantor unknown"}{" "}
               · Expires {new Date(share.expiresAt).toLocaleString()}
             </div>
-            {allowed === state ? (
+            {canRevoke ? (
               confirm === share.id ? (
                 <>
                   <p>
