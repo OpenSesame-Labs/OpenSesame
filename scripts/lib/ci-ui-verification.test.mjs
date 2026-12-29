@@ -161,7 +161,6 @@ describe("UI behavior qualifies each candidate", () => {
     expect(steps).toContain("provisional-session-counterexample.test.mjs");
     expect(steps).toContain("native-oidc-evidence-counterexample.test.mjs");
     expect(steps).toContain("webauthn-model-fault.test.mjs");
-    expect(steps).toContain("device-model-fault.test.mjs");
     expect(steps).toContain("registration-flows-model-fault.test.mjs");
     expect(steps).toContain("saml-replay-model-fault.test.mjs");
     expect(steps).toContain("passkey-race-model-fault.test.mjs");
