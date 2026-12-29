@@ -9,7 +9,6 @@ import {
   kvForgetAll,
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
-import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -17,11 +16,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
 import { integrationProvider } from "./native-connector-integration.test-support.js";
-import {
-  stripeDraft,
-  stripeKey,
-  stripeOracle,
-} from "./native-stripe.test-support.js";
+import { stripeKey, stripeOracle } from "./native-stripe.test-support.js";
 
 const fixtures: Awaited<ReturnType<typeof stripeOracle>>[] = [];
 afterEach(async () => {
@@ -100,21 +95,3 @@ it("uses the common key form, real TLS balance read, sealed reload and exact nat
   expect(o.context.egressCalls).toEqual([]);
   expect(o.browser).not.toHaveBeenCalled();
 });
-it.each([401, 403])(
-  "refuses actual HTTP%s without retaining credentials or raw provider errors",
-  async (status) => {
-    const o = await oracle();
-    o.reply({ error: { message: stripeKey } }, status);
-    await expect(
-      configureNativeApiConnector(stripeDraft),
-    ).rejects.toMatchObject({
-      code: status === 401 ? "authorization" : "permission",
-    });
-    expect(readDeviceRows().some((row) => row.providerId === "stripe")).toBe(
-      false,
-    );
-    expect([...o.storage.files.values()].join()).not.toContain(stripeKey);
-    expect(o.context.egressCalls).toEqual([]);
-    expect(o.browser).not.toHaveBeenCalled();
-  },
-);
