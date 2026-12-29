@@ -117,7 +117,8 @@ describe("TakeoverPanel", () => {
     });
     client.release.mockRejectedValueOnce(new Error("Cancelled"));
     fireEvent.click(release);
-    await screen.findByText("Cancelled");
+    expect(release).toHaveProperty("disabled", true);
+    await waitFor(() => expect(release).toHaveProperty("disabled", false));
     expect(client.release).toHaveBeenCalledWith("run-9");
     expect(screen.getByText(/You have control/)).toBeTruthy();
     client.release.mockResolvedValueOnce({
