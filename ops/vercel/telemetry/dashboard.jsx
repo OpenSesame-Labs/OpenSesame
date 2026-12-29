@@ -12,19 +12,21 @@ import { monitorStorage } from "./monitor.js";
 import { showSessions } from "./viewer.js";
 
 const controls = [
-  { category: "storage", title: "Upstash Redis", Panel: Storage },
+  { category: "storage", title: "Relay storage", Panel: Storage },
   { category: "alerts", title: "Browser notifications", Panel: Alerts },
 ];
 const groups = groupProviders(controls, new Set(["storage", "alerts"]), (p) =>
   Boolean(p.Panel),
 );
 const options = {
+  provider: ["Upstash Redis", "Supabase"],
   access: ["Read sessions", "Paused"],
   minutes: ["5", "15", "30"],
   limit: ["25", "100", "200"],
   alerts: ["New sessions", "Storage problems", "Sessions and storage"],
 };
 const defaults = {
+  provider: "Upstash Redis",
   access: "Read sessions",
   minutes: "30",
   limit: "200",
@@ -74,6 +76,7 @@ function Storage(props) {
         Pause reads on this browser or choose which sessions to list. Events
         expire after 30 minutes.
       </p>
+      <Choice label="Storage provider" name="provider" {...props} />
       <Choice label="Replay access" name="access" {...props} />
       <Choice label="Time range (minutes)" name="minutes" {...props} />
       <Choice label="Maximum sessions" name="limit" {...props} />
@@ -87,10 +90,16 @@ function Storage(props) {
       <details>
         <summary>Connect storage</summary>
         <p>
-          In Vercel, set STORE_URL, STORE_TOKEN and EVENT_KEY for
-          opensesame-telemetry and opensesame-replays. Use the same HTTPS
-          endpoint and encryption key, with a read-only token for this dashboard
-          and a write token for intake. Redeploy both projects.
+          {props.draft.provider === "Supabase" ? (
+            "Install supabase.sql with Cron in US East. Set RELAY_SUPABASE_URL, RELAY_PUBLISHABLE_KEY and EVENT_KEY on both Vercel projects. Use separate RELAY_TOKEN values for intake (write) and this dashboard (read). Redeploy both."
+          ) : (
+            <>
+              In Vercel, set STORE_URL, STORE_TOKEN and EVENT_KEY for
+              opensesame-telemetry and opensesame-replays. Use the same HTTPS
+              endpoint and encryption key, with a read-only token for this
+              dashboard and a write token for intake. Redeploy both projects.
+            </>
+          )}
         </p>
       </details>
     </>
@@ -158,6 +167,7 @@ function Dashboard({ initial }) {
     refreshButton.disabled = busy || paused;
   }, [busy, paused]);
   useEffect(() => {
+    showSessions(null);
     const current = monitorStorage(settings, {
       report,
       busy: setBusy,

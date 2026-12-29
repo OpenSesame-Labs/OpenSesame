@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { validTimelineEvent } from "@opensesame/pages/server/json-boundary.mjs";
 import { command, configured, seal } from "./storage.mjs";
+import { rpc } from "./supabase.mjs";
 
 const site = "https://opensesame-labs.github.io";
 // Expiry is fixed at first receipt. A duplicate cannot refresh the clock.
@@ -37,14 +38,10 @@ export default async function events(req, res) {
   if (req.headers["content-type"] !== "application/json") return end(415);
   const size = Number(req.headers["content-length"]);
   if (!Number.isInteger(size) || size < 1 || size > 512) return end(413);
-  let event;
-  try {
-    event = req.body;
-    if (!validTimelineEvent(event)) return end(400);
-  } catch {
-    return end(400);
-  }
-  if (!configured()) return end(503);
+  const parsed = parseEvent(req);
+  if (!parsed) return end(400);
+  const { store, event } = parsed;
+  if (!configured(store)) return end(503);
   try {
     const now = Date.now();
     const ip =
@@ -53,20 +50,50 @@ export default async function events(req, res) {
       createHmac("sha256", Buffer.from(process.env.EVENT_KEY, "hex"))
         .update(`${Math.floor(now / duration)}|${ip}`)
         .digest("hex");
-    const code = await command(
-      "EVAL",
-      insert,
-      4,
-      "timelines",
-      event.session,
-      `rate:${bucket(60000)}`,
-      `sessions:${bucket(1800000)}`,
-      now,
-      event.sequence,
-      seal(event),
-    );
+    const code =
+      store === "supabase"
+        ? await rpc("write", {
+            sid: event.session,
+            seq_no: event.sequence,
+            payload: seal(event),
+            rate: bucket(60000),
+            quota: bucket(1800000),
+          })
+        : await command(
+            "EVAL",
+            insert,
+            4,
+            "timelines",
+            event.session,
+            `rate:${bucket(60000)}`,
+            `sessions:${bucket(1800000)}`,
+            now,
+            event.sequence,
+            seal(event),
+          );
     return end([204, 409, 429].includes(code) ? code : 503);
   } catch {
     return end(503);
   }
+}
+
+function parseEvent(req) {
+  let event;
+  let store = "upstash";
+  try {
+    event = req.body;
+    if (event && Object.hasOwn(event, "store")) {
+      if (
+        !["supabase", "upstash"].includes(event.store) ||
+        Object.keys(event).length !== 2
+      )
+        return null;
+      store = event.store;
+      event = event.event;
+    }
+    if (!validTimelineEvent(event)) return null;
+  } catch {
+    return null;
+  }
+  return { store, event };
 }

@@ -57,8 +57,8 @@ restart.onclick = () => {
   index = 0;
   play.click();
 };
-async function load(options) {
-  const response = await fetch("/api/replays", {
+async function load(store, options) {
+  const response = await fetch(`/api/replays?store=${store}`, {
     ...options,
     cache: "no-store",
   });
@@ -73,7 +73,7 @@ async function select(item, button) {
     b.setAttribute("aria-pressed", String(b === button));
   get("title").textContent = "Loading…";
   try {
-    const data = await load({
+    const data = await load(item.store, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: item.id }),

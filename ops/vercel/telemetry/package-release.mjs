@@ -13,6 +13,7 @@ add(
   "package.json",
   JSON.stringify({ private: true, type: "module", engines: { node: "24.x" } }),
 );
+add("lib/supabase.mjs", read("supabase.mjs"));
 add("lib/storage.mjs", read("storage.mjs"));
 const boundary = "@opensesame/pages/server/json-boundary.mjs";
 add("lib/json-boundary.mjs", read(import.meta.resolve(boundary)));

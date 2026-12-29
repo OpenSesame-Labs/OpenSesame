@@ -4,7 +4,7 @@ The dashboard belongs to the private replay deployment. Require Vercel Authentic
 
 ## Operate the relay
 
-Under **Integrations → Upstash Redis**, use **Test connection** to read the session index. A successful read can show zero sessions. To verify the decryption key, open a known synthetic session and play it.
+Under **Integrations → Relay storage**, select **Upstash Redis** or **Supabase**, save and use **Test connection** to read the session index. A successful read can show zero sessions. To verify the decryption key, open a known synthetic session and play it.
 
 Choose a 5, 15 or 30 minute window and a maximum of 25, 100 or 200 sessions. **Save settings** applies the choices in this browser. **Paused** clears the viewer and stops reads in this tab. Reload other open tabs to apply saved settings there. These controls leave collection consent and the server’s fixed 30-minute expiry unchanged.
 
@@ -21,7 +21,7 @@ node ops/vercel/telemetry/package-release.mjs events
 node ops/vercel/telemetry/package-release.mjs replays
 ```
 
-Each command prints a Vercel deployment file array. Deploy the first to the intake project and the second to the authentication-protected viewer. The viewer build bundles the shared Integrations components with Vite. Keep all three settings in server-only production variables.
+Each command prints a Vercel deployment file array. Deploy the first to the intake project and the second to the authentication-protected viewer. The viewer build bundles the shared Integrations components with Vite. Keep credentials in server-only production variables. For Upstash use these settings.
 
 | Variable | Intake | Dashboard |
 | --- | --- | --- |
@@ -30,6 +30,22 @@ Each command prints a Vercel deployment file array. Deploy the first to the inta
 | EVENT_KEY | 32 random bytes encoded as 64 hexadecimal characters | Same key |
 
 Use a dedicated US East database. Keep backups and automatic paid upgrades disabled. Redeploy after changing variables. Leave the Pages relay origin unset until synthetic verification passes. The browser must never receive storage credentials or the encryption key.
+
+### Supabase Free
+
+Confirm a $0 project in US East (Northern Virginia) with no paid upgrades. Enable Cron and run `supabase.sql` once in a dedicated project. The Data API exposes only the three relay RPCs for this schema. The private tables are outside the exposed public schema.
+
+Generate two independent random 32-byte tokens encoded as lowercase hex. Insert just the lowercase SHA-256 digests of the **text** tokens in `relay.credentials`, with purposes `read` and `write`. Do not include the trailing newline when hashing. Configure both deployments with `RELAY_SUPABASE_URL` (the project HTTPS origin), `RELAY_PUBLISHABLE_KEY` and the same `EVENT_KEY` as above. Set `RELAY_TOKEN` to the original write token for intake and the original read token for the dashboard. Never configure an admin key.
+
+The database enforces a 30-minute cutoff from first receipt on both list and detail reads. Cron purges expired rows every 30 seconds. Check the job history after setup. Physical deletion can lag during downtime, including a paused free project. Verify provider backup policies separately.
+
+### User choices
+
+Requires the Pages sender in #3774. Until that release, use Supabase only for synthetic requests. Older Pages builds send bare events to Upstash.
+
+Publish only verified stores in the Pages build variable `VITE_OPENSESAME_TELEMETRY_STORES` as `supabase`, `upstash`, or `supabase,upstash`. Set `VITE_OPENSESAME_TELEMETRY_RELAY` to the intake origin only after an encrypted synthetic round trip. On the hosted relay an empty list disables the offer. No automatic failover or replication occurs.
+
+Sharing starts off. In **Settings → Features → Usage reports**, select a destination and choose errors only, errors and performance, or session replay. The first two send independent reports with a fresh ID per event and no screen category. Only replay links events. Turn sharing off before changing either selection. Reloading the app revokes consent.
 
 ## Tests
 
