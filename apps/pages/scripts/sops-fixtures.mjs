@@ -184,6 +184,36 @@ function cases(ids) {
   return [...simpleCases(r), ...selectorCases(r), ...groupCases(r)];
 }
 
+/** Share only byte-identical outputs, including the optional JSON view. */
+function writeExpected(expected, { name, format }, text, json) {
+  const key = JSON.stringify([format, text, json]);
+  const source = expected.get(key);
+  if (source !== undefined) return source;
+  expected.set(key, name);
+  writeFileSync(join(out, `${name}.dec.${format}`), text);
+  if (json !== null) writeFileSync(join(out, `${name}.dec.json`), json);
+  return undefined;
+}
+
+function writeFixture(expected, item, encrypted, decrypted, decryptJson) {
+  writeFileSync(join(out, `${item.name}.enc.${item.format}`), encrypted);
+  const expectedFrom = writeExpected(expected, item, decrypted, decryptJson);
+  if (item.config)
+    writeFileSync(join(out, `${item.name}.sops.yaml`), item.config);
+  return {
+    name: item.name,
+    expectedFrom,
+    format: item.format,
+    plain: `plain.${item.plain}`,
+    args: item.args,
+    config: item.config ? `${item.name}.sops.yaml` : null,
+    identities: item.identities,
+    encryptedSha256: sha256(encrypted),
+    decryptedSha256: sha256(decrypted),
+    decryptedJsonAvailable: decryptJson !== null,
+  };
+}
+
 async function generate() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -258,30 +288,9 @@ async function generate() {
       });
       decryptJson = asJson.status === 0 ? asJson.stdout : null;
     }
-    writeFileSync(join(out, `${item.name}.enc.${ext}`), encrypt.stdout);
-    // Share only byte-identical expected outputs, including the optional JSON view.
-    const key = JSON.stringify([ext, decrypt.stdout, decryptJson]);
-    const expectedFrom = expected.get(key);
-    if (!expectedFrom) {
-      expected.set(key, item.name);
-      writeFileSync(join(out, `${item.name}.dec.${ext}`), decrypt.stdout);
-      if (decryptJson !== null)
-        writeFileSync(join(out, `${item.name}.dec.json`), decryptJson);
-    }
-    if (item.config)
-      writeFileSync(join(out, `${item.name}.sops.yaml`), item.config);
-    manifest.cases.push({
-      name: item.name,
-      expectedFrom,
-      format: item.format,
-      plain: `plain.${item.plain}`,
-      args: item.args,
-      config: item.config ? `${item.name}.sops.yaml` : null,
-      identities: item.identities,
-      encryptedSha256: sha256(encrypt.stdout),
-      decryptedSha256: sha256(decrypt.stdout),
-      decryptedJsonAvailable: decryptJson !== null,
-    });
+    manifest.cases.push(
+      writeFixture(expected, item, encrypt.stdout, decrypt.stdout, decryptJson),
+    );
   }
   writeFileSync(
     join(out, "manifest.json"),
