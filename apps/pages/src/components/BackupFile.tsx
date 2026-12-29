@@ -19,6 +19,7 @@ import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
 import { useNarrow } from "../lib/use-narrow.js";
 import { useVault } from "../lib/vault/hooks.js";
+import { ActionKey } from "./ActionKey.js";
 import { FileStatus, LocalStatus, accessNotice } from "./BackupFileStatus.js";
 import { FormCommit } from "./FormCommit.js";
 import { RoadButton } from "./GateTools.js";
@@ -112,30 +113,28 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
       )}
       {(synced || failed) && (
         <div className="actions">
-          <IconKey
-            label="Stop sync"
-            keyRef={stopButton}
+          <ActionKey
+            type="button"
+            className="icon-btn"
+            aria-label="Stop sync"
+            ref={stopButton}
             disabled={busy}
             onClick={() => void changeFile(true)}
           >
             <IconPause size={18} />
-          </IconKey>
-          <span className="go-verb" aria-hidden="true">
-            Stop sync
-          </span>
+          </ActionKey>
         </div>
       )}
       <div className="actions">
-        <IconKey
-          label="Download encrypted copy"
+        <ActionKey
+          type="button"
+          className="icon-btn"
+          aria-label="Download encrypted copy"
           disabled={busy}
           onClick={download}
         >
           <IconDownload size={18} />
-        </IconKey>
-        <span className="go-verb" aria-hidden="true">
-          Download encrypted copy
-        </span>
+        </ActionKey>
       </div>
       <div className="actions">
         {dismiss && (

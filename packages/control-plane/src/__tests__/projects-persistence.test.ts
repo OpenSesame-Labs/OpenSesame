@@ -14,6 +14,7 @@ import {
   type App,
   type Ctx,
   createTestControlPlane,
+  provisional,
 } from "./control-plane-fixture.js";
 import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 
@@ -24,14 +25,6 @@ import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 // copy (migrated-pglite.ts). The 60s budget stays as the margin for load.
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(warmMigratedPGlite, 60_000);
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
 
 function auth(token: string) {
   return {

@@ -3,12 +3,8 @@ import {
   putBackupTarget,
 } from "@opensesame/app-core/lib/backup.js";
 import { clearLocalBackupTarget } from "@opensesame/app-core/lib/backup-target-local.js";
+import type { CapabilityConnectorBinding } from "@opensesame/app-core/lib/capabilities.js";
 import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
-import {
-  connectRoadSeams,
-  notifyConnectRoads,
-  resetConnectRoadSeams,
-} from "@opensesame/app-core/lib/connect-roads.js";
 import {
   isHistorySelected,
   loadHistorySelections,
@@ -30,66 +26,95 @@ import {
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderTiles } from "./ProviderTiles.js";
-import { installPanelFixture } from "./settings-panels.test-support.js";
+import {
+  installPanelFixture,
+  openConnectorPages,
+} from "./settings-panels.test-support.js";
 
 installDoublePorts();
 installPanelFixture();
 
 const originalBackup = { ...backupSeams };
 
+const labels = {
+  backup_recovery: "Backups",
+  password_managers: "Password managers",
+  identity: "Identity providers",
+};
+
+function renderTiles(...categories: (keyof typeof labels)[]) {
+  return render(
+    <MemoryRouter>
+      {categories.map((category) => (
+        <ProviderTiles
+          key={category}
+          category={category}
+          label={labels[category]}
+        />
+      ))}
+    </MemoryRouter>,
+  );
+}
+
+function githubTarget(enabled: boolean, connectionId: string | null) {
+  return {
+    kind: "github_app",
+    providerId: null,
+    connectionId,
+    integrationId: "int_1",
+    installationId: "99",
+    owner: "acme",
+    repo: "vault",
+    branch: "main",
+    enabled,
+    status: "ok",
+    lastCommitSha: null,
+    lastSyncedAt: null,
+    lastError: null,
+    config: null,
+  };
+}
+
+function setHistory(history: CapabilityConnectorBinding) {
+  const settings = loadSettings();
+  saveSettings({
+    ...settings,
+    capabilityConnectors: { ...settings.capabilityConnectors, history },
+  });
+}
+
+function selectGithubHistory() {
+  setHistory({
+    providerId: "github",
+    selections: [{ providerId: "github", group: "git" }],
+  });
+}
+
 afterEach(() => {
   cleanup();
   stopVaultBackupObserver();
   clearLocalBackupTarget();
-  resetConnectRoadSeams();
   Object.assign(backupSeams, originalBackup);
-  const settings = loadSettings();
-  saveSettings({
-    ...settings,
-    capabilityConnectors: {
-      ...settings.capabilityConnectors,
-      history: { providerId: "github" },
-    },
-  });
+  setHistory({ providerId: "github" });
 });
 
 beforeEach(() => {
   Object.assign(backupSeams, {
     getBackupStatus: vi.fn(async () => ({ target: null, pendingEvents: 0 })),
-    setBackupTargetEnabled: vi.fn(async (enabled: boolean) => ({
-      kind: "github_app",
-      providerId: null,
-      connectionId: null,
-      integrationId: "int_1",
-      installationId: "99",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled,
-      status: "ok",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: null,
-    })),
+    setBackupTargetEnabled: vi.fn(async (enabled: boolean) =>
+      githubTarget(enabled, null),
+    ),
   });
-  const settings = loadSettings();
-  saveSettings({
-    ...settings,
-    capabilityConnectors: {
-      ...settings.capabilityConnectors,
-      history: {
+  setHistory({
+    providerId: "gitlab",
+    selections: [
+      {
         providerId: "gitlab",
-        selections: [
-          {
-            providerId: "gitlab",
-            group: "git",
-            connectionId: "conn_gl",
-            remote: "https://gitlab.com/acme/vault.git",
-          },
-        ],
+        group: "git",
+        connectionId: "conn_gl",
+        remote: "https://gitlab.com/acme/vault.git",
       },
-    },
+    ],
   });
 });
 
@@ -97,56 +122,28 @@ describe("ProviderTiles backup target reads", () => {
   it("reads the saved backup target only for the backup group", async () => {
     const status = vi.fn(async () => ({ target: null, pendingEvents: 0 }));
     Object.assign(backupSeams, { getBackupStatus: status });
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="password_managers" label="Password managers" />
-        <ProviderTiles category="identity" label="Identity providers" />
-      </MemoryRouter>,
-    );
+    renderTiles("password_managers", "identity");
     expect(status).not.toHaveBeenCalled();
     cleanup();
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    renderTiles("backup_recovery");
     await waitFor(() => expect(status).toHaveBeenCalled());
   });
 });
 
 describe("ProviderTiles backup toggles", () => {
   it("puts a history switch on unbound backup connectors", async () => {
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("switch", { name: "GitLab vault history" }),
-      ).toBeTruthy(),
-    );
-    expect(
-      screen
-        .getByRole("switch", { name: "GitLab vault history" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    renderTiles("backup_recovery");
+    const toggle = await screen.findByRole("switch", {
+      name: "GitLab vault history",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("https://gitlab.com/acme/vault.git")).toBeTruthy();
   });
 
   it("toggles vault history when no saved backup target is bound", async () => {
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("switch", { name: "GitLab vault history" }),
-      ).toBeTruthy(),
-    );
+    renderTiles("backup_recovery");
     fireEvent.click(
-      screen.getByRole("switch", { name: "GitLab vault history" }),
+      await screen.findByRole("switch", { name: "GitLab vault history" }),
     );
     expect(isHistorySelected("gitlab")).toBe(false);
     fireEvent.click(
@@ -158,22 +155,8 @@ describe("ProviderTiles backup toggles", () => {
   });
 
   it("does not present a legacy GitHub selection as an enabled backup", async () => {
-    const settings = loadSettings();
-    saveSettings({
-      ...settings,
-      capabilityConnectors: {
-        ...settings.capabilityConnectors,
-        history: {
-          providerId: "github",
-          selections: [{ providerId: "github", group: "git" }],
-        },
-      },
-    });
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    selectGithubHistory();
+    renderTiles("backup_recovery");
     const github = screen.getByRole("switch", { name: "GitHub backup" });
     expect(github.getAttribute("aria-checked")).toBe("false");
     expect(github.getAttribute("data-guide-targets") ?? "").not.toContain(
@@ -189,30 +172,11 @@ describe("ProviderTiles backup toggles", () => {
   it("drives the saved target's enable flag for a configured GitHub App", async () => {
     Object.assign(backupSeams, {
       getBackupStatus: vi.fn(async () => ({
-        target: {
-          kind: "github_app",
-          providerId: null,
-          connectionId: "conn_gh",
-          integrationId: "int_1",
-          installationId: "99",
-          owner: "acme",
-          repo: "vault",
-          branch: "main",
-          enabled: true,
-          status: "ok",
-          lastCommitSha: null,
-          lastSyncedAt: null,
-          lastError: null,
-          config: null,
-        },
+        target: githubTarget(true, "conn_gh"),
         pendingEvents: 0,
       })),
     });
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    renderTiles("backup_recovery");
     const github = await waitFor(() =>
       screen.getByRole("switch", { name: "GitHub backup" }),
     );
@@ -238,13 +202,8 @@ describe("ProviderTiles backup toggles", () => {
   it("updates the tile when a GitHub repository is configured and enabled", async () => {
     Object.assign(backupSeams, originalBackup);
     clearLocalBackupTarget();
-    connectRoadSeams.pagesOpen = () => true;
-    notifyConnectRoads();
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    openConnectorPages();
+    renderTiles("backup_recovery");
     const toggle = screen.getByRole("switch", { name: "GitHub backup" });
     expect(toggle).toHaveProperty("disabled", true);
     await act(async () => {
@@ -267,16 +226,8 @@ describe("ProviderTiles backup toggles", () => {
 
 describe("ProviderTiles never link to a page nothing routes", () => {
   it("draws a history road as its switch alone while Connections is off", async () => {
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("switch", { name: "GitLab vault history" }),
-      ).toBeTruthy(),
-    );
+    renderTiles("backup_recovery");
+    await screen.findByRole("switch", { name: "GitLab vault history" });
     expect(screen.getByText("GitLab")).toBeTruthy();
     expect(screen.queryAllByRole("link")).toEqual([]);
     expect(
@@ -288,22 +239,8 @@ describe("ProviderTiles never link to a page nothing routes", () => {
   });
 
   it("keeps GitHub off without a repository, and links to setup when routed", async () => {
-    const settings = loadSettings();
-    saveSettings({
-      ...settings,
-      capabilityConnectors: {
-        ...settings.capabilityConnectors,
-        history: {
-          providerId: "github",
-          selections: [{ providerId: "github", group: "git" }],
-        },
-      },
-    });
-    const view = render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    selectGithubHistory();
+    const view = renderTiles("backup_recovery");
     expect(
       screen.getByRole("switch", { name: "GitHub backup" }),
     ).toHaveProperty("disabled", true);
@@ -312,13 +249,8 @@ describe("ProviderTiles never link to a page nothing routes", () => {
       screen.getByRole("button", { name: /GitHub.*Connections/ }),
     ).toBeTruthy();
     view.unmount();
-    connectRoadSeams.pagesOpen = () => true;
-    notifyConnectRoads();
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-      </MemoryRouter>,
-    );
+    openConnectorPages();
+    renderTiles("backup_recovery");
     expect(
       screen.getByRole("link", { name: /GitHub/ }).getAttribute("href"),
     ).toBe("/settings/connections/github");
@@ -328,29 +260,14 @@ describe("ProviderTiles never link to a page nothing routes", () => {
   });
 
   it("draws no tile for a connector whose only road is its page", () => {
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="password_managers" label="Password managers" />
-        <ProviderTiles category="identity" label="Identity providers" />
-      </MemoryRouter>,
-    );
+    renderTiles("password_managers", "identity");
     expect(screen.queryAllByRole("listitem")).toEqual([]);
   });
 
   it("links each tile to its page once Connections routes them", async () => {
-    connectRoadSeams.pagesOpen = () => true;
-    notifyConnectRoads();
-    render(
-      <MemoryRouter>
-        <ProviderTiles category="backup_recovery" label="Backups" />
-        <ProviderTiles category="password_managers" label="Password managers" />
-      </MemoryRouter>,
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("switch", { name: "GitLab vault history" }),
-      ).toBeTruthy(),
-    );
+    openConnectorPages();
+    renderTiles("backup_recovery", "password_managers");
+    await screen.findByRole("switch", { name: "GitLab vault history" });
     const hrefs = screen
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));

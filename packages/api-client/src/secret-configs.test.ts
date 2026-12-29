@@ -1,6 +1,5 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./index.js";
+import { json, jsonClient } from "./json-client.test-support.js";
 
 const config = {
   id: "config_01J",
@@ -19,30 +18,10 @@ const keyMeta = {
   updated_at: "2026-08-20T10:05:00.000Z",
 };
 
-function jsonClient(handler: (url: string, init?: RequestInit) => Response) {
-  const calls: { url: string; method: string; body: string }[] = [];
-  const client = createApiClient({
-    baseUrl: "https://host.test:8787",
-    fetchImpl: async (input, init) => {
-      calls.push({
-        url: String(input),
-        method: String(init?.method ?? "GET"),
-        body: String(init?.body ?? ""),
-      });
-      return handler(String(input), init);
-    },
-  });
-  return { calls, client };
-}
-
-function ok(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
-}
-
 describe("api-client secret configs", () => {
   it("lists and creates configs under the project path", async () => {
     const { client, calls } = jsonClient((_url, init) =>
-      init?.method === "POST" ? ok(config, 201) : ok({ configs: [config] }),
+      init?.method === "POST" ? json(config, 201) : json({ configs: [config] }),
     );
 
     const listed = await client.listSecretConfigs("project_01J");
@@ -68,7 +47,7 @@ describe("api-client secret configs", () => {
     const { client, calls } = jsonClient((_url, init) =>
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
-        : ok(config),
+        : json(config),
     );
 
     const fetched = await client.getSecretConfig("config_01J");
@@ -85,19 +64,14 @@ describe("api-client secret configs", () => {
   });
 
   it("surfaces delete refusals with the broker error code", async () => {
-    const { client } = jsonClient(
-      () =>
-        new Response(JSON.stringify({ error: "config_in_use" }), {
-          status: 409,
-        }),
-    );
+    const { client } = jsonClient(() => json({ error: "config_in_use" }, 409));
     await expect(client.deleteSecretConfig("config_01J")).rejects.toThrow(
       "secret_config_delete_failed:409:config_in_use",
     );
   });
 
   it("puts secrets and gets back key names + versions only", async () => {
-    const { client, calls } = jsonClient(() => ok({ keys: [keyMeta] }));
+    const { client, calls } = jsonClient(() => json({ keys: [keyMeta] }));
 
     const res = await client.putConfigSecrets("config_01J", {
       secrets: { DATABASE_URL: "postgres://u@h/db" },
@@ -117,7 +91,7 @@ describe("api-client secret configs", () => {
     const { client, calls } = jsonClient((_url, init) =>
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
-        : ok({ keys: [keyMeta] }),
+        : json({ keys: [keyMeta] }),
     );
 
     const res = await client.listConfigKeys("config_01J");
@@ -137,8 +111,8 @@ describe("api-client secret configs", () => {
   it("lists version metadata and rolls back to an older version", async () => {
     const { client, calls } = jsonClient((url) =>
       url.endsWith("/rollback")
-        ? ok({ key_name: "DATABASE_URL", version: 3 })
-        : ok({
+        ? json({ key_name: "DATABASE_URL", version: 3 })
+        : json({
             versions: [
               {
                 version: 1,
@@ -180,7 +154,7 @@ describe("api-client secret configs", () => {
 
   it("compares two configs by presence and versions only", async () => {
     const { client, calls } = jsonClient(() =>
-      ok({
+      json({
         only_in_a: ["ONLY_A"],
         only_in_b: ["ONLY_B"],
         in_both: [{ key_name: "SHARED", a_version: 1, b_version: 4 }],
@@ -197,7 +171,7 @@ describe("api-client secret configs", () => {
 
   it("branches a config into a child", async () => {
     const { client, calls } = jsonClient(() =>
-      ok(
+      json(
         { ...config, id: "config_child", parent_config_id: "config_01J" },
         201,
       ),
@@ -218,8 +192,8 @@ describe("api-client secret configs", () => {
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
         : url.endsWith("/versions")
-          ? ok({ versions: [] })
-          : ok({ keys: [] }),
+          ? json({ versions: [] })
+          : json({ keys: [] }),
     );
 
     await client.listConfigKeys("config:one");
@@ -239,21 +213,21 @@ describe("api-client secret configs", () => {
 
   it("rejects responses that carry a value-shaped field", async () => {
     const withValue = jsonClient(() =>
-      ok({ keys: [{ ...keyMeta, value: "must-not-appear" }] }),
+      json({ keys: [{ ...keyMeta, value: "must-not-appear" }] }),
     );
     await expect(
       withValue.client.listConfigKeys("config_01J"),
     ).rejects.toThrow();
 
     const withToken = jsonClient(() =>
-      ok({ configs: [{ ...config, access_token: "at_live" }] }),
+      json({ configs: [{ ...config, access_token: "at_live" }] }),
     );
     await expect(
       withToken.client.listSecretConfigs("project_01J"),
     ).rejects.toThrow();
 
     const rollbackLeak = jsonClient(() =>
-      ok({ key_name: "K", version: 2, plaintext: "nope" }),
+      json({ key_name: "K", version: 2, plaintext: "nope" }),
     );
     await expect(
       rollbackLeak.client.rollbackConfigSecret("config_01J", "K", 1),

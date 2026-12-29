@@ -1,6 +1,5 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./index.js";
+import { json, jsonClient } from "./json-client.test-support.js";
 
 const egress = {
   scheme: "https",
@@ -53,33 +52,9 @@ const integration = {
   updated_at: "2026-08-08T10:00:00.000Z",
 };
 
-function jsonClient(
-  handler: (url: string, init?: RequestInit) => Response,
-  calls: { url: string; method: string; body: string }[] = [],
-) {
-  return {
-    calls,
-    client: createApiClient({
-      baseUrl: "https://host.test:8787",
-      fetchImpl: async (input, init) => {
-        calls.push({
-          url: String(input),
-          method: String(init?.method ?? "GET"),
-          body: String(init?.body ?? ""),
-        });
-        return handler(String(input), init);
-      },
-    }),
-  };
-}
-
-function ok(body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), { status: 200 });
-}
-
 describe("api-client connections", () => {
   it("discovers Host credentials without receiving their values", async () => {
-    const { client, calls } = jsonClient(() => ok({ configured: 2 }));
+    const { client, calls } = jsonClient(() => json({ configured: 2 }));
     await expect(client.discoverConnections()).resolves.toEqual({
       configured: 2,
     });
@@ -90,7 +65,7 @@ describe("api-client connections", () => {
   });
 
   it("parses a connection list", async () => {
-    const { client } = jsonClient(() => ok({ connections: [connection] }));
+    const { client } = jsonClient(() => json({ connections: [connection] }));
     const res = await client.listConnections();
     expect(res.connections[0]?.connection_ref).toBe(
       "conn://acme/web/github/main",
@@ -99,7 +74,7 @@ describe("api-client connections", () => {
 
   it("parses the provider catalog", async () => {
     const { client, calls } = jsonClient(() =>
-      ok({
+      json({
         providers: [
           {
             id: "github",
@@ -130,10 +105,10 @@ describe("api-client connections", () => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
       if (url.endsWith("/integrations")) {
         return init?.method === "POST"
-          ? ok(integration)
-          : ok({ integrations: [integration] });
+          ? json(integration)
+          : json({ integrations: [integration] });
       }
-      return ok(integration);
+      return json(integration);
     });
     expect((await client.listIntegrations()).integrations).toHaveLength(1);
     expect((await client.getIntegration("integration_01J")).key).toBe(
@@ -156,12 +131,12 @@ describe("api-client connections", () => {
   it("posts create, authorize, credential and binding bodies", async () => {
     const { client, calls } = jsonClient((url) =>
       url.endsWith("/authorize")
-        ? ok({
+        ? json({
             authorization_url: "https://github.com/login/oauth/authorize?x=1",
             state: "state_01J",
             expires_at: "2026-08-08T10:10:00.000Z",
           })
-        : ok(connection),
+        : json(connection),
     );
 
     await client.createConnection({
@@ -188,10 +163,10 @@ describe("api-client connections", () => {
   it("refreshes, revokes, unbinds and reads events", async () => {
     const { client, calls } = jsonClient((url, init) => {
       if (init?.method === "DELETE" && url.endsWith("/connection_01J")) {
-        return ok({ revoked: true, provider_revocation: "unsupported" });
+        return json({ revoked: true, provider_revocation: "unsupported" });
       }
       if (url.endsWith("/events")) {
-        return ok({
+        return json({
           events: [
             {
               id: "event_01J",
@@ -202,7 +177,7 @@ describe("api-client connections", () => {
           ],
         });
       }
-      return ok(connection);
+      return json(connection);
     });
 
     expect((await client.refreshConnection("connection_01J")).status).toBe(
@@ -254,7 +229,7 @@ describe("api-client connections", () => {
 
   it("fails loudly when a response carries token material", async () => {
     const { client } = jsonClient(() =>
-      ok({ connections: [{ ...connection, access_token: "at_live" }] }),
+      json({ connections: [{ ...connection, access_token: "at_live" }] }),
     );
     await expect(client.listConnections()).rejects.toThrow();
   });

@@ -114,7 +114,7 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
   const copy = downloadButton();
   copy.focus();
   await withBodyWriteLock(PERSONAL_TOMB, async () => {
-    fireEvent.click(copy);
+    fireEvent.click(screen.getByText("Download encrypted copy"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(download).not.toHaveBeenCalled();
   });
