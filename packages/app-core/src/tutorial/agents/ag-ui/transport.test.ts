@@ -1,11 +1,6 @@
 /** @vitest-environment jsdom */
 /** @vitest-environment-options { "url": "https://support.example.com/app/" } */
-/**
- * The default transport, driven through its two seams: the module loader and
- * `fetch`. `@ag-ui/client` is never imported here — the loader stands in for
- * it, which is the whole point of the seam.
- */
-
+/** Stub the client for protocol tests and use the real SSE reader for cancellation. */
 import type { JsonValue } from "@opensesame/os-domain";
 import { SupportError } from "@opensesame/support-agent";
 import { describe, expect, it } from "vitest";
@@ -75,49 +70,45 @@ async function drain(stream: AsyncIterable<JsonValue>): Promise<JsonValue[]> {
   return seen;
 }
 
+function fakeRun({
+  events = [],
+  reply = async () => fakeResponse(200),
+  signal = new AbortController().signal,
+}: {
+  events?: readonly JsonValue[];
+  reply?: AgUiFetch;
+  signal?: AbortSignal;
+}) {
+  const attempts: Attempt[] = [];
+  const closed: string[] = [];
+  const transport = createAgUiTransport({
+    loadClient: fakeLoader(events, closed),
+    fetchImpl: (input, init) => {
+      attempts.push({ input, init });
+      return reply(input, init);
+    },
+  });
+  const result = drain(transport({ endpoint: endpoint(), body: BODY, signal }));
+  return { attempts, closed, result };
+}
+
 describe("createAgUiTransport", () => {
   it.each([401, 204])(
     "does not POST without an authenticated marker (%s)",
     async (status) => {
-      const attempts: Attempt[] = [];
-      const transport = createAgUiTransport({
-        loadClient: fakeLoader([], []),
-        fetchImpl: async (input, init) => {
-          attempts.push({ input, init });
-          return new Response(null, { status });
-        },
+      const { attempts, result } = fakeRun({
+        reply: async () => new Response(null, { status }),
       });
-      await expect(
-        drain(
-          transport({
-            endpoint: endpoint(),
-            body: BODY,
-            signal: new AbortController().signal,
-          }),
-        ),
-      ).rejects.toThrow();
+      await expect(result).rejects.toThrow();
       expect(attempts.map((attempt) => attempt.init.method)).toEqual(["HEAD"]);
       expect(attempts[0]?.init.body).toBeUndefined();
     },
   );
   it("checks a same-origin session before posting without redirects", async () => {
-    const attempts: Attempt[] = [];
-    const fetchImpl: AgUiFetch = async (input, init) => {
-      attempts.push({ input, init });
-      return fakeResponse(200);
-    };
-    const transport = createAgUiTransport({
-      loadClient: fakeLoader([{ type: "RUN_FINISHED" }], []),
-      fetchImpl,
+    const { attempts, result } = fakeRun({
+      events: [{ type: "RUN_FINISHED" }],
     });
-
-    await drain(
-      transport({
-        endpoint: endpoint(),
-        body: BODY,
-        signal: new AbortController().signal,
-      }),
-    );
+    await result;
 
     expect(attempts).toHaveLength(2);
     expect(attempts[0]?.init.method).toBe("HEAD");
@@ -137,99 +128,105 @@ describe("createAgUiTransport", () => {
   });
 
   it("yields the events the client decodes, then releases the subscription", async () => {
-    const closed: string[] = [];
-    const transport = createAgUiTransport({
-      loadClient: fakeLoader(
-        [
-          { type: "TEXT_MESSAGE_START", messageId: "m1" },
-          { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "hi" },
-        ],
-        closed,
-      ),
-      fetchImpl: async () => fakeResponse(200),
-    });
-
-    const seen = await drain(
-      transport({
-        endpoint: endpoint(),
-        body: BODY,
-        signal: new AbortController().signal,
-      }),
-    );
-
-    expect(seen).toStrictEqual([
+    const events: JsonValue[] = [
       { type: "TEXT_MESSAGE_START", messageId: "m1" },
       { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "hi" },
-    ]);
+    ];
+    const { result, closed } = fakeRun({ events: structuredClone(events) });
+    expect(await result).toStrictEqual(events);
     expect(closed).toEqual(["unsubscribed"]);
   });
 
   it("refuses a non-200 answer before any event is decoded", async () => {
-    const transport = createAgUiTransport({
-      loadClient: fakeLoader([{ type: "TEXT_MESSAGE_CHUNK", delta: "x" }], []),
-      fetchImpl: async (_input, init) =>
+    const { result } = fakeRun({
+      events: [{ type: "TEXT_MESSAGE_CHUNK", delta: "x" }],
+      reply: async (_input, init) =>
         fakeResponse(init.method === "HEAD" ? 200 : 502),
     });
-
-    const failure = await drain(
-      transport({
-        endpoint: endpoint(),
-        body: BODY,
-        signal: new AbortController().signal,
-      }),
-    ).then(
-      () => null,
-      (cause: Error) => cause,
-    );
-
-    expect(failure).toBeInstanceOf(SupportError);
-    expect(failure).toMatchObject({ code: "AGENT_PROTOCOL_ERROR" });
-    expect(failure?.message).toContain("502");
+    await expect(result).rejects.toBeInstanceOf(SupportError);
+    await expect(result).rejects.toMatchObject({
+      code: "AGENT_PROTOCOL_ERROR",
+    });
+    await expect(result).rejects.toThrow("502");
   });
 
   it("surfaces a connection failure as a stream error", async () => {
-    const transport = createAgUiTransport({
-      loadClient: fakeLoader([], []),
-      fetchImpl: async () => {
+    const { result } = fakeRun({
+      reply: async () => {
         throw new Error("network unreachable");
       },
     });
-
-    const failure = await drain(
-      transport({
-        endpoint: endpoint(),
-        body: BODY,
-        signal: new AbortController().signal,
-      }),
-    ).then(
-      () => null,
-      (cause: Error) => cause,
-    );
-
-    expect(failure).toBeInstanceOf(Error);
+    await expect(result).rejects.toBeInstanceOf(Error);
   });
 
   it("makes no request at all when the run is already cancelled", async () => {
-    let requested = 0;
     const controller = new AbortController();
     controller.abort();
-    const transport = createAgUiTransport({
-      loadClient: fakeLoader([{ type: "RUN_FINISHED" }], []),
-      fetchImpl: async () => {
-        requested += 1;
-        return fakeResponse(200);
-      },
+    const { result, attempts } = fakeRun({
+      events: [{ type: "RUN_FINISHED" }],
+      signal: controller.signal,
     });
-
-    const seen = await drain(
-      transport({
-        endpoint: endpoint(),
-        body: BODY,
-        signal: controller.signal,
-      }),
-    );
-
-    expect(seen).toEqual([]);
-    expect(requested).toBe(0);
+    expect(await result).toEqual([]);
+    expect(attempts).toHaveLength(0);
   });
+});
+
+type PostObservation = { signal?: AbortSignal | null; sawAbort: boolean };
+
+function liveStream() {
+  const caller = new AbortController();
+  const post: PostObservation = {
+    sawAbort: false,
+  };
+  const transport = createAgUiTransport({
+    fetchImpl: async (_input, init) => {
+      if (init.method === "HEAD") return fakeResponse(200);
+      post.signal = init.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"TEXT_MESSAGE_START","messageId":"m"}\n\n',
+            ),
+          );
+          init.signal?.addEventListener(
+            "abort",
+            () => {
+              post.sawAbort = true;
+              controller.error(new DOMException("Aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        },
+      });
+      return new Response(body, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  });
+  const stream = transport({
+    endpoint: endpoint(),
+    body: { ...BODY, question: "help" },
+    signal: caller.signal,
+  });
+  return { stream, caller, post };
+}
+
+it("aborts a live response when the consumer stops, without aborting its caller", async () => {
+  const { stream, caller, post } = liveStream();
+  for await (const _event of stream) break;
+  expect(post.signal?.aborted).toBe(true);
+  expect(post.sawAbort).toBe(true);
+  expect(caller.signal.aborted).toBe(false);
+});
+
+it("forwards a caller abort while an actual client reader is open", async () => {
+  const { stream, caller, post } = liveStream();
+  const iterator = stream[Symbol.asyncIterator]();
+  expect((await iterator.next()).done).toBe(false);
+  caller.abort("caller stopped");
+  expect((await iterator.next()).done).toBe(true);
+  expect(post.signal?.aborted).toBe(true);
+  expect(post.signal?.reason).toBe("caller stopped");
+  expect(post.sawAbort).toBe(true);
 });

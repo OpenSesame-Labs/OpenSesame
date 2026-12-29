@@ -48,23 +48,25 @@ export function VaultReminderBanner({
   }
 
   return (
-    <output className="note note--ok">
+    <output className="note note--ok vault-reminder">
       <IconCheck />
       <span>
         Saved {offer.provider.displayName}. Add a link to your vault? Your
         sign-in details stay separate.
       </span>
-      <button
-        type="button"
-        className="btn btn--sm btn--primary"
-        disabled={busy}
-        onClick={() => void save()}
-      >
-        Remember in vault
-      </button>
-      <button type="button" className="btn btn--sm" onClick={onDismiss}>
-        Not now
-      </button>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn--sm btn--primary"
+          disabled={busy}
+          onClick={() => void save()}
+        >
+          Remember in vault
+        </button>
+        <button type="button" className="btn btn--sm" onClick={onDismiss}>
+          Not now
+        </button>
+      </div>
     </output>
   );
 }
