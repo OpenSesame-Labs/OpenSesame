@@ -28,8 +28,8 @@ import {
   openDeviceKeyForm,
   remindMeLater,
 } from "./front-door.mjs";
+import { hasUsableFocus } from "./tutorial-focus.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
-import { hasUsableFocus } from "./tutorial-walker.mjs";
 
 /** What the key is measured by, read in the page: its box, its name, and what it touches. */
 function measureKey() {
