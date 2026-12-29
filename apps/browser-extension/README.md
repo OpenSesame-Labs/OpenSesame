@@ -199,3 +199,20 @@ candidate for review. It never retries a submission to learn another variant.
 Use the held candidate recovery controls to reconcile access before trying
 again. Human verification stays on the website. The extension records no
 keystrokes or challenge responses and cannot edit signed Host recipes.
+
+### Find the sign-in page
+
+Open extension options and enter a start page under **Find the sign-in page**.
+Optionally enter the exact sign-in address to restrict the destination.
+Choose **Check route**. The extension checks up to six same-origin public
+links with anonymous GET requests. It uses saved choices, then the bundled
+model, then asks you. Check each address before **Confirm and save**.
+**Correct route** lets you choose every link. **Forget routes** clears the
+history for the entered start and optional destination pair.
+
+This works with static HTML menus and standard password sign-in pages.
+Interactive menus, redirects and security challenges require manual navigation.
+The extension opens the destination only when you choose **Open sign-in page**.
+Sign-in and verification stay with you. This feature stores sealed fingerprints
+and choice positions and never operates the sign-in form.
+See the [navigation benchmark](tests/public-navigation.md).
