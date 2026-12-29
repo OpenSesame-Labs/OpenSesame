@@ -71,3 +71,33 @@ claims(
     '(now = "before" /\\ claim.state \\notin Terminal)',
   ],
 );
+
+const device = modelFixture("DeviceAuthorization", { limitHeap: false });
+device(
+  "approval followed by consumption is reachable",
+  "ConsumptionUnreachable",
+  /<Decision[\s\S]*<Decision/,
+);
+device(
+  "a deadline denial is reachable",
+  "LateDenialUnreachable",
+  /<Advance[\s\S]*<Decision/,
+);
+device(
+  "a late approval violates the deadline policy",
+  "NoLateDecision",
+  /<Advance[\s\S]*<Decision/,
+  [
+    '(now # "before" /\\ session.state \\notin Terminal)',
+    '(now = "before" /\\ session.state \\notin Terminal)',
+  ],
+);
+device(
+  "consuming a pending session violates the approval policy",
+  "ConsumptionRequiresApproval",
+  /<Decision/,
+  [
+    '{"approved", "denied", "expired"}',
+    '{"approved", "denied", "expired", "consumed"}',
+  ],
+);
