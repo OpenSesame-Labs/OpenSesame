@@ -41,7 +41,20 @@ export function liveMenu(
       if (url.origin !== origin || url.username || url.password || url.search)
         continue;
     }
-    const label = el.innerText.trim().replace(/\s+/g, " ");
+    const referenced = el
+      .getAttribute("aria-labelledby")
+      ?.trim()
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim())
+      .filter(Boolean)
+      .join(" ");
+    const label = (
+      referenced ||
+      el.getAttribute("aria-label")?.trim() ||
+      el.innerText
+    )
+      .trim()
+      .replace(/\s+/g, " ");
     if (
       !/^(?:my |your )?(?:menu|account|profile|account settings|preferences|settings|security|security settings|account security|password(?: and security)?|privacy|privacy and security|manage account|login|log in|sign in|sign-in options|forgot password\??|password reset|change password|reset password|recover account|help)$/i.test(
         label,
