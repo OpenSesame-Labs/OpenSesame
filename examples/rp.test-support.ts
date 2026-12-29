@@ -145,9 +145,40 @@ export function testRpApp(
   props: Demo,
   RpApp: ComponentType<Demo>,
   seams: { createOpenSesame: typeof createOpenSesame },
+  reloadBeta?: () => Promise<{
+    RpApp: ComponentType<Demo>;
+    sdkBrowserSeams: typeof seams;
+  }>,
 ) {
   describe("RpApp", () => {
-    const sub = "pw_alpha";
+    const fixture = reloadBeta
+      ? {
+          sub: "pw_beta123",
+          redirectedSub: "pw_from_callback",
+          error: "OAuth state mismatch",
+          demoTitle:
+            "derives a deterministic sector-specific mock pairwise sub",
+          signOutTitle:
+            "sign-out clears session and mock sub, then delegates to the SDK",
+          clientTitle:
+            "configures the SDK client with issuer, client id, and loopback redirect",
+          rawError: "network gone",
+          clientId: "rp-beta",
+          redirectUri: "http://127.0.0.1:5175/",
+        }
+      : {
+          sub: "pw_alpha",
+          redirectedSub: "pw_cb",
+          error: "token expired",
+          demoTitle: "derives a deterministic sector-scoped mock pairwise sub",
+          signOutTitle: "signs out and clears session and mock sub state",
+          clientTitle:
+            "creates the client against the loopback issuer and rp redirect URI",
+          rawError: "nope",
+          clientId: props.clientId,
+          redirectUri: `http://127.0.0.1:${props.port}/`,
+        };
+    const { sub, redirectedSub, error } = fixture;
     const callback = vi.fn();
     const getSession = vi.fn();
     const signIn = vi.fn();
@@ -180,9 +211,9 @@ export function testRpApp(
       vi.unstubAllGlobals();
     });
 
-    async function render(path = "/") {
+    async function render(path = "/", App = RpApp) {
       window.history.replaceState(null, "", path);
-      await act(() => root.render(createElement(RpApp, props)));
+      await act(() => root.render(createElement(App, props)));
     }
     const buttons = () => Array.from(host.querySelectorAll("button"));
     async function click(label: string) {
@@ -216,10 +247,10 @@ export function testRpApp(
     it("completes the redirect callback and strips the code from the URL", async () => {
       const path = "/?code=abc&state=xyz";
       const url = new URL(path, window.location.origin).href;
-      callback.mockResolvedValue(session("pw_cb"));
+      callback.mockResolvedValue(session(redirectedSub));
       await render(path);
       expect(callback).toHaveBeenCalledWith(url);
-      expect(host.textContent).toContain("pw_cb");
+      expect(host.textContent).toContain(redirectedSub);
       expect(window.location.search).toBe("");
     });
     it("disables actions and shows progress while completing sign-in", async () => {
@@ -243,18 +274,48 @@ export function testRpApp(
       return host.querySelector('[role="alert"]')?.textContent;
     }
     it("surfaces Error messages from a failed callback", async () => {
-      expect(await fail(new Error("token expired"))).toBe("token expired");
+      expect(await fail(new Error(error))).toBe(error);
     });
     it("uses a generic message for non-Error callback failures", async () => {
-      expect(await fail("nope")).toBe(
+      expect(await fail(fixture.rawError)).toBe(
         "Sign-in callback failed. Try signing in again.",
       );
     });
-    it("returns to the idle actions after a failed callback", async () => {
-      await fail(new Error("boom"));
-      expect(host.textContent).not.toContain("Completing sign-in…");
-    });
-    it("derives a deterministic sector-scoped mock pairwise sub", async () => {
+    if (reloadBeta) {
+      it("honours a VITE_OPENSESAME_ISSUER override", async () => {
+        const issuer = "https://id.example.test";
+        vi.stubEnv("VITE_OPENSESAME_ISSUER", issuer);
+        vi.resetModules();
+        try {
+          const fresh = await reloadBeta();
+          vi.spyOn(
+            fresh.sdkBrowserSeams,
+            "createOpenSesame",
+          ).mockImplementation(create);
+          await render("/", fresh.RpApp);
+          expect(create).toHaveBeenCalledWith(
+            expect.objectContaining({ issuer }),
+          );
+        } finally {
+          vi.restoreAllMocks();
+          vi.unstubAllEnvs();
+          vi.resetModules();
+        }
+      });
+      it("renders the relying-party identity from its props", async () => {
+        await render();
+        expect(host.textContent).toContain("RP Beta");
+        expect(host.textContent).toContain("rp-beta");
+        expect(host.textContent).toContain("https://beta.example.test");
+        expect(host.textContent).toContain("Canonical principal ids");
+      });
+    } else {
+      it("returns to the idle actions after a failed callback", async () => {
+        await fail(new Error("boom"));
+        expect(host.textContent).not.toContain("Completing sign-in…");
+      });
+    }
+    it(fixture.demoTitle, async () => {
       await render();
       await click("Demo pairwise sub (mock)");
       expect(host.textContent).toContain(
@@ -266,7 +327,7 @@ export function testRpApp(
       await click("Sign in");
       expect(signIn).toHaveBeenCalledOnce();
     });
-    it("signs out and clears session and mock sub state", async () => {
+    it(fixture.signOutTitle, async () => {
       getSession.mockResolvedValue(session(sub));
       await render();
       await click("Demo pairwise sub (mock)");
@@ -278,12 +339,12 @@ export function testRpApp(
       expect(host.textContent).not.toContain(sub);
       expect(host.textContent).toContain("Signed out.");
     });
-    it("creates the client against the loopback issuer and rp redirect URI", async () => {
+    it(fixture.clientTitle, async () => {
       await render();
       expect(create).toHaveBeenCalledWith({
         issuer: "http://127.0.0.1:8788",
-        clientId: props.clientId,
-        redirectUri: `http://127.0.0.1:${props.port}/`,
+        clientId: fixture.clientId,
+        redirectUri: fixture.redirectUri,
       });
     });
   });
