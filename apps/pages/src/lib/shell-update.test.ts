@@ -6,10 +6,23 @@ import {
   reloadIsHeld,
   resetDirtyEdits,
 } from "@opensesame/app-core/lib/dirty-edit.js";
-import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import {
+  type Notice,
+  clearNotices,
+  listNotices,
+  subscribeNotices,
+} from "@opensesame/app-core/lib/notices.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { VaultState } from "@opensesame/app-core/lib/vault/store-state.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   UPDATE_READY_LABEL,
   shellPresenceLabel,
@@ -55,12 +68,29 @@ function vaultIs(next: typeof state): void {
 }
 
 /** An attempt to open the vault that fails when told to. */
-function refusable() {
+function refusable(reason = "refused") {
   let refuse = () => {};
   const held = new Promise<void>((_, reject) => {
-    refuse = () => reject(new Error("refused"));
+    refuse = () => reject(new Error(reason));
   });
   return { refuse, attempt: withUnlockCeremony(() => held) };
+}
+
+const stale = () => listNotices().find((row) => row.id === "shell:stale-asset");
+
+function staleNotice() {
+  return new Promise<Notice>((resolve) => {
+    const check = () => {
+      const row = stale();
+      if (row) {
+        unsubscribe();
+        resolve(row);
+      }
+    };
+    const unsubscribe = subscribeNotices(check);
+    onTestFinished(unsubscribe);
+    check();
+  });
 }
 
 describe("an update and an open vault", () => {
@@ -98,15 +128,9 @@ describe("an update and an open vault", () => {
 
   it("waits while a vault is being opened, and until a refusal has been read", async () => {
     vi.useFakeTimers();
-    let settle: (error?: Error) => void = () => {};
-    const attempt = withUnlockCeremony(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          settle = (error) => (error ? reject(error) : resolve());
-        }),
-    );
+    const { refuse, attempt } = refusable("wrong password");
     expect(reloadIsHeld()).toBe(true);
-    settle(new Error("wrong password"));
+    refuse();
     await expect(attempt).rejects.toThrow("wrong password");
     await vi.advanceTimersByTimeAsync(AFTER_ATTEMPT_MS - 1);
     expect(reloadIsHeld()).toBe(true);
@@ -140,12 +164,7 @@ describe("an update and an open vault", () => {
     await expect(
       withUnlockCeremony(() => Promise.reject(new Error(gone))),
     ).rejects.toThrow("This page is out of date");
-    await vi.waitFor(() =>
-      expect(
-        listNotices().find((notice) => notice.id === "shell:stale-asset")
-          ?.retryLabel,
-      ).toBe("Reload"),
-    );
+    expect((await staleNotice()).retryLabel).toBe("Reload");
     stop();
     expect(reloadIsHeld()).toBe(false);
   });
@@ -187,30 +206,30 @@ describe("an update and an open vault", () => {
 afterEach(clearNotices);
 
 describe("a part of the page that did not arrive", () => {
-  const gone = () =>
-    Promise.reject(
-      new Error("Failed to fetch dynamically imported module: /assets/x.js"),
+  async function missingPart() {
+    stop = holdReload();
+    const part = vi.fn<() => Promise<string>>(() =>
+      Promise.reject(
+        new Error("Failed to fetch dynamically imported module: /assets/x.js"),
+      ),
     );
-  const said = () =>
-    listNotices().find((notice) => notice.id === "shell:stale-asset");
+    const loaded = loadPart(part);
+    const row = await staleNotice();
+    expect(row.retryLabel).toBe("Try again");
+    return { loaded, part, retry: row.retry };
+  }
 
   it("waits in place while a vault is open, and arrives when asked again", async () => {
     state = { status: "unlocked", guest: true };
-    stop = holdReload();
-    const part = vi.fn<() => Promise<string>>(gone);
-    const loaded = loadPart(part);
-    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Try again"));
+    const { loaded, part, retry } = await missingPart();
     part.mockResolvedValue("here");
-    said()?.retry?.();
+    retry?.();
     expect(await loaded).toBe("here");
-    await vi.waitFor(() => expect(said()).toBeUndefined());
+    expect(stale()).toBeUndefined();
   });
 
   it("tries again by itself when the connection returns", async () => {
-    stop = holdReload();
-    const part = vi.fn<() => Promise<string>>(gone);
-    const loaded = loadPart(part);
-    await vi.waitFor(() => expect(said()).toBeDefined());
+    const { loaded, part } = await missingPart();
     part.mockResolvedValue("here");
     window.dispatchEvent(new Event("online"));
     expect(await loaded).toBe("here");
@@ -218,12 +237,15 @@ describe("a part of the page that did not arrive", () => {
 
   it("says what loading the page again costs when the file is really gone", async () => {
     state = { status: "unlocked", guest: true };
-    stop = holdReload();
-    void loadPart(gone);
-    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Try again"));
-    said()?.retry?.();
-    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Reload"));
-    expect(said()?.body).toContain("erases this temporary vault");
+    const { loaded, part, retry } = await missingPart();
+    retry?.();
+    const notice = await staleNotice();
+    expect(notice.retryLabel).toBe("Reload");
+    expect(notice.body).toContain("erases this temporary vault");
+    // Finish the waiting import and release its online listener before the next case.
+    part.mockResolvedValue("here");
+    window.dispatchEvent(new Event("online"));
+    expect(await loaded).toBe("here");
   });
 
   it("passes any other failure on", async () => {
@@ -235,18 +257,13 @@ describe("a part of the page that did not arrive", () => {
 
 describe("shell presence", () => {
   it("names offline and a waiting release, and says nothing when neither is true", () => {
-    expect(shellPresenceLabel({ offline: false, updateReady: false })).toBe(
-      null,
-    );
-    expect(shellPresenceLabel({ offline: true, updateReady: false })).toBe(
-      "Offline",
-    );
-    expect(shellPresenceLabel({ offline: false, updateReady: true })).toBe(
-      UPDATE_READY_LABEL,
-    );
-    expect(shellPresenceLabel({ offline: true, updateReady: true })).toBe(
-      `Offline. ${UPDATE_READY_LABEL}`,
-    );
+    for (const [offline, updateReady, label] of [
+      [false, false, null],
+      [true, false, "Offline"],
+      [false, true, UPDATE_READY_LABEL],
+      [true, true, `Offline. ${UPDATE_READY_LABEL}`],
+    ] as const)
+      expect(shellPresenceLabel({ offline, updateReady })).toBe(label);
     expect(UPDATE_READY_LABEL).toBe(
       "Update ready — installs when you lock the vault",
     );
