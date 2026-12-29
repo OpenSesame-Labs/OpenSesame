@@ -35,7 +35,13 @@ import {
   signOut,
   switchAccount,
 } from "@opensesame/app-core/lib/session-exit.js";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate } from "react-router";
 import { useAccount } from "../bindings/account.js";
 import { useIdentitySession } from "../bindings/identity.js";
@@ -91,6 +97,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
     activeOrgProfileId,
   );
   const [open, setOpen] = useState(false);
+  const menuId = useId();
   const openUserSettings = useUserSettingsAction(() => setOpen(false));
   const [memberships, setMemberships] = useState<OrgMembership[]>([]);
 
@@ -199,6 +206,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
         className="prompt__seg prompt__seg--glyph"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-label={label}
         title="Switch account"
         onClick={() => {
@@ -246,7 +254,11 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
             }}
             aria-hidden="true"
           />
-          <section className="account-switcher__menu" aria-label="Accounts">
+          <section
+            id={menuId}
+            className="account-switcher__menu"
+            aria-label="Accounts"
+          >
             {account ? (
               <div className="account-switcher__who">
                 <span className="who__mark" aria-hidden="true">

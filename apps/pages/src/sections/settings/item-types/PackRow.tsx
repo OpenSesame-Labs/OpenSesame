@@ -79,6 +79,7 @@ export function PackRowView({
     row.id === "account" && row.phase === "on"
       ? "settings.account-ready"
       : undefined,
+    { ready: true },
   );
   // Stable across renders: a fresh closure per render would make React run
   // the null→element cycle on every update, unmounting and remounting both

@@ -74,6 +74,29 @@ function canFocus(element: HTMLElement): boolean {
   return element.checkVisibility?.() ?? true;
 }
 
+/**
+ * What is open over the page: the top modal sheet, or the popup a pressed
+ * control names. The page behind either cannot be used until it closes.
+ */
+export function openSurface(): HTMLElement | null {
+  const modals = [
+    ...document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
+  ].filter(canFocus);
+  const popup = document
+    .querySelector('[aria-haspopup][aria-expanded="true"][aria-controls]')
+    ?.getAttribute("aria-controls");
+  return modals.at(-1) ?? (popup ? document.getElementById(popup) : null);
+}
+
+/** Puts the keyboard on the first control of `surface` that takes it. */
+export function focusInto(surface: HTMLElement): boolean {
+  const first = [...surface.querySelectorAll<HTMLElement>(FOCUSABLE)].find(
+    (element) => element.tabIndex >= 0 && canFocus(element),
+  );
+  first?.focus();
+  return first !== undefined && document.activeElement === first;
+}
+
 /** One Tab step through a list that spans the sheet and the coach card. */
 function walkJoined(
   focusable: readonly HTMLElement[],

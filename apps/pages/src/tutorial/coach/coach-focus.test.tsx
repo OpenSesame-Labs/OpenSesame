@@ -52,15 +52,17 @@ it.each(["touch", "wheel", "drag"])(
 );
 
 function Card({
+  stepKey = "1:step:1",
   actionOnly = false,
   target = null,
 }: {
+  stepKey?: string;
   actionOnly?: boolean;
   target?: string | null;
 }): ReactElement {
   const card = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
-  useCoachFocus(true, "1:step:1", card, primary, actionOnly, target);
+  useCoachFocus(true, stepKey, card, primary, actionOnly, target);
   return (
     <section ref={card}>
       {/* The exit key is found by its data attribute, as the real Head's
@@ -189,6 +191,53 @@ describe("returning focus when the tutorial closes", () => {
     expect(document.activeElement).toBe(launcher);
     trigger.remove();
     launcher.remove();
+  });
+
+  it("returns to what the next screen had focused when the start is gone", () => {
+    const trigger = outside("button");
+    vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(null);
+    const { rerender, unmount } = render(<Card stepKey="1" />);
+    trigger.remove();
+    const arrived = outside("button");
+    rerender(<Card stepKey="2" />);
+    expect(document.activeElement).not.toBe(arrived);
+    unmount();
+    expect(document.activeElement).toBe(arrived);
+    arrived.remove();
+  });
+
+  it.each([
+    [
+      "sheet",
+      '<div role="dialog" aria-modal="true"><button>Inside</button></div>',
+    ],
+    [
+      "list",
+      '<button aria-haspopup="listbox" aria-expanded="true" aria-controls="open-list"></button><section id="open-list"><button>Inside</button></section>',
+    ],
+  ])("goes into a %s the last step left open", (_what, markup) => {
+    const trigger = outside("button");
+    const open = document.createElement("div");
+    open.innerHTML = markup;
+    document.body.append(open);
+    const { unmount } = render(<Card />);
+    unmount();
+    expect(document.activeElement?.textContent).toBe("Inside");
+    open.remove();
+    trigger.remove();
+  });
+
+  it("returns to the control inside the sheet the tour started from", () => {
+    const sheet = document.createElement("div");
+    sheet.setAttribute("aria-modal", "true");
+    const trigger = outside("button");
+    sheet.append(document.createElement("button"), trigger);
+    document.body.append(sheet);
+    trigger.focus();
+    const { unmount } = render(<Card />);
+    unmount();
+    expect(document.activeElement).toBe(trigger);
+    sheet.remove();
   });
 
   it("leaves the keyboard on what the person moved it to", () => {

@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
+import { focusInto, openSurface } from "../../lib/modal-focus.js";
 import type { SupportController } from "../session.js";
 import { COACH_EXIT_SELECTOR } from "./CoachParts.js";
 import { focusIsElsewhere, inView } from "./scroll-renderer.js";
@@ -72,6 +73,23 @@ export function useGlide(stepKey: string): boolean {
 }
 
 /**
+ * Gives the keyboard back to a control that can still use it. Scroll to it only
+ * when the tour moved it out of sight: a list taller than a phone would be
+ * pulled up over what stood above it.
+ */
+function takeFocus(element: Element | null): boolean {
+  if (
+    !(element instanceof HTMLElement) ||
+    element === document.body ||
+    element === document.documentElement ||
+    !isPointable(element)
+  )
+    return false;
+  element.focus({ preventScroll: inView(element) });
+  return document.activeElement === element;
+}
+
+/**
  * Focus belongs to the card when a tour opens and again when it closes — to
  * whatever held it before, never to the page body. In between it moves only
  * if it was already ours: a person typing in the lit control keeps their caret.
@@ -86,6 +104,8 @@ export function useCoachFocus(
   actionOnly = false,
   requiredTarget: string | null = null,
 ): void {
+  // What last held the keyboard outside the card.
+  const lender = useRef<Element | null>(null);
   useEffect(() => {
     const before = document.activeElement;
     return () => {
@@ -93,18 +113,12 @@ export function useCoachFocus(
       // ran. The body is also connected, but focusing it does not give the
       // keyboard a useful starting point. A still-mounted control can become
       // hidden or disabled as well, so check that it actually took focus.
-      // Scroll to it only when the tour moved it out of sight: a list taller
-      // than a phone would be pulled up over what stood above it.
       if (focusIsElsewhere()) return;
-      if (
-        before instanceof HTMLElement &&
-        before !== document.body &&
-        before !== document.documentElement &&
-        isPointable(before)
-      ) {
-        before.focus({ preventScroll: inView(before) });
-        if (document.activeElement === before) return;
-      }
+      // A step can leave a sheet or a list open. The page behind it is out of
+      // reach, so the keyboard goes to what is open and not to the page.
+      const surface = openSurface();
+      if (surface && !surface.contains(before) && focusInto(surface)) return;
+      if (takeFocus(before) || takeFocus(lender.current)) return;
       resolveGuideTargetElement("shell.support")?.focus();
     };
   }, []);
@@ -120,9 +134,18 @@ export function useCoachFocus(
         event.target instanceof Node &&
         (card.current?.contains(event.target) ?? false);
     };
+    const lend = (event: FocusEvent): void => {
+      if (
+        event.target instanceof Element &&
+        !card.current?.contains(event.target)
+      )
+        lender.current = event.target;
+    };
+    document.addEventListener("focusin", lend);
     document.addEventListener("pointerdown", note, true);
     document.addEventListener("keydown", note, true);
     return () => {
+      document.removeEventListener("focusin", lend);
       document.removeEventListener("pointerdown", note, true);
       document.removeEventListener("keydown", note, true);
     };
