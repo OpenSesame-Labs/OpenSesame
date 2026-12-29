@@ -151,7 +151,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/item-types"',
       'wait route "/settings/item-types" timeout=15000',
       'focus "settings.item-types" "For website passwords, turn on Account if you see it. You can leave the other types alone." side=top',
-      'wait target "settings.account-ready" event=appear timeout=60000',
+      'wait target "settings.account-ready" event=ready timeout=60000',
       "end",
     ].join("\n"),
   },
