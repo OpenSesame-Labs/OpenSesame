@@ -5,7 +5,6 @@ import type {
   AccountItem,
   CardItem,
   Folder,
-  NoteItem,
   PasskeyItem,
   SecretItem,
   VaultItem,
@@ -30,6 +29,10 @@ import {
   makeAccount as makeAccountBase,
 } from "./account.test-support.js";
 import { ItemDetail } from "./ItemDetail.js";
+import {
+  checkGroupContents,
+  checkOptionalGroups,
+} from "./optional-groups.test-support.js";
 
 type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
 
@@ -93,7 +96,7 @@ function savedItem(): VaultItem {
 }
 
 function renderAt(itemId: string, search = "") {
-  return render(
+  const view = render(
     <MemoryRouter initialEntries={[`/vault/${itemId}${search}`]}>
       <Routes>
         <Route path="/vault/:itemId" element={<ItemDetail />} />
@@ -101,6 +104,8 @@ function renderAt(itemId: string, search = "") {
       </Routes>
     </MemoryRouter>,
   );
+  checkGroupContents(view.container);
+  return view;
 }
 
 describe("ItemDetail", () => {
@@ -349,7 +354,7 @@ describe("ItemDetail", () => {
     expect(screen.queryByText("whsec_123")).toBeNull();
   });
 
-  it("shows an empty grantee list and no receipt lookup for secrets", async () => {
+  it("omits an empty grantee list and no receipt lookup for secrets", async () => {
     const secret: SecretItem = {
       ...base("secret", "itm_secret", "Loose secret"),
       value: "whsec_123",
@@ -360,7 +365,7 @@ describe("ItemDetail", () => {
     vault.current = { items: [secret], folders: [] };
     renderAt("itm_secret");
     expect(screen.queryByText(/Capability ceiling|No ceiling set/)).toBeNull();
-    expect(screen.getByText("None")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Grantees" })).toBeNull();
     expect(screen.queryByText("Connection reference")).toBeNull();
     expect(
       screen.queryByRole("link", { name: /Authorize a connector first/i }),
@@ -448,14 +453,9 @@ describe("ItemDetail", () => {
     expect(screen.getByText("Yes")).toBeTruthy();
   });
 
-  it("renders a note and its empty fallback", () => {
-    const note: NoteItem = {
-      ...base("note", "itm_note", "Scratch"),
-      notes: "",
-    };
-    vault.current = { items: [note], folders: [] };
-    renderAt("itm_note");
-    expect(screen.getByText("This note is empty.")).toBeTruthy();
+  checkOptionalGroups((item) => {
+    vault.current = { items: [item], folders: [] };
+    renderAt(item.id);
   });
 
   it("keeps the list filter when navigating back", () => {
