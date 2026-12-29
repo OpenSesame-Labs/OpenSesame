@@ -12,24 +12,19 @@ import {
 import type { NativeHTTPClient } from "./sdk.js";
 
 export function deferred<T>() {
-  let resolve: ((value: T) => void) | undefined;
-  let reject: ((error: Error) => void) | undefined;
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
   const promise = new Promise<T>((yes, no) => {
     resolve = yes;
     reject = no;
   });
-  void promise.catch(() => undefined);
-  return {
-    promise,
-    resolve(value: T) {
-      if (!resolve) throw new Error("Missing deferred resolver");
-      resolve(value);
-    },
-    reject(error: Error) {
-      if (!reject) throw new Error("Missing deferred rejecter");
-      reject(error);
-    },
-  };
+  return { promise, resolve, reject };
+}
+
+function streamGate<T>() {
+  const gate = deferred<T>();
+  void gate.promise.catch(() => undefined);
+  return gate;
 }
 export const request = (): NativeRequest => ({
   method: "GET",
@@ -93,20 +88,20 @@ export async function fixture() {
     ready: vi.fn(() => true),
     nativeHTTP: vi.fn(
       (id: number, input: NativeRequest, signal: AbortSignal) => {
-        const gate = deferred<NativeResponse>();
+        const gate = streamGate<NativeResponse>();
         buffered.set(id, { ...gate, request: input, signal });
         return gate.promise;
       },
     ),
     nativeHTTPStream: vi.fn(
       (id: number, input: NativeRequest, signal: AbortSignal) => {
-        const gate = deferred<NativeStreamHead>();
+        const gate = streamGate<NativeStreamHead>();
         opened.set(id, { ...gate, request: input, signal });
         return gate.promise;
       },
     ),
     pullHTTP: vi.fn((id: number, sequence: number) => {
-      const gate = deferred<NativeStreamChunk>();
+      const gate = streamGate<NativeStreamChunk>();
       credits.push({ id, sequence, gate });
       return gate.promise;
     }),

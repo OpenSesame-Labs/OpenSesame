@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 // Original BrowserNodeWorker wiring with only the existing SDK boundary doubled.
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   Configuration,
@@ -10,13 +11,7 @@ import {
 } from "./protocol.js";
 import type { loadBrowserNode } from "./sdk.js";
 import type { BrowserNodeWorker } from "./worker.js";
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+
 const config = Configuration.parse({
   hostname: "peer-worker",
   controlURL: "https://control.example",
