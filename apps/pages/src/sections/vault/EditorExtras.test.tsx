@@ -5,18 +5,18 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  installEditorHarness,
-  open,
-  saveItem,
-  vault,
-} from "./account-editor.test-support.js";
-import {
   BACKUP_SETTINGS_TO,
   NoBackupNote,
   noBackupNoteSeams,
   takeSaveThen,
 } from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
+import {
+  installEditorHarness,
+  open,
+  saveItem,
+  vault,
+} from "./item-editor-render.test-support.js";
 
 describe("account editor: optional fields", () => {
   installEditorHarness();
