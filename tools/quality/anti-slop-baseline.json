@@ -11,8 +11,8 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 129,
-    "violations": 461,
+    "files": 127,
+    "violations": 457,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
@@ -24,7 +24,7 @@
       "anti-slop/no-unknown-parameters": 30,
       "anti-slop/no-unknown-returns": 1,
       "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 84
+      "anti-slop/require-safety-comment-for-type-assertion": 80
     }
   },
   "files": {
@@ -126,12 +126,6 @@
     },
     "apps/pages/src/sections/identity/org-signin/use-org-signin.ts": {
       "anti-slop/no-unknown-parameters": 3
-    },
-    "apps/pages/src/sections/settings/ItemTypesPanel.test.tsx": {
-      "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "apps/pages/src/sections/settings/files/SettingsFiles.test.tsx": {
-      "anti-slop/require-safety-comment-for-type-assertion": 3
     },
     "apps/pages/src/sections/settings/files/providers.ts": {
       "anti-slop/no-runtime-typeof": 1
