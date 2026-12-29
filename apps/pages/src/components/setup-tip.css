@@ -1,7 +1,7 @@
 .setup-tip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.5rem;
   min-width: 0;
   padding-block: 0.25rem;
@@ -14,6 +14,9 @@
   gap: 0.5rem;
   align-items: center;
   min-height: 2rem;
+  min-width: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
   color: var(--accent);
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -30,7 +33,15 @@
   display: none;
 }
 
-@media (pointer: coarse) {
+/* Keep the optional link and its dismissal together, including in the command bar. */
+.setup-tip[data-setup-topic] {
+  flex-wrap: nowrap;
+  padding-inline: 0.625rem;
+  border-inline-start: 3px solid var(--ink);
+  background: var(--surface-2);
+}
+
+@media (pointer: coarse), (max-width: 900px) {
   .setup-tip a,
   .setup-tip .icon-btn {
     min-height: 2.75rem;
