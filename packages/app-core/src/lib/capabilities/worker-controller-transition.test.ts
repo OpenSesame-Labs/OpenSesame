@@ -12,13 +12,13 @@ import {
   PUSH_SUBSCRIPTION_KEY,
   pendingPushForgets,
 } from "../web-push-ledger.js";
-import { workerStatus } from "./worker-controller.js";
 import {
   CORE_URL,
-  FakeContainer,
-  FakeStore,
+  type FakeContainer,
   PUSH_URL,
-  arm,
+  approvedPush,
+  bootPush,
+  bootWorker,
   env,
   installSeams,
   plan,
@@ -26,6 +26,7 @@ import {
   restoreSeams,
   selection,
 } from "./worker/test-harness.js";
+import { workerStatus } from "./worker-controller.js";
 
 beforeEach(() => {
   installSeams();
@@ -33,21 +34,6 @@ beforeEach(() => {
   kvDelete(PUSH_PENDING_FORGET_KEY);
 });
 afterEach(restoreSeams);
-
-const pushPlan = plan({
-  requiredWorkerVariant: "push",
-  approvedCapabilities: ["notifications.web-push"],
-  approvedModules: ["notifications.web-push/worker"],
-});
-
-const approved = (
-  offline: "shell-only" | "selected-only" = "shell-only",
-  planDigest = "sha256:plan1",
-) => ({
-  plan: { ...pushPlan, identity: { ...pushPlan.identity, planDigest } },
-  selection: selection(offline),
-  receipt: receipt("notifications.web-push"),
-});
 
 const notApproved = (planDigest = "sha256:plan1") => ({
   plan: plan({ planDigest }),
@@ -61,15 +47,13 @@ const bootedUnder = (container: FakeContainer, releaseId = "rel-1") =>
 
 describe("approving Push notifications on a device that holds the core worker", () => {
   it("installs the push worker the moment the approval lands, and does not reload the page for it", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore(notApproved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = bootWorker(notApproved(), CORE_URL);
     await settled();
     bootedUnder(container);
     expect(container.registered).toEqual([]);
     expect(workerStatus().variant).toBe("core-only");
 
-    store.set(approved("shell-only", "sha256:plan2"));
+    store.set(approvedPush("shell-only", "sha256:plan2"));
     await settled();
 
     expect(container.registered.map((r) => r.url)).toEqual([PUSH_URL]);
@@ -88,12 +72,10 @@ describe("approving Push notifications on a device that holds the core worker", 
   });
 
   it("stages the plan with the worker that took the page", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore(notApproved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = bootWorker(notApproved(), CORE_URL);
     await settled();
     bootedUnder(container);
-    store.set(approved("selected-only", "sha256:plan2"));
+    store.set(approvedPush("selected-only", "sha256:plan2"));
     await settled();
     container.posted.length = 0;
     container.emit("controllerchange");
@@ -106,12 +88,11 @@ describe("approving Push notifications on a device that holds the core worker", 
   });
 
   it("is idempotent: a store change while the replacement installs does not register it again", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.installingScript = PUSH_URL;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = bootPush({
+      installingScript: PUSH_URL,
+    });
     await settled();
-    store.set(approved("shell-only", "sha256:plan2"));
+    store.set(approvedPush("shell-only", "sha256:plan2"));
     await settled();
     expect(container.registered).toEqual([]);
     expect(workerStatus().transition).toBe(null);
@@ -121,11 +102,9 @@ describe("approving Push notifications on a device that holds the core worker", 
   });
 
   it("is idempotent across boots: a device already on the push worker registers nothing", async () => {
-    const container = new FakeContainer(PUSH_URL);
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = bootPush({}, PUSH_URL);
     await settled();
-    store.set(approved("shell-only", "sha256:plan2"));
+    store.set(approvedPush("shell-only", "sha256:plan2"));
     await settled();
     expect(container.registered).toEqual([]);
     expect(container.unregistered).toEqual([]);
@@ -133,18 +112,13 @@ describe("approving Push notifications on a device that holds the core worker", 
   });
 
   it("installs it when the app boots with the capability already approved on the core worker", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush();
     await settled();
     expect(container.registered.map((r) => r.url)).toEqual([PUSH_URL]);
   });
 
   it("keeps the worker it has, and says why, when the new script is refused", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.registerFails = true;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = bootPush({ registerFails: true });
     await settled();
     expect(container.unregistered).toEqual([]);
     expect(container.activeScript).toBe(CORE_URL);
@@ -154,7 +128,7 @@ describe("approving Push notifications on a device that holds the core worker", 
 
     // The next plan change tries again.
     container.registerFails = false;
-    store.set(approved("shell-only", "sha256:plan2"));
+    store.set(approvedPush("shell-only", "sha256:plan2"));
     await settled();
     expect(container.registered).toHaveLength(2);
     expect(workerStatus().variant).toBe("push");
@@ -163,10 +137,7 @@ describe("approving Push notifications on a device that holds the core worker", 
 
 describe("a replacement that does not take the scope", () => {
   it("is not reported as running while it installs, and is once it activates", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.installOutcome = "hang";
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({ installOutcome: "hang" });
     const done = settled();
     await Promise.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -182,10 +153,7 @@ describe("a replacement that does not take the scope", () => {
   });
 
   it("leaves the worker in charge, and says so, when the install turns redundant", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.installOutcome = "redundant";
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({ installOutcome: "redundant" });
     await settled();
     expect(container.activeScript).toBe(CORE_URL);
     expect(workerStatus().variant).toBe("core-only");
@@ -199,10 +167,7 @@ describe("a replacement that does not take the scope", () => {
   });
 
   it("gives up on an install that never settles, bounded", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.installOutcome = "hang";
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { settled } = bootPush({ installOutcome: "hang" });
     const done = settled();
     await new Promise((resolve) => setTimeout(resolve, 0));
     env.elapse();
@@ -214,12 +179,13 @@ describe("a replacement that does not take the scope", () => {
 });
 
 describe("taking Push notifications away", () => {
-  it("reverts to the core worker, never unregistering, drops the subscription the push worker held and retires its id", async () => {
+  const subscribed = (installOutcome: "activate" | "hang" = "activate") => {
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
-    const container = new FakeContainer(PUSH_URL);
-    container.holdsPushSubscription = true;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    return bootPush({ holdsPushSubscription: true, installOutcome }, PUSH_URL);
+  };
+
+  it("reverts to the core worker, never unregistering, drops the subscription the push worker held and retires its id", async () => {
+    const { container, store, settled } = subscribed();
     await settled();
     expect(container.registered).toEqual([]);
 
@@ -237,12 +203,7 @@ describe("taking Push notifications away", () => {
   });
 
   it("drops the subscription only once the core worker really holds the scope", async () => {
-    kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
-    const container = new FakeContainer(PUSH_URL);
-    container.holdsPushSubscription = true;
-    container.installOutcome = "hang";
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = subscribed("hang");
     await settled();
     store.set(notApproved("sha256:plan2"));
     const done = settled();
@@ -256,11 +217,7 @@ describe("taking Push notifications away", () => {
   });
 
   it("leaves the subscription, the id and the worker alone when the core worker could not be installed", async () => {
-    kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
-    const container = new FakeContainer(PUSH_URL);
-    container.holdsPushSubscription = true;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, store, settled } = subscribed();
     await settled();
     container.installOutcome = "redundant";
     store.set(notApproved("sha256:plan2"));
