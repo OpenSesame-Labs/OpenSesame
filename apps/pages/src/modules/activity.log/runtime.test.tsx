@@ -1,25 +1,20 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("activity.log runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "activity.log",
+    () => import("./runtime.js"),
+  );
 
   it("registers the activity section, routes, jump and target (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "activity.log",
       kinds: [
         "command-path",
@@ -36,7 +31,7 @@ describe("activity.log runtime", () => {
 
   it("names the entries exactly, including the /wallet/activity alias", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.entries("section").map((s) => [s.id, s.to, s.jump, s.icon, s.order]),
     ).toEqual([["activity", "/activity", "y", "clock", 60]]);
