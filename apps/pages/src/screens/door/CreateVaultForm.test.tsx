@@ -139,7 +139,9 @@ describe("the create form", () => {
         new PrfCeremonyError(code, "Missing WebAuthn PRF result"),
       );
       press();
-      await screen.findAllByText(/Use your device or hardware key.*Just once/);
+      await screen.findAllByText(
+        /Use your device or hardware key.*Always for this site/,
+      );
       expect(document.body.textContent).not.toMatch(/WebAuthn|PRF/);
       expect(completeSetup).not.toHaveBeenCalled();
       expect(offerKey).not.toHaveBeenCalled();
