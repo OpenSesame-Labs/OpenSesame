@@ -307,7 +307,11 @@ it("never reads Fastmail outside an active reset", async () => {
   );
   await press("Show mail server");
   type("Reset email", "me@example.com");
-  await press("Use Fastmail settings");
+  const fastmail = screen.getByRole("button", {
+    name: "Use Fastmail settings",
+  });
+  expect(fastmail.textContent).toBe("");
+  fireEvent.click(screen.getByText("Use Fastmail settings"));
   type("Password", "example-only");
   await press("Add reset email");
   expect(calls).toEqual([]);
@@ -332,6 +336,10 @@ it("never reads Fastmail outside an active reset", async () => {
   expect(location.hash).toContain(`since=${start.getTime()}`);
   const link = await screen.findByRole("button", { name });
   expect(document.activeElement).toBe(link);
+  expect(link.title).toMatch(name);
+  expect(link.textContent).toBe("");
+  expect(screen.getByText(link.title).getAttribute("for")).toBe(link.id);
+  expect(calls).toEqual([]);
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 121000);
   fireEvent.click(link);
   clock.mockRestore();
