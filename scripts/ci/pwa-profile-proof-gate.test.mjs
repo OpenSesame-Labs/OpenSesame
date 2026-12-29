@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,63 +15,30 @@ import {
   walksForProof,
 } from "./pwa-profile-proof-select.mjs";
 
-function entry(profile, extra) {
-  return {
+const profiles = [
+  ["minimal-local", "minimal", 1],
+  ["default", "stock", 4],
+  ["custom", "stock", undefined],
+  ["full", "full", 9],
+];
+
+function sample() {
+  return profiles.map(([profile, distDigest, switchesOn], index) => ({
     profile,
     setupChoice: profile,
     buildKey: profile,
-    distDigest: extra.dist,
-    pngHash: extra.png,
-    distinguishHash: extra.distinguish,
-    choiceHash: extra.choice,
-    distinguish: extra.distinguishName ?? "features",
-    switchesOn: extra.switchesOn,
-    ceremonyReached: extra.ceremonyReached === true,
-  };
-}
-
-function sample() {
-  return [
-    entry("minimal-local", {
-      dist: "minimal",
-      png: "p1",
-      distinguish: "d1",
-      choice: "c1",
-      switchesOn: 1,
-    }),
-    entry("default", {
-      dist: "stock",
-      png: "p2",
-      distinguish: "d2",
-      choice: "c2",
-      switchesOn: 4,
-    }),
-    entry("custom", {
-      dist: "stock",
-      png: "p3",
-      distinguish: "d3",
-      choice: "c3",
-      ceremonyReached: true,
-      distinguishName: "setup-capabilities",
-    }),
-    entry("full", {
-      dist: "full",
-      png: "p4",
-      distinguish: "d4",
-      choice: "c4",
-      switchesOn: 9,
-    }),
-  ];
+    distDigest,
+    pngHash: `p${index + 1}`,
+    distinguishHash: `d${index + 1}`,
+    choiceHash: `c${index + 1}`,
+    distinguish: profile === "custom" ? "setup-capabilities" : "features",
+    switchesOn,
+    ceremonyReached: profile === "custom",
+  }));
 }
 
 function fullEntry() {
-  return entry("full", {
-    dist: "full-dist",
-    png: "png-full",
-    distinguish: "d-full",
-    choice: "c-full",
-    switchesOn: 9,
-  });
+  return sample().find((entry) => entry.profile === "full");
 }
 
 test("profile proof accepts four distinct walks on three builds", () => {
@@ -84,15 +50,23 @@ test("full profile proof accepts one full walk", () => {
 });
 
 test("full profile proof rejects wrong profile name", () => {
-  const wrong = fullEntry();
-  wrong.profile = "default";
+  const wrong = { ...fullEntry(), profile: "default" };
   assert.throws(() => assertFullProfileProof([wrong]), /expected profile full/);
 });
 
 test("full profile proof rejects missing screenshot fields", () => {
-  const incomplete = fullEntry();
-  incomplete.pngHash = "";
-  assert.throws(() => assertFullProfileProof([incomplete]), /missing pngHash/);
+  for (const field of [
+    "pngHash",
+    "choiceHash",
+    "distDigest",
+    "distinguishHash",
+  ]) {
+    const incomplete = { ...fullEntry(), [field]: "" };
+    assert.throws(
+      () => assertFullProfileProof([incomplete]),
+      new RegExp(`missing ${field}`),
+    );
+  }
 });
 
 test("shared profile PNGs fail with both names and the hash", () => {
@@ -104,43 +78,21 @@ test("shared profile PNGs fail with both names and the hash", () => {
   );
 });
 
-test("stitch stacks both panels into a taller png", async () => {
+test("stitch stacks both panels into a taller png", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pwa-proof-"));
-  try {
-    const top = join(dir, "top.png");
-    const bottom = join(dir, "bottom.png");
-    const out = join(dir, "out.png");
-    const other = join(dir, "other.png");
-    await sharp({
-      create: {
-        width: 8,
-        height: 4,
-        channels: 3,
-        background: { r: 17, g: 34, b: 51 },
-      },
-    })
-      .png()
-      .toFile(top);
-    await sharp({
-      create: {
-        width: 8,
-        height: 6,
-        channels: 3,
-        background: { r: 170, g: 187, b: 204 },
-      },
-    })
-      .png()
-      .toFile(bottom);
-    await sharp({
-      create: {
-        width: 8,
-        height: 6,
-        channels: 3,
-        background: { r: 200, g: 20, b: 20 },
-      },
-    })
-      .png()
-      .toFile(other);
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  async function panel(name, height, background) {
+    const path = join(dir, name);
+    const create = { width: 8, height, channels: 3, background };
+    await sharp({ create }).png().toFile(path);
+    return path;
+  }
+
+  const top = await panel("top.png", 4, "#112233");
+  async function stitch(name, color) {
+    const bottom = await panel(`bottom-${name}`, 6, color);
+    const out = join(dir, name);
     await stitchPanels(
       [
         { path: top, label: "Front door" },
@@ -151,37 +103,20 @@ test("stitch stacks both panels into a taller png", async () => {
     const stitched = await sharp(out).metadata();
     assert.equal(stitched.width, 8);
     assert.ok((stitched.height ?? 0) > 10);
-    const again = join(dir, "again.png");
-    await stitchPanels(
-      [
-        { path: top, label: "Front door" },
-        { path: other, label: "Features" },
-      ],
-      again,
-    );
-    const first = createHash("sha256")
-      .update(await readFile(out))
-      .digest("hex");
-    const second = createHash("sha256")
-      .update(await readFile(again))
-      .digest("hex");
-    assert.notEqual(first, second);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    return readFile(out);
   }
+
+  const first = await stitch("out.png", "#aabbcc");
+  const second = await stitch("again.png", "#c81414");
+  assert.notDeepEqual(first, second);
 });
 
-const walks = [
-  { name: "minimal-local" },
-  { name: "default" },
-  { name: "custom" },
-  { name: "full" },
-];
+const walks = profiles.map(([name]) => ({ name }));
 
 test("an empty profile request keeps every walk for local runs", () => {
-  assert.deepEqual(walksForProof(walks, undefined), walks);
-  assert.deepEqual(walksForProof(walks, ""), walks);
-  assert.deepEqual(walksForProof(walks, "  "), walks);
+  for (const request of [undefined, "", "  "]) {
+    assert.deepEqual(walksForProof(walks, request), walks);
+  }
 });
 
 test("a named profile request keeps that walk", () => {
@@ -209,22 +144,25 @@ function jobText(workflow, job, next) {
   return workflow.slice(start, end);
 }
 
-test("cd-pwa proves the full install profile only", () => {
-  const text = readFileSync(
-    new URL("../../.github/workflows/cd-pwa.yml", import.meta.url),
-    "utf8",
-  );
-  assert.match(text, /name: Build install profile \(full\)/);
-  assert.match(text, /name: Build full install profile dist/);
+function fullProfileWorkflow(name) {
+  const file = new URL(`../../.github/workflows/${name}.yml`, import.meta.url);
+  const text = readFileSync(file, "utf8");
   assert.match(text, /PWA_PROFILE_PROOF_NAME: full/);
-  assert.match(text, /PWA_PROFILE_PROOF_DIST:/);
-  assert.match(text, /name: pwa-profile-proof-\$\{\{ github\.run_id \}\}/);
-  assert.match(text, /pwa-full-profile-dist-\$\{\{ github\.run_id \}\}/);
   assert.doesNotMatch(
     text,
     /profile: \[minimal-local, default, custom, full\]/,
   );
   assert.doesNotMatch(text, /proof-gate:/);
+  return text;
+}
+
+test("cd-pwa proves the full install profile only", () => {
+  const text = fullProfileWorkflow("cd-pwa");
+  assert.match(text, /name: Build install profile \(full\)/);
+  assert.match(text, /name: Build full install profile dist/);
+  assert.match(text, /PWA_PROFILE_PROOF_DIST:/);
+  assert.match(text, /name: pwa-profile-proof-\$\{\{ github\.run_id \}\}/);
+  assert.match(text, /pwa-full-profile-dist-\$\{\{ github\.run_id \}\}/);
   assert.match(
     text,
     /timeout-minutes: 10\n {4}env:\n {6}PWA_PROFILE_PROOF_NAME: full/s,
@@ -259,20 +197,8 @@ test("cd-pwa proves the full install profile only", () => {
 });
 
 test("pull-request profile proof uses the full profile only", () => {
-  const text = readFileSync(
-    new URL(
-      "../../.github/workflows/cd-pwa-profile-proof.yml",
-      import.meta.url,
-    ),
-    "utf8",
-  );
+  const text = fullProfileWorkflow("cd-pwa-profile-proof");
   assert.match(text, /name: Install-profile screenshot \(full\)/);
-  assert.match(text, /PWA_PROFILE_PROOF_NAME: full/);
-  assert.doesNotMatch(
-    text,
-    /profile: \[minimal-local, default, custom, full\]/,
-  );
-  assert.doesNotMatch(text, /proof-gate:/);
   assert.match(text, /timeout-minutes: 60/);
   assert.match(text, /bash scripts\/lib\/install-mise-locked\.sh node@24/);
   assert.match(
