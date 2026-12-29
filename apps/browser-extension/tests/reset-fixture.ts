@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer } from "node:http";
 import type { RunnerStepOutcome } from "@opensesame/api-client";
 import { localAuth } from "./local-auth";
@@ -64,13 +65,40 @@ function fixtureSteps(
   return { requests, expected };
 }
 
+// The worker can finish before the browser test begins waiting.
+function milestone() {
+  const events = new EventTarget();
+  let reached = false;
+  return {
+    signal() {
+      reached = true;
+      events.dispatchEvent(new Event("reached"));
+    },
+    async wait(timeout: number) {
+      if (!reached)
+        await once(events, "reached", { signal: AbortSignal.timeout(timeout) });
+    },
+  };
+}
+function testEvent(url: string | undefined) {
+  if (!url?.startsWith("/test/")) return;
+  const name = url.slice(6);
+  if (["popup", "options", "privateDenied", "begin"].includes(name))
+    return name;
+}
+
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
 ) {
+  const redeemed = milestone();
+  const finished = milestone();
+  const denied = milestone();
   const times: Record<string, number> = {};
   const mark = (event: string) => {
     times[event] = Date.now();
+    if (event === "redemptions") redeemed.signal();
+    if (event === "privateDenied") denied.signal();
   };
   const site = id >= 200 ? await localAuth(id, mark) : await makeSite(id, mark);
   const { initial, origin } = site;
@@ -104,6 +132,7 @@ export async function resetFixture(
       : o.outcome === expected[seq] && succeeded(o);
     if (landed) seq++;
     else failure = `failed ${step}`;
+    if (failure || seq === requests.length) finished.signal();
   };
   const host = createServer(async (req, res) => {
     let body = "";
@@ -122,6 +151,31 @@ export async function resetFixture(
       closed_at:
         failure || seq === requests.length ? new Date().toISOString() : null,
     };
+    if (req.url === "/settings/features/password-reset" && "recover" in site) {
+      try {
+        const location = await site.recover.confirm();
+        return res
+          .writeHead(200, {
+            "content-type": "text/html",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+          })
+          .end(
+            `<script>location.replace(${JSON.stringify(location).replaceAll("<", "\\u003c")})</script>`,
+          );
+      } catch {
+        return res.writeHead(409).end();
+      }
+    }
+    if (req.url === "/test/confirmation") {
+      await redeemed.wait(15000).catch(() => undefined);
+      return send({ confirmed: !!times.redemptions });
+    }
+    const event = testEvent(req.url);
+    if (event) {
+      mark(event);
+      return send({ ok: true });
+    }
     switch (req.url) {
       case "/api/v1/agent/runs":
         mark("start");
@@ -169,6 +223,9 @@ export async function resetFixture(
     recover: "recover" in site ? site.recover : undefined,
     initial,
     total: requests.length,
+    waitForRedemption: redeemed.wait,
+    waitForFinish: finished.wait,
+    waitForDenial: denied.wait,
     times,
     status: () => ({
       seq,

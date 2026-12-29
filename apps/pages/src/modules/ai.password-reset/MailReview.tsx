@@ -15,7 +15,7 @@ import {
 } from "@opensesame/app-core/lib/password-reset-mail.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useEffect, useState } from "react";
-import "./mail-action.css";
+import { MailAction } from "./MailAction.js";
 
 // A fragment can request a review, never authorize a read. Resolve the site
 // again against the unlocked vault before and after the provider request.
@@ -156,15 +156,12 @@ export function MailReview({ mailbox, fetchMail }: Props) {
   }
   // Reuse the focused review button across the hash change.
   return [
-    <button
+    <MailAction
+      label={`Check ${mailbox.address} for a reset at ${site}`}
       key={site}
-      className="btn mail-action"
-      type="button"
       disabled={busy}
       onClick={() => void read()}
-    >
-      Check {mailbox.address} for a reset at {site}
-    </button>,
+    />,
     <span key="status" role="status">
       {status}
     </span>,
@@ -181,9 +178,8 @@ function reviewButtons(mailbox: ResetMailbox) {
     sites,
     (site) =>
       site && (
-        <button
-          className="btn mail-action"
-          type="button"
+        <MailAction
+          label={`Review reset for ${site}`}
           key={site}
           onClick={() => {
             const active = activeRun(mailbox, site);
@@ -194,9 +190,7 @@ function reviewButtons(mailbox: ResetMailbox) {
               since: String(Date.parse(active.startedAt)),
             }).toString();
           }}
-        >
-          Review reset for {site}
-        </button>
+        />
       ),
   );
 }
