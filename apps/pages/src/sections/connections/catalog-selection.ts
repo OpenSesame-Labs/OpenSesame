@@ -209,6 +209,8 @@ function canonicalFamilyProvider(
     : provider;
 }
 
+const providerNames = new Intl.Collator("en", { sensitivity: "base" });
+
 /** BYO leads the curated browse list; partner providers stay alphabetical. */
 export function curatedCatalogProviders(
   providers: readonly Provider[],
@@ -248,9 +250,7 @@ export function curatedCatalogProviders(
           : provider;
       })
       .sort((left, right) =>
-        left.displayName.localeCompare(right.displayName, "en", {
-          sensitivity: "base",
-        }),
+        providerNames.compare(left.displayName, right.displayName),
       ),
   );
 }

@@ -234,6 +234,7 @@ type SectionProps = {
   onPropose: Propose;
   /** The first section drawn: its subheader stands for the list in a tutorial. */
   first?: boolean;
+  ready: boolean;
 };
 
 function CapabilitySection({
@@ -241,10 +242,10 @@ function CapabilitySection({
   current,
   onPropose,
   first = false,
+  ready,
 }: SectionProps) {
-  const { plan } = useComposition();
   const ownHead = useGuideTarget<HTMLDivElement>(`feature.${feature.id}`, {
-    ready: featureState(feature, plan).on,
+    ready,
   });
   const listHead = useGuideTarget<HTMLDivElement>("settings.features-list");
   const headRef = useCallback(
@@ -254,11 +255,8 @@ function CapabilitySection({
     },
     [ownHead, listHead, first],
   );
-  const identityApi = useIdentityConfigured();
   const several = feature.capabilities.length > 1;
   const id = `feature-${feature.id}`;
-  // A subheader over nothing is not drawn: no switch on this device (ADR 0158).
-  if (!isSwitchable(feature, plan, featureEnv(identityApi))) return null;
   return (
     <section className="capsection" id={id} aria-labelledby={`${id}-title`}>
       <SectionHead
@@ -311,20 +309,22 @@ export function FeatureSections({
   const { plan } = useComposition();
   const identityApi = useIdentityConfigured();
   const context = featureEnv(identityApi);
-  const features = FEATURES.map((feature) => shown(feature, plan, context));
-  const first = features.find((feature) =>
-    isSwitchable(feature, plan, context),
-  )?.id;
+  // Share the settings and plan subscriptions across the whole list. A
+  // feature with no switch on this device needs no guide targets (ADR 0158).
+  const features = FEATURES.map((feature) =>
+    shown(feature, plan, context),
+  ).filter((feature) => isSwitchable(feature, plan, context));
   return (
     <div className="capsections" id="settings-features">
       <GuestSection />
-      {features.map((feature) => (
+      {features.map((feature, index) => (
         <CapabilitySection
           key={feature.id}
           feature={feature}
           current={current}
           onPropose={onPropose}
-          first={feature.id === first}
+          first={index === 0}
+          ready={featureState(feature, plan).on}
         />
       ))}
     </div>
