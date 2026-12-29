@@ -192,7 +192,7 @@ function bindOracleOwner(lifetime: AbortController) {
 function oracleFetch(
   ca: Uint8Array,
   port: number,
-  contract: PrimaryContract,
+  origin: string,
   signal: AbortSignal,
 ) {
   const fetcher = tlsFetch(ca);
@@ -202,7 +202,7 @@ function oracleFetch(
       signal: AbortSignal.any([source.signal, signal]),
     });
     signal.throwIfAborted();
-    if (new URL(request.url).origin !== contract.origin)
+    if (new URL(request.url).origin !== origin)
       throw new Error("Unexpected provider origin");
     const response = await fetcher(
       new URL(
@@ -218,9 +218,26 @@ function oracleFetch(
 
 /** Independent HTTPS route/auth oracle behind the real captured native transport boundary. */
 export async function primaryOracle(contract: PrimaryContract) {
+  return openNativeOracle(
+    contract.origin,
+    "primary-browser",
+    "primary-native-resource-",
+    (tls) => routeOracle(tls, contract),
+  );
+}
+
+/** Share transport setup and disposal while each provider owns its route assertions. */
+export async function openNativeOracle<
+  T extends { server: ReturnType<typeof createServer> },
+>(
+  origin: string,
+  hostname: string,
+  certificatePrefix: string,
+  routes: (tls: ReturnType<typeof loopbackCertificate>) => T,
+) {
   const storage = await runtimeFixture();
-  const tls = loopbackCertificate("primary-native-resource-");
-  const oracle = routeOracle(tls, contract);
+  const tls = loopbackCertificate(certificatePrefix);
+  const oracle = routes(tls);
   const { server } = oracle;
   await once(server.listen(0, "127.0.0.1"), "listening");
   const address = server.address();
@@ -228,10 +245,10 @@ export async function primaryOracle(contract: PrimaryContract) {
     throw new Error("TLS oracle address missing");
   const lifetime = new AbortController();
   const releaseOwner = bindOracleOwner(lifetime);
-  const fetch = oracleFetch(tls.cert, address.port, contract, lifetime.signal);
+  const fetch = oracleFetch(tls.cert, address.port, origin, lifetime.signal);
   const snapshot: ReturnType<TailscaleBrowserNode["snapshot"]> = {
     status: "connected",
-    hostname: "primary-browser",
+    hostname,
     controlURL: "https://controlplane.tailscale.com",
     authURL: "",
     addresses: ["100.64.0.3"],
@@ -256,13 +273,13 @@ export async function primaryOracle(contract: PrimaryContract) {
   };
   await openBrowserNodeState(
     {
-      hostname: "primary-browser",
+      hostname,
       controlURL: "https://controlplane.tailscale.com",
       nativeHTTP: TailscaleNativeHTTPConfiguration.parse({
         version: 1,
         exitNodeID: "approved-exit",
         trustMode: "public",
-        targets: [{ origin: contract.origin, prefixes: ["203.0.113.0/24"] }],
+        targets: [{ origin, prefixes: ["203.0.113.0/24"] }],
       }),
     },
     vaultStore.getSnapshot().tomb,
