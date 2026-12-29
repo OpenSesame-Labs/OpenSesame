@@ -1,6 +1,4 @@
 /** @vitest-environment jsdom */
-import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
-import { webcrypto } from "node:crypto";
 import {
   ASSEMBLY_KEY,
   ASSEMBLY_TEXT,
@@ -26,70 +24,35 @@ import {
   performSavedAiInference,
 } from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import { ownedSpeechAudio } from "@opensesame/app-core/lib/ai-connections/speech-tls.test-support.js";
-import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
-import {
-  runtimeFixture,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
-const closes: (() => Promise<void>)[] = [];
 type Http = Awaited<ReturnType<typeof assemblyTlsFixture>>;
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-});
 async function route(baseUrl: string, model: string) {
-  const http = await assemblyTlsFixture({ baseUrl, model });
-  closes.push(http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
-  return http;
+  return ui.bindFixture(await assemblyTlsFixture({ baseUrl, model }));
 }
 async function setup(
   providerId = "assemblyai",
   model = "universal-3-5-pro",
   baseUrl = "https://api.assemblyai.com/v2",
 ) {
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  closes.push(vault.close);
+  const vault = await ui.openSpeechVault();
   const timer = globalThis.setTimeout;
   vi.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms, ...args) =>
     timer(fn, ms === 3000 ? 1 : ms, ...args),
   );
   const http = await route(baseUrl, model);
-  const user = userEvent.setup();
-  const mounted = ui.draw(providerId);
-  if (providerId === "byo-ai")
-    await user.selectOptions(
-      screen.getByLabelText("API family"),
-      "assemblyai_transcript",
-    );
-  if (providerId === "assemblyai")
-    expect(screen.getByLabelText("Model ID")).toHaveProperty(
-      "value",
-      "universal-3-5-pro",
-    );
-  ui.field("API base URL", baseUrl);
-  ui.field("Model ID", model);
-  ui.field("API key", ASSEMBLY_KEY);
-  return {
-    providerId,
-    model,
+  const form = await ui.providerForm(providerId, {
+    family: "assemblyai_transcript",
     baseUrl,
-    vault,
-    http,
-    user,
-    mounted,
-    routes: [http],
-  };
+    model,
+    token: ASSEMBLY_KEY,
+    defaultModel: "universal-3-5-pro",
+  });
+  return { providerId, model, baseUrl, vault, http, ...form, routes: [http] };
 }
 type Fixture = Awaited<ReturnType<typeof setup>>;
 /** A1 oracle owns one job. New same-target routes bind only between completed workflows. */
@@ -97,20 +60,8 @@ async function next(f: Fixture) {
   f.http = await route(f.baseUrl, f.model);
   f.routes.push(f.http);
 }
-async function sample(f: Fixture, label = "Verification audio") {
-  await f.user.upload(screen.getByLabelText(label), ui.audioFile());
-  await waitFor(() =>
-    expect(
-      ui.button(
-        label === "Verification audio"
-          ? "Test AI connection"
-          : "Transcribe audio",
-      ),
-    ).toHaveProperty("disabled", false),
-  );
-}
 async function save(f: Fixture) {
-  await sample(f);
+  await ui.sample(f);
   await f.user.click(ui.button("Save AI connection"));
   await screen.findByLabelText(
     "AI connection verified and saved in this vault",
@@ -142,7 +93,7 @@ it.each([
     const ambient = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("No ambient fallback"));
-    await sample(f);
+    await ui.sample(f);
     await f.user.click(ui.button("Test AI connection"));
     await screen.findByLabelText("Model inference verified");
     expect(readDeviceRows()).toEqual([]);
@@ -175,7 +126,7 @@ it.each([
       apiKey: "",
     });
     expect(screen.queryByLabelText("Stream response")).toBeNull();
-    await sample(f, "Audio to transcribe");
+    await ui.sample(f, "Audio to transcribe");
     await f.user.click(ui.button("Transcribe audio"));
     await waitFor(() =>
       expect(screen.getByLabelText("Transcript").textContent).toBe(
@@ -221,7 +172,7 @@ it.each(["Test AI connection", "Save AI connection", "Transcribe audio"])(
       await next(f);
     }
     f.http.state.hold = "poll";
-    await sample(f, id ? "Audio to transcribe" : "Verification audio");
+    await ui.sample(f, id ? "Audio to transcribe" : "Verification audio");
     await f.user.click(ui.button(label));
     await f.http.held;
     await f.user.click(ui.button("Cancel transcription"));
@@ -256,7 +207,7 @@ it.each(["unauthorized", "malformed", "echo", "delete-failed"])(
           ? "delete"
           : "poll";
     f.http.state.mode = mode === "delete-failed" ? "forbidden" : mode;
-    await sample(f);
+    await ui.sample(f);
     await f.user.click(ui.button("Save AI connection"));
     await screen.findByLabelText(
       /refused the credential|invalid or unsafe|unreadable JSON|removal was not confirmed/,
@@ -324,7 +275,7 @@ it.each(["API base URL", "Model ID"])(
   async (label) => {
     const f = await setup();
     await save(f);
-    await sample(f);
+    await ui.sample(f);
     ui.field(
       label,
       label === "Model ID" ? "universal-2" : "https://other.example/speech",
