@@ -14,11 +14,13 @@ import {
   sanitize,
   withKnownNames,
 } from "./projects-state.js";
+import { StoreWriteQueue } from "./vault/store-write-queue.js";
 import {
   TOMBS_REGISTRY_KEY,
   VfsError,
   listTombs,
   readFile,
+  requireTombCheck,
   tombUnlocked,
   writeFile,
 } from "./vfs.js";
@@ -33,8 +35,56 @@ export class ProjectSession {
   #cached: ProjectsState | null = null;
   #activeTomb: string | null = null;
   #generation = 0;
+  #temporaryName = "";
+  readonly #updates = new StoreWriteQueue();
   #changed: () => void;
   #legacy: (ids: readonly string[]) => Promise<string[]>;
+
+  localName(tomb: string, owner: string): string {
+    if (isGuestVaultId(tomb) || tomb === "guest-scratch")
+      return this.#temporaryName;
+    return this.#activeTomb === tomb
+      ? (this.#cached?.aliases?.find((alias) => alias.owner === owner)?.name ??
+          "")
+      : "";
+  }
+
+  async setLocalName(tomb: string, owner: string, name: string): Promise<void> {
+    if (isGuestVaultId(tomb) || tomb === "guest-scratch") {
+      this.#temporaryName = name;
+      this.#changed();
+      return;
+    }
+    if (!tombUnlocked(tomb) || this.#activeTomb !== tomb)
+      throw new Error("Reopen this vault before renaming it.");
+    // Pin the unlock and caller before waiting, then read the latest aliases.
+    const unlocked = requireTombCheck(tomb);
+    return this.#updates.enqueue(async () => {
+      unlocked();
+      const generation = this.#generation;
+      const check = () => {
+        unlocked();
+        if (generation !== this.#generation || tomb !== this.#activeTomb)
+          throw new Error("The vault changed. Try renaming it again.");
+      };
+      check();
+      const state = this.state();
+      const aliases = (state.aliases ?? []).filter(
+        (alias) => alias.owner !== owner,
+      );
+      if (name) aliases.push({ owner, name });
+      const next = { ...state, aliases };
+      await writeFile(
+        tomb,
+        PROJECTS_CONFIG_PATH,
+        new TextEncoder().encode(JSON.stringify(next)),
+        check,
+      );
+      check();
+      this.#cached = next;
+      this.#changed();
+    });
+  }
 
   constructor(
     changed: () => void,
@@ -81,6 +131,7 @@ export class ProjectSession {
   }
 
   reset(): void {
+    this.#temporaryName = "";
     this.#generation++;
     this.#cached = this.boot();
     this.#activeTomb = null;
@@ -113,7 +164,7 @@ export class ProjectSession {
       if (error instanceof VfsError && error.code === "locked") throw error;
       this.#cached = this.boot();
       if (this.unsealedNames.has(tomb) && tombUnlocked(tomb))
-        return this.write(this.#cached);
+        return this.#persist(this.#cached);
       return this.#changed();
     }
     const ids = sealed.projects.map((project) => project.id);
@@ -159,7 +210,27 @@ export class ProjectSession {
     this.#cached = state;
   }
 
+  // Registration and deletion await device I/O before submitting a project
+  // list. Their snapshot can predate an accepted rename (including a reset).
+  // Only a user rename can supply aliases. A new tomb starts with none.
   async write(next: ProjectsState): Promise<void> {
+    const tomb = this.#activeTomb;
+    const unlocked = tomb && tombUnlocked(tomb) ? requireTombCheck(tomb) : null;
+    return this.#updates.enqueue(async () => {
+      unlocked?.();
+      if (tomb !== this.#activeTomb) throw new Error("The open vault changed.");
+      const view: ProjectsState = {
+        v: 1,
+        projects: next.projects,
+        activeId: next.activeId,
+      };
+      const aliases = this.#cached?.aliases;
+      if (tomb && aliases) view.aliases = aliases;
+      await this.#persist(view);
+    });
+  }
+
+  async #persist(next: ProjectsState): Promise<void> {
     const generation = ++this.#generation;
     const tomb = this.#activeTomb;
     const boot: BootRecord = { v: 1, activeId: next.activeId };
@@ -190,6 +261,6 @@ export class ProjectSession {
     if (generation !== this.#generation) return;
     this.#activeTomb = tomb;
     const merged = withKnownNames(this.boot(), previous);
-    await this.write({ ...merged, activeId: readBootActiveId() });
+    await this.#persist({ ...merged, activeId: readBootActiveId() });
   }
 }

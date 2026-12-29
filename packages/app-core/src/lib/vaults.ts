@@ -20,12 +20,19 @@
 
 import { formatOrgVaultRef } from "@opensesame/os-domain";
 import { deadmanBootKeys } from "./deadman/keys.js";
+import { subscribeFederationSession } from "./federation-session-events.js";
 import { guestsAllowed, subscribeGuestAccess } from "./guest-access.js";
 import { isGuestVaultId, newGuestVaultId } from "./guest-vault-id.js";
+import { subscribeIdentitySession } from "./identity.js";
 import { kvHydrate } from "./kv.js";
 import { readLastVaultId, writeLastVaultId } from "./last-vault.js";
+import { localVaultName } from "./vaults-local-name.js";
 
-export { guestVaultLabel } from "./local-guest.js";
+export {
+  guestVaultLabel,
+  localVaultName,
+  renameVaultForMe,
+} from "./vaults-local-name.js";
 
 import {
   PERSONAL_PROJECT_ID,
@@ -82,13 +89,14 @@ function describeVault(project: PagesProject): DeviceVault {
     (snapshot.decoy
       ? project.id === activeProject().id
       : snapshot.tomb === project.id && !snapshot.guest);
-  const named = project.name !== project.id;
+  const alias = open ? localVaultName(project.id) : "";
+  const named = project.name !== project.id || Boolean(alias);
   const address = publishedAddressOf(header);
   const spelled = address ? formatOrgVaultRef(address) : null;
   return {
     id: project.id,
     kind: project.id === PERSONAL_PROJECT_ID ? "personal" : "project",
-    label: spelled && !named ? spelled : vaultLabel(project),
+    label: alias || (spelled && !named ? spelled : vaultLabel(project)),
     named,
     sealedAt: header?.createdAt ?? null,
     state: open ? "open" : header ? "locked" : "empty",
@@ -151,10 +159,14 @@ export function subscribeDeviceVaults(listener: () => void): () => void {
   const unsubscribeProjects = subscribeProjects(bump);
   const unsubscribeStore = vaultStore.subscribe(bump);
   const unsubscribeGuestAccess = subscribeGuestAccess(bump);
+  const stopIdentity = subscribeIdentitySession(bump);
+  const stopFederation = subscribeFederationSession(bump);
   return () => {
     unsubscribeProjects();
     unsubscribeStore();
     unsubscribeGuestAccess();
+    stopIdentity();
+    stopFederation();
   };
 }
 

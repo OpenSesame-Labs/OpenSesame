@@ -99,12 +99,12 @@ describe("vaultLabel — honest before unlock", () => {
       }),
     ).toBe("project · f4a2");
     expect(vaultLabel({ id: "prj_named", name: "Work" })).toBe("Work");
-    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("guest");
+    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("session");
   });
 
-  it("uses the guest-N slug once a guest session exists", () => {
+  it("keeps the account slug out of the guest vault label", () => {
     mintGuestSessionPerson();
-    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("guest-1");
+    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("session");
   });
 });
 
@@ -290,7 +290,7 @@ describe("a duress decoy in the list", () => {
   it("leaves an ordinary guest as the guest row", async () => {
     await vaultStore.createGuest();
     expect(vaultStore.getSnapshot().decoy).toBe(false);
-    expect(openVaultLabel()).toMatch(/^guest(?:-[1-9]\d*)?$/);
+    expect(openVaultLabel()).toBe("session");
     vaultStore.lock();
   });
 });
@@ -318,7 +318,7 @@ describe("switchVault", () => {
       tomb: id,
       status: "unlocked",
     });
-    expect(openVaultLabel()).toMatch(/^guest(?:-[1-9]\d*)?$/);
+    expect(openVaultLabel()).toBe("session");
   });
 
   it("the guest road locks the open vault and lands on guest Unlock", async () => {

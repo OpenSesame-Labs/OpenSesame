@@ -27,6 +27,8 @@ export type PagesProject = {
 export type ProjectsState = {
   v: 1;
   projects: PagesProject[];
+  /** Private to this sealed device view. Never copied into a new tomb. */
+  aliases?: { owner: string; name: string }[];
   activeId: string;
 };
 
@@ -76,6 +78,18 @@ export function sanitize(raw: BoundaryValue): ProjectsState {
       ? candidate.activeId
       : PERSONAL_PROJECT_ID,
   };
+  if (Array.isArray(candidate.aliases)) {
+    state.aliases = [];
+    for (const alias of candidate.aliases) {
+      if (
+        isJsonObject(alias) &&
+        isString(alias.owner) &&
+        isString(alias.name)
+      ) {
+        state.aliases.push({ owner: alias.owner, name: alias.name });
+      }
+    }
+  }
   if (!state.projects.some((project) => project.id === state.activeId)) {
     state.activeId = PERSONAL_PROJECT_ID;
   }
@@ -118,7 +132,9 @@ export function onDeviceView(
     { ...boot, projects: boot.projects.filter((p) => !known.has(p.id)) },
     sealed,
   );
-  return { ...boot, projects: [...kept, ...rest.projects] };
+  const view = { ...boot, projects: [...kept, ...rest.projects] };
+  if (sealed.aliases) view.aliases = sealed.aliases;
+  return view;
 }
 
 /**
