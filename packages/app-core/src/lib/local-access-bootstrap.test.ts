@@ -3,6 +3,7 @@
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "../test-host.js";
+import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { recordAccessAuditEvent } from "./local-access-audit.js";
 import { ensureDefaultAccess } from "./local-access-bootstrap.js";
 import { readLocalApplications } from "./local-applications.js";
@@ -39,23 +40,9 @@ let tomb: string;
 beforeEach(async () => {
   tomb = `access-bootstrap-${crypto.randomUUID()}`;
   unlockTomb(tomb, (await mintVaultKey()).vaultKey);
-  const queues = new Map<string, Promise<void>>();
   vi.stubGlobal("navigator", {
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0",
-    locks: {
-      // Per-name queues, as Web Locks holds distinct names concurrently.
-      request: <T>(name: string, run: () => Promise<T>) => {
-        const result = (queues.get(name) ?? Promise.resolve()).then(run);
-        queues.set(
-          name,
-          result.then(
-            () => undefined,
-            () => undefined,
-          ),
-        );
-        return result;
-      },
-    },
+    locks: webLocksDouble(),
   });
   vi.stubGlobal("location", {
     origin: "http://localhost:5180",
