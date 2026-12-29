@@ -275,8 +275,7 @@ jobs:
           node --test spec/auth-verification/native-oidc-evidence-counterexample.test.mjs
           node --test spec/auth-verification/webauthn-model-fault.test.mjs
           node --test spec/auth-verification/device-model-fault.test.mjs
-          node --test spec/auth-verification/agent-registration-model-fault.test.mjs
-          node --test spec/auth-verification/claim-lifecycle-model-fault.test.mjs
+          node --test spec/auth-verification/registration-flows-model-fault.test.mjs
           node --test spec/auth-verification/saml-replay-model-fault.test.mjs
           node --test spec/auth-verification/passkey-race-model-fault.test.mjs
           node --test spec/auth-verification/issuer-trust-model-fault.test.mjs
