@@ -5,19 +5,32 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -104,7 +117,7 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun ProvisioningState(state: ProvisioningModel.State) {
         Column(Modifier.padding(24.dp)) {
             Text("OpenSesame wallet", style = MaterialTheme.typography.headlineSmall)
@@ -123,20 +136,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun Authorization(challenges: List<AuthorizationChallenge>) {
         val oauth = challenges.filterIsInstance<AuthorizationChallenge.OAuth>().firstOrNull()
         val secret = challenges.filterIsInstance<AuthorizationChallenge.SecretText>().firstOrNull()
         if (oauth != null) {
-            Button(onClick = {
+            AuthorizationAction("Continue with issuer", R.drawable.open_external) {
                 browserChallenge = oauth
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(oauth.url)))
-            }) { Text("Continue with issuer") }
+            }
         }
         if (secret != null) {
             var value by remember(secret.id) { mutableStateOf("") }
             OutlinedTextField(value, { value = it }, label = { Text("Code from the issuer") })
-            Button(
+            AuthorizationAction(
+                label = "Confirm code",
+                icon = R.drawable.check,
                 enabled = value.isNotEmpty(),
                 onClick = {
                     val response = AuthorizationResponse.SecretText(secret.id, value)
@@ -145,7 +160,33 @@ class MainActivity : FragmentActivity() {
                         WalletRuntime.provisioningModel.provideAuthorizationResponse(response)
                     }
                 },
-            ) { Text("Confirm code") }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthorizationAction(
+    label: String,
+    icon: Int,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).clearAndSetSemantics {})
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+            tooltip = { PlainTooltip { Text(label) } },
+            state = rememberTooltipState(),
+        ) {
+            FilledIconButton(
+                onClick = onClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(4.dp),
+            ) {
+                Icon(painterResource(icon), contentDescription = label)
+            }
         }
     }
 }
