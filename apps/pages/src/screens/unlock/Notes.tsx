@@ -1,4 +1,5 @@
 import { ActionKey } from "../../components/ActionKey.js";
+import { IconExternal, IconVault } from "../../components/Icons.js";
 /** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
@@ -91,10 +92,12 @@ export function GoToMyVault({ said }: { said: string | null | undefined }) {
   return said === VAULT_ELSEWHERE ? (
     <button
       type="button"
-      className="unlock__switch"
+      className="icon-btn"
       onClick={() => goToMyVaultDependencies.reload()}
+      aria-label="Go to my vault"
+      title="Go to my vault"
     >
-      Go to my vault
+      <IconVault size={17} />
     </button>
   ) : null;
 }
@@ -226,10 +229,12 @@ export function PasskeyHostNote({ host }: { host: Host }) {
                 repairing its environment through a raw anchor. */}
             <button
               type="button"
-              className="unlock__switch"
+              className="icon-btn"
               onClick={() => window.location.assign(host.fixUrl ?? "")}
+              aria-label="Open the correct address"
+              title="Open the correct address"
             >
-              Open the correct address
+              <IconExternal size={17} />
             </button>
           </>
         ) : (

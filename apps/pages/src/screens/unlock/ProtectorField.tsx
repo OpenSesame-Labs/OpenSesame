@@ -53,6 +53,11 @@ export function ProtectorField({
               ? `Hide ${label.toLowerCase()}`
               : `Show ${label.toLowerCase()}`
           }
+          title={
+            reveal
+              ? `Hide ${label.toLowerCase()}`
+              : `Show ${label.toLowerCase()}`
+          }
         >
           {reveal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
         </button>

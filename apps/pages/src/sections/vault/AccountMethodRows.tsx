@@ -161,11 +161,7 @@ export function TokenRows({
           value={method.token}
           ports={ports}
         />
-      ) : (
-        <FieldRow label={title}>
-          <span className="frow__value frow__value--muted">Not set</span>
-        </FieldRow>
-      )}
+      ) : null}
       {method.expiresAt ? (
         <FieldRow label="Expires">
           <span className="frow__value">{method.expiresAt}</span>

@@ -1,13 +1,7 @@
 import { type VaultItem, itemTypeId, typeLabel } from "@opensesame/vault-core";
 import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import {
-  ConcealedValue,
-  CopyButton,
-  FieldRow,
-  RevealButton,
-  useCopyFeedback,
-} from "../../components/FieldRow.js";
+import { useCopyFeedback } from "../../components/FieldRow.js";
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
@@ -15,6 +9,7 @@ import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultList } from "../../lib/vault-list-path.js";
 import { DeviceReset } from "./DeviceReset.js";
 import { ItemAccess } from "./ItemAccess.js";
+import { ItemExtras } from "./ItemExtras.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
@@ -69,7 +64,7 @@ export function ItemDetail() {
   const { listPath, backLabel } = useVaultList(location.search);
   const { items, folders, guest } = useVault();
   const store = useVaultStore();
-  const tomb = store.activeTomb?.() ?? "";
+  const tomb = activeTomb(store);
   const { marks: sharedItems, state } = useItemSharing(tomb, items);
   const copying = useCopyFeedback();
   const { offer } = useContext(VaultTipContext);
@@ -157,69 +152,6 @@ export function ItemDetail() {
   );
 }
 
-function ItemExtras({
-  item,
-  revealed,
-  toggle,
-  copying,
-}: {
-  item: VaultItem;
-  revealed: ReadonlySet<string>;
-  toggle: (key: string) => void;
-  copying: ReturnType<typeof useCopyFeedback>;
-}) {
-  const { copied, failed, copy } = copying;
-  return (
-    <>
-      {item.fields.length > 0 ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Custom fields</h2>
-          {item.fields.map((field) => (
-            <FieldRow
-              key={field.id}
-              label={field.name || "Field"}
-              actions={
-                <>
-                  {field.hidden ? (
-                    <RevealButton
-                      revealed={revealed.has(field.id)}
-                      label={field.name}
-                      onToggle={() => toggle(field.id)}
-                    />
-                  ) : null}
-                  <CopyButton
-                    value={field.value}
-                    label={field.name}
-                    fieldKey={field.id}
-                    copied={copied}
-                    failed={failed}
-                    onCopy={copy}
-                  />
-                </>
-              }
-            >
-              {field.hidden ? (
-                <ConcealedValue
-                  value={field.value}
-                  label={field.name}
-                  revealed={revealed.has(field.id)}
-                />
-              ) : (
-                <span className="frow__value">{field.value}</span>
-              )}
-            </FieldRow>
-          ))}
-        </section>
-      ) : null}
-
-      {item.notes && item.kind !== "note" ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Notes</h2>
-          <div className="frow">
-            <p className="frow__notes">{item.notes}</p>
-          </div>
-        </section>
-      ) : null}
-    </>
-  );
+function activeTomb(store: ReturnType<typeof useVaultStore>) {
+  return store.activeTomb?.() ?? "";
 }
