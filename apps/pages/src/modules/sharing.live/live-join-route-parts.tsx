@@ -17,7 +17,7 @@ import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { ActionKey } from "../../components/ActionKey.js";
 import { FormCommit } from "../../components/FormCommit.js";
-import { IconArrowRight, IconInfo } from "../../components/Icons.js";
+import { IconArrowRight, IconInfo, IconVault } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { firstControl } from "../../lib/focus.js";
 import { useVault } from "../../lib/vault/hooks.js";
@@ -217,8 +217,13 @@ export function LiveJoinSession() {
           <span className="vault-row__meta">{detail}</span>
         ) : null}
         {opened.status.at === "joined" && vault.status === "unlocked" ? (
-          <Link className="btn btn--sm" to="/vault">
-            Open my vault
+          <Link
+            className="icon-btn"
+            to="/vault"
+            aria-label="Open my vault"
+            title="Open my vault"
+          >
+            <IconVault size={17} />
           </Link>
         ) : null}
       </div>
