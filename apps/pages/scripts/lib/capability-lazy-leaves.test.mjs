@@ -8,164 +8,96 @@ import {
   secretBackendSdkChunk,
 } from "./capability-lazy-leaves.mjs";
 
-function expectLeaf(file, entry, chunk) {
-  assert.equal(lazyLeafChunk(file, entry), chunk);
-  assert.equal(lazyLeafChunk(file.replaceAll("/", "\\"), entry), chunk);
+const lib = "/workspace/packages/app-core/src/lib";
+const modules = "/workspace/apps/pages/src/modules";
+const optional = (capability) => ({ classification: "optional", capability });
+const shared = { classification: "shared", capability: null };
+const shell = { classification: "core", capability: "shell.navigation" };
+const nativeOwner = optional("connectors.external");
+const live = optional("sharing.live");
+const localIam = optional("identity.local-iam");
+
+function expectLeaf(file, entry, chunk, ...excluded) {
+  for (const path of [file, file.replaceAll("/", "\\")])
+    assert.equal(lazyLeafChunk(path, entry), chunk, path);
+  for (const owner of excluded)
+    assert.equal(lazyLeafChunk(file, owner), undefined, file);
 }
+
+function ownerOf(file, rules, repoRoot, capability) {
+  const entry = classifyModule(file, rules, { repoRoot });
+  assert.equal(entry.classification, "optional");
+  assert.equal(entry.capability, capability);
+  return entry;
+}
+
 test("keeps the NATS signer with its carrier instead of connector metadata", () => {
   const file = "/repo/node_modules/tweetnacl/nacl-fast.js";
-  const owner = classifyModule(file, PACKAGE_RULES, { repoRoot: "/repo" });
-  assert.equal(owner.classification, "optional");
-  assert.equal(owner.capability, "sharing.live");
-  expectLeaf(file, owner, "live-nats");
+  const entry = ownerOf(file, PACKAGE_RULES, "/repo", "sharing.live");
+  expectLeaf(file, entry, "live-nats", shared, nativeOwner);
   assert.equal(
-    lazyLeafChunk(file, { classification: "shared", capability: null }),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk(file, {
-      classification: "optional",
-      capability: "connectors.external",
-    }),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk("/repo/node_modules/tweetnacl-extra/index.js", owner),
+    lazyLeafChunk("/repo/node_modules/tweetnacl-extra/index.js", entry),
     undefined,
   );
 });
+
 test("pins the optional Tailnet pairing leaf without changing ownership of other modules", () => {
-  const file =
-    "/workspace/packages/app-core/src/lib/tailnet-sync/plugin-pairing.ts";
-  const entry = {
-    classification: "optional",
-    capability: "networking.tailnet",
-  };
-  expectLeaf(file, entry, "tailnet-plugin-pairing");
-  assert.equal(
-    lazyLeafChunk(file, { classification: "shared", capability: null }),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk(file, {
-      classification: "optional",
-      capability: "connectors.external",
-    }),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/tailnet-sync/plugin-daemon.ts",
-      entry,
-    ),
-    undefined,
-  );
+  const entry = optional("networking.tailnet");
+  const folder = `${lib}/tailnet-sync`;
+  const pairing = `${folder}/plugin-pairing.ts`;
+  expectLeaf(pairing, entry, "tailnet-plugin-pairing", shared, nativeOwner);
+  assert.equal(lazyLeafChunk(`${folder}/plugin-daemon.ts`, entry), undefined);
 });
+
 test("pins the relay client to its capability's chunk and nothing else under vault-relay", () => {
-  const entry = { classification: "optional", capability: "sharing.relay" };
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/vault-relay/client.ts",
-      entry,
-    ),
-    "cap-sharing.relay",
-  );
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/vault-relay/client.ts",
-      {
-        classification: "shared",
-        capability: null,
-      },
-    ),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/vault-relay/other.ts",
-      entry,
-    ),
-    undefined,
-  );
+  const entry = optional("sharing.relay");
+  const client = `${lib}/vault-relay/client.ts`;
+  expectLeaf(client, entry, "cap-sharing.relay", shared);
+  assert.equal(lazyLeafChunk(`${lib}/vault-relay/other.ts`, entry), undefined);
 });
+
 test("pins the claim different-link control on identity.ceremonies", () => {
-  const file =
-    "/workspace/apps/pages/src/modules/identity.ceremonies/ClaimDifferentLink.tsx";
-  const entry = {
-    classification: "optional",
-    capability: "identity.ceremonies",
-  };
-  assert.equal(lazyLeafChunk(file, entry), "cap-identity.claim-different-link");
+  const file = `${modules}/identity.ceremonies/ClaimDifferentLink.tsx`;
+  expectLeaf(
+    file,
+    optional("identity.ceremonies"),
+    "cap-identity.claim-different-link",
+  );
 });
+
 test("pins CLI app-integration crypto leaves on identity.local-iam", () => {
-  const entry = {
-    classification: "optional",
-    capability: "identity.local-iam",
-  };
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/cli-app-integration/device-crypto.ts",
-      entry,
-    ),
-    "cli-app-integration-crypto",
-  );
-  assert.equal(
-    lazyLeafChunk(
-      "/workspace/packages/app-core/src/lib/cli-app-integration/device-crypto.ts",
-      { classification: "core", capability: "shell.navigation" },
-    ),
-    "cli-app-integration-crypto",
-  );
+  const file = `${lib}/cli-app-integration/device-crypto.ts`;
+  for (const entry of [localIam, shell])
+    expectLeaf(file, entry, "cli-app-integration-crypto");
 });
+
 test("keeps local IAM rail and authorize screens outside the runtime initializer", () => {
-  const entry = {
-    classification: "optional",
-    capability: "identity.local-iam",
-  };
+  const folder = `${modules}/identity.local-iam`;
   for (const [file, chunk] of [
-    [
-      "/workspace/apps/pages/src/modules/identity.local-iam/IdentityRailTree.tsx",
-      "identity-local-iam-rail",
-    ],
-    [
-      "/workspace/apps/pages/src/modules/identity.local-iam/lazy-routes.tsx",
-      "identity-local-iam-authorize-route",
-    ],
-    [
-      "/workspace/apps/pages/src/modules/identity.local-iam/AuthorizeConsentScreen.tsx",
-      "identity-local-iam-authorize-consent",
-    ],
-  ]) {
-    assert.equal(lazyLeafChunk(file, entry), chunk);
-  }
+    ["IdentityRailTree", "rail"],
+    ["lazy-routes", "authorize-route"],
+    ["AuthorizeConsentScreen", "authorize-consent"],
+  ])
+    expectLeaf(
+      `${folder}/${file}.tsx`,
+      localIam,
+      `identity-local-iam-${chunk}`,
+    );
 });
+
 test("keeps the activation-awaited security checks panel outside its runtime chunk", () => {
-  const cases = [
-    [
-      "/workspace/packages/app-core/src/lib/vault/security-checks.ts",
-      { classification: "shared", capability: null },
-    ],
-    [
-      "/workspace/apps/pages/src/modules/vault.security-checks/SecurityChecksPanel.tsx",
-      {
-        classification: "optional",
-        capability: "vault.security-checks",
-      },
-    ],
-    [
-      "/workspace/apps/pages/src/modules/vault.security-checks/SecurityChecksPanelBody.tsx",
-      {
-        classification: "optional",
-        capability: "vault.security-checks",
-      },
-    ],
-  ];
-  for (const [file, entry] of cases) {
-    expectLeaf(file, entry, "vault-security-checks-panel");
-  }
+  const chunk = "vault-security-checks-panel";
+  expectLeaf(`${lib}/vault/security-checks.ts`, shared, chunk);
+  for (const file of ["SecurityChecksPanel", "SecurityChecksPanelBody"])
+    expectLeaf(
+      `${modules}/vault.security-checks/${file}.tsx`,
+      optional("vault.security-checks"),
+      chunk,
+    );
 });
+
 test("keeps password-reset mailbox leaves within their matching optional capability", () => {
-  const entry = { classification: "optional", capability: "ai.password-reset" };
+  const entry = optional("ai.password-reset");
   for (const name of [
     "handled",
     "jmap",
@@ -175,68 +107,34 @@ test("keeps password-reset mailbox leaves within their matching optional capabil
     "mailbox-connection",
     "mailbox-store",
   ]) {
-    const path = `/workspace/packages/app-core/src/lib/password-reset/${name}.ts`;
-    expectLeaf(path, entry, "cap-ai.password-reset");
-    assert.equal(
-      lazyLeafChunk(path, { classification: "shared", capability: null }),
-      undefined,
-    );
-    assert.equal(
-      lazyLeafChunk(path, {
-        classification: "optional",
-        capability: "connectors.external",
-      }),
-      undefined,
-    );
+    const path = `${lib}/password-reset/${name}.ts`;
+    expectLeaf(path, entry, "cap-ai.password-reset", shared, nativeOwner);
   }
 });
 
 test("keeps connector leaves and authority UI in separate lazy capability chunks", () => {
-  const paths = [
-    [
-      "/packages/app-core/src/lib/ai-connections/types.ts",
-      "connectors.external",
-      "ai-connection-types",
-    ],
-    [
-      "/packages/app-core/src/lib/secret-backends/bitwarden.worker.ts",
-      "connectors.external",
-      "secret-backends",
-    ],
-    [
-      "/node_modules/@1password/save-button/dist/index.js",
-      "connectors.external",
-      "vendor-1password-save",
-    ],
-    [
-      "/src/sections/access/HostedRequestsPanel.tsx",
-      "access.authority",
-      "access-hosted-requests",
-    ],
-    [
-      "/src/modules/access.authority/AccessRailTree.tsx",
-      "access.authority",
-      "access-authority-rail",
-    ],
-  ];
-  for (const [path, capability, chunk] of paths) {
-    assert.equal(
-      lazyLeafChunk(path, { classification: "optional", capability }),
-      chunk,
-    );
-    for (const other of [
-      { classification: "core", capability: "shell.navigation" },
-      { classification: "optional", capability: "sharing.live" },
-    ]) {
-      assert.equal(lazyLeafChunk(path, other), undefined);
-    }
-  }
+  const connector = (path, chunk) =>
+    expectLeaf(path, nativeOwner, chunk, shell, live);
+  const authority = (path, chunk) =>
+    expectLeaf(path, optional("access.authority"), chunk, shell, live);
+  const source = "/packages/app-core/src/lib";
+  connector(`${source}/ai-connections/types.ts`, "ai-connection-types");
+  connector(`${source}/secret-backends/bitwarden.worker.ts`, "secret-backends");
+  connector(
+    "/node_modules/@1password/save-button/dist/index.js",
+    "vendor-1password-save",
+  );
+  authority(
+    "/src/sections/access/HostedRequestsPanel.tsx",
+    "access-hosted-requests",
+  );
+  authority(
+    "/src/modules/access.authority/AccessRailTree.tsx",
+    "access-authority-rail",
+  );
 });
-const nativeOwner = {
-  classification: "optional",
-  capability: "connectors.external",
-};
-const backendPath = "/workspace/packages/app-core/src/lib/secret-backends/";
+
+const backendPath = `${lib}/secret-backends/`;
 const nativeSdkChunk = "secret-backend-onepassword-sdk";
 test.each([
   "onepassword-sdk.ts",
@@ -258,20 +156,20 @@ test.each([
     assert.equal(lazyLeafChunk(id, nativeOwner), nativeSdkChunk);
   }
 });
+function expectOtherLeaf(file, entry) {
+  assert.equal(secretBackendSdkChunk(file, entry), undefined);
+  assert.notEqual(lazyLeafChunk(file, entry), nativeSdkChunk);
+}
+
 test("native SDK isolation requires its optional connector owner", () => {
   const file = `${backendPath}onepassword-sdk.ts`;
   for (const entry of [
     { classification: "core", capability: "connectors.external" },
     { classification: "shared", capability: "connectors.external" },
-    { classification: "optional", capability: "sharing.live" },
-    { classification: "shared", capability: null },
-  ]) {
-    assert.equal(secretBackendSdkChunk(file, entry), undefined);
-    assert.notEqual(
-      lazyLeafChunk(file, entry),
-      "secret-backend-onepassword-sdk",
-    );
-  }
+    live,
+    shared,
+  ])
+    expectOtherLeaf(file, entry);
 });
 test("Connect, common configuration and other SDKs keep the ordinary backend leaf", () => {
   for (const name of [
@@ -294,34 +192,18 @@ test("Connect, common configuration and other SDKs keep the ordinary backend lea
   assert.equal(secretBackendSdkChunk(save, nativeOwner), undefined);
   assert.equal(lazyLeafChunk(save, nativeOwner), "vendor-1password-save");
 });
+const browser = "/workspace/packages/app-core/src/browser";
+const credentials = `${browser}/secret-backend-credentials.ts`;
+const credentialOwner = () =>
+  ownerOf(credentials, LIB_RULES, "/workspace", "connectors.external");
+
 test("the browser credential adapter stays with its actual backend owner", () => {
-  const file =
-    "/workspace/packages/app-core/src/browser/secret-backend-credentials.ts";
-  const entry = classifyModule(file, LIB_RULES, { repoRoot: "/workspace" });
-  assert.equal(entry.classification, "optional");
-  assert.equal(entry.capability, "connectors.external");
-  expectLeaf(file, entry, "secret-backends");
-  assert.equal(
-    lazyLeafChunk(file, { classification: "shared", capability: null }),
-    undefined,
-  );
-  assert.equal(
-    lazyLeafChunk(file, {
-      classification: "optional",
-      capability: "sharing.live",
-    }),
-    undefined,
-  );
-  const neighbor =
-    "/workspace/packages/app-core/src/browser/kdbx-native-dom.ts";
-  assert.equal(
-    lazyLeafChunk(
-      neighbor,
-      classifyModule(neighbor, LIB_RULES, { repoRoot: "/workspace" }),
-    ),
-    undefined,
-  );
+  expectLeaf(credentials, credentialOwner(), "secret-backends", shared, live);
+  const neighbor = `${browser}/kdbx-native-dom.ts`;
+  const owner = classifyModule(neighbor, LIB_RULES, { repoRoot: "/workspace" });
+  assert.equal(lazyLeafChunk(neighbor, owner), undefined);
 });
+
 test("virtual IDs, unrelated packages and query lookalikes cannot claim the native leaf", () => {
   for (const id of [
     `\0${backendPath}onepassword-sdk.ts`,
@@ -331,27 +213,20 @@ test("virtual IDs, unrelated packages and query lookalikes cannot claim the nati
     `${backendPath}onepassword-sdk-loader.tsx`,
     `${backendPath}onepassword-sdk.ts/nested.js`,
     `${backendPath}onepassword.ts?${backendPath}onepassword-sdk.ts`,
-  ]) {
-    assert.equal(secretBackendSdkChunk(id, nativeOwner), undefined);
-    assert.notEqual(
-      lazyLeafChunk(id, nativeOwner),
-      "secret-backend-onepassword-sdk",
-    );
-  }
+  ])
+    expectOtherLeaf(id, nativeOwner);
 });
+const core = { classification: "core", capability: null };
 // Actual owner, not a test-only reclassification of the pure organization model.
 test("keeps the directory sign-in model off the bootstrap without promoting its owner", () => {
   const file = "/workspace/packages/app-core/src/lib/org-signin.ts";
-  const entry = classifyModule(file, LIB_RULES, { repoRoot: "/workspace" });
-  assert.equal(entry.classification, "optional");
-  assert.equal(entry.capability, "enterprise.directory-provisioning");
-  expectLeaf(file, entry, "directory-signin-model");
-  for (const owner of [
-    { classification: "shared", capability: null },
-    { classification: "core", capability: null },
-    { classification: "optional", capability: "connectors.external" },
-  ])
-    assert.equal(lazyLeafChunk(file, owner), undefined);
+  const entry = ownerOf(
+    file,
+    LIB_RULES,
+    "/workspace",
+    "enterprise.directory-provisioning",
+  );
+  expectLeaf(file, entry, "directory-signin-model", shared, core, nativeOwner);
   for (const name of [
     "org-signin.test.ts",
     "org-signin-other.ts",
@@ -365,31 +240,20 @@ test("keeps the directory sign-in model off the bootstrap without promoting its 
 test("keeps the real NKeys signer with NATS without claiming virtual wrappers or connector credentials", () => {
   const root = "/workspace";
   const source = `${root}/node_modules/tweetnacl/nacl-fast.js`;
-  const entry = classifyModule(source, PACKAGE_RULES, { repoRoot: root });
-  assert.equal(entry.classification, "optional");
-  assert.equal(entry.capability, "sharing.live");
-  expectLeaf(source, entry, "live-nats");
+  const entry = ownerOf(source, PACKAGE_RULES, root, "sharing.live");
+  expectLeaf(source, entry, "live-nats", shared, core, nativeOwner);
   const wrapper = `\0${source}?commonjs-module`;
   const wrapperEntry = classifyModule(wrapper, PACKAGE_RULES, {
     repoRoot: root,
   });
   assert.equal(wrapperEntry.rationale, "virtual");
   assert.equal(lazyLeafChunk(wrapper, wrapperEntry), undefined);
-  for (const owner of [
-    { classification: "shared", capability: null },
-    { classification: "core", capability: null },
-    { classification: "optional", capability: "connectors.external" },
-  ])
-    assert.equal(lazyLeafChunk(source, owner), undefined);
-  const credentials = `${root}/packages/app-core/src/browser/secret-backend-credentials.ts`;
-  const credentialOwner = classifyModule(credentials, LIB_RULES, {
-    repoRoot: root,
-  });
-  assert.equal(credentialOwner.classification, "optional");
-  assert.equal(credentialOwner.capability, "connectors.external");
   // The credential adapter keeps its own backend leaf; the NKeys mapping
   // above must not absorb it.
-  assert.equal(lazyLeafChunk(credentials, credentialOwner), "secret-backends");
+  assert.equal(
+    lazyLeafChunk(credentials, credentialOwner()),
+    "secret-backends",
+  );
   assert.equal(
     lazyLeafChunk(source.replace("/tweetnacl/", "/tweetnacl-extra/"), entry),
     undefined,
