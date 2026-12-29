@@ -47,6 +47,10 @@ import {
   FirstVisitInlineOffer,
   type InlineOffer,
 } from "./FirstVisitInlineOffer.js";
+import {
+  freshAccountEditor,
+  freshEditorTouched,
+} from "./fresh-account-editor.js";
 
 export const firstVisitSeams = {
   /**
@@ -131,7 +135,8 @@ export function offerBody(steps: number): string {
   return steps === 1 ? "1 step" : `${steps} steps`;
 }
 
-function offerHost(gateScreen: boolean): HTMLElement | null {
+/** Where the offer is drawn. The GitHub setup waits for its own page's seat. */
+function offerHost(gateScreen: boolean, goal: string): HTMLElement | null {
   if (gateScreen)
     return (
       document.querySelector<HTMLElement>(
@@ -139,10 +144,12 @@ function offerHost(gateScreen: boolean): HTMLElement | null {
       ) ??
       document.querySelector<HTMLElement>('[data-first-visit-offer="gate"]')
     );
-  return (
-    document.querySelector<HTMLElement>(
-      '[data-first-visit-offer]:not([data-first-visit-offer="shell"]):not([data-first-visit-offer="gate"])',
-    ) ?? document.querySelector<HTMLElement>('[data-first-visit-offer="shell"]')
+  const seat = document.querySelector<HTMLElement>(
+    '[data-first-visit-offer]:not([data-first-visit-offer="shell"]):not([data-first-visit-offer="gate"])',
+  );
+  if (seat || goal === "connection.github.setup") return seat;
+  return document.querySelector<HTMLElement>(
+    '[data-first-visit-offer="shell"]',
   );
 }
 
@@ -240,20 +247,10 @@ function useFirstVisitPlacement({
     const speak = () => {
       // The timer can fire before React has committed an updated snapshot.
       if (occupied()) return;
-      // A fast click can open the account before the first tour starts.
-      // Only the navigation-free editor steps may run in that case.
-      const editor =
-        mode === "auto" && route === "/vault/list"
-          ? document.querySelector('form[data-fresh-account="true"]')
-          : null;
+      const editor = freshAccountEditor(mode, route);
       const blocked = () =>
         firstVisitSeams.modalOpen() ||
-        (editor
-          ? !editor.isConnected ||
-            editor.getAttribute("data-fresh-account") !== "true" ||
-            anyDirtyEdit() ||
-            recoveryQuestionOpen()
-          : firstVisitSeams.editing());
+        (editor ? freshEditorTouched(editor) : firstVisitSeams.editing());
       if (blocked()) {
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
@@ -292,12 +289,8 @@ function useFirstVisitPlacement({
         });
         return;
       }
-      const host = offerHost(gateScreen);
-      if (
-        !host ||
-        (goal.id === "connection.github.setup" &&
-          host.dataset.firstVisitOffer === "shell")
-      ) {
+      const host = offerHost(gateScreen, goal.id);
+      if (!host) {
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
       }
