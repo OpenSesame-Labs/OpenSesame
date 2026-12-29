@@ -1188,7 +1188,6 @@
         "packages/app-core/src/lib/vault/protection/browser-rotate-keyless.test.ts",
         "packages/app-core/src/lib/kv.refresh-ephemeral.test.ts",
         "packages/app-core/src/lib/secret-fs/projection.test.ts",
-        "packages/app-core/src/lib/secret-fs/projection-conflicts.test.ts",
         "packages/app-core/src/lib/secret-fs/projection-long-path.test.ts",
         "packages/app-core/src/lib/secret-fs/s3-vfs-race.test.ts",
         "packages/app-core/src/lib/secret-fs/vfs-body-ownership.test.ts",
@@ -5198,24 +5197,14 @@
       "ea22ddd8"
     ],
     "packages/app-core/src/lib/secret-fs/projection.test.ts": [
-      "d4db6e7e",
-      "147e94ae",
-      "be4b3c47",
-      "5cc26e52",
-      "61519c0d",
-      "6f1ad24f",
-      "3caab691",
-      "079aaf4c"
-    ],
-    "packages/app-core/src/lib/secret-fs/projection-conflicts.test.ts": [
-      "32b85bc8",
-      "288345ea",
-      "81ea58f5",
-      "59675492",
-      "597c5eb5",
-      "2e5d9683",
-      "495b1a16",
-      "82f8e1b2"
+      "224171ec",
+      "80eb43a3",
+      "1befcf27",
+      "6e30af0d",
+      "2845e6b3",
+      "a059a819",
+      "493c96a9",
+      "61aa3816"
     ],
     "packages/app-core/src/lib/secret-fs/projection-long-path.test.ts": [
       "5d316611",
