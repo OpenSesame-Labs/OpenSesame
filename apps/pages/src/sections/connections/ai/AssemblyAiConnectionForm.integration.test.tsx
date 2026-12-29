@@ -296,7 +296,7 @@ it.each(["caller", "lock", "route", "credential", "forget"])(
       const item = vaultStore
         .getSnapshot()
         .items.find((row) => row.kind === "credential");
-      if (!item || item.kind !== "credential" || item.method.type !== "token")
+      if (item?.kind !== "credential" || item.method.type !== "token")
         throw new Error("Expected sealed token");
       await vaultStore.saveItem({
         ...item,
