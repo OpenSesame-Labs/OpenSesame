@@ -14,6 +14,7 @@ import {
   sessionTutorialsPaused,
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
+import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import {
   act,
@@ -24,6 +25,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerLegacyShell } from "../../components/legacy-sections.test-support.js";
 import { ToastStack } from "../../components/ToastStack.js";
 import type { SupportController } from "../session.js";
 import { SupportContext } from "../support-context.js";
@@ -77,9 +79,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function settle() {
+function settle(delay = firstVisitSeams.delayMs) {
   act(() => {
-    vi.advanceTimersByTime(firstVisitSeams.delayMs + 5);
+    vi.advanceTimersByTime(delay + 5);
   });
 }
 
@@ -106,11 +108,30 @@ function touring(goal: string): GuideRuntimeSnapshot {
   };
 }
 
+function visitDanger() {
+  const controller = stubSupportController("/settings/danger");
+  mount(controller.support);
+  settle();
+  return controller;
+}
+
+it("waits for a page host before offering GitHub setup", ({
+  onTestFinished,
+}) => {
+  onTestFinished(registerLegacyShell());
+  const detach = mountGuideTarget("connections.github.method", seat);
+  onTestFinished(detach);
+  mount(stubSupportController("/settings/connections/github").support);
+  settle();
+  expect(offered()).toBeNull();
+  seat.dataset.firstVisitOffer = "github";
+  settle(firstVisitSeams.retryMs);
+  expect(offered()).toBeTruthy();
+});
+
 describe("declining a first-visit offer", () => {
   it("declines just this story without sending a notification", () => {
-    const { support, started } = stubSupportController("/settings/danger");
-    mount(support);
-    settle();
+    const { started } = visitDanger();
     fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
     expect(listNotices()).toEqual([]);
     expect(listQueuedTutorials()).toEqual([]);
@@ -133,7 +154,7 @@ describe("declining a first-visit offer", () => {
     const again = stubSupportController("/settings/security");
     mount(again.support);
     settle();
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    expect(offered()).toBeNull();
     expect(again.started).toHaveLength(0);
   });
 
@@ -143,13 +164,13 @@ describe("declining a first-visit offer", () => {
     });
     mount(support);
     settle();
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    expect(offered()).toBeNull();
     act(() => set({ route: "/settings/security" }));
     settle();
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    expect(offered()).toBeNull();
     act(() => set({ guideReserved: false }));
     settle();
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    expect(offered()).toBeNull();
   });
 
   it("pause-all does not supersede a tour this row never asked for", () => {
@@ -161,42 +182,29 @@ describe("declining a first-visit offer", () => {
 
   it("does not supersede an accepted tour when the route changes and the session pauses", () => {
     setGuidanceMode("auto");
-    const { support, set, stops } = stubSupportController("/settings/danger");
-    mount(support);
-    settle();
+    const { set, stops } = visitDanger();
     act(() => set({ guide: touring("settings.danger.review") }));
     const accepted = stops.count;
     act(() => set({ route: "/settings" }));
-    act(() => {
-      setSessionTutorialsPaused(true);
-    });
+    act(() => setSessionTutorialsPaused(true));
     expect(stops.count).toBe(accepted);
   });
 
   it("does not stop a running tour this row did not ask for when the session pauses", () => {
     setGuidanceMode("auto");
-    const { support, set, stops } = stubSupportController("/settings/danger");
-    mount(support);
-    settle();
+    const { set, stops } = visitDanger();
     act(() => set({ guide: touring("vault.lock") }));
     const beforePause = stops.count;
-    act(() => {
-      setSessionTutorialsPaused(true);
-    });
+    act(() => setSessionTutorialsPaused(true));
     expect(stops.count).toBe(beforePause);
   });
 
   it("pause-all still stops an automatic tour that starts after the engine loads", () => {
     setGuidanceMode("auto");
-    const { support, started, set, stops } =
-      stubSupportController("/settings/danger");
-    mount(support);
-    settle();
+    const { started, set, stops } = visitDanger();
     expect(started).toHaveLength(1);
     expect(loadGuidance().tours).toEqual([]);
-    act(() => {
-      setSessionTutorialsPaused(true);
-    });
+    act(() => setSessionTutorialsPaused(true));
     const stopsWhileLoading = stops.count;
     act(() => set({ guide: touring("settings.danger.review") }));
     expect(stops.count).toBeGreaterThan(stopsWhileLoading);
@@ -205,14 +213,10 @@ describe("declining a first-visit offer", () => {
   });
 
   it("clears an offer already on screen when tutorials may not speak", () => {
-    const { support } = stubSupportController("/settings/danger");
-    mount(support);
-    settle();
+    visitDanger();
     expect(within(seat).getByRole("complementary")).toBeTruthy();
-    act(() => {
-      setSessionTutorialsPaused(true);
-    });
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    act(() => setSessionTutorialsPaused(true));
+    expect(offered()).toBeNull();
     act(() => {
       setSessionTutorialsPaused(false);
     });
@@ -221,23 +225,19 @@ describe("declining a first-visit offer", () => {
     act(() => {
       setGuidanceMode("off");
     });
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    expect(offered()).toBeNull();
   });
 
   it("says nothing while this session is paused or guidance is off", () => {
     setSessionTutorialsPaused(true);
     setGuidanceMode("auto");
-    const paused = stubSupportController("/settings/danger");
-    mount(paused.support);
-    settle();
-    expect(within(seat).queryByRole("complementary")).toBeNull();
+    const paused = visitDanger();
+    expect(offered()).toBeNull();
     expect(paused.started).toHaveLength(0);
     cleanup();
     setSessionTutorialsPaused(false);
     setGuidanceMode("off");
-    const off = stubSupportController("/settings/danger");
-    mount(off.support);
-    settle();
+    const off = visitDanger();
     expect(off.started).toHaveLength(0);
     expect(listQueuedTutorials()).toEqual([]);
   });
@@ -251,15 +251,13 @@ const offered = () => within(seat).queryByRole("complementary");
 
 function visit() {
   const { support, started } = stubSupportController("/settings/danger");
-  const mounted = render(
+  render(
     <SupportContext.Provider value={support}>
       <FirstVisitOffer />
     </SupportContext.Provider>,
   );
-  act(() => {
-    vi.advanceTimersByTime(firstVisitSeams.delayMs + 5);
-  });
-  return { started, mounted };
+  settle();
+  return { started };
 }
 
 describe("the first-visit default", () => {
@@ -297,28 +295,26 @@ describe("the first-visit default", () => {
     expect(screenAnsweredThisSession("/vault/list")).toBe(false);
   });
 
-  it("starts at the name if the first account opened before the tour", () => {
+  function openEditor(fresh: boolean) {
     const form = document.createElement("form");
-    form.dataset.freshAccount = "true";
+    form.dataset.freshAccount = String(fresh);
     seat.append(form);
     firstVisitSeams.editing = () => true;
     const { support, started } = stubSupportController("/vault/list");
     mount(support);
     settle();
+    return started;
+  }
+
+  it("starts at the name if the first account opened before the tour", () => {
+    const started = openEditor(true);
     expect(started).toHaveLength(1);
     expect(started[0]?.source).toContain('focus "item.editor.name"');
     expect(started[0]?.source).not.toContain("navigate");
   });
 
   it("leaves an account alone once typing has begun", () => {
-    const form = document.createElement("form");
-    form.dataset.freshAccount = "false";
-    seat.append(form);
-    firstVisitSeams.editing = () => true;
-    const { support, started } = stubSupportController("/vault/list");
-    mount(support);
-    settle();
-    expect(started).toHaveLength(0);
+    expect(openEditor(false)).toHaveLength(0);
   });
 
   it("keeps starting on every new screen when a person chose that", () => {
