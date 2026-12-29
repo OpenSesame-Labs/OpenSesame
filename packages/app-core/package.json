@@ -5,6 +5,7 @@
   "type": "module",
   "description": "The client application core shared by the Pages PWA, the CLIs and Android (ADR 0133) — no React, no DOM shell",
   "exports": {
+    "./scripts/sops-oracle.mjs": "./scripts/sops-oracle/oracle.mjs",
     "./*.js": {
       "types": "./src/*.ts",
       "default": "./src/*.ts"
