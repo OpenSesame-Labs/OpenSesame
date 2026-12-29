@@ -1,9 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { CoupledRecord } from "./cas.js";
+import {
+  applySourceEdit,
+  createDraft,
+  draftMatchesScope,
+  undoDraft,
+} from "./draft.js";
+import { type PrefsPorts, commitPrefsSource } from "./prefs-adapter.js";
+import { commitPrefsCoupled } from "./prefs-coupled.js";
 import {
   parsePrefsSource,
   prefsToYaml,
   validatePrefsDocument,
 } from "./prefs-document.js";
+import { patchYamlTopLevel } from "./yaml-patch.js";
+
+const defaults = {
+  theme: "system" as const,
+  autoLockMinutes: 0,
+  lockOnHide: false,
+  signOutOnLock: false,
+  clipboardClearSeconds: 30,
+};
+const prefs = { ...defaults, prefsRevision: 2 };
 
 describe("prefs document", () => {
   it("accepts a custom idle timeout that is not a select option", () => {
@@ -15,51 +34,170 @@ describe("prefs document", () => {
   });
 
   it("refuses prefsRevision and prototype-like keys", () => {
-    expect(validatePrefsDocument({ theme: "dark", prefsRevision: 99 }).ok).toBe(
-      false,
-    );
-    expect(parsePrefsSource("theme: dark\nprefsRevision: 99\n").ok).toBe(false);
-    expect(
-      validatePrefsDocument({ theme: "dark", legacyIdentityNoticeSeen: true })
-        .ok,
-    ).toBe(false);
-    expect(
-      parsePrefsSource("theme: dark\nlegacyIdentityNoticeSeen: true\n").ok,
-    ).toBe(false);
+    for (const [key, value] of [
+      ["prefsRevision", 99],
+      ["legacyIdentityNoticeSeen", true],
+    ] as const) {
+      expect(
+        validatePrefsDocument({ theme: "dark", [key]: value }).ok,
+        key,
+      ).toBe(false);
+      expect(parsePrefsSource(`theme: dark\n${key}: ${value}\n`).ok, key).toBe(
+        false,
+      );
+    }
   });
 
   it("keeps exact source when serializing then leaving the mapping alone", () => {
-    const yaml = prefsToYaml({
-      theme: "system",
-      autoLockMinutes: 0,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-      prefsRevision: 2,
-    });
+    const yaml = prefsToYaml(prefs);
     const parsed = parsePrefsSource(yaml);
     expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(prefsToYaml(parsed.value)).toBe(yaml);
   });
 
   it("keeps invalid source as the draft text rather than substituting defaults", () => {
-    const invalid = "theme: [";
-    const parsed = parsePrefsSource(invalid);
-    expect(parsed.ok).toBe(false);
-    expect(invalid).toBe("theme: [");
+    const invalid = draft("theme: [");
+    expect(parsePrefsSource(invalid.currentSource).ok).toBe(false);
+    expect(invalid.currentSource).toBe("theme: [");
   });
 
   it("does not treat empty or newer-schema documents as current defaults", () => {
-    const empty = parsePrefsSource("");
-    expect(empty.ok).toBe(false);
-    if (!empty.ok) expect(empty.diagnostics[0]?.code).toBe("empty");
+    expect(parsePrefsSource("")).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "empty" }],
+    });
     const newer = parsePrefsSource(
       "schemaVersion: 99\ntheme: dark\nautoLockMinutes: 0\nlockOnHide: false\nsignOutOnLock: false\nclipboardClearSeconds: 30\n",
     );
-    expect(newer.ok).toBe(false);
-    if (!newer.ok) {
-      expect(
-        newer.diagnostics.some((item) => item.code === "unsupported_version"),
-      ).toBe(true);
+    expect(newer).toMatchObject({
+      ok: false,
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({ code: "unsupported_version" }),
+      ]),
+    });
+  });
+});
+
+function draft(source: string, revisionToken = "1", actorKey = "actor-a") {
+  return createDraft({
+    resourceKey: "client_local:vault:prefs",
+    revisionToken,
+    source,
+    actorKey,
+    scopeKey: "tomb:personal",
+  });
+}
+
+const SOURCE = `# note
+theme: system
+autoLockMinutes: 0
+`;
+
+describe("draft lifecycle", () => {
+  it("preserves comments through a visual field patch and undo", () => {
+    const original = draft(SOURCE);
+    const { currentSource } = original;
+    const patched = patchYamlTopLevel(currentSource, "autoLockMinutes", 7);
+    const edited = applySourceEdit(original, patched, []);
+    expect(edited.currentSource).toContain("# note");
+    expect(edited.currentSource).toContain("autoLockMinutes: 7");
+    const undone = undoDraft(edited);
+    expect(undone.currentSource).toBe(SOURCE);
+  });
+
+  it("refuses to apply a draft into another tomb or resource", () => {
+    const original = draft(SOURCE);
+    const { actorKey, scopeKey, resourceKey } = original;
+    for (const [actor, scope, key] of [
+      [actorKey, "tomb:other", resourceKey],
+      ["actor-b", scopeKey, resourceKey],
+      [actorKey, scopeKey, "client_local:vault:other"],
+    ] as const) {
+      expect(draftMatchesScope(original, actor, scope, key)).toBe(false);
     }
+  });
+});
+
+async function quota(): Promise<never> {
+  throw new Error("quota");
+}
+
+describe("commitPrefsSource", () => {
+  const dark = prefsToYaml({ ...prefs, theme: "dark" });
+  function fixture(revision = "rev-1") {
+    const stored: ReturnType<PrefsPorts["readPrefs"]> = { ...prefs };
+    const write = vi.fn<PrefsPorts["writeSemantic"]>(async (next) => {
+      Object.assign(stored, next);
+    });
+    const save = (source = dark, writeSource?: PrefsPorts["writeSource"]) =>
+      commitPrefsSource(
+        {
+          readPrefs: () => stored,
+          tomb: () => "personal",
+          revisionToken: () => revision,
+          writeSemantic: write,
+          writeSource,
+        },
+        { source, baseRevision: "rev-1" },
+      );
+    return { stored, save, write };
+  }
+
+  it("reports durable success only after the write resolves", async () => {
+    const { save, stored } = fixture();
+    const changes = { theme: "dark" as const, autoLockMinutes: 7 };
+    const result = await save(prefsToYaml({ ...prefs, ...changes }));
+    expect(result.status).toBe("applied_durable");
+    expect(stored).toMatchObject(changes);
+  });
+
+  it("does not claim a durable save when persistence throws", async () => {
+    const { save, stored, write } = fixture();
+    write.mockImplementation(quota);
+    const result = await save();
+    expect(result.status).toBe("refused");
+    expect(result.message).toContain("quota");
+    expect(stored.theme).toBe("system");
+  });
+
+  it("returns a conflict when the base revision is stale", async () => {
+    const { write, save } = fixture("rev-2");
+    expect((await save()).status).toBe("conflict");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("does not treat a comment-only save as a semantic prefs write", async () => {
+    const { write, save } = fixture();
+    const result = await save(`${prefsToYaml(prefs)}# note\n`, async () => {});
+    expect(result.status).toBe("applied_durable");
+    expect(write).not.toHaveBeenCalled();
+    expect(result.message).toContain("not changed");
+  });
+});
+
+describe("commitPrefsCoupled", () => {
+  it("uses CAS so a failed semantic write is not durable", async () => {
+    const source = prefsToYaml(defaults);
+    const record: CoupledRecord = {
+      resourceKey: "client_local:vault:prefs",
+      semanticRevision: "r1",
+      sourceRevision: "r1",
+      source,
+      semantic: defaults,
+      orphanSource: null,
+      generation: 0,
+    };
+    const result = await commitPrefsCoupled({
+      record,
+      draft: draft(source, "r1", "a"),
+      source: prefsToYaml({ ...defaults, theme: "dark" }),
+      actorKey: "a",
+      scopeKey: "tomb:personal",
+      writeSource: async () => undefined,
+      writeSemantic: quota,
+    });
+    expect(result.status).toBe("refused");
+    expect(record.semantic).toEqual(defaults);
+    expect(record.orphanSource).toContain("theme: dark");
   });
 });
