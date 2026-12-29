@@ -39,11 +39,7 @@ export const ACCOUNT_FIELDS = [
  * the saved item, so its `appear` wait follows the save as the way into the
  * copy step. A successful copy completes the walkthrough.
  */
-const PASSWORD_STEPS = [
-  'navigate "/vault/list"',
-  'wait route "/vault/list" timeout=15000',
-  'focus "vault.create" "Select New item (+) to add an account." side=bottom',
-  'wait target "vault.create" event=activate timeout=60000',
+const EDITOR_STEPS = [
   ...ACCOUNT_FIELDS,
   'focus "item.editor.save" "Select Save item. By default, you add a secret ending on the website. Pick one you can remember." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
@@ -53,6 +49,21 @@ const PASSWORD_STEPS = [
   'success "Paste on the website. For “saved part only”, add your secret ending before signing up and every time you sign in."',
   "end",
 ] as const;
+
+const PASSWORD_STEPS = [
+  'navigate "/vault/list"',
+  'wait route "/vault/list" timeout=15000',
+  'focus "vault.create" "Select New item (+) to add an account." side=bottom',
+  'wait target "vault.create" event=activate timeout=60000',
+  ...EDITOR_STEPS,
+] as const;
+
+/** Already in the editor. Back and Replay must never navigate away from the draft. */
+export const FIRST_ACCOUNT_EDITOR_GUIDE = [
+  "guide/1",
+  'goal "vault.item.first"',
+  ...EDITOR_STEPS,
+].join("\n");
 
 export const FIRST_VAULT_SHELL_GUIDE = [
   "guide/1",

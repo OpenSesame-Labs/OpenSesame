@@ -230,7 +230,13 @@ export function firstVisitTour(
     route === "/vault" || route === "/vault/list" || route === "/vault/item"
       ? TUTORIAL_AREAS.find((area) => area.id === "passwords")
       : undefined;
+  // While account support loads, a lock tour would consume the empty
+  // vault's first visit before the password walkthrough becomes available.
+  const emptyVault =
+    (route === "/vault" || route === "/vault/list") &&
+    options.holds?.("vault.empty");
   for (const id of candidates) {
+    if (emptyVault && id !== "vault.item.first") continue;
     if (basics && !basics.goals.includes(id)) continue;
     const goal = guideGoal(id);
     if (goal === null) continue;
