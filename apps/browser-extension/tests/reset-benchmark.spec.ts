@@ -224,12 +224,61 @@ for (let idCase = first; idCase < last; idCase++)
             "Recovery key pinned",
           );
           const profile = await configureCredential(page, fixture);
+          const guided = idCase >= 234 && idCase % 2 === 1;
+          let guideMs = 0;
           if (fixture.recover) {
             await page.locator("#vault-app-url").fill(fixture.base);
             await page.locator("#vault-app-save").click();
             await expect(page.locator("#vault-security-open")).toBeVisible();
-            await page.locator("#email-recovery summary").click();
-            await page.locator("#forgot-url").fill(fixture.recover.forgot);
+            if (guided) {
+              // Simulated user operates only the isolated fixture and the
+              // guide. No address for requesting recovery is given to it.
+              expect(new URL(fixture.origin).hostname).toBe("127.0.0.1");
+              const member = await context.newPage();
+              await member.goto(`${fixture.origin}/entry`);
+              await member.getByLabel("Fixture password").fill(fixture.initial);
+              await member.getByText("Enter test workspace").click();
+              await member.getByText("Account portal").waitFor();
+              await member.close();
+              const began = performance.now();
+              await page
+                .getByLabel("Site start address")
+                .fill(`${fixture.origin}/home`);
+              const opened = context.waitForEvent("page", { timeout: 6000 });
+              await page.getByText("Start guide", { exact: true }).click();
+              const target = await opened;
+              const review = page.locator("#live-review");
+              for (const label of ["Account", "Settings", "Security"]) {
+                await review
+                  .getByRole("button", { name: label, exact: true })
+                  .click();
+                await review.getByText("Check next page").waitFor();
+                const link = target.getByRole("button", {
+                  name: label,
+                  exact: true,
+                });
+                expect(
+                  await link.evaluate(
+                    (element) => element.getAnimations().length,
+                  ),
+                ).toBe(1);
+                await link.click();
+                await page.bringToFront();
+                await review.getByText("Check next page").click();
+              }
+              await review.getByText("Use page and remember steps").click();
+              await expect(page.locator("#forgot-url")).toHaveValue(
+                fixture.recover.forgot,
+              );
+              await expect(
+                page.getByText("Start guide", { exact: true }),
+              ).toBeEnabled();
+              await target.close();
+              guideMs = Math.round(performance.now() - began);
+            } else {
+              await page.locator("#email-recovery summary").click();
+              await page.locator("#forgot-url").fill(fixture.recover.forgot);
+            }
           }
           const start = performance.now();
           if (recovery && !fixture.recover) {
@@ -281,6 +330,7 @@ for (let idCase = first; idCase < last; idCase++)
               recovery,
               standard: !!fixture.standard,
               armedMs,
+              guideMs,
               extensionRecovery: !!fixture.recover,
               tokenInvalid,
               transport: "MV3",
@@ -306,6 +356,14 @@ for (let idCase = first; idCase < last; idCase++)
             return;
           }
           expectReset(fixture, idCase, tokenInvalid);
+          if (guided) {
+            expect(fixture.times.workspace).toBeLessThan(
+              fixture.times.menu ?? 0,
+            );
+            expect(fixture.times.menu).toBeLessThan(
+              fixture.times.requests ?? 0,
+            );
+          }
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");
