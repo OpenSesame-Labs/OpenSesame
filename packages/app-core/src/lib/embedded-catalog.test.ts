@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { byoProvidersFirst } from "./catalog-provider.js";
 import {
   BUNDLED_REVISION,
   bundledProviders,
@@ -73,42 +74,30 @@ describe("embedded connector catalog", () => {
       category: "backup_recovery",
       authKind: "configuration",
     });
-    expect(providers.some((provider) => provider.id === "gitlab")).toBe(true);
-    expect(providers.some((provider) => provider.id === "bitbucket")).toBe(
-      true,
-    );
-    expect(providers.some((provider) => provider.id === "codeberg")).toBe(true);
-    expect(providers.some((provider) => provider.id === "origin")).toBe(true);
+    const ids = providers.map(({ id }) => id);
+    for (const forge of ["gitlab", "bitbucket", "codeberg", "origin"]) {
+      expect(ids).toContain(forge);
+    }
   });
 
   it("keeps identity fallback authority aligned with the Host catalog", () => {
-    const betterAuth = bundledProviders.find(
-      (provider) => provider.id === "better-auth",
-    );
-    const workos = bundledProviders.find(
-      (provider) => provider.id === "workos",
-    );
-    const auth0 = bundledProviders.find((provider) => provider.id === "auth0");
-    expect(betterAuth?.operations).toEqual(["identity.configure"]);
-    expect(auth0?.operations).toEqual(["identity.configure"]);
+    const bundled = (id: string) =>
+      bundledProviders.find((row) => row.id === id);
+    for (const id of ["better-auth", "auth0"]) {
+      expect(bundled(id)?.operations, id).toEqual(["identity.configure"]);
+    }
+    const workos = bundled("workos");
     expect(workos?.operations).toEqual([
       "user.read",
       "organization.read",
       "directory.read",
     ]);
-    expect(
-      bundledProviders.find((provider) => provider.id === "github")
-        ?.displayName,
-    ).toBe("GitHub");
-    expect(
-      bundledProviders.find((provider) => provider.id === "github")?.operations,
-    ).toEqual(
+    const github = bundled("github");
+    expect(github?.displayName).toBe("GitHub");
+    expect(github?.operations).toEqual(
       expect.arrayContaining(["repository.read", "contents.write", "git.push"]),
     );
-    expect(
-      bundledProviders.find((provider) => provider.id === "webcrypto")
-        ?.category,
-    ).toBe("encryption");
+    expect(bundled("webcrypto")?.category).toBe("encryption");
     expect(workos?.egress).toEqual({
       scheme: "https",
       authorities: ["api.workos.com"],
@@ -120,22 +109,12 @@ describe("embedded connector catalog", () => {
     expect(
       decodeEmbeddedProviders(JSON.stringify(bundledProviders)),
     ).toBeNull();
-    expect(
+    const cached = (revision: string) =>
       decodeEmbeddedProviders(
-        JSON.stringify({
-          revision: "2026-09-21.2",
-          providers: bundledProviders,
-        }),
-      ),
-    ).toBeNull();
-    expect(
-      decodeEmbeddedProviders(
-        JSON.stringify({
-          revision: BUNDLED_REVISION,
-          providers: bundledProviders,
-        }),
-      ),
-    ).toEqual(bundledProviders);
+        JSON.stringify({ revision, providers: bundledProviders }),
+      );
+    expect(cached("2026-09-21.2")).toBeNull();
+    expect(cached(BUNDLED_REVISION)).toEqual(bundledProviders);
   });
 
   it("ships a non-empty marketplace catalog (not only auto-configurables)", () => {
@@ -152,4 +131,42 @@ describe("fido2 is not a catalog connector", () => {
       false,
     );
   });
+});
+
+const byId = new Map(
+  getBundledProviders().map((provider) => [provider.id, provider]),
+);
+
+function pick(ids: readonly string[]) {
+  return ids.map((id) => {
+    const provider = byId.get(id);
+    if (!provider) throw new Error(`Missing bundled provider: ${id}`);
+    return provider;
+  });
+}
+
+const partners = ["openai", "anthropic", "supabase"];
+
+it("puts BYO providers first while preserving partner order and the input", () => {
+  const input = pick([
+    "openai",
+    "byo-identity",
+    "anthropic",
+    "byo-ai",
+    "supabase",
+  ]);
+  const original = [...input];
+  const ordered = byoProvidersFirst(input);
+  expect(ordered.map(({ id }) => id)).toEqual([
+    "byo-identity",
+    "byo-ai",
+    ...partners,
+  ]);
+  expect(input).toEqual(original);
+});
+
+it("leaves a list without BYO providers in its original order", () => {
+  const input = pick(partners);
+  expect(byoProvidersFirst(input)).toEqual(input);
+  expect(byoProvidersFirst([])).toEqual([]);
 });
