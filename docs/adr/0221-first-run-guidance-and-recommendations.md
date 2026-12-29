@@ -3,8 +3,7 @@
 - **Status:** Accepted
 - **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
   (§3: no tour starts itself before a vault exists), and on 2026-12-23 in
-  §1 and §3: a screen speaks once, the default starts one tour and offers the
-  rest, and a running tour gives way to the person
+  §1 and §3: a screen speaks once and a running tour gives way to the person
 - **Date:** 2026-11-10
 - **Builds on:** [ADR 0163](0163-tutorial-mode.md) (a tour a person walks),
   [ADR 0166](0166-gate-help-launcher.md) (gates have tutorials),
@@ -114,12 +113,10 @@ not been seen: **Start the tour**, **Offer the tour**, or **Do nothing**.
 `off` silences tours and recommendations both; the library is unaffected by
 all three.
 
-**The default starts one tour, then offers.** The people this is for did not
-know a walkthrough existed to ask for, so the first one a device meets starts
-itself. After that one is answered they do know, and a second that starts
-itself is in the way of what they came to do: every later screen offers its
-tour in the flow (ADR 0225). Somebody who chooses `auto` in Settings gets a
-tour on each new screen, as the choice says.
+**The default starts a walkthrough on each eligible new screen.** Learning
+one feature does not explain how to use the next. Each screen still speaks
+only once. A person can choose offers or manual help instead, or pause tips
+until reload. A dialog or unsaved edit takes priority over a new tour.
 
 **A tour gives way.** Its first card carries Exit, and Escape leaves it. It
 also leaves, saved in the tray, when the person shows they have their own

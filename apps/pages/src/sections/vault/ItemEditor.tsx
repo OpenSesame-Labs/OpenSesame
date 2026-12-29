@@ -56,6 +56,7 @@ import { NativeItemFields } from "./NativeItemFields.js";
 import { SecretValueField } from "./SecretInput.js";
 import {
   blankDraft,
+  freshAccount,
   named,
   readKeptDraftId,
   useKeptDraft,
@@ -301,6 +302,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       <form
         ref={formRef}
         className="editor"
+        data-fresh-account={freshAccount(mode, initial, draft)}
         onSubmit={(event) => void onSubmit(event)}
       >
         <EditorTitle

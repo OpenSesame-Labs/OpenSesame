@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isTouchPointer } from "../../lib/gestures.js";
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import { focusInto, openSurface } from "../../lib/modal-focus.js";
 import type { SupportController } from "../session.js";
@@ -164,7 +165,7 @@ export function useCoachFocus(
       card.current?.contains(held) ||
       lastInputInCard.current
     ) {
-      if (!focusRequiredButton(requiredTarget)) {
+      if (!focusRequiredControl(requiredTarget)) {
         const focus =
           actionOnly || requiredTarget
             ? card.current?.querySelector<HTMLButtonElement>(
@@ -288,10 +289,18 @@ export function observeScrollIntent(
 }
 
 // Focus a single actionable target. Never guess a child in a group or open the software keyboard.
-function focusRequiredButton(id: string | null) {
+function focusRequiredControl(id: string | null) {
   if (!id) return false;
   const target = resolveGuideTargetElement(id);
-  if (target instanceof HTMLButtonElement && !target.disabled)
+  if (
+    (target instanceof HTMLButtonElement && !target.disabled) ||
+    ((target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement) &&
+      editable(target) &&
+      !target.disabled &&
+      !target.readOnly &&
+      !isTouchPointer())
+  )
     target.focus({ preventScroll: true });
   return target !== null && document.activeElement === target;
 }

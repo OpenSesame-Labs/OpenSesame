@@ -87,6 +87,7 @@ export function SecretValueField({
         <div className="editor__inline editor__inline--adorned">
           <input
             id="secret-value"
+            placeholder="Enter or paste the secret"
             type={reveal ? "text" : "password"}
             autoComplete="off"
             spellCheck={false}

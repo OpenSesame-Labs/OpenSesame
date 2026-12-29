@@ -3,7 +3,12 @@ import {
   clampTypedPath,
 } from "@opensesame/app-core/lib/vault/field-limits.js";
 import type { Folder } from "@opensesame/vault-core";
-import { type KeyboardEvent, useCallback, useRef } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconStar } from "../../components/Icons.js";
 import { isTouchPointer } from "../../lib/gestures.js";
@@ -86,6 +91,20 @@ export function EditorTitle({
     [nameGuide],
   );
 
+  // The editor can finish loading after the vault has already focused the
+  // list. Claim the caret once on mount, never on a field value change.
+  useLayoutEffect(() => {
+    if (!focusName || isTouchPointer()) return;
+    const held = document.activeElement;
+    if (
+      held?.closest(
+        '[role="dialog"], input, textarea, [contenteditable="true"]',
+      )
+    )
+      return;
+    focusNameEnd(nameField.current);
+  }, [focusName]);
+
   const toName = () => focusNameEnd(nameField.current);
   const cross = (event: KeyboardEvent<HTMLDivElement>) =>
     crossField(row.current, event);
@@ -118,8 +137,6 @@ export function EditorTitle({
             );
           }}
           onBlur={onBlur}
-          // biome-ignore lint/a11y/noAutofocus: explicit new/edit action focuses the name on desktop, never opening a mobile keyboard
-          autoFocus={focusName && !isTouchPointer()}
         />
         <EditorType typeId={typeId} onChange={onTypeChange} />
       </div>
