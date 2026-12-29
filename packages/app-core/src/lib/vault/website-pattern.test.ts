@@ -2,6 +2,7 @@ import { createItem, newUri } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { entryToVaultItem, vaultItemToEntry } from "./store-sync.js";
 import {
+  hasWebsiteRule,
   loginWebsiteLink,
   testWebsitePattern,
   validateWebsitePatterns,
@@ -24,6 +25,15 @@ type WorkerTestScope = {
 };
 
 describe("hostname patterns", () => {
+  it("keeps restrictions when ignoring an empty address", () => {
+    expect(hasWebsiteRule(newUri(" ", "wildcard"))).toBe(false);
+    expect(hasWebsiteRule(newUri("", "never"))).toBe(true);
+    expect(hasWebsiteRule(newUri("", "regex"))).toBe(true);
+    expect(
+      loginWebsiteLink(newUri("https://example.test", "never")),
+    ).toBeNull();
+  });
+
   it("matches all HTTP(S) domains explicitly without depending on a worker", async () => {
     vi.stubGlobal("Worker", undefined);
     const rule = newUri("*", "wildcard");

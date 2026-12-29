@@ -4,18 +4,23 @@ import { workerConstructor } from "../../ports.js";
 
 export type { LoginUri, UriMatch } from "@opensesame/vault-core";
 
+/** Never discard a restriction or a regex that still needs validation. */
+export function hasWebsiteRule(site: LoginUri): boolean {
+  return (
+    site.uri.trim() !== "" || site.match === "never" || site.match === "regex"
+  );
+}
+
 export function loginWebsiteLink(uri: LoginUri): string | null {
-  return uri.match === "wildcard" || uri.match === "regex"
+  return uri.match === "wildcard" ||
+    uri.match === "regex" ||
+    uri.match === "never"
     ? null
     : browsableUrl(uri.uri);
 }
 
 export type PatternResult =
-  | "match"
-  | "no-match"
-  | "invalid"
-  | "timeout"
-  | "unavailable";
+  "match" | "no-match" | "invalid" | "timeout" | "unavailable";
 
 /** Match a whole HTTP(S) hostname, never URL paths, credentials or query text. */
 export async function testWebsitePattern(
