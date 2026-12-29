@@ -306,9 +306,8 @@ it.each(["caller", "row", "vault", "route"])(
         signal: caller.signal,
       }),
     ).rejects.toThrow();
-    await expect
-      .poll(() => f.http.state.held !== undefined, { timeout: 1500 })
-      .toBe(true);
+    const held = await f.http.held;
+    expect(held).toBe(f.http.state.held);
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(f.http.records.at(-1)?.closed).toBe(false);
     const start = performance.now();
@@ -317,9 +316,8 @@ it.each(["caller", "row", "vault", "route"])(
     else if (change === "vault") vaultStore.lock();
     else f.http.withdraw();
     await result;
-    await expect
-      .poll(() => f.http.records.at(-1)?.closed, { timeout: 1500 })
-      .toBe(true);
+    await f.http.waitForHeldClose();
+    expect(f.http.records.at(-1)?.closed).toBe(true);
     expect(performance.now() - start).toBeLessThan(2000);
   },
 );
@@ -358,9 +356,8 @@ it.each([
       () => true,
       () => false,
     );
-    await expect
-      .poll(() => f.http.state.held !== undefined, { timeout: 1500 })
-      .toBe(true);
+    const held = await f.http.held;
+    expect(held).toBe(f.http.state.held);
     if (change === "edit")
       await vaultStore.saveItem({
         ...token,
@@ -370,9 +367,7 @@ it.each([
       await vaultStore.trashItem(token.id);
       await vaultStore.purgeItem(token.id);
     }
-    f.http.state.held?.end(
-      `${RASTER_FIXTURES.png}","finish_reason":"SUCCESS"}`,
-    );
+    held.end(`${RASTER_FIXTURES.png}","finish_reason":"SUCCESS"}`);
     expect
       .soft(
         await result,
