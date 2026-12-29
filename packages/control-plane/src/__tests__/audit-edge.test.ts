@@ -4,15 +4,8 @@ import {
   type App,
   type Ctx,
   createTestControlPlane,
+  provisional,
 } from "./control-plane-fixture.js";
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
 
 function auth(token: string) {
   return { authorization: `Bearer ${token}` };

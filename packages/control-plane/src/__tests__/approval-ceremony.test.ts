@@ -7,6 +7,7 @@ import {
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { provisional as principal } from "./control-plane-fixture.js";
 
 /**
  * The approval ceremony (ADR 0084).
@@ -38,14 +39,6 @@ function plane(options?: PlaneOptions): Plane {
 }
 
 type App = Plane["app"];
-
-async function principal(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
 
 async function inboxRefOf(app: App, token: string): Promise<string> {
   const res = await app.request("/v1/authorization-requests/inbox-ref", {

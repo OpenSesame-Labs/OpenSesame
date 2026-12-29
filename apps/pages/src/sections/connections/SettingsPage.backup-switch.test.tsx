@@ -103,28 +103,32 @@ function githubProvider(): Provider {
   };
 }
 
+function renderBackupSwitch() {
+  render(
+    <MemoryRouter initialEntries={["/settings/connections/github"]}>
+      <ConnectorSettingsPage
+        provider={githubProvider()}
+        providerId="github"
+        connection={null}
+        connections={[]}
+        loading={false}
+        online
+        canConfigure
+        configureHint=""
+        flash={null}
+        rememberOffer={null}
+        onFlash={vi.fn()}
+        onRememberOffer={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    </MemoryRouter>,
+  );
+  return screen.getByRole("switch", { name: "GitHub backup" });
+}
+
 describe("ConnectorSettingsPage backup switch", () => {
   it("keeps backup off and allows setup when a legacy selection has no repository", async () => {
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/github"]}>
-        <ConnectorSettingsPage
-          provider={githubProvider()}
-          providerId="github"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
-    const toggle = screen.getByRole("switch", { name: "GitHub backup" });
+    const toggle = renderBackupSwitch();
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(toggle.getAttribute("data-guide-targets") ?? "").toContain(
       "connections.github.backup",
@@ -141,26 +145,7 @@ describe("ConnectorSettingsPage backup switch", () => {
 
   it("enables only after a repository is saved and tracks later changes", async () => {
     Object.assign(backupSeams, originalBackup);
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/github"]}>
-        <ConnectorSettingsPage
-          provider={githubProvider()}
-          providerId="github"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
-    const toggle = screen.getByRole("switch", { name: "GitHub backup" });
+    const toggle = renderBackupSwitch();
     expect(toggle).toHaveProperty("disabled", true);
     await act(async () => {
       await putBackupTarget({
