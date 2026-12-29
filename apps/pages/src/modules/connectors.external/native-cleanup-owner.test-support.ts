@@ -1,11 +1,8 @@
 /** Real owned TLS revocation oracle, not a hosted account or compiled PWA proof. */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createNativeBrowserOAuthDriver } from "@opensesame/app-core/lib/native-browser-oauth-connectors.js";
 import { bindNativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-binding.js";
 import type { NativeDriverInput } from "@opensesame/app-core/lib/native-connector-drivers.js";
@@ -17,12 +14,13 @@ import {
   bindNativeProviderTransport,
   captureNativeProviderAuthority,
 } from "@opensesame/app-core/lib/native-connector-transport.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
+import { oauthDraft } from "@opensesame/app-core/lib/native-oauth.test-support.js";
 import { bindNativeOAuthBrowserPort } from "@opensesame/app-core/lib/native-oauth-browser-port.js";
 import {
   nativeOAuthGuard,
   requireNativeOAuthRecord,
 } from "@opensesame/app-core/lib/native-oauth-session.js";
-import { oauthDraft } from "@opensesame/app-core/lib/native-oauth.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import {
   deferred,
@@ -32,30 +30,6 @@ import { z } from "zod";
 import type { Activation } from "../activation.js";
 import { bindNativeCleanupRuntime } from "./native-cleanup-runtime.js";
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "oauth-cleanup-owner-"));
-  const keyArgs = ["req", "-x509", "-newkey", "rsa:2048", "-nodes"];
-  const identityArgs = ["-days", "2", "-subj", "/CN=localhost"];
-  execFileSync(
-    "openssl",
-    [
-      ...keyArgs,
-      ...identityArgs,
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 type State = {
   hold: boolean;
   gate: boolean;
@@ -147,7 +121,7 @@ async function receive(
   response.end();
 }
 async function listener(state: State) {
-  const tls = certificate();
+  const tls = loopbackCertificate("oauth-cleanup-owner-");
   const server = createServer(tls, (request, response) => {
     void receive(request, response, state).catch(() => {
       state.errors.push("Owned TLS oracle failed");
