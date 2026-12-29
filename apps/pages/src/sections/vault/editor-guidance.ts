@@ -1,23 +1,52 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
+import { hasWebsiteRule } from "@opensesame/app-core/lib/vault/website-pattern.js";
 import {
   type LoginMethod,
   type VaultItem,
   parseTotp,
 } from "@opensesame/vault-core";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { isTouchPointer } from "../../lib/gestures.js";
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
+function primaryField(
+  root: HTMLFormElement,
+  draft: VaultItem,
+  controls: Control[],
+) {
+  return draft.kind === "card"
+    ? root.querySelector<HTMLInputElement>("#number")
+    : draft.kind === "credential" && draft.method.type === "api-key"
+      ? root.querySelector<HTMLInputElement>("input[id$='-key']")
+      : draft.kind === "typed"
+        ? controls.find(
+            (el) => el.closest("[data-required]") && !el.value.trim(),
+          )
+        : undefined;
+}
+
 /** Land once per draft, including a switch of type, without interrupting typing. */
 export function useDraftFocus(
-  form: RefObject<HTMLFormElement | null>,
+  mode: "new" | "edit",
   draft: VaultItem | null,
-  enabled: boolean,
+  existing: VaultItem | undefined,
 ) {
+  const focusFields =
+    mode === "new" ||
+    (existing?.kind === "account" && !existing.uris.some(hasWebsiteRule));
+  const form = useRef<HTMLFormElement>(null);
   const landed = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = form.current;
-    if (!enabled || !root || !draft || landed.current === draft.id) return;
+    if (
+      !focusFields ||
+      isTouchPointer() ||
+      !root ||
+      !draft ||
+      landed.current === draft.id
+    )
+      return;
     landed.current = draft.id;
     const controls = [
       ...root.querySelectorAll<Control>("input, textarea, select"),
@@ -26,18 +55,8 @@ export function useDraftFocus(
         !el.closest(".editor__titlerow, [hidden]") &&
         !el.matches(":disabled, [readonly], [type=hidden], [type=file]"),
     );
-    const primary =
-      draft.kind === "card"
-        ? root.querySelector<HTMLInputElement>("#number")
-        : draft.kind === "credential" && draft.method.type === "api-key"
-          ? root.querySelector<HTMLInputElement>("input[id$='-key']")
-          : draft.kind === "typed"
-            ? controls.find(
-                (el) => el.closest("[data-required]") && !el.value.trim(),
-              )
-            : undefined;
     const target =
-      primary ??
+      primaryField(root, draft, controls) ??
       root.querySelector<HTMLButtonElement>(
         "[data-required] button:has(+ input[type=file])",
       ) ??
@@ -51,7 +70,8 @@ export function useDraftFocus(
         (target.id === "username" && /^user_[0-9a-f]{16}$/.test(target.value)))
     )
       target.select();
-  }, [enabled, draft, form]);
+  }, [focusFields, draft]);
+  return { formRef: form, focusName: !focusFields };
 }
 
 // Date.parse rolls February 31 into March and accepts bare numbers as dates.
@@ -65,6 +85,19 @@ function validExpiry(value: string): boolean {
   );
 }
 
+function tokenUrlError(method: Extract<LoginMethod, { type: "oauth" }>) {
+  if (method.tokenUrl) {
+    const url = URL.parse(method.tokenUrl);
+    if (
+      !url ||
+      !["https:", "http:"].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      return "Enter an HTTP or HTTPS token URL without credentials.";
+  }
+  return null;
+}
 function methodError(method: LoginMethod): string | null {
   switch (method.type) {
     case "authenticator":
@@ -85,17 +118,7 @@ function methodError(method: LoginMethod): string | null {
         return "Enter a valid HTTP header name.";
       break;
     case "oauth":
-      if (method.tokenUrl) {
-        const url = URL.parse(method.tokenUrl);
-        if (
-          !url ||
-          !["https:", "http:"].includes(url.protocol) ||
-          url.username ||
-          url.password
-        )
-          return "Enter an HTTP or HTTPS token URL without credentials.";
-      }
-      break;
+      return tokenUrlError(method);
     case "password":
       if (
         method.generator.id === "manual" &&
@@ -107,6 +130,23 @@ function methodError(method: LoginMethod): string | null {
   return null;
 }
 
+function cardError(item: Extract<VaultItem, { kind: "card" }>) {
+  if (item.number && !/^\d{12,19}$/.test(item.number.replace(/[\s-]/g, "")))
+    return "Enter a card number with 12 to 19 digits.";
+  if (item.expMonth && !/^(0?[1-9]|1[0-2])$/.test(item.expMonth))
+    return "Enter an expiry month from 1 to 12.";
+  if (item.expYear && !/^\d{4}$/.test(item.expYear))
+    return "Enter a four-digit expiry year.";
+  if (item.code && !/^\d{3,4}$/.test(item.code))
+    return "Enter a three- or four-digit security code.";
+  return null;
+}
+function passkeyError(item: Extract<VaultItem, { kind: "passkey" }>) {
+  if (!item.rpId.trim()) return "Enter the relying party domain.";
+  if (/[\s*:/?#@\\]/.test(item.rpId) || !URL.canParse(`https://${item.rpId}`))
+    return "Enter the relying party domain without a scheme or path.";
+  return null;
+}
 /** Check supplied facts without making optional fields mandatory or echoing secrets. */
 export function itemFieldError(item: VaultItem): string | null {
   if (item.notes.length > FIELD_LIMITS.text)
@@ -125,15 +165,7 @@ export function itemFieldError(item: VaultItem): string | null {
     case "credential":
       return methodError(item.method);
     case "card":
-      if (item.number && !/^\d{12,19}$/.test(item.number.replace(/[\s-]/g, "")))
-        return "Enter a card number with 12 to 19 digits.";
-      if (item.expMonth && !/^(0?[1-9]|1[0-2])$/.test(item.expMonth))
-        return "Enter an expiry month from 1 to 12.";
-      if (item.expYear && !/^\d{4}$/.test(item.expYear))
-        return "Enter a four-digit expiry year.";
-      if (item.code && !/^\d{3,4}$/.test(item.code))
-        return "Enter a three- or four-digit security code.";
-      break;
+      return cardError(item);
     case "certificate":
       if (
         !item.certificatePem &&
@@ -143,13 +175,7 @@ export function itemFieldError(item: VaultItem): string | null {
         return "Enter a positive whole number of hours.";
       break;
     case "passkey":
-      if (!item.rpId.trim()) return "Enter the relying party domain.";
-      if (
-        /[\s*:/?#@\\]/.test(item.rpId) ||
-        !URL.canParse(`https://${item.rpId}`)
-      )
-        return "Enter the relying party domain without a scheme or path.";
-      break;
+      return passkeyError(item);
   }
   return null;
 }

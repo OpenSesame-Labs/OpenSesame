@@ -175,46 +175,49 @@ describe("ItemEditor", () => {
       uris: [{ uri: "https://mail.example.com", match: "exact" }],
     });
   });
-  it("keeps a generated password unbound when no site was chosen", async () => {
+  it.each(["untouched", "blank", "removed"])(
+    "saves all domains for an %s website",
+    async (state) => {
+      renderEditor();
+      const address = inputByLabel("Address 1");
+      expect(document.activeElement).toBe(address);
+      expect(address.placeholder).toBe("All domains");
+      if (state === "blank") await userEvent.keyboard("   ");
+      if (state === "removed") {
+        await userEvent.keyboard("mail.example.com");
+        await userEvent.click(screen.getByLabelText("Remove address 1"));
+      }
+      await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+      await waitFor(() => expect(saveItem).toHaveBeenCalled());
+      expect(savedItem()).toMatchObject({
+        kind: "account",
+        uris: [{ uri: "*", match: "wildcard" }],
+      });
+    },
+  );
+  it("keeps an explicit never rule even without an address", async () => {
     renderEditor();
-    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    expect(savedItem()).toMatchObject({ kind: "account", uris: [] });
-  });
-  it("saves an all-domains wildcard only when explicitly chosen", async () => {
-    renderEditor();
-    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
-    await userEvent.type(screen.getByLabelText("Address 1"), "*");
     await userEvent.selectOptions(
       screen.getByLabelText("Match rule 1"),
-      "wildcard",
+      "never",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    expect(savedItem()).toMatchObject({ uris: [{ uri: "*", match: "never" }] });
+  });
+
+  it("drops the empty default when a second address is supplied", async () => {
+    renderEditor();
+    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
+    await userEvent.type(
+      screen.getByLabelText("Address 2"),
+      "https://mail.example.com",
     );
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({
-      kind: "account",
-      uris: [{ uri: "*", match: "wildcard" }],
+      uris: [{ uri: "https://mail.example.com", match: "domain" }],
     });
-  });
-  it("adds an explicit all-domains wildcard and saves its removal", async () => {
-    renderEditor();
-    expect(screen.queryByLabelText("Address 1")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
-    await userEvent.type(screen.getByLabelText("Address 1"), "*");
-    await userEvent.selectOptions(
-      screen.getByLabelText("Match rule 1"),
-      "wildcard",
-    );
-    expect(inputByLabel("Address 1").value).toBe("*");
-    expect(screen.getByLabelText("Match rule 1")).toHaveProperty(
-      "value",
-      "wildcard",
-    );
-    await userEvent.click(screen.getByLabelText("Remove address 1"));
-    expect(screen.queryByLabelText("Address 1")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    expect(savedItem()).toMatchObject({ kind: "account", uris: [] });
   });
   it("reveals the password field and generates another", async () => {
     renderEditor();
@@ -259,12 +262,20 @@ describe("ItemEditor", () => {
   it("keeps changedAt when the password is untouched", async () => {
     vault.current = { items: [makeAccount()], folders: [] };
     renderEditor("/vault/itm_1/edit");
+    expect(inputByLabel("Address 1").placeholder).toBe("All domains");
+    expect(screen.getByLabelText("Match rule 1")).toHaveProperty(
+      "value",
+      "wildcard",
+    );
     const username = screen.getByLabelText(/^Username \/ ID$/i);
     await userEvent.clear(username);
     await userEvent.type(username, "other@example.com");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(passwordOf(savedItem()).changedAt).toBe("2026-08-01T00:00:00Z");
+    expect(savedItem()).toMatchObject({
+      uris: [],
+    });
   });
 
   it("saves a secret value and leaves the connection reference empty", async () => {
