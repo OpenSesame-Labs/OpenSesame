@@ -3,6 +3,7 @@ import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
 import { rememberLocalGithubApp } from "@opensesame/app-core/lib/github-app-local.js";
 import { forgetLocalGithubApp } from "@opensesame/app-core/lib/github-app-manifest.js";
 import { localStore } from "@opensesame/app-core/ports.js";
+import { memoryStorage } from "@opensesame/app-core/test-host.js";
 /** @vitest-environment jsdom */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,30 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GithubAppPresence } from "./GithubAppPresence.js";
 
 const PUBLIC_KEY = "opensesame.github-app.public";
-
-function memoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
 
 describe("GithubAppPresence", () => {
   const originalBackup = { ...backupSeams };

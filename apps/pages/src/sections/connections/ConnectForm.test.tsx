@@ -7,13 +7,16 @@ import {
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
-import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import { vercelConnectCatalog } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import {
   setVercelConnectAuth,
   usesConnect,
 } from "@opensesame/app-core/lib/vercel-connect.js";
+import {
+  hasConnectRoute,
+  vercelConnectCatalog,
+} from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { localStore } from "@opensesame/app-core/ports.js";
+import { memoryStorage } from "@opensesame/app-core/test-host.js";
 /** @vitest-environment jsdom */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -26,30 +29,6 @@ const originalIdentity = { ...identitySeams };
 function nameAHostWithALiveGrant() {
   identitySeams.hostBase = () => "https://host.test";
   identitySeams.hostLocalSessionEligible = () => true;
-}
-
-function memoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
 }
 
 beforeEach(() => {
