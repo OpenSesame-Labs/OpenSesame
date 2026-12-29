@@ -1,3 +1,5 @@
+import { isString } from "@opensesame/os-domain";
+import { type Action, actionKey } from "../../runner/action-key";
 import { matchPattern } from "../../runner/origin";
 import {
   navigatePublic,
@@ -101,10 +103,14 @@ async function showRoute(
   ui: RouteUI,
 ) {
   const { review, history, reset, state } = ui;
-  const button = (label: string, action: () => void) => {
+  const button = (label: Action | { page: string }, action: () => void) => {
     const control = document.createElement("button");
     control.type = "button";
-    control.textContent = label;
+    if (isString(label)) actionKey(control, label);
+    else {
+      control.className = "choice";
+      control.textContent = label.page;
+    }
     control.onclick = action;
     review.append(control);
   };
@@ -127,7 +133,7 @@ async function showRoute(
           once: true,
         });
         links.forEach((link, i) => {
-          button(`${link.label} — ${link.url}`, () => {
+          button({ page: `${link.label} — ${link.url}` }, () => {
             review.textContent = "Checking your choice…";
             resolve(i);
           });
