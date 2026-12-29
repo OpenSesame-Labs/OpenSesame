@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { LiveRoutesPanel } from "./LiveRoutesPanel.js";
 import {
   currentTransport,
+  holdNextRefusal,
   holdNextWrite,
   type,
 } from "./live-route-race.test-support.js";
@@ -141,4 +142,106 @@ for (const route of [turn, nats]) {
     fireEvent.click(ui.button);
     await waitFor(() => expect(entries()).toHaveLength(1));
   });
+
+  const edited = route === turn ? "next-secret" : nats.other;
+  const key = route === turn ? "credential" : "key";
+  it.each([
+    [
+      `clears untouched ${kind} credentials after a refused save with a changed destination`,
+      "",
+    ],
+    [
+      `keeps a deliberately edited ${kind} ${key} after a refused save to a changed destination`,
+      edited,
+    ],
+  ])("%s", async (_name, replacement) => {
+    const release = holdNextRefusal();
+    const ui = await submit(route);
+    ui.change(label, next);
+    if (replacement) ui.change(field, replacement);
+    await release();
+    await ui.refused();
+    ui.check(label, next);
+    ui.checkCredentials(replacement);
+    expect(entries()).toHaveLength(0);
+  });
 }
+
+it("clears an untouched NATS secret when a refused save is followed by a carrier-kind change", async () => {
+  const release = holdNextRefusal();
+  const ui = await submit(nats);
+  ui.change("Code carrier", "mqtt");
+  await release();
+  await ui.refused();
+  ui.check(nats.label, "");
+  ui.change("Code carrier", "nats");
+  ui.checkCredentials("");
+  expect(nats.entries()).toHaveLength(0);
+});
+
+const address = "Tailnet, VPN or LAN address";
+
+it("keeps the address draft and reports a refused save", async () => {
+  transportSeams.edit = vi
+    .fn(transportSeams.edit)
+    .mockRejectedValue(new Error("write failed"));
+  const ui = await open(address);
+  ui.change(address, "100.64.0.3");
+  fireEvent.click(ui.button("Add the address"));
+  await ui.refused();
+  ui.check(address, "100.64.0.3");
+  expect(currentTransport().addresses).toEqual([]);
+});
+
+it("keeps a newer address typed while an earlier save is pending", async () => {
+  const release = holdNextWrite();
+  const ui = await open(address);
+  ui.change(address, "100.64.0.1");
+  fireEvent.click(ui.button("Add the address"));
+  ui.change(address, "100.64.0.2");
+  await release();
+  expect(currentTransport().addresses).toEqual(["100.64.0.1"]);
+  ui.check(address, "100.64.0.2");
+  fireEvent.click(ui.button("Add the address"));
+  await waitFor(() =>
+    expect(currentTransport().addresses).toEqual(["100.64.0.1", "100.64.0.2"]),
+  );
+});
+
+it("keeps newer TURN server and credentials while an earlier save is pending", async () => {
+  const release = holdNextWrite();
+  const ui = await submit(turn);
+  ui.change(turn.label, turn.next);
+  ui.change("TURN username", "next-user");
+  ui.change(turn.field, "next-secret");
+  await release();
+  expect(turn.entries()).toEqual([
+    { urls: [turn.first], username: "first-user", credential: turn.secret },
+  ]);
+  ui.check(turn.label, turn.next);
+  ui.check("TURN username", "next-user");
+  ui.check(turn.field, "next-secret");
+  await saveNextTurn(ui.button);
+});
+
+it("keeps a newer carrier draft and NATS choice while an earlier save is pending", async () => {
+  const release = holdNextWrite();
+  const ui = await open("Code carrier");
+  const url = "https://first.example.com";
+  ui.change("Server (https://)", url);
+  fireEvent.click(ui.button(nats.button));
+  ui.change("Code carrier", "nats");
+  ui.change(nats.label, nats.next);
+  ui.change("Session over this server", "always");
+  await release();
+  expect(nats.entries()).toEqual([{ kind: "ntfy", url }]);
+  ui.check(nats.label, nats.next);
+  ui.check("Session over this server", "always");
+  fireEvent.click(ui.button(nats.button));
+  await waitFor(() => expect(nats.entries()).toHaveLength(2));
+  expect(nats.entries()[1]).toEqual({
+    kind: "nats",
+    url: nats.next,
+    session: "always",
+  });
+});
