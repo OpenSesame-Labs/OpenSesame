@@ -9,7 +9,7 @@ import { nativeApiTarget } from "@opensesame/app-core/lib/native-api-target.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,13 +18,17 @@ import { connectorMount } from "./connector-mount.test-support.js";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
 import { integrationProvider } from "./native-connector-integration.test-support.js";
 import {
+  forbiddenOperations,
   keyID,
   keySecret,
   malformedBalances,
   malformedPayments,
   paymentPath,
+  privateFields,
+  privatePayments,
   razorpayDraft,
   razorpayOracle,
+  reloadPayment,
   stripeBalance,
   stripeDraft,
   stripeKey,
@@ -57,6 +61,7 @@ for (const providerId of ["stripe", "razorpay"] as const)
     if (razor) declareConnectionsTutorial();
     const refused =
       "Provider authorization was refused; verify or replace the saved credential";
+    const path = razor ? paymentPath : "/v1/balance";
     const stored = () =>
       readDeviceRows().find((row) => row.providerId === providerId);
     let o: Awaited<ReturnType<typeof stripeOracle>>;
@@ -101,7 +106,6 @@ for (const providerId of ["stripe", "razorpay"] as const)
           code: "authorization",
           message: refused,
         });
-        const path = razor ? paymentPath : "/v1/balance";
         expect(o.requests).toEqual([
           { authorized: false, emptyBody: true, path },
         ]);
@@ -142,17 +146,13 @@ for (const providerId of ["stripe", "razorpay"] as const)
       }[providerId],
       async () => {
         const { id, read } = await saved();
-        o.reply(
-          {
-            error: razor ? { description: keySecret } : { message: stripeKey },
-          },
-          401,
-        );
+        const error = razor
+          ? { description: keySecret }
+          : { message: stripeKey };
+        o.reply({ error }, 401);
         await expect(read()).rejects.toMatchObject({ code: "authorization" });
         expect(readNativeConnector(id)?.status).toBe("reauthorize");
-        expect(JSON.stringify(readDeviceRows())).not.toContain(
-          razor ? keySecret : stripeKey,
-        );
+        expectRedacted(JSON.stringify(readDeviceRows()));
         nativeOnly();
       },
     );
@@ -222,17 +222,7 @@ for (const providerId of ["stripe", "razorpay"] as const)
             items: [],
           });
         const count = o.requests.length;
-        const forbidden = razor
-          ? [
-              "provider.payment.capture",
-              "provider.refunds.create",
-              "provider.issuing-cards.read",
-            ]
-          : [
-              "provider.charge.create",
-              "provider.payout.create",
-              "provider.balance.write",
-            ];
+        const forbidden = forbiddenOperations[providerId];
         for (const name of forbidden)
           await expect(driver.invoke(id, name, {})).rejects.toThrow();
         const url = "https://other.test";
@@ -254,20 +244,19 @@ for (const providerId of ["stripe", "razorpay"] as const)
     if (!razor)
       it("reads actual zero balances and rejects malformed read results after valid authentication", async () => {
         const s = await saved();
-        o.reply({
+        const empty = {
           object: "balance",
           livemode: true,
           available: [],
           pending: [],
-        });
+        };
+        o.reply(empty);
         expect(await s.read()).toEqual({
           label: "Stripe balance (live); amounts in minor units",
           items: [],
         });
-        o.reply({
-          ...stripeBalance,
-          pending: [{ amount: "100", currency: "usd" }],
-        });
+        const pending = [{ amount: "100", currency: "usd" }];
+        o.reply({ ...stripeBalance, pending });
         await expect(s.read()).rejects.toMatchObject({ code: "response" });
       });
 
@@ -319,7 +308,7 @@ for (const providerId of ["stripe", "razorpay"] as const)
           ).rejects.toMatchObject({
             code: status === 401 ? "authorization" : "permission",
           });
-          expect([...o.storage.files.values()].join()).not.toContain(stripeKey);
+          expectRedacted([...o.storage.files.values()].join());
         }
         expect(stored()).toBeUndefined();
         nativeOnly();
@@ -343,4 +332,68 @@ for (const providerId of ["stripe", "razorpay"] as const)
         ).rejects.toThrow("public configuration");
         expect(o.requests).toEqual([]);
       });
+
+    it(
+      razor
+        ? "reaches the common real Settings form, seals/reloads both Basic credentials and reads safe payment summaries over TLS"
+        : "uses the common key form, real TLS balance read, sealed reload and exact native carrier",
+      async () => {
+        mount();
+        const { getAllByRole, queryByRole } = screen;
+        expect(screen.queryByText(/unavailable under the product/)).toBeNull();
+        expect(screen.queryByText("Managed MCP")).toBeNull();
+        const labels = razor ? [apiLabel, "Key Secret"] : [apiLabel];
+        if (razor) {
+          const headings = getAllByRole("heading", { name: "2 Connect" });
+          expect(headings).toHaveLength(1);
+          expect(queryByRole("img", { name: "Not available here" })).toBeNull();
+
+          for (const label of labels)
+            expect(input(label)).toHaveProperty("type", "password");
+        }
+        const hint = razor
+          ? /Enter your Key ID/
+          : /restricted API key with Balance Read/;
+        expect(screen.getByText(hint)).toBeTruthy();
+        await fill();
+        await screen.findByRole("button", action);
+        for (const label of labels)
+          expect(input(label)).toHaveProperty("value", "");
+        if (razor) o.reply(privatePayments);
+        else
+          expect(
+            queryByRole("button", { name: "Check Stripe access" }),
+          ).toBeNull();
+        await userEvent.click(screen.getByRole("button", action));
+        const region = await screen.findByRole("region", {
+          name: razor
+            ? "Showing 1 payments from first page; amounts in minor units"
+            : "Stripe balance (sandbox); amounts in minor units",
+        });
+        const items = within(region)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent);
+        expect(items).toEqual(
+          razor
+            ? ["pay_first — captured (INR 1500 minor units)"]
+            : [
+                "Available USD: 1500 minor units",
+                "Pending JPY: -7 minor units",
+              ],
+        );
+        expectRedacted(region.textContent);
+        if (razor)
+          expectRedacted(region.textContent, Object.values(privateFields));
+        expectRedacted([...o.storage.files.values()].join());
+        expectRedacted(JSON.stringify(readDeviceRows()));
+        const ids = razor ? ["pay_first"] : ["available:usd", "pending:jpy"];
+        expect(await reloadPayment(providerId, operation)).toMatchObject({
+          items: ids.map((id) => ({ id })),
+        });
+        expect(o.requests.length).toBeGreaterThanOrEqual(4);
+        const expected = { authorized: true, emptyBody: true, path };
+        for (const request of o.requests) expect(request).toEqual(expected);
+        nativeOnly();
+      },
+    );
   });

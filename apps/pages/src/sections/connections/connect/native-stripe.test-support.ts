@@ -5,6 +5,16 @@ import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  DEVICE_CONNECTOR_KEYS,
+  readDeviceRows,
+} from "@opensesame/app-core/lib/device-connector-records.js";
+import {
+  kvFlush,
+  kvForgetAll,
+  kvHydrate,
+} from "@opensesame/app-core/lib/kv.js";
+import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { localVaultSessionGuard } from "@opensesame/app-core/lib/secret-backends/local-vault-port.js";
 import {
@@ -345,3 +355,43 @@ export const malformedPayments: BoundaryObject[] = [
   },
   { ...payments, error: { description: keySecret } },
 ];
+
+export const privateFields = {
+  email: "private@example.test",
+  contact: "private-contact",
+  card: "private-card",
+  bank: "private-bank",
+  upi: "private-upi",
+  notes: "private-notes",
+};
+const privatePayment = {
+  ...payment,
+  ...privateFields,
+  card: { number: privateFields.card },
+  upi: { vpa: privateFields.upi },
+  notes: { private: privateFields.notes },
+};
+export const privatePayments = { ...payments, items: [privatePayment] };
+export async function reloadPayment(providerId: string, operation: string) {
+  await kvFlush();
+  kvForgetAll();
+  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+  const row = readDeviceRows().find((entry) => entry.providerId === providerId);
+  if (!row) throw new Error(`Missing sealed ${providerId} connection`);
+  const driver = nativeConnectorDriver("api-key", providerId);
+  await driver.verify(row.connectionId);
+  return driver.invoke(row.connectionId, operation, {});
+}
+
+export const forbiddenOperations = {
+  stripe: [
+    "provider.charge.create",
+    "provider.payout.create",
+    "provider.balance.write",
+  ],
+  razorpay: [
+    "provider.payment.capture",
+    "provider.refunds.create",
+    "provider.issuing-cards.read",
+  ],
+};
