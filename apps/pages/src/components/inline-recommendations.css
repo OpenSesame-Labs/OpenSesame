@@ -3,8 +3,28 @@
   flex: none;
   max-block-size: 45dvh;
   overflow-y: auto;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  display: block;
+}
+
+.backup-reminder,
+.recommendation-preview {
+  box-sizing: border-box;
+  inline-size: min(calc(100% - 1.25rem), 42rem);
+  margin: 0.5rem auto;
+  border: 1px solid var(--line-strong);
+  border-inline-start: 4px solid var(--ink);
+  background: var(--surface-2);
+}
+
+.backup-reminder .notice-card {
+  background: transparent;
+  border: 0;
+}
+
+.backup-reminder summary,
+.backup-reminder a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .backup-reminder summary {
   padding: 0.75rem 1rem;
@@ -30,21 +50,46 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.35rem 1rem;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+  flex-wrap: wrap;
+}
+
+.recommendation-preview .choice {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.recommendation-preview .choice:hover:not(:disabled) {
+  text-decoration: underline;
+  background: var(--ink);
+  color: var(--canvas);
 }
 
 .recommendation-preview strong {
-  flex: 1;
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
   min-width: 0;
   font-family: var(--font);
 }
 
 @media (pointer: coarse), (max-width: 900px) {
-  .recommendation-preview button {
+  .recommendation-preview button,
+  .vault-reminder button,
+  .backup-reminder summary {
     min-height: 44px;
   }
+}
+
+/* Keep context and actions together without squeezing the message on phones. */
+.note.vault-reminder {
+  flex-wrap: wrap;
+  max-inline-size: 42rem;
+  border-inline-start: 4px solid var(--ink);
+}
+
+.note.vault-reminder > span {
+  flex: 1 1 15rem;
+  overflow-wrap: anywhere;
 }
 
 /* A small screen has room for one shell offer above the task (ADR 0225). The
