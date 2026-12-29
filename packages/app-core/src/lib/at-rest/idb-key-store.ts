@@ -18,7 +18,7 @@ import {
   isJsonObject,
 } from "@opensesame/os-domain";
 import type { AtRestKeyPort } from "../../ports.js";
-import { openOwnedDatabase } from "../../ports.js";
+import { lockManager, openOwnedDatabase, originFiles } from "../../ports.js";
 import { haltedWriteError, storageWritesHalted } from "../storage-halt.js";
 import { AT_REST_DATABASE } from "../storage-ownership.js";
 import { AT_REST_KEY_BYTES } from "./cipher.js";
@@ -88,9 +88,8 @@ async function mint(): Promise<KeyRecord> {
   );
   // A trailing version byte inside the existing device seal selects indexed
   // storage. The key itself is always exactly AT_REST_KEY_BYTES.
-  const indexed =
-    !globalThis.navigator?.storage?.getDirectory &&
-    !!globalThis.navigator?.locks?.request;
+  // No key has settled yet, so the host still answers for the browser's own files.
+  const indexed = !originFiles() && lockManager() !== undefined;
   const dataKey = crypto.getRandomValues(
     new Uint8Array(AT_REST_KEY_BYTES + Number(indexed)),
   );
