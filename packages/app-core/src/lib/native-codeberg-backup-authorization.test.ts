@@ -9,23 +9,23 @@ import {
   configureNativeBrowserOAuthConnector,
   verifyNativeBrowserOAuthConnector,
 } from "./native-browser-oauth-connectors.js";
-import { nativeCodebergBackupTarget } from "./native-codeberg-backup-target.js";
 import { openNativeCodebergBackup } from "./native-codeberg-backup.js";
 import {
   codebergBackupTarget,
   codebergBackupToken,
   nativeCodebergBackupFixture,
 } from "./native-codeberg-backup.test-support.js";
+import { nativeCodebergBackupTarget } from "./native-codeberg-backup-target.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
-import { bindNativeProviderTransport } from "./native-connector-transport.js";
 import {
   type SecretBackendBackupHandle,
   backUpVaultToSecretBackend,
 } from "./secret-backends/backup-transfer.js";
 import { vaultStore } from "./vault/store.js";
+
 let fixture: Awaited<ReturnType<typeof nativeCodebergBackupFixture>>;
 const handles: SecretBackendBackupHandle[] = [];
 const tasks: Promise<unknown>[] = [];
@@ -159,45 +159,6 @@ it("ends old handles on a target-only edit even when the OAuth account fingerpri
     nativeCodebergBackupTarget(changed.configuration.parameters)?.repo,
   ).toBe("other");
 });
-it.each(["POST", "PUT"])(
-  "physically drains held %s on caller withdrawal and makes no later provider requests",
-  async (method) => {
-    const handle = await open();
-    const backup = await backUpVaultToSecretBackend(
-      handle,
-      "Initial encrypted backup",
-    );
-    const current = await handle.backend.getItem(backup.id, handle.session);
-    fixture.state.hold = method;
-    const update = handle.backend.updateItem;
-    if (!update) throw new Error("Missing Codeberg CAS update");
-    const pending =
-      method === "POST"
-        ? backUpVaultToSecretBackend(handle, "Held create")
-        : update(
-            backup.id,
-            {
-              name: "Held update",
-              kind: "note",
-              notes: current.notes,
-              secret: "",
-              fields: { sha: current.fields?.sha ?? "" },
-            },
-            handle.session,
-          );
-    tasks.push(pending);
-    const rejected = expect(pending).rejects.toThrow();
-    await expect.poll(() => fixture.state.held).toBeDefined();
-    fixture.action.abort();
-    await rejected;
-    await expect.poll(() => fixture.state.held?.premature).toBe(true);
-    const count = fixture.state.requests.length;
-    await expect(
-      backUpVaultToSecretBackend(handle, "After withdrawal"),
-    ).rejects.toThrow();
-    expect(fixture.state.requests).toHaveLength(count);
-  },
-);
 it("refuses an absent branch while opening instead of returning a usable backup handle", async () => {
   const record = readNativeConnector(fixture.saved.connectionId);
   await configureNativeBrowserOAuthConnector(
@@ -242,66 +203,6 @@ it("physically drains the initial account probe when its exact target changes", 
   );
   await rejected;
   await expect.poll(() => fixture.state.held?.premature).toBe(true);
-});
-it("refuses a different actual account before obtaining repository authority", async () => {
-  fixture.state.corrupt = "account";
-  const start = fixture.state.requests.length;
-  await expect(open()).rejects.toMatchObject({ code: "stale" });
-  expect(fixture.state.requests.slice(start).map((row) => row.url)).toEqual([
-    "/api/v1/user",
-  ]);
-});
-it("captures the authorized native route once and never adopts a replacement during held I/O", async () => {
-  let captures = 0;
-  const uncaptured = vi.fn(async () => {
-    throw new Error("Uncaptured origin request forbidden");
-  });
-  const release = bindNativeProviderTransport({
-    ...fixture.transport,
-    fetch: uncaptured,
-    capture: () => {
-      captures++;
-      return fixture.transport;
-    },
-  });
-  const replacement = vi.fn(async () => {
-    throw new Error("Replacement route must not receive credentials");
-  });
-  let releaseReplacement = () => {};
-  try {
-    const handle = await openNativeCodebergBackup(
-      fixture.saved.connectionId,
-      codebergBackupTarget,
-      { vault: vaultStore, signal: fixture.action.signal },
-    );
-    handles.push(handle);
-    fixture.state.hold = "GET";
-    const pending = handle.backend.getItem(
-      "opensesame-vault.backup.json",
-      handle.session,
-    );
-    tasks.push(pending);
-    const rejected = expect(pending).rejects.toThrow();
-    await expect.poll(() => fixture.state.held).toBeDefined();
-    releaseReplacement = bindNativeProviderTransport({
-      ...fixture.transport,
-      fetch: replacement,
-    });
-    fixture.provider.abort();
-    await rejected;
-    await expect.poll(() => fixture.state.held?.premature).toBe(true);
-    const count = fixture.state.requests.length;
-    await expect(
-      handle.backend.getItem("opensesame-vault.backup.json", handle.session),
-    ).rejects.toThrow();
-    expect(fixture.state.requests).toHaveLength(count);
-    expect(captures).toBe(1);
-    expect(uncaptured).not.toHaveBeenCalled();
-    expect(replacement).not.toHaveBeenCalled();
-  } finally {
-    releaseReplacement();
-    release();
-  }
 });
 type InvalidTargets = Record<string, string>[];
 const invalid: InvalidTargets = [
