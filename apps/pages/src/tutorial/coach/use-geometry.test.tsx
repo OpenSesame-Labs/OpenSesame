@@ -1,23 +1,24 @@
 /** @vitest-environment jsdom */
 import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import {
+  manualFrames,
+  scrollTarget,
+  trackRect,
+  visualViewport,
+} from "./geometry.test-support.js";
 import { useCoachLayout } from "./use-coach-layout.js";
-import { useLiveRect } from "./use-geometry.js";
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 it("probes and places through one coordinate story when pinch zoom offsets the visual viewport", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const frame = manualFrames();
   // A pinch-zoomed phone: the visual viewport shows [60,540]x[120,920] of
   // the layout viewport, so its offset from the layout origin is non-zero.
   const viewport = Object.assign(new EventTarget(), {
@@ -63,7 +64,7 @@ it("probes and places through one coordinate story when pinch zoom offsets the v
     useCoachLayout(1, tour, ref, false),
   );
 
-  act(() => nextFrame(0));
+  frame();
 
   // The probe asks in the layout viewport's client coordinates — the space
   // `getBoundingClientRect` and pointer `clientX`/`clientY` report — with
@@ -95,24 +96,14 @@ it("probes and places through one coordinate story when pinch zoom offsets the v
 });
 
 it("reveals a clipped target after a resize without following later scrolling", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
   vi.stubGlobal("innerWidth", 400);
   vi.stubGlobal("innerHeight", 300);
-  let top = 100;
-  const button = document.createElement("button");
-  button.getBoundingClientRect = () => new DOMRect(10, top, 100, 60);
-  const scroll = vi.fn(() => {
-    top = 20;
+  const { node, box, scroll } = scrollTarget("button", {
+    top: 100,
+    height: 60,
+    revealTop: 20,
   });
-  button.scrollIntoView = scroll;
-  document.body.append(button);
-  const { unmount } = renderHook(() => useLiveRect(() => button, "step"));
-  const frame = () => act(() => nextFrame(0));
+  const { frame } = trackRect(node);
 
   vi.stubGlobal("innerHeight", 120);
   act(() => window.dispatchEvent(new Event("resize")));
@@ -120,90 +111,60 @@ it("reveals a clipped target after a resize without following later scrolling", 
   expect(scroll).toHaveBeenCalledOnce();
   for (let i = 0; i < 16; i += 1) frame();
   act(() => window.dispatchEvent(new WheelEvent("wheel")));
-  top = 100;
+  box.top = 100;
   frame();
   expect(scroll).toHaveBeenCalledOnce();
-  unmount();
-  button.remove();
 });
 
-it("repairs a late layout reset until the person scrolls", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => now);
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
+function phoneButton(top: number, revealAfter = 1, step = "step") {
   vi.stubGlobal("innerWidth", 320);
   vi.stubGlobal("innerHeight", 568);
-  let top = 200;
-  const button = document.createElement("button");
-  button.getBoundingClientRect = () => new DOMRect(10, top, 100, 44);
-  const scroll = vi.fn(() => {
-    top = 200;
+  const target = scrollTarget("button", {
+    top,
+    revealTop: 200,
+    revealAfter,
   });
-  button.scrollIntoView = scroll;
-  document.body.append(button);
-  const { unmount } = renderHook(() => useLiveRect(() => button, "step"));
-  const frame = () => {
-    now += 20;
-    act(() => nextFrame(now));
-  };
+  return { ...target, ...trackRect(target.node, step) };
+}
 
-  for (let i = 0; i < 20; i += 1) frame();
+it("repairs a late layout reset until the person scrolls", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { box, scroll, frame } = phoneButton(200);
+  const tick = () => {
+    now += 20;
+    frame(now);
+  };
+  for (let i = 0; i < 20; i += 1) tick();
   now = 5000;
   const pinch = new Event("touchmove");
   Object.defineProperty(pinch, "touches", { value: [{}, {}] });
   act(() => window.dispatchEvent(pinch));
   act(() => window.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true })));
-  top = 600;
-  frame();
+  box.top = 600;
+  tick();
   expect(scroll).toHaveBeenCalledOnce();
   act(() => window.dispatchEvent(new TouchEvent("touchmove")));
-  top = 600;
-  frame();
+  box.top = 600;
+  tick();
   expect(scroll).toHaveBeenCalledOnce();
-  unmount();
-  button.remove();
 });
 
 it("retries at a bounded rate when layout ignores earlier reveal requests", () => {
-  let nextFrame: FrameRequestCallback = () => {};
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  vi.stubGlobal("innerWidth", 320);
-  vi.stubGlobal("innerHeight", 568);
-  let top = 600;
-  const button = document.createElement("button");
-  button.getBoundingClientRect = () => new DOMRect(10, top, 100, 44);
-  const scroll = vi.fn(() => {
-    if (scroll.mock.calls.length === 3) top = 200;
-  });
-  button.scrollIntoView = scroll;
-  document.body.append(button);
-  const { unmount } = renderHook(() => useLiveRect(() => button, "step"));
-  const frame = (time: number) => {
+  const { scroll, frame } = phoneButton(600, 3);
+  expect(scroll).toHaveBeenCalledOnce();
+  for (const [time, calls] of [
+    [249, 1],
+    [250, 2],
+    [500, 3],
+    [750, 3],
+  ] as const) {
     now = time;
-    act(() => nextFrame(now));
-  };
-  expect(scroll).toHaveBeenCalledOnce();
-  frame(249);
-  expect(scroll).toHaveBeenCalledOnce();
-  frame(250);
-  expect(scroll).toHaveBeenCalledTimes(2);
-  frame(500);
-  expect(scroll).toHaveBeenCalledTimes(3);
-  frame(750);
-  expect(scroll).toHaveBeenCalledTimes(3);
-  unmount();
-  button.remove();
+    frame(time);
+    expect(scroll).toHaveBeenCalledTimes(calls);
+  }
 });
 
 it("switches semantic recovery targets even when their bounds are identical", async () => {
@@ -288,31 +249,19 @@ it("switches semantic recovery targets even when their bounds are identical", as
 it.each(["wheel", "touch", "drag", "keyboard", "tab", "other field"])(
   "respects %s scrolling and resumes for a reopened target or a new step",
   (intent) => {
-    let nextFrame: FrameRequestCallback = () => {};
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      nextFrame = callback;
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    vi.stubGlobal("innerWidth", 320);
-    vi.stubGlobal("innerHeight", 568);
-    let top = 200;
-    const button = document.createElement("button");
-    button.getBoundingClientRect = () => new DOMRect(10, top, 100, 44);
-    const scroll = vi.fn(() => {
-      top = 200;
-    });
-    button.scrollIntoView = scroll;
+    const { node, box, scroll, frame, rerender, setTarget } = phoneButton(
+      200,
+      1,
+      "one",
+    );
     const other = document.createElement("input");
     const coach = document.createElement("div");
     coach.className = "coach";
-    document.body.append(button, other, coach);
-    let target: HTMLElement | null = button;
-    const { rerender, unmount } = renderHook(
-      ({ step }) => useLiveRect(() => target, step),
-      { initialProps: { step: "one" } },
-    );
-    const frame = () => act(() => nextFrame(0));
+    document.body.append(other, coach);
+    onTestFinished(() => {
+      other.remove();
+      coach.remove();
+    });
     const move = () =>
       act(() => {
         if (intent === "wheel") window.dispatchEvent(new WheelEvent("wheel"));
@@ -332,25 +281,21 @@ it.each(["wheel", "touch", "drag", "keyboard", "tab", "other field"])(
         }
       });
     move();
-    top = 600;
+    box.top = 600;
     frame();
     expect(scroll).not.toHaveBeenCalled();
-    target = null;
+    setTarget(null);
     frame();
-    target = button;
+    setTarget(node);
     frame();
     expect(scroll).toHaveBeenCalledOnce();
     move();
-    top = 600;
+    box.top = 600;
     frame();
     expect(scroll).toHaveBeenCalledOnce();
-    rerender({ step: "two" });
+    rerender("two");
     frame();
     expect(scroll).toHaveBeenCalledTimes(2);
-    unmount();
-    button.remove();
-    other.remove();
-    coach.remove();
   },
 );
 
@@ -360,41 +305,29 @@ it.each([
 ])(
   "moves a focused field to the edge when zoom and the keyboard %s",
   (_why, start) => {
-    let nextFrame: FrameRequestCallback = () => {};
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      nextFrame = callback;
-      return 1;
+    visualViewport(160, 120);
+    const {
+      node: field,
+      box,
+      scroll,
+    } = scrollTarget("input", {
+      top: start,
+      left: 0,
+      width: 280,
+      revealTop: 0,
     });
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    const viewport = Object.assign(new EventTarget(), {
-      width: 160,
-      height: 120,
-      offsetLeft: 0,
-      offsetTop: 0,
-    });
-    vi.stubGlobal("visualViewport", viewport);
-    let top = start;
-    const field = document.createElement("input");
-    field.getBoundingClientRect = () => new DOMRect(0, top, 280, 44);
-    const scroll = vi.fn(() => {
-      top = 0;
-    });
-    field.scrollIntoView = scroll;
-    document.body.append(field);
     field.focus();
-    const { unmount } = renderHook(() => useLiveRect(() => field, "step"));
+    const { frame } = trackRect(field);
     expect(scroll).toHaveBeenCalledWith({
       block: "start",
       inline: "nearest",
       behavior: "auto",
     });
-    act(() => nextFrame(0));
+    frame();
     expect(scroll).toHaveBeenCalledOnce();
     act(() => field.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-    top = 600;
-    act(() => nextFrame(0));
+    box.top = 600;
+    frame();
     expect(scroll).toHaveBeenCalledTimes(2);
-    unmount();
-    field.remove();
   },
 );

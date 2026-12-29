@@ -2,8 +2,13 @@
 
 import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  scrollTarget,
+  trackRect,
+  visualViewport,
+} from "./geometry.test-support.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 import {
   observeResize,
@@ -13,6 +18,7 @@ import {
 } from "./use-geometry.js";
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -302,79 +308,42 @@ it("refits on keyboard reopen after scrolling the coach, but respects page scrol
   coach.remove();
 });
 
-it("leaves room for a PIN field after focus moves into the coach", () => {
-  vi.stubGlobal("requestAnimationFrame", () => 1);
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const viewport = Object.assign(new EventTarget(), {
-    width: 160,
-    height: 120,
-    offsetLeft: 0,
-    offsetTop: 60,
-  });
-  vi.stubGlobal("visualViewport", viewport);
-  const input = document.createElement("input");
-  input.getBoundingClientRect = () => new DOMRect(10, 98, 100, 44);
-  input.scrollIntoView = vi.fn();
-  document.body.append(input);
-  const { unmount } = renderHook(() => useLiveRect(() => input, "pin"));
-  expect(document.activeElement).not.toBe(input);
-  expect(input.scrollIntoView).toHaveBeenCalledOnce();
-  unmount();
-  input.remove();
-});
-
-it("does not repeatedly seek impossible clearance in a very short viewport", () => {
-  vi.stubGlobal("requestAnimationFrame", () => 1);
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const viewport = Object.assign(new EventTarget(), {
-    width: 160,
-    height: 95,
-    offsetLeft: 0,
-    offsetTop: 0,
-  });
-  vi.stubGlobal("visualViewport", viewport);
-  const input = document.createElement("input");
-  input.getBoundingClientRect = () => new DOMRect(10, 0, 100, 44);
-  input.scrollIntoView = vi.fn();
-  document.body.append(input);
-  const { unmount } = renderHook(() => useLiveRect(() => input, "pin"));
-  expect(input.scrollIntoView).not.toHaveBeenCalled();
-  unmount();
-  input.remove();
+it.each([
+  [
+    "leaves room for a PIN field after focus moves into the coach",
+    120,
+    60,
+    98,
+    1,
+  ],
+  [
+    "does not repeatedly seek impossible clearance in a very short viewport",
+    95,
+    0,
+    0,
+    0,
+  ],
+] as const)("%s", (_name, height, offset, top, calls) => {
+  visualViewport(160, height, offset);
+  const { node, scroll } = scrollTarget("input", { top });
+  trackRect(node, "pin");
+  expect(document.activeElement).not.toBe(node);
+  expect(scroll).toHaveBeenCalledTimes(calls);
 });
 
 it("retries once immediately after a viewport pan, then keeps the retry bounded", () => {
-  let nextFrame: FrameRequestCallback = () => {};
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const viewport = Object.assign(new EventTarget(), {
-    width: 160,
-    height: 120,
-    offsetLeft: 0,
-    offsetTop: 0,
-  });
-  vi.stubGlobal("visualViewport", viewport);
-  const input = document.createElement("input");
-  input.getBoundingClientRect = () => new DOMRect(10, 98, 100, 44);
-  input.scrollIntoView = vi.fn();
-  document.body.append(input);
-  input.focus();
-  const { unmount } = renderHook(() => useLiveRect(() => input, "pin"));
-  expect(input.scrollIntoView).toHaveBeenCalledOnce();
+  const viewport = visualViewport(160, 120);
+  const { node, scroll } = scrollTarget("input", { top: 98 });
+  node.focus();
+  const { frame } = trackRect(node, "pin");
+  expect(scroll).toHaveBeenCalledOnce();
   viewport.offsetTop = 60;
-  act(() => viewport.dispatchEvent(new Event("scroll")));
-  now = 16;
-  act(() => nextFrame(now));
-  expect(input.scrollIntoView).toHaveBeenCalledTimes(2);
-  act(() => viewport.dispatchEvent(new Event("scroll")));
-  now = 32;
-  act(() => nextFrame(now));
-  expect(input.scrollIntoView).toHaveBeenCalledTimes(2);
-  unmount();
-  input.remove();
+  for (const time of [16, 32]) {
+    act(() => viewport.dispatchEvent(new Event("scroll")));
+    now = time;
+    frame(now);
+    expect(scroll).toHaveBeenCalledTimes(2);
+  }
 });
