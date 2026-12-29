@@ -8,7 +8,7 @@
  * they are never a shared singleton account for connectors.
  */
 
-import { catalogProvider } from "./connector-catalog.js";
+import { catalogField } from "./connector-catalog.js";
 import { isGuestSessionTomb } from "./duress/store/decoy-scratch.js";
 import { getBundledProviders } from "./embedded-catalog.js";
 import { guestsAllowed } from "./guest-access.js";
@@ -29,7 +29,7 @@ import { guestVault as guestVaultEntry, listDeviceVaults } from "./vaults.js";
 function providerLabel(providerId: string): string {
   return (
     getBundledProviders().find((row) => row.id === providerId)?.displayName ??
-    catalogProvider(providerId)?.displayName ??
+    catalogField(providerId, "displayName") ??
     providerId
   );
 }
