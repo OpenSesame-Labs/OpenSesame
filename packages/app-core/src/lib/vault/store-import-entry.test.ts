@@ -14,16 +14,15 @@ import { kvDelete, kvGet } from "../kv.js";
 import {
   BODY_PATH,
   HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
   PERSONAL_TOMB,
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
 import { sealTestVault } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
 import type { ImportOptions } from "./store-import.js";
 import { storeImportEntrySeams } from "./store-import-entry.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 const PASSWORD = "genuine sealed import source password 49375";
 const originalLoad = storeImportEntrySeams.load;
@@ -73,18 +72,6 @@ function sealedState() {
     kvGet(tombFileKey(PERSONAL_TOMB, BODY_PATH)),
   ]);
 }
-function wipeDevice() {
-  for (const path of [
-    BODY_PATH,
-    HEADER_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-    "config/device-identity-key",
-  ])
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  kvDelete(ATTEMPTS_KEY);
-  forgetDeviceIdentityKeyInFlightForTests();
-}
 async function backup() {
   const created = await createVault(PASSWORD);
   keys.push(created.rawVaultKey);
@@ -119,7 +106,9 @@ async function destination() {
 }
 beforeEach(async () => {
   await vfsFlush();
-  wipeDevice();
+  clearVault();
+  kvDelete(tombFileKey(PERSONAL_TOMB, "config/device-identity-key"));
+  forgetDeviceIdentityKeyInFlightForTests();
 });
 afterEach(async () => {
   for (const release of releases.splice(0)) release();

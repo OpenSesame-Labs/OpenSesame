@@ -8,35 +8,21 @@ import {
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
 import { writeLastVaultId } from "../last-vault.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { PERSONAL_TOMB, tombFileKey, vfsFlush } from "../vfs.js";
 import { sealTestVault } from "./passkey.test-support.js";
 import {
   installPasswordDigestStore,
   resetPasswordHistoryForTest,
 } from "./password-history.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 let store: VaultStore;
 
 beforeEach(async () => {
   await vfsFlush();
-  for (const path of [
-    BODY_PATH,
-    HEADER_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-    "config/device-identity-key",
-  ])
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  kvDelete(ATTEMPTS_KEY);
+  clearVault();
+  kvDelete(tombFileKey(PERSONAL_TOMB, "config/device-identity-key"));
   writeLastVaultId(PERSONAL_TOMB);
   resetPasswordHistoryForTest();
   store = new VaultStore();
