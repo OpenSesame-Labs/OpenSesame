@@ -77,6 +77,10 @@ export function readPublicLinks(
     )
   )
     throw Error("handoff");
+  return checkedLinks(doc, page);
+}
+
+function checkedLinks(doc: DocumentFragment, page: string) {
   const links: Choice[] = [];
   for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (
@@ -164,21 +168,9 @@ export async function navigatePublic(
   signal: AbortSignal,
   report: (source: Source, url: string) => void,
 ) {
-  const origin = new URL(start).origin;
-  if (
-    !publicPage(start, origin) ||
-    (goal && !publicPage(goal, origin)) ||
-    start === goal
-  )
-    throw Error("scope");
+  assertScope(start, goal);
   const key = await routeKey(start, goal);
-  const raw = await kv.getJson(key);
-  const saved = new Map<string, number>();
-  if (Array.isArray(raw))
-    for (const row of raw.slice(0, 64)) {
-      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
-      saved.set(row.slice(0, 64), Number(row.slice(65)));
-    }
+  const saved = await loadChoices(kv, key);
   const visited = new Set<string>();
   const updates = new Map<string, number>();
   let current = start;
@@ -186,11 +178,9 @@ export async function navigatePublic(
     read(url, goal ? url === goal : "discover", signal);
   let links = await observe(start);
   while (true) {
-    if (!links || visited.has(current) || visited.size > 6) throw Error("stop");
-    visited.add(current);
+    checkVisit(visited, current, links);
     if (!links.length) {
-      const terminal = await sha256Hex(JSON.stringify(["terminal", current]));
-      if (saved.get(terminal) !== 99) updates.set(terminal, 99);
+      await noteDestination(current, saved, updates);
       break;
     }
     if (visited.size > 6) throw Error("depth");
@@ -222,6 +212,19 @@ export async function navigatePublic(
   }
 
   signal.throwIfAborted();
+  return {
+    destination: current,
+    save: pendingSave(kv, key, signal, saved, updates),
+  };
+}
+
+function pendingSave(
+  kv: SealedKv,
+  key: string,
+  signal: AbortSignal,
+  saved: Map<string, number>,
+  updates: Map<string, number>,
+) {
   const save = async () => {
     signal.throwIfAborted();
     for (const [id, index] of updates) {
@@ -233,5 +236,44 @@ export async function navigatePublic(
       [...saved].slice(-64).map(([id, index]) => `${id}:${index}`),
     );
   };
-  return { destination: current, save: updates.size ? save : null };
+  return updates.size ? save : null;
+}
+
+function assertScope(start: string, goal: string) {
+  const origin = new URL(start).origin;
+  if (
+    !publicPage(start, origin) ||
+    (goal && !publicPage(goal, origin)) ||
+    start === goal
+  )
+    throw Error("scope");
+}
+
+async function loadChoices(kv: SealedKv, key: string) {
+  const raw = await kv.getJson(key);
+  const saved = new Map<string, number>();
+  if (Array.isArray(raw))
+    for (const row of raw.slice(0, 64)) {
+      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
+      saved.set(row.slice(0, 64), Number(row.slice(65)));
+    }
+  return saved;
+}
+
+function checkVisit(
+  visited: Set<string>,
+  current: string,
+  links: Choice[] | null | undefined,
+): asserts links is Choice[] {
+  if (!links || visited.has(current) || visited.size > 6) throw Error("stop");
+  visited.add(current);
+}
+
+async function noteDestination(
+  current: string,
+  saved: ReadonlyMap<string, number>,
+  updates: Map<string, number>,
+) {
+  const terminal = await sha256Hex(JSON.stringify(["terminal", current]));
+  if (saved.get(terminal) !== 99) updates.set(terminal, 99);
 }
