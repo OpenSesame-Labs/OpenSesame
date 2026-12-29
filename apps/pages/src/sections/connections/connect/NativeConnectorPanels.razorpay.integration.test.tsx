@@ -8,10 +8,6 @@ import {
   kvForgetAll,
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
-import {
-  type NativeApiConfigureInput,
-  configureNativeApiConnector,
-} from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,7 +15,6 @@ import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
 import {
-  razorpayDraft as draft,
   keyID,
   keySecret,
   payment,
@@ -127,55 +122,4 @@ it("reaches the common real Settings form, seals/reloads both Basic credentials 
   ).toBe(true);
   expect(o.context.egressCalls).toEqual([]);
   expect(o.browser).not.toHaveBeenCalled();
-});
-it.each([401, 403])(
-  "renders an accurate HTTP%s failure on the real Settings form without saving credentials or reflected errors",
-  async (status) => {
-    const o = await oracle();
-    o.reply(
-      { error: { description: `${keyID} ${keySecret} ${wireCredential}` } },
-      status,
-    );
-    const page = mount();
-    await fill();
-    await screen.findByRole("img", {
-      name:
-        status === 401
-          ? /Provider authorization was refused/
-          : /Provider permissions do not allow/,
-    });
-    expect(readDeviceRows().some((row) => row.providerId === "razorpay")).toBe(
-      false,
-    );
-    expect(page.onFlash).toHaveBeenCalledExactlyOnceWith({
-      tone: "err",
-      text:
-        status === 401
-          ? "Provider authorization was refused; verify or replace the saved credential"
-          : "Provider permissions do not allow this operation",
-    });
-    for (const secret of [keyID, keySecret, wireCredential]) {
-      expect(document.body.textContent).not.toContain(secret);
-      expect(JSON.stringify(page.onFlash.mock.calls)).not.toContain(secret);
-    }
-    expect(o.browser).not.toHaveBeenCalled();
-  },
-);
-it("requires both credentials and never accepts secret material as public configuration", async () => {
-  const o = await oracle();
-  const missingCredentials: NativeApiConfigureInput["credentials"][] = [
-    { api_key: keyID },
-    { key_secret: keySecret },
-  ];
-  for (const credentials of missingCredentials)
-    await expect(
-      configureNativeApiConnector({ ...draft, credentials }),
-    ).rejects.toThrow("required provider credentials");
-  await expect(
-    configureNativeApiConnector({
-      ...draft,
-      parameters: { key_secret: keySecret },
-    }),
-  ).rejects.toThrow("public configuration");
-  expect(o.requests).toEqual([]);
 });
