@@ -1,6 +1,7 @@
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { provisional as principal } from "./control-plane-fixture.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
 
@@ -30,14 +31,6 @@ async function inboxRefOf(
   });
   expect(res.status).toBe(200);
   return overlapCast(await res.json()).approverRef;
-}
-
-async function principal(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
 }
 
 let seq = 0;

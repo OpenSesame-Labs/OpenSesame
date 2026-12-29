@@ -7,30 +7,71 @@
   flex: none;
   max-block-size: min(42dvh, 15rem);
   overflow-y: auto;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0.625rem;
 }
 
-.first-visit-seat .panel {
-  border: 0;
+.panel.tutorial-invite {
+  box-sizing: border-box;
+  inline-size: min(100%, 28rem);
+  margin-inline: auto;
+  border: 1px solid var(--line-strong);
+  border-inline-start: 4px solid var(--ink);
+  background: var(--surface-2);
+}
+
+.tutorial-invite .panel__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.875rem;
+}
+
+.tutorial-invite p {
   margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.first-visit-seat .panel__body {
+.tutorial-invite p span {
+  display: inline-block;
+}
+
+.tutorial-invite .go-row {
+  flex-wrap: wrap;
+  gap: 0.375rem 0;
+}
+
+.tutorial-invite .go-verb {
+  padding-inline-end: 0.75rem;
+  background: var(--ink);
+  color: var(--canvas);
+  font-weight: 600;
+}
+
+.tutorial-invite__options {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 1rem;
+  flex: 1 0 auto;
+  justify-content: space-evenly;
+  max-width: 100%;
 }
 
-.first-visit-seat .panel__body p {
-  flex: 1 1 16rem;
-  margin: 0;
+.tutorial-invite .go,
+.tutorial-invite__options .btn {
+  min-height: 44px;
 }
 
-[data-first-visit-offer] .go-row {
-  flex-wrap: wrap;
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-invite {
+    animation: tutorial-arrive 220ms var(--ease);
+  }
+}
+
+@keyframes tutorial-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.625rem);
+  }
 }
 
 /* Preserve the existing gate layout until a guide actually has a row. */

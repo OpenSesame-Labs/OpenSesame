@@ -12,11 +12,13 @@ import { catalogTileNote } from "@opensesame/app-core/lib/vercel-connect-catalog
 import { connectorPath } from "@opensesame/app-core/sections/connections/shared.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { ActionKey } from "../../components/ActionKey.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
   IconArrowRight,
+  IconChevronDown,
   IconLock,
   IconMonitor,
   IconPlus,
@@ -230,14 +232,16 @@ export function CatalogPanel({
               ))}
             </ul>
             {more > 0 ? (
-              <button
-                type="button"
-                ref={sentinel}
-                className="btn"
-                onClick={showMore}
-              >
-                Load {more} more
-              </button>
+              <div className="go-row">
+                <ActionKey
+                  type="button"
+                  ref={sentinel}
+                  aria-label={`Load ${more} more`}
+                  onClick={showMore}
+                >
+                  <IconChevronDown size={18} />
+                </ActionKey>
+              </div>
             ) : null}
             {tiles.length === 0 ? (
               <div className="empty conn-marketplace-empty">
