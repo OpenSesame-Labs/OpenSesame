@@ -26,7 +26,7 @@ import {
   save,
   setup,
   storedDraft,
-} from "./scribe-ui.test-support.js";
+} from "./provider-ui.test-support.js";
 
 it.each(["elevenlabs", "byo-ai"])(
   "full %s Settings Test/Save/cold workspace consumes actual multipart transcripts with sealed custody",
