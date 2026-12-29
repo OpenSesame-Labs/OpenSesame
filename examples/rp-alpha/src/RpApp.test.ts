@@ -1,4 +1,4 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 /** @vitest-environment jsdom */
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
@@ -45,14 +45,18 @@ async function renderApp() {
   return container;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: BoundaryValue) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+async function click(label: string) {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (candidate) => candidate.textContent === label,
+  );
+  if (!button) throw new Error(`Missing ${label}`);
+  await act(() => button.click());
+}
+
+function checkButtons(disabled: boolean) {
+  const buttons = container.querySelectorAll("button");
+  expect(buttons).toHaveLength(3);
+  for (const button of buttons) expect(button.disabled).toBe(disabled);
 }
 
 beforeEach(() => {
@@ -114,32 +118,18 @@ describe("RpApp", () => {
 
   it("disables actions and shows progress while completing sign-in", async () => {
     window.history.replaceState(null, "", "/?code=abc");
-    const pending = deferred<Session>();
-    mocks.handleRedirectCallback.mockReturnValue(pending.promise);
-
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    // Flush only the synchronous render + effect start, not the callback.
-    await act(async () => {
-      root.render(createElement(RpApp, props));
-      await Promise.resolve();
-    });
-
+    let finish!: (value: Session) => void;
+    mocks.handleRedirectCallback.mockReturnValue(
+      new Promise<Session>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await renderApp();
     expect(container.textContent).toContain("Completing sign-in…");
-    const buttons = container.querySelectorAll("button");
-    expect(buttons.length).toBe(3);
-    for (const button of buttons) {
-      expect(button.disabled).toBe(true);
-    }
-
-    await act(async () => {
-      pending.resolve(session({ sub: "pw_late" }));
-    });
+    checkButtons(true);
+    await act(() => finish(session({ sub: "pw_late" })));
     expect(container.textContent).toContain("pw_late");
-    for (const button of container.querySelectorAll("button")) {
-      expect(button.disabled).toBe(false);
-    }
+    checkButtons(false);
   });
 
   it("surfaces Error messages from a failed callback", async () => {
@@ -165,19 +155,12 @@ describe("RpApp", () => {
     mocks.handleRedirectCallback.mockRejectedValue(new Error("boom"));
     await renderApp();
     expect(container.textContent).not.toContain("Completing sign-in…");
-    for (const button of container.querySelectorAll("button")) {
-      expect(button.disabled).toBe(false);
-    }
+    checkButtons(false);
   });
 
   it("derives a deterministic sector-scoped mock pairwise sub", async () => {
     await renderApp();
-    const demoButton = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Demo pairwise sub"),
-    );
-    await act(async () => {
-      demoButton?.click();
-    });
+    await click("Demo pairwise sub (mock)");
     const expected = Array.from(
       new TextEncoder().encode(`${props.sector}:demo-principal`),
     )
@@ -191,32 +174,17 @@ describe("RpApp", () => {
 
   it("starts sign-in from the primary action", async () => {
     await renderApp();
-    const signInButton = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent === "Sign in",
-    );
-    await act(async () => {
-      signInButton?.click();
-    });
+    await click("Sign in");
     expect(mocks.signIn).toHaveBeenCalledOnce();
   });
 
   it("signs out and clears session and mock sub state", async () => {
     mocks.getSession.mockResolvedValue(session({ sub: "pw_alpha" }));
     await renderApp();
-    const demoButton = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("Demo pairwise sub"),
-    );
-    await act(async () => {
-      demoButton?.click();
-    });
+    await click("Demo pairwise sub (mock)");
     expect(container.textContent).toContain("Mock verified pairwise sub:");
 
-    const signOutButton = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent === "Sign out",
-    );
-    await act(async () => {
-      signOutButton?.click();
-    });
+    await click("Sign out");
     expect(mocks.signOut).toHaveBeenCalledOnce();
     expect(container.textContent).not.toContain("Session pairwise sub:");
     expect(container.textContent).not.toContain("Mock verified pairwise sub:");
