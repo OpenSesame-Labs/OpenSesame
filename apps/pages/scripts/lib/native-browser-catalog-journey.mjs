@@ -29,6 +29,17 @@ export async function nativeEnableConnections(page, base) {
     .waitFor();
 }
 
+/** A narrow catalog loads a page at a time as its end is scrolled into view. */
+async function scrollWholeCatalog(page) {
+  await page.waitForFunction(() => {
+    const more = [...document.querySelectorAll("#catalog button")].find((key) =>
+      /^Load \d+ more$/.test(key.textContent ?? ""),
+    );
+    more?.scrollIntoView();
+    return !more;
+  });
+}
+
 async function catalogRows(page) {
   return page.locator("#catalog .conn-tile").evaluateAll((tiles) =>
     tiles.map((tile) => ({
@@ -226,6 +237,7 @@ export async function nativeCatalogJourney(
     .getByRole("heading", { name: "Add a connection", exact: true })
     .waitFor();
   await page.locator("#catalog .conn-tile").first().waitFor();
+  await scrollWholeCatalog(page);
   const rows = await catalogRows(page);
   harness.check(
     JSON.stringify(rows.map((row) => row.id).sort()) ===
