@@ -6,52 +6,25 @@ import {
   resetLiveKeybindings,
 } from "@opensesame/app-core/lib/configuration/nav-persist.js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { registerRailKeymap, typing } from "./keymap.js";
 import {
-  createKeymapHandler,
-  registerRailKeymap,
-  registerVaultKeymap,
-  typing,
-} from "./keymap.js";
-import {
+  listing,
   press,
+  railRow,
   rail as railTarget,
   registerShellJumps,
   resetKeymapDom,
+  shortcuts,
   targeted,
   vault as vaultTarget,
+  withRail,
 } from "./keymap.test-harness.js";
 
 afterEach(resetKeymapDom);
 
-function shortcuts() {
-  const navigate = vi.fn();
-  const handler = createKeymapHandler({ navigate, showHelp: vi.fn() });
-  const key = (name: string, init?: KeyboardEventInit) =>
-    press(handler, name, init);
-  const type = (keys: string) => {
-    for (const char of keys) key(char);
-  };
-  return { navigate, handler, key, type };
-}
-
-function listing(tree = vaultTarget()) {
-  onTestFinished(registerVaultKeymap(tree));
-  return { tree, ...shortcuts() };
-}
-
-function withRail(tree = vaultTarget()) {
-  const rail = railTarget();
-  onTestFinished(registerRailKeymap(rail));
-  return { ...listing(tree), rail };
-}
-
 function fromRail(key: string) {
   const { tree, rail, handler } = withRail();
-  const nav = document.createElement("nav");
-  nav.className = "railtree";
-  const row = document.createElement("a");
-  nav.append(row);
-  document.body.append(nav);
+  const row = railRow();
   window.addEventListener("keydown", handler);
   try {
     row.dispatchEvent(

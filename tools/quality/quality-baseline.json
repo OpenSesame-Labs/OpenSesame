@@ -18,7 +18,7 @@
   "totals": {
     "files": 428,
     "violations": 681,
-    "oversizedLines": 203864
+    "oversizedLines": 203752
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -92,7 +92,7 @@
       "max-lines": 493
     },
     "apps/pages/src/lib/keymap.coverage.test.ts": {
-      "max-lines": 623
+      "max-lines": 511
     },
     "apps/pages/src/modules/sharing.live/live-join-route-parts.tsx": {
       "complexity": 1
