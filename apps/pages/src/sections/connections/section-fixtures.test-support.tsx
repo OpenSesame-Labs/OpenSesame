@@ -218,3 +218,48 @@ export function renderAt(path: string) {
     </MemoryRouter>,
   );
 }
+
+export function backendProvider(
+  id: string,
+  displayName = id,
+  docsUrl = "https://example.com",
+): Provider {
+  return {
+    id,
+    displayName,
+    category: "developer",
+    authKind: "configuration",
+    configured: false,
+    docsUrl,
+    supportsRefresh: false,
+    autoConfigurable: false,
+    missingConfig: [],
+    callbackUrl: null,
+    scopes: [],
+    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
+    operations: [],
+  };
+}
+
+export function backendConnection(overrides: Partial<Connection>): Connection {
+  return makeConnection({
+    connectionId: "backend-one",
+    providerId: "local-vault",
+    connectionRef: "secret-backend://local-vault/one",
+    logicalName: "local-vault/one",
+    displayName: "Local vault",
+    status: "active",
+    organizationId: "",
+    ownerKind: "person",
+    requestedScopes: [],
+    grantedScopes: [],
+    accountLabel: null,
+    expiresAt: null,
+    refreshable: false,
+    maxInvokeLevel: 0,
+    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
+    createdAt: "",
+    updatedAt: "",
+    ...overrides,
+  });
+}
