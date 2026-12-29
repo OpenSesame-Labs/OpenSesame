@@ -220,7 +220,7 @@ async fn a_non_canonical_origin_or_reference_is_refused() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = fill(&app, "Web/example.com", "https://example.com", "otp").await;
-    assert!(status.is_client_error(), "only password or username");
+    assert!(status.is_client_error(), "unknown field must be rejected");
 }
 
 #[tokio::test]
@@ -269,4 +269,107 @@ async fn fills_are_rate_limited_per_extension() {
     let (_, headers, json) = call(&app, request("/v1/fill", &body, &borrowed)).await;
     assert_eq!(json["error"], "rate_limited");
     assert!(headers.contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test]
+async fn unscoped_entries_are_suggested_only_for_compatible_fields() {
+    let source = MemorySource {
+        entries: vec![
+            (
+                "Empty first".into(),
+                entry(
+                    "",
+                    r#"{"kind":"account","values":{"methods":[{"type":"password","secret":""},{"type":"password","secret":"later"}]}}"#,
+                ),
+            ),
+            (
+                "Old".into(),
+                entry(SECRET, r#"{"kind":"login","username":"alice"}"#),
+            ),
+            (
+                "Scoped".into(),
+                entry(
+                    SECRET,
+                    r#"{"kind":"account","uris":["https://other.test"]}"#,
+                ),
+            ),
+            (
+                "Card".into(),
+                entry(
+                    "4111111111111111",
+                    r#"{"kind":"card","values":{"expMonth":"7","expYear":"2033","cardholder":"Example","code":"123"}}"#,
+                ),
+            ),
+            (
+                "Token".into(),
+                entry(
+                    "token",
+                    r#"{"kind":"credential","values":{"method":{"type":"token"}}}"#,
+                ),
+            ),
+            ("Key".into(), entry("private", r#"{"kind":"certificate"}"#)),
+            (
+                "Password".into(),
+                entry(
+                    SECRET,
+                    r#"{"kind":"credential","values":{"method":{"type":"password"}}}"#,
+                ),
+            ),
+            (
+                "TOTP".into(),
+                entry(
+                    "",
+                    r#"{"kind":"credential","values":{"method":{"type":"authenticator","secret":"JBSWY3DPEHPK3PXP"}}}"#,
+                ),
+            ),
+        ],
+        locked: false,
+    };
+    let app = paired_app(source);
+    let origin = "https://shop.example";
+    let headers = extension_headers();
+    let borrowed: Vec<_> = headers.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    for (field, expected) in [
+        ("username", json!(["Old"])),
+        ("password", json!(["Old", "Password"])),
+        ("cc_number", json!(["Card"])),
+        ("cc_exp", json!(["Card"])),
+        ("one_time_code", json!(["TOTP"])),
+    ] {
+        let body = json!({"origin":origin,"field":field});
+        let request_match = || request("/v1/fill/match", &body, &borrowed);
+        let (status, _, mut response) = call(&app, request_match()).await;
+        if status == StatusCode::FORBIDDEN {
+            approve_pending(&app).await;
+            response = call(&app, request_match()).await.2;
+        }
+        assert_eq!(response, json!({"references":expected,"truncated":false}));
+    }
+    for (reference, field) in [("Card", "password"), ("TOTP", "password")] {
+        assert_eq!(
+            fill(&app, reference, origin, field).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    let (_, card) = fill(&app, "Card", origin, "cc_exp").await;
+    assert_eq!(card, json!({"field":"cc_exp","value":"07/2033"}));
+    let (_, otp) = fill(&app, "TOTP", origin, "one_time_code").await;
+    let code = otp["value"].as_str().unwrap();
+    assert_eq!(code.len(), 6);
+    assert!(code.bytes().all(|b| b.is_ascii_digit()));
+}
+
+#[test]
+fn pass_style_authenticator_uses_its_declared_origin() {
+    let record = Entry::parse(
+        "fixture\nurl: https://example.com\notpauth://totp/test?secret=JBSWY3DPEHPK3PXP",
+    );
+    let site = WebOrigin::parse_request("https://example.com").unwrap();
+    let other = WebOrigin::parse_request("https://other.test").unwrap();
+    let field = Field::OneTimeCode;
+    assert!(fields::eligible(&record, &site, Some(field)));
+    assert!(!fields::eligible(&record, &other, Some(field)));
+    assert!(fields::resolve(&record, "Test", &other, field).is_err());
+    let code = fields::resolve(&record, "Test", &site, field).unwrap();
+    assert_eq!(code.value.len(), 6);
 }

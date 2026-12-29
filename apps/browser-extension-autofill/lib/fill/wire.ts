@@ -17,12 +17,22 @@ const ORIGIN = bounded(512);
 const NONCE = bounded(128);
 const REFERENCE = bounded(256);
 
-export const fillField = z.enum(["password", "username"]);
+export const fillField = z.enum([
+  "password",
+  "username",
+  "one_time_code",
+  "cc_name",
+  "cc_number",
+  "cc_exp",
+  "cc_exp_month",
+  "cc_exp_year",
+  "cc_csc",
+]);
 
 /** Background → guard, in frame 0 of the tab a person gestured on. */
 export const armMessage = z.object({
   type: z.literal(ARM_MESSAGE),
-  /** `probe` asks only whether a passkey is offered; it never fills. */
+  /** `probe` asks about the field and passkey availability; it never fills. */
   mode: z.enum(["fill", "probe"]),
   nonce: NONCE,
   origin: ORIGIN,
@@ -66,6 +76,7 @@ export type PairRequest = z.infer<typeof pairRequest>;
 
 /** The guard's answer to an arm: an outcome code, or a passkey probe. */
 export const guardReply = z.object({
+  field: z.optional(fillField),
   outcome: z.optional(CODE),
   passkey: z.optional(z.boolean()),
 });

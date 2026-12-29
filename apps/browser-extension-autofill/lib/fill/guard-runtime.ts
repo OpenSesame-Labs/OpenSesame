@@ -56,7 +56,11 @@ export async function answerArm(
 ): Promise<GuardReply> {
   const facts = pageFacts(view, roots);
   if (arm.mode === "probe") {
-    return { passkey: facts.isTopFrame && facts.passkeyOffered };
+    const probe = decideFill(arm, facts, Date.now());
+    if (facts.isTopFrame && facts.passkeyOffered) return { passkey: true };
+    return probe.fill
+      ? { passkey: false, field: probe.field }
+      : { passkey: false, outcome: probe.refusal };
   }
   const decision = decideFill(arm, facts, Date.now());
   if (!decision.fill) return { outcome: decision.refusal };
@@ -74,8 +78,24 @@ export async function answerArm(
     return { outcome: "focus_moved" };
   }
   if (again.field !== decision.field) return { outcome: "focus_moved" };
-  writeValue(input, reply.value);
+  const text = formatValue(input, again.field, reply.value);
+  if (input.maxLength >= 0 && text.length > input.maxLength)
+    return { outcome: "not_a_login_field" };
+  writeValue(input, text);
   // With a pepper slot only what comes before it was written: the person types
   // their own next, and it is never asked for here (ADR 0174).
   return { outcome: reply.pepper === true ? "pepper_next" : "filled" };
+}
+
+function formatValue(
+  input: HTMLInputElement,
+  field: ValueRequest["field"],
+  text: string,
+) {
+  if (field === "cc_exp" && input.type === "month")
+    text = text.replace(/^(\d{2})\/(\d{4})$/, "$2-$1");
+  if (field === "cc_exp_year" && input.maxLength === 2) text = text.slice(-2);
+  if (field === "cc_exp" && input.maxLength === 5)
+    text = text.replace(/\/\d{2}/, "/");
+  return text;
 }
