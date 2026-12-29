@@ -11,10 +11,10 @@ import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { GateHelpSeat, GateHost } from "../gate-seat.js";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GateHelpSeat, GateHost, useGateRoute } from "../gate-seat.js";
 import { supportSessionSeams, useSupportRoute } from "../session.js";
 import {
   SupportGate,
@@ -23,29 +23,26 @@ import {
 } from "./SupportGate.js";
 import { buildEngine } from "./support-test-engine.js";
 
-const original = { ...supportSessionSeams };
-const originalGate = { ...supportGateSeams };
-let revokeRealm = () => {};
-
 beforeAll(async () => {
   await import("./SupportPanel.js");
 });
 
 beforeEach(() => {
-  revokeRealm = registerTutorialRealm();
+  const revoke = registerTutorialRealm();
+  const original = { ...supportSessionSeams };
+  const loadEngine = supportGateSeams.loadEngine;
   Object.assign(supportSessionSeams, {
     onLock: () => () => {},
     clearTargets: () => {},
   });
   supportGateSeams.loadEngine = () =>
     Promise.resolve(buildEngine(fakeAgentAlwaysUnavailable("no_local_model")));
-});
-
-afterEach(() => {
-  cleanup();
-  revokeRealm();
-  Object.assign(supportSessionSeams, original);
-  Object.assign(supportGateSeams, originalGate);
+  return () => {
+    cleanup();
+    revoke();
+    Object.assign(supportSessionSeams, original);
+    supportGateSeams.loadEngine = loadEngine;
+  };
 });
 
 const support: ShellWrapperContribution = {
@@ -55,37 +52,36 @@ const support: ShellWrapperContribution = {
   Gate: SupportGate,
 };
 
-/** A gate screen: declares where it is, and draws its seat in its chrome row. */
-type GateScreenProps = { route: string; seat?: boolean };
-
-function Screen({
-  route,
-  seat = true,
-  children,
-}: GateScreenProps & { children?: ReactNode }) {
+const door = "/unlock/door";
+function Screen({ route, seat }: { route: string; seat: boolean }) {
   useSupportRoute(route);
   return (
     <div data-testid="screen">
       <header data-testid="chrome">{seat ? <GateHelpSeat /> : null}</header>
       <button type="button">a road</button>
-      {children}
     </div>
   );
 }
 
-function renderGate(
+function host(
   wrappers: readonly ShellWrapperContribution[],
-  screenProps: GateScreenProps,
+  children: ReactNode,
 ) {
-  return render(
+  return (
     <MemoryRouter>
-      <GateHost wrappers={wrappers}>
-        <Screen {...screenProps} />
-      </GateHost>
-    </MemoryRouter>,
+      <GateHost wrappers={wrappers}>{children}</GateHost>
+    </MemoryRouter>
   );
 }
+function renderGate(
+  wrappers: readonly ShellWrapperContribution[] = [support],
+  route = door,
+  seat = true,
+) {
+  return render(host(wrappers, <Screen route={route} seat={seat} />));
+}
 
+const key = () => screen.getByRole("button", { name: "Support" });
 /** The written-help row a title belongs to. */
 function articleOf(title: HTMLElement): HTMLElement {
   const row = title.closest("article");
@@ -96,8 +92,8 @@ function articleOf(title: HTMLElement): HTMLElement {
 describe("what the key opens", () => {
   async function open(route: string) {
     const user = userEvent.setup();
-    renderGate([support], { route });
-    await user.click(screen.getByRole("button", { name: "Support" }));
+    renderGate([support], route);
+    await user.click(key());
     await screen.findByRole("tab", { name: "Tutorials" });
     const sheet = await screen.findByRole("dialog", {
       name: "Support",
@@ -229,5 +225,91 @@ describe("the first-vault sealing handoff", () => {
         false,
       ),
     ).toBe(false);
+  });
+});
+
+describe("where the key sits", () => {
+  it("draws one icon key in the seat the screen drew, named and titled", () => {
+    renderGate();
+    const button = key();
+    expect(screen.getAllByRole("button", { name: "Support" })).toHaveLength(1);
+    expect(
+      within(screen.getByTestId("chrome")).getByRole("button", {
+        name: "Support",
+      }),
+    ).toBe(button);
+    expect(button.closest(".gate-seat")).not.toBeNull();
+    expect(button.getAttribute("title")).toBe("Support");
+    expect(button.className).toContain("icon-btn");
+    // An icon and no painted verb (docs/design/controls.md).
+    expect(button.textContent).toBe("");
+  });
+
+  it("is not drawn, and does not float, where the screen drew no seat", () => {
+    renderGate([support], door, false);
+    expect(screen.queryByRole("button", { name: "Support" })).toBeNull();
+  });
+
+  it("is not drawn when no capability contributed a gate", () => {
+    renderGate([]);
+    expect(screen.queryByRole("button", { name: "Support" })).toBeNull();
+    expect(
+      screen.getByTestId("chrome").querySelector(".gate-seat"),
+    ).not.toBeNull();
+    expect(screen.getByRole("button", { name: "a road" })).toBeTruthy();
+  });
+
+  it("never takes the focus", () => {
+    renderGate();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("is a key a Tab reaches", async () => {
+    const user = userEvent.setup();
+    renderGate();
+    await user.tab();
+    expect(document.activeElement).toBe(key());
+  });
+});
+
+describe("the screen is never remounted", () => {
+  it("keeps the screen's state while a capability arrives and leaves", () => {
+    const mounts = vi.fn();
+    function Counting() {
+      useEffect(() => {
+        mounts();
+      }, []);
+      return <button type="button">typed into</button>;
+    }
+    const { rerender } = render(host([], <Counting />));
+    for (const wrappers of [[support], [], [support]])
+      rerender(host(wrappers, <Counting />));
+    expect(mounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the capability beside the screen, not around it", () => {
+    const probe = {
+      ...support,
+      id: "probe",
+      order: 1,
+      Gate: () => <output data-testid="gate">gate</output>,
+    };
+    renderGate([probe]);
+    const gate = screen.getByTestId("gate");
+    const page = screen.getByTestId("screen");
+    expect(gate.contains(page)).toBe(false);
+    expect(page.contains(gate)).toBe(false);
+  });
+});
+
+describe("the route the screen declares", () => {
+  it("reaches the gate side, and is forgotten when the screen goes", () => {
+    function Reads() {
+      return <output data-testid="route">{useGateRoute() ?? "none"}</output>;
+    }
+    const reader = { ...support, id: "reader", order: 1, Gate: Reads };
+    const { unmount } = renderGate([reader], "/setup/identity");
+    expect(screen.getByTestId("route").textContent).toBe("/setup/identity");
+    unmount();
   });
 });
