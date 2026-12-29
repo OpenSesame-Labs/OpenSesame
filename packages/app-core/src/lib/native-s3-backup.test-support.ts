@@ -166,8 +166,11 @@ async function receive(
   response.end(payload);
 }
 
-export async function nativeS3BackupFixture(prefix = "vault/") {
-  const local = await runtimeFixture();
+export async function nativeS3BackupFixture(
+  prefix = "vault/",
+  seal?: () => Promise<void>,
+) {
+  const local = await runtimeFixture(seal);
   const tls = certificate();
   const objects = new Map<string, Buffer>();
   const requests: S3Exchange[] = [];
