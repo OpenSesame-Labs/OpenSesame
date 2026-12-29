@@ -40,6 +40,14 @@ function client(overrides = {}) {
 
 describe("takeover client", () => {
   it("offers take-over only while parked, release+claim while driving", () => {
+    expect(takeoverActions({ ...RUN, control_state: "unknown" })).toEqual([]);
+    expect(
+      takeoverActions({
+        ...RUN,
+        control_state: "human_driving",
+        lease_expires_at: "2000-01-01T00:00:00Z",
+      }),
+    ).toEqual(["release"]);
     expect(takeoverActions(RUN)).toEqual(["take"]);
     expect(takeoverActions({ ...RUN, control_state: "human_driving" })).toEqual(
       ["release", "claim"],
@@ -166,7 +174,7 @@ describe("takeover client", () => {
       });
     const { api } = client({ get });
     expect(
-      (await api.listHookRecords("run-9")).map((row) => row.sequence),
+      (await api.listHookRecords("run-9", 2)).map((row) => row.sequence),
     ).toEqual([1, 2]);
     expect(get).toHaveBeenLastCalledWith(
       "/api/v1/agent/runs/run-9/hook-records?limit=20&after=1",
@@ -250,6 +258,13 @@ describe("takeover client", () => {
       });
     },
   );
+
+  it("reports failed history reads so reopening can retry", async () => {
+    const get = vi.fn(async () => ({ status: 500, json: async () => ({}) }));
+    const { api } = client({ get });
+    await expect(api.listHookRecords("run-9")).rejects.toThrow(/Reopen/u);
+    expect(get).toHaveBeenCalledOnce();
+  });
 
   it("refuses hook records belonging to another run", async () => {
     const get = vi.fn(async () => ({
