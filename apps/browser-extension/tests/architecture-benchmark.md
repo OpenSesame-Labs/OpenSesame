@@ -113,16 +113,17 @@ npm run test:services -- /tmp/service-results.json
 ```
 
 Use Chrome for Testing via PLAYWRIGHT_CHROMIUM, Mailpit 1.35.1 on PATH or
-via MAILPIT, Python 3 with venv, and the repository Rust toolchain. This
-builds the Rust example and extension, provisions the Python dependencies
-in a disposable environment, and runs 28 cases followed by four additional
+via MAILPIT and the repository Rust toolchain. Set AUTH_PYTHON to the absolute
+path of an isolated Python interpreter provisioned from verified packages.
+Include the common and fsqla extras for Flask-Security-Too. The harness
+checks package versions without installing anything. It builds the Rust
+example and extension and runs 28 cases followed by four additional
 one-second write delays across the three frameworks. The process fails on
 missing verdicts, a failed Playwright check, repeated writes or logins,
 out-of-order verification, token reuse or incomplete promotion.
 It removes temporary mailboxes, profiles, databases and diagnostic logs.
 The JSON retains timings and case outcomes. PREBUILT_ROTATION=1 reuses an
-already built debug example. Set AUTH_PYTHON to reuse an environment
-containing the pinned dependencies from tests/service-benchmark.mjs.
+already built debug example. See tests/service-benchmark.mjs for versions.
 
 Half the normal runs select **Save and allow this site for 30 minutes** after
 opening the link. The login URL supplies the site unless it was filled

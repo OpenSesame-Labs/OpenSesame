@@ -187,6 +187,8 @@ def run():
             if not post and route == login:
                 emit(event="loginViews")
             response = app(env, respond)
+            if not post and response.status_code in (301,302) and response.get("Location") in (change,origin + change):
+                emit(event="redemptions")
             if post and route == change:
                 user.refresh_from_db()
                 if user.password != original:

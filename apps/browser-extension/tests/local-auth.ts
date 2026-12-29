@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { type Page, expect } from "@playwright/test";
 
 type Service = {
   origin: string;
@@ -59,88 +58,76 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
       counts[event as keyof typeof counts]++;
     mark?.(event);
   });
-  async function recover(page: Page, email: string) {
-    await page.goto(forgot);
-    await page.getByRole("textbox").fill(email);
-    await page.getByRole("button").click();
-    const messages = async () =>
-      (await (await fetch(`${inbox}/api/v1/messages`)).json()).messages;
-    await expect.poll(async () => (await messages()).length).toBe(1);
-    const [message] = await messages();
-    expect(message.To.map((to: { Address: string }) => to.Address)).toEqual([
-      email,
-    ]);
-    counts.emails++;
-    mark?.("smtpDelivery");
-    const localLinks = (body: string) =>
-      (body.match(/https?:\/\/[^\s<>"]+/g) ?? []).filter(
-        (link) => new URL(link).origin === origin,
-      );
-    let links: string[] = [];
-    if (webmail) {
-      await page.goto(inbox);
-      await page
-        .getByText(message.Subject, { exact: true })
-        .first()
-        .click({ timeout: 5000 });
-      // Mailpit displays multipart mail as HTML in a separate frame.
-      // Collect both visible link destinations and plain text URLs.
-      await expect
-        .poll(async () => {
-          const texts = await Promise.all(
-            page.frames().map((frame) =>
-              frame
-                .evaluate(() =>
-                  [
-                    document.body?.innerText ?? "",
-                    ...Array.from(document.links)
-                      .filter((link) => link.getClientRects().length > 0)
-                      .map((link) => link.href),
-                  ].join("\n"),
-                )
-                .catch(() => ""),
-            ),
-          );
-          links = [...new Set(localLinks(texts.join("\n")))];
-          return links.length;
-        })
-        .toBe(1);
-      mark?.("inboxRead");
-    } else {
-      const response = await fetch(
-        `${inbox}/api/v1/message/${encodeURIComponent(message.ID)}`,
-      );
-      links = localLinks((await response.json()).Text);
-    }
-    if (links?.length !== 1 || !links[0])
-      throw Error("Expected one local reset URL in SMTP message");
-    const link = links[0];
-    await page.goto(link).catch(() => {
-      throw Error("Reset link failed to open");
-    });
-    if (page.url() !== standard.change)
-      throw Error("Service did not redeem reset link");
-    counts.redemptions++;
-    mark?.("redemption");
-    return async () => {
-      // A fresh client without cookies must see the invalid-link page, never
-      // a redirect to an authorized form. Do not log or persist the URL.
-      const reply = await fetch(link, { redirect: "manual" });
-      const html = await reply.text();
-      if (flask) {
-        const location = reply.headers.get("location");
-        return (
-          reply.status === 302 &&
-          !!location &&
-          new URL(location, origin).href === forgot
-        );
+  // Test-only vault app endpoint. A disposable inbox stands in for the
+  // connected provider and this test user confirms the single fresh email.
+  async function confirm() {
+    mark?.("appOpened");
+    for (let i = 0; i < 100; i++) {
+      const messages = (await (await fetch(`${inbox}/api/v1/messages`)).json())
+        .messages;
+      if (!messages.length) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
       }
-      return (
-        reply.status === 200 &&
-        /invalid link|bad token/i.test(html) &&
-        !/type=["']password/i.test(html)
+      const [m] = messages;
+      if (
+        messages.length !== 1 ||
+        m.Read ||
+        m.To.length !== 1 ||
+        m.To[0].Address !== "person@example.test"
+      )
+        break;
+      const key = encodeURIComponent(m.ID);
+      const body = webmail
+        ? await (await fetch(`${inbox}/view/${key}.txt`)).text()
+        : (await (await fetch(`${inbox}/api/v1/message/${key}`)).json()).Text;
+      const links = (body.match(/https?:\/\/[^\s<>"]+/g) ?? []).filter(
+        (v: string) => new URL(v).origin === origin,
       );
-    };
+      if (links.length !== 1) break;
+      mark?.("inboxRead");
+      // SAFETY: The URL regex produces strings and exactly one same-origin match remains.
+      return links[0] as string;
+    }
+    throw Error("No confirmed message");
+  }
+  // Observe only after the extension finishes. Never provide mail or a link
+  // to the extension. Verify the independently recorded read and invalidation.
+  async function audit() {
+    const messages = (await (await fetch(`${inbox}/api/v1/messages`)).json())
+      .messages;
+    const opened = messages.filter((m: { Read: boolean }) => m.Read);
+    if (opened.length !== 1 || !changed) return false;
+    const [message] = opened;
+    if (
+      message.To.length !== 1 ||
+      message.To[0].Address !== "person@example.test"
+    )
+      return false;
+    counts.emails++;
+    const detail = await (
+      await fetch(`${inbox}/api/v1/message/${encodeURIComponent(message.ID)}`)
+    ).json();
+    const links = (detail.Text.match(/https?:\/\/[^\s<>"]+/g) ?? []).filter(
+      (url: string) => new URL(url).origin === origin,
+    );
+    if (links.length !== 1) return false;
+    const link = links[0];
+    const reply = await fetch(link, { redirect: "manual" });
+    const html = await reply.text();
+    if (flask) {
+      const location = reply.headers.get("location");
+      return (
+        reply.status === 302 &&
+        !!location &&
+        new URL(location, origin).href === forgot
+      );
+    }
+    return (
+      reply.status === 200 &&
+      /invalid link|bad token/i.test(html) &&
+      !/type=["']password/i.test(html)
+    );
   }
   return {
     origin,
@@ -148,12 +135,12 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     initial,
     needCurrent: false,
     needConfirm: true,
-    recover,
+    recover: { forgot, confirm, audit },
     metrics: () => ({
       ...counts,
       changed,
       site,
-      mail: webmail ? "web" : "api",
+      mail: webmail ? "text" : "api",
     }),
     close: async () => {
       if (child.exitCode !== null || child.signalCode) return;
