@@ -88,11 +88,17 @@ export function openSurface(): HTMLElement | null {
   return modals.at(-1) ?? (popup ? document.getElementById(popup) : null);
 }
 
-/** Puts the keyboard on the first control of `surface` that takes it. */
+/**
+ * Puts the keyboard on the first control of `surface`. A text field comes last:
+ * focusing one on a phone opens the on-screen keyboard over what is open.
+ */
 export function focusInto(surface: HTMLElement): boolean {
-  const first = [...surface.querySelectorAll<HTMLElement>(FOCUSABLE)].find(
+  const controls = [...surface.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (element) => element.tabIndex >= 0 && canFocus(element),
   );
+  const first =
+    controls.find((element) => !element.matches("input, textarea")) ??
+    controls[0];
   first?.focus();
   return first !== undefined && document.activeElement === first;
 }

@@ -213,7 +213,7 @@ describe("returning focus when the tutorial closes", () => {
     ],
     [
       "list",
-      '<button aria-haspopup="listbox" aria-expanded="true" aria-controls="open-list"></button><section id="open-list"><button>Inside</button></section>',
+      '<button aria-haspopup="listbox" aria-expanded="true" aria-controls="open-list"></button><section id="open-list"><input><button>Inside</button></section>',
     ],
   ])("goes into a %s the last step left open", (_what, markup) => {
     const trigger = outside("button");
