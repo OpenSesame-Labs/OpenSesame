@@ -14,11 +14,13 @@ import {
   sanitize,
   withKnownNames,
 } from "./projects-state.js";
+import { StoreWriteQueue } from "./vault/store-write-queue.js";
 import {
   TOMBS_REGISTRY_KEY,
   VfsError,
   listTombs,
   readFile,
+  requireTombCheck,
   tombUnlocked,
   writeFile,
 } from "./vfs.js";
@@ -34,6 +36,7 @@ export class ProjectSession {
   #activeTomb: string | null = null;
   #generation = 0;
   #temporaryName = "";
+  readonly #renames = new StoreWriteQueue();
   #changed: () => void;
   #legacy: (ids: readonly string[]) => Promise<string[]>;
 
@@ -54,21 +57,33 @@ export class ProjectSession {
     }
     if (!tombUnlocked(tomb) || this.#activeTomb !== tomb)
       throw new Error("Reopen this vault before renaming it.");
-    const state = this.state();
-    const aliases = (state.aliases ?? []).filter(
-      (alias) => alias.owner !== owner,
-    );
-    if (name) aliases.push({ owner, name });
-    const next = { ...state, aliases };
-    const generation = ++this.#generation;
-    await writeFile(
-      tomb,
-      PROJECTS_CONFIG_PATH,
-      new TextEncoder().encode(JSON.stringify(next)),
-    );
-    if (generation !== this.#generation) return;
-    this.#cached = next;
-    this.#changed();
+    // Pin the unlock and caller before waiting, then read the latest aliases.
+    const unlocked = requireTombCheck(tomb);
+    return this.#renames.enqueue(async () => {
+      unlocked();
+      const generation = this.#generation;
+      const check = () => {
+        unlocked();
+        if (generation !== this.#generation || tomb !== this.#activeTomb)
+          throw new Error("The vault changed. Try renaming it again.");
+      };
+      check();
+      const state = this.state();
+      const aliases = (state.aliases ?? []).filter(
+        (alias) => alias.owner !== owner,
+      );
+      if (name) aliases.push({ owner, name });
+      const next = { ...state, aliases };
+      await writeFile(
+        tomb,
+        PROJECTS_CONFIG_PATH,
+        new TextEncoder().encode(JSON.stringify(next)),
+        check,
+      );
+      check();
+      this.#cached = next;
+      this.#changed();
+    });
   }
 
   constructor(
