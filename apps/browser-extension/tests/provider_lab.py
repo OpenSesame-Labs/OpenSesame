@@ -45,7 +45,6 @@ def run(name):
         root = stack.enter_context(tempfile.TemporaryDirectory())
         port, inbox = start_mail(stack)
         initial = sys.stdin.readline().strip()
-        call = broker(stack, root, name, initial)
         prefix = "/" + name
         forgot, change, login, account = [prefix + p for p in (
             "/help", "/password", "/login", "/account")]
@@ -116,6 +115,8 @@ def run(name):
                     return html("No account")
                 event("requests")
                 token = call("issue")
+                if name == "pocketbase":
+                    return html("Check your inbox" if token else "Mail failed")
                 assert isinstance(token, str) and token
                 msg = EmailMessage()
                 msg["From"], msg["To"] = "recovery@example.test", EMAIL
@@ -164,6 +165,11 @@ def run(name):
 
         with make_server(HOST, 0, app, server_class=Concurrent, handler_class=Quiet) as server:
             origin = f"http://{HOST}:{server.server_port}"
+            if name == "pocketbase":
+                from pocketbase_lab import start
+                call = start(stack, root, origin, port, initial)
+            else:
+                call = broker(stack, root, name, initial)
             emit(origin=origin, inbox=inbox, forgot=origin + forgot,
                  standard=dict(login=origin + login, change=origin + change, account=origin + account),
                  site=name)

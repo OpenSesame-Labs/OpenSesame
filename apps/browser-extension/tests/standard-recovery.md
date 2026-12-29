@@ -102,3 +102,8 @@ address. The harness never supplies that address in these cases. The extension
 requests the email, then the test mail adapter simulates confirmation.
 The guide time is measured separately as guideMs. Add it to ms for the
 combined time excluding provisioning and the initial workspace login.
+
+Cases 246–247 start PocketBase 0.28.4 on a random loopback port using
+AUTH_POCKETBASE. PocketBase registers the account, sends SMTP, consumes
+the ticket and authenticates the new login. A test-only local hook checks
+ticket validity before and after redemption. The lab still owns the web UI.
