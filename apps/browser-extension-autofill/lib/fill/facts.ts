@@ -33,11 +33,7 @@ const specialised = new Map<string, FieldKind>([
   ["cc-csc", "cc_csc"],
 ]);
 
-/** What kind of form field `input` is, from its type and autocomplete. */
-export function fieldKind(input: HTMLInputElement): FieldKind {
-  const type = input.type.toLowerCase();
-  const auto = tokens(input.getAttribute("autocomplete"));
-  if (auto.includes("new-password")) return "new_password";
+function specializedField(type: string, auto: string[]): FieldKind | null {
   const hints = auto.filter(
     (token) => token.startsWith("cc-") || token === "one-time-code",
   );
@@ -56,6 +52,16 @@ export function fieldKind(input: HTMLInputElement): FieldKind {
     if (kind === "cc_name" && type !== "text") return "other";
     return kind;
   }
+  return null;
+}
+
+/** What kind of form field `input` is, from its type and autocomplete. */
+export function fieldKind(input: HTMLInputElement): FieldKind {
+  const type = input.type.toLowerCase();
+  const auto = tokens(input.getAttribute("autocomplete"));
+  if (auto.includes("new-password")) return "new_password";
+  const special = specializedField(type, auto);
+  if (special) return special;
   if (type === "password") return "password";
   if (type !== "text" && type !== "email" && type !== "tel") return "other";
   if (auto.includes("username") || auto.includes("email")) return "username";

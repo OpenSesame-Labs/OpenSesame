@@ -76,6 +76,16 @@ function listen(server) {
   });
 }
 
+// An entry declares a URL, which may carry a path; its origin is what counts.
+function declaring(entries, origin, field) {
+  return entries.filter(
+    (entry) =>
+      (!entry.url || new URL(entry.url).origin === origin) &&
+      (entry.fields
+        ? Object.hasOwn(entry.fields, field)
+        : !field || field === "username" || field === "password"),
+  );
+}
 /**
  * @param {{ entries: { name: string, url: string, login: string, secret: string }[] }} options
  */
@@ -94,16 +104,6 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
   let inflight = 0;
   const approvals = createOperatorApproval(() => state.requireApproval);
 
-  // An entry declares a URL, which may carry a path; its origin is what counts.
-  const declaring = (origin, field) =>
-    entries.filter(
-      (entry) =>
-        (!entry.url || new URL(entry.url).origin === origin) &&
-        (entry.fields
-          ? Object.hasOwn(entry.fields, field)
-          : !field || field === "username" || field === "password"),
-    );
-
   async function match(req, res) {
     const who = admission.pairedCaller(req, res);
     if (!who) return null;
@@ -112,7 +112,7 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
     const origin = canonicalOrigin(asked.data.origin);
     if (!origin) return refuse(res, 400, "invalid_origin");
     if (!approvals.authorized(who, res, { origin })) return null;
-    const references = declaring(origin, asked.data.field).map(
+    const references = declaring(entries, origin, asked.data.field).map(
       (entry) => entry.name,
     );
     reply(res, 200, { references, truncated: false });
@@ -130,7 +130,7 @@ export async function startDaemonStub({ entries, requireApproval = false }) {
     if (!approvals.authorized(who, res, { origin, reference, field }))
       return null;
     // A reference for another site answers exactly like one that is absent.
-    const entry = declaring(origin, field).find(
+    const entry = declaring(entries, origin, field).find(
       (one) => one.name === reference,
     );
     if (!entry) return refuse(res, 404, "no_match");

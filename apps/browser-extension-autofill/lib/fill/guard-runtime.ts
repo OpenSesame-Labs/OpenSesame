@@ -78,17 +78,24 @@ export async function answerArm(
     return { outcome: "focus_moved" };
   }
   if (again.field !== decision.field) return { outcome: "focus_moved" };
-  let text = reply.value;
-  if (again.field === "cc_exp" && input.type === "month")
-    text = text.replace(/^(\d{2})\/(\d{4})$/, "$2-$1");
-  if (again.field === "cc_exp_year" && input.maxLength === 2)
-    text = text.slice(-2);
-  if (again.field === "cc_exp" && input.maxLength === 5)
-    text = text.replace(/\/\d{2}/, "/");
+  const text = formatValue(input, again.field, reply.value);
   if (input.maxLength >= 0 && text.length > input.maxLength)
     return { outcome: "not_a_login_field" };
   writeValue(input, text);
   // With a pepper slot only what comes before it was written: the person types
   // their own next, and it is never asked for here (ADR 0174).
   return { outcome: reply.pepper === true ? "pepper_next" : "filled" };
+}
+
+function formatValue(
+  input: HTMLInputElement,
+  field: ValueRequest["field"],
+  text: string,
+) {
+  if (field === "cc_exp" && input.type === "month")
+    text = text.replace(/^(\d{2})\/(\d{4})$/, "$2-$1");
+  if (field === "cc_exp_year" && input.maxLength === 2) text = text.slice(-2);
+  if (field === "cc_exp" && input.maxLength === 5)
+    text = text.replace(/\/\d{2}/, "/");
+  return text;
 }
