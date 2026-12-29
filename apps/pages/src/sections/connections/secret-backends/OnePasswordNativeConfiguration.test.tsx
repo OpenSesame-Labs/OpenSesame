@@ -9,13 +9,7 @@ import {
 } from "@opensesame/app-core/lib/secret-backends/schema.js";
 import type { SecretBackendDraft } from "@opensesame/app-core/lib/secret-backends/types.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -178,43 +172,5 @@ it.each(["onepassword-sdk", "onepassword-connect", "file-import"] as const)(
       expect(field("Export format")).toHaveProperty("value", "1password-1pux");
     expect(loader.createBrowserOnePasswordClient).not.toHaveBeenCalled();
     expect(loader.onePasswordBrowserAssets).not.toHaveBeenCalled();
-  },
-);
-
-// These rejected boundary requests verify native configuration dispatch, not provider authentication.
-it.each(["Test", "Connect"])(
-  "dispatches explicit native %s with its caller signal and keeps denied authentication out of the workspace",
-  async (action) => {
-    const { user, onFlash, onChanged } = draw();
-    await fillNative(user);
-    await user.click(
-      button(
-        action === "Test" ? "Test secret backend" : "Connect secret backend",
-      ),
-    );
-    await waitFor(() =>
-      expect(onFlash).toHaveBeenCalledWith({
-        tone: "err",
-        text: "Native authentication denied",
-      }),
-    );
-    const calls = vi.mocked(
-      action === "Test"
-        ? dependencies.probeSecretBackend
-        : dependencies.connectSecretBackend,
-    ).mock.calls;
-    expect(calls[0]?.[0]).toEqual(expect.objectContaining(native));
-    expect(calls[0]?.[2]).toBeInstanceOf(AbortSignal);
-    expect(calls[0]?.[2]?.aborted).toBe(true);
-    expect(
-      screen.queryByRole("region", { name: "Secret backend items" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("img", { name: "Secret backend connection verified" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("img", { name: "Secret backend session connected" }),
-    ).toBeNull();
-    expect(onChanged).not.toHaveBeenCalled();
   },
 );

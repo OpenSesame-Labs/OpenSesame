@@ -94,6 +94,20 @@
         <p role="status" id="provider-result"></p>
       </section>
 
+      <section aria-labelledby="navigation-h">
+        <h2 id="navigation-h">Find the sign-in page</h2>
+        <p>Follow public links on one site without signing in. You handle sign-in and verification. Confirm new routes before this device remembers them.</p>
+        <form id="navigation">
+          <label class="field">Start page<input name="start" type="url" required /></label>
+          <label class="field">Sign-in page<input name="goal" type="url" required /></label>
+          <button type="submit">Check route</button>
+          <button type="submit" name="teach">Correct route</button>
+          <button type="submit" name="forget">Forget routes</button>
+        </form>
+        <ol id="route-history"></ol>
+        <div id="route-review" aria-live="polite"></div>
+      </section>
+
       <section aria-labelledby="drive-h">
         <h2 id="drive-h">Allow password resets</h2>
         <label class="field">
