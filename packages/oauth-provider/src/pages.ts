@@ -60,6 +60,8 @@ const FORM_STYLES = [
   "font-size:16px;text-align:center;text-transform:uppercase;",
   "letter-spacing:.1em}input[type=text]::placeholder{text-transform:none;",
   "letter-spacing:normal}button,.btn{min-height:44px}",
+  ".go-row{display:inline-flex;align-items:center;gap:.6rem;margin-right:.75rem}",
+  ".btn.go,.btn.icon-btn{display:inline-grid;place-items:center;box-sizing:border-box;width:44px;height:44px;padding:0;margin:0;border-radius:0}",
   ".user-code{font-size:1.75rem;letter-spacing:.08em}",
 ].join("");
 
@@ -144,6 +146,10 @@ function codeEntryMessage(err?: { userCode?: string; name?: string }): string {
   return '<p class="lede">Enter the code shown on your device.</p>';
 }
 
+function actionMark(path: string): string {
+  return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
+}
+
 function codeEntryPage(
   draw: Draw,
   ctx: KoaContext,
@@ -154,7 +160,7 @@ function codeEntryPage(
     ctx,
     "Sign in on a device",
     `${codeEntryMessage(err)}${form}
-    <button class="btn btn-primary" type="submit" form="op.deviceInputForm">Continue</button>`,
+    <span class="go-row"><button class="btn btn-primary go" type="submit" form="op.deviceInputForm" aria-label="Continue" title="Continue">${actionMark("M4 12h16m-7-7 7 7-7 7")}</button><span aria-hidden="true">Continue</span></span>`,
   );
 }
 
@@ -194,8 +200,8 @@ function logoutPage(draw: Draw, ctx: KoaContext, form: string): void {
     "Sign out",
     `<p class="lede">Sign out of ${host}?</p>
     ${form}
-    <button class="btn btn-primary" autofocus type="submit" form="op.logoutForm" value="yes" name="logout">Sign out</button>
-    <button class="btn" type="submit" form="op.logoutForm">Stay signed in</button>`,
+    <span class="go-row"><button class="btn btn-primary go" autofocus type="submit" form="op.logoutForm" value="yes" name="logout" aria-label="Sign out" title="Sign out">${actionMark("M10 3H4v18h6M9 12h12m-5-5 5 5-5 5")}</button><span aria-hidden="true">Sign out</span></span>
+    <span class="go-row"><button class="btn icon-btn" type="submit" form="op.logoutForm" aria-label="Stay signed in" title="Stay signed in">${actionMark("M6 6l12 12M6 18 18 6")}</button><span aria-hidden="true">Stay signed in</span></span>`,
   );
 }
 
