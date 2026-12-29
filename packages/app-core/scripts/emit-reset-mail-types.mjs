@@ -8,7 +8,7 @@
  * the type from the item-type marketplace. It embeds the text instead, and
  * `ensureResetMailType` installs it into the open vault. The JSON file stays
  * the one source (the Rust conformance suite and the marketplace pin read the
- * same bytes); `mail-type.generated.test.ts` fails when this output has drifted.
+ * same bytes); `item-types.generated.test.ts` fails when this output has drifted.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

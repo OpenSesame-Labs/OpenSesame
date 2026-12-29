@@ -267,3 +267,57 @@ describe("live keybinding overlay", () => {
     expect(tree.next).not.toHaveBeenCalled();
   });
 });
+
+describe("chaos — listing keymap under overlapping input", () => {
+  it("chaos: a digit run longer than the cap still moves a bounded count", () => {
+    const { tree, type } = listing();
+    type("9999999j");
+    expect(tree.next).toHaveBeenCalledWith(999);
+  });
+  it("chaos: g times out while a count is pending, then k uses the count", () => {
+    vi.useFakeTimers();
+    const { tree, key, type } = listing();
+    type("4g");
+    vi.advanceTimersByTime(600);
+    key("k");
+    expect(tree.first).not.toHaveBeenCalled();
+    expect(tree.previous).toHaveBeenCalledWith(4);
+  });
+  it("chaos: a dialog popping up mid-chord discards g and the count", () => {
+    const { tree, key, type } = listing();
+    type("8g");
+    const dialog = modal();
+    key("j");
+    expect(tree.next).not.toHaveBeenCalled();
+    expect(tree.first).not.toHaveBeenCalled();
+    dialog.remove();
+    key("j");
+    expect(tree.next).toHaveBeenCalledWith(1);
+  });
+  it("chaos: defaultPrevented and a live g timer do not double-fire first", () => {
+    vi.useFakeTimers();
+    const { tree, key, handler } = listing();
+    key("g");
+    const blocked = new KeyboardEvent("keydown", {
+      key: "g",
+      cancelable: true,
+    });
+    blocked.preventDefault();
+    handler(blocked);
+    vi.advanceTimersByTime(600);
+    key("j");
+    expect(tree.first).not.toHaveBeenCalled();
+    expect(tree.next).toHaveBeenCalledWith(1);
+  });
+  it("chaos: Tab while neither listing is focused is left to the browser", () => {
+    const { tree, rail, key } = withRail();
+    expect(key("Tab").defaultPrevented).toBe(false);
+    expect(tree.focus).not.toHaveBeenCalled();
+    expect(rail.focus).not.toHaveBeenCalled();
+  });
+  it("chaos: Ctrl-c is not stolen from the browser", () => {
+    const { tree, key } = listing();
+    expect(key("c", { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(tree.page).not.toHaveBeenCalled();
+  });
+});

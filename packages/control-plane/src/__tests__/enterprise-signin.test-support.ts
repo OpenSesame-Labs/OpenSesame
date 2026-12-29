@@ -50,9 +50,10 @@ export async function closeEnterpriseServer(started: EnterpriseServer) {
 }
 
 export async function enterpriseOwner(
-  started: EnterpriseServer,
+  started: Pick<EnterpriseServer, "app" | "ctx">,
   id: string,
   slug: string,
+  displayName = slug,
 ) {
   const created = await started.app.request("/v1/principals/provisional", {
     method: "POST",
@@ -63,7 +64,7 @@ export async function enterpriseOwner(
   await started.ctx.stores.organizations.set(id, {
     id,
     slug,
-    displayName: slug,
+    displayName,
     state: "active",
     createdBy: session.principalId,
     createdAt: now,

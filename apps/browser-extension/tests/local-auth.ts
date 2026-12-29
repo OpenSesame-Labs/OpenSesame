@@ -27,6 +27,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     "djoser",
     "rest-registration",
     "rodauth",
+    "pocketbase",
   ][Math.floor((id - 234) / 2)];
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
@@ -44,6 +45,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         ...(lab
           ? {
               AUTH_PHP: process.env.AUTH_PHP,
+              AUTH_POCKETBASE: process.env.AUTH_POCKETBASE,
               AUTH_RUBY: process.env.AUTH_RUBY,
               GEM_HOME: process.env.GEM_HOME,
               GEM_PATH: process.env.GEM_PATH,

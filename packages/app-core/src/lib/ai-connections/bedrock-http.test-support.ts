@@ -3,7 +3,11 @@ import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { type IncomingMessage, createServer } from "node:http";
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  createServer,
+} from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -169,6 +173,7 @@ export async function bedrockFixture(withSession = true, secure = false) {
     closed: boolean;
   }[] = [];
   let mode = "complete";
+  let onHeld: ((response: ServerResponse) => void) | undefined;
   const receive: import("node:http").RequestListener = async (
     request,
     response,
@@ -206,6 +211,7 @@ export async function bedrockFixture(withSession = true, secure = false) {
     if (mode === "held") {
       response.flushHeaders();
       response.write('{"output":');
+      onHeld?.(response);
       return;
     }
     if (mode === "malformed") {
@@ -238,7 +244,8 @@ export async function bedrockFixture(withSession = true, secure = false) {
     records,
     port,
     abort,
-    setMode(value: string) {
+    setMode(value: string, notify?: (response: ServerResponse) => void) {
+      onHeld = notify;
       mode = value;
     },
     async close() {
