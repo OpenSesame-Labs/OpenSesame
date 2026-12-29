@@ -128,38 +128,41 @@ function checkArrangement(geometry, width, check) {
 
 async function checkProfileLock(page, check, width) {
   const prompt = page.locator(".app-header .rail__prompt");
-  const [promptBox, lockBox, accountBox, vaultBox, keysBox] = await Promise.all(
-    [
-      prompt.boundingBox(),
-      prompt.getByRole("button", { name: "Lock vault" }).boundingBox(),
-      prompt.locator(".account-switcher").boundingBox(),
-      prompt.locator(".project-switcher").boundingBox(),
-      // Import and Export share the group; the lock closes it.
-      prompt.locator(".header-prompt__keys").boundingBox(),
-    ],
-  );
+  const boxes = await Promise.all([
+    prompt.boundingBox(),
+    prompt.getByRole("button", { name: "Lock vault" }).boundingBox(),
+    prompt.locator(".account-switcher").boundingBox(),
+    prompt.locator(".project-switcher").boundingBox(),
+    // Import and Export share the group; the lock closes it.
+    prompt.locator(".header-prompt__keys").boundingBox(),
+  ]);
+  const locks = await page.getByRole("button", { name: "Lock vault" }).count();
   check(
-    (await page.getByRole("button", { name: "Lock vault" }).count()) === 1 &&
-      promptBox &&
-      lockBox &&
-      accountBox &&
-      vaultBox &&
-      keysBox &&
-      vaultBox.x >= accountBox.x + accountBox.width &&
-      lockBox.x >= vaultBox.x + vaultBox.width &&
-      (width <= 900 || keysBox.x - vaultBox.x - vaultBox.width <= 32) &&
-      Math.abs(keysBox.x + keysBox.width - lockBox.x - lockBox.width) < 1 &&
-      lockBox.y >= promptBox.y - 1 &&
-      lockBox.y + lockBox.height <= promptBox.y + promptBox.height + 1 &&
-      Math.abs(
-        lockBox.y + lockBox.height / 2 - accountBox.y - accountBox.height / 2,
-      ) < 1,
+    locks === 1 && boxes.every(Boolean) && lockFollowsIdentity(boxes, width),
     `one visible lock follows the account@vault identity at ${width}px`,
   );
+  const lockBox = boxes[1];
   if (width <= 900 && lockBox) {
     check(
       lockBox.width >= 44 && lockBox.height >= 44,
       `the header lock retains its touch target at ${width}px`,
     );
   }
+}
+
+/** Account, vault, then keys ending in the lock, all inside the prompt's row. */
+function lockFollowsIdentity([prompt, lock, account, vault, keys], width) {
+  const right = (box) => box.x + box.width;
+  const middle = (box) => box.y + box.height / 2;
+  const inOrder =
+    vault.x >= right(account) &&
+    lock.x >= right(vault) &&
+    (width <= 900 || keys.x - right(vault) <= 32) &&
+    Math.abs(right(keys) - right(lock)) < 1;
+  return (
+    inOrder &&
+    lock.y >= prompt.y - 1 &&
+    lock.y + lock.height <= prompt.y + prompt.height + 1 &&
+    Math.abs(middle(lock) - middle(account)) < 1
+  );
 }
