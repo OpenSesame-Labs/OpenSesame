@@ -461,90 +461,56 @@ describe("runCli — agent init", () => {
   });
 });
 
+const host = "http://127.0.0.1:8787";
+const failed = (status: number) => new Response("nope", { status });
+
+async function checkHost<const Routes extends Record<string, Response>>(
+  verb: "health" | "discover",
+  routes: Routes,
+  status: number,
+  output: RegExp,
+) {
+  const fetchImpl = routerFetch((url) => routes[url]);
+  const code = await runCli(["host", verb, "--host", host], { fetchImpl });
+  expect(code).toBe(status);
+  expect(out).toMatch(output);
+  const calls = vi.mocked(fetchImpl).mock.calls;
+  expect(calls.map(([url]) => String(url))).toEqual(Object.keys(routes));
+}
+
 describe("runCli — host health", () => {
-  const HOST = "http://127.0.0.1:8787";
-
-  it("reports host and daemon as up", async () => {
-    const fetchImpl = routerFetch((url) => {
-      if (url === `${HOST}/health/live`) return new Response("ok");
-      if (url === "http://127.0.0.1:18790/health") return json({ ok: true });
-      return undefined;
-    });
-    const code = await runCli(["host", "health", "--host", HOST], {
-      fetchImpl,
-    });
-    expect(code).toBe(0);
-    expect(out).toMatch(/Host API up\. Daemon available\./);
+  const live = `${host}/health/live`;
+  const daemon = "http://127.0.0.1:18790/health";
+  it("reports host and daemon as up", () => {
+    const up = { [live]: new Response("ok"), [daemon]: json({ ok: true }) };
+    return checkHost("health", up, 0, /Host API up\. Daemon available\./);
   });
-
-  it("reports an unreachable host with exit 1", async () => {
-    const fetchImpl = routerFetch((url) => {
-      if (url === `${HOST}/health/live`) {
-        return new Response("nope", { status: 502 });
-      }
-      if (url === "http://127.0.0.1:18790/health") {
-        return new Response("nope", { status: 502 });
-      }
-      return undefined;
-    });
-    const code = await runCli(["host", "health", "--host", HOST], {
-      fetchImpl,
-    });
-    expect(code).toBe(1);
-    expect(out).toMatch(/Host API unreachable/);
+  it("reports an unreachable host with exit 1", () => {
+    const down = { [live]: failed(502), [daemon]: failed(502) };
+    return checkHost("health", down, 1, /Host API unreachable/);
   });
 });
 
 describe("runCli — host discover", () => {
-  const HOST = "http://127.0.0.1:8787";
-
-  it("uses the protected-resource metadata when present", async () => {
-    const fetchImpl = routerFetch((url) =>
-      url === `${HOST}/.well-known/oauth-protected-resource`
-        ? json({
-            resource: HOST,
-            dpop_bound: true,
-            authorization_servers: ["https://idp.example.test"],
-          })
-        : undefined,
-    );
-    const code = await runCli(["host", "discover", "--host", HOST], {
-      fetchImpl,
+  const metadata = `${host}/.well-known/oauth-protected-resource`;
+  const ready = `${host}/health/ready`;
+  const prm = () =>
+    json({
+      resource: host,
+      dpop_bound: true,
+      authorization_servers: ["https://idp.example.test"],
     });
-    expect(code).toBe(0);
-    expect(out).toMatch(/Discovery source: prm/);
+  it("uses the protected-resource metadata when present", () => {
+    const hit = { [metadata]: prm() };
+    return checkHost("discover", hit, 0, /Discovery source: prm/);
   });
-
-  it("falls back to the readiness probe", async () => {
-    const fetchImpl = routerFetch((url) => {
-      if (url === `${HOST}/.well-known/oauth-protected-resource`) {
-        return new Response("nope", { status: 404 });
-      }
-      if (url === `${HOST}/health/ready`) return new Response("ok");
-      return undefined;
-    });
-    const code = await runCli(["host", "discover", "--host", HOST], {
-      fetchImpl,
-    });
-    expect(code).toBe(0);
-    expect(out).toMatch(/Discovery source: ready/);
+  it("falls back to the readiness probe", () => {
+    const fallback = { [metadata]: failed(404), [ready]: new Response("ok") };
+    return checkHost("discover", fallback, 0, /Discovery source: ready/);
   });
-
-  it("exits 1 when nothing discovers", async () => {
-    const fetchImpl = routerFetch((url) => {
-      if (
-        url === `${HOST}/.well-known/oauth-protected-resource` ||
-        url === `${HOST}/health/ready`
-      ) {
-        return new Response("nope", { status: 404 });
-      }
-      return undefined;
-    });
-    const code = await runCli(["host", "discover", "--host", HOST], {
-      fetchImpl,
-    });
-    expect(code).toBe(1);
-    expect(out).toMatch(/Discovery source: none/);
+  it("exits 1 when nothing discovers", () => {
+    const missing = { [metadata]: failed(404), [ready]: failed(404) };
+    return checkHost("discover", missing, 1, /Discovery source: none/);
   });
 });
 
