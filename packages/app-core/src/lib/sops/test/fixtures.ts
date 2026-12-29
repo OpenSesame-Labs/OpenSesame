@@ -26,6 +26,7 @@ export type FixtureCase = {
   encryptedSha256: string;
   decryptedSha256: string;
   decryptedJsonAvailable: boolean;
+  expectedFrom?: string;
 };
 
 export type FixtureManifest = {
@@ -43,6 +44,22 @@ export function readIdentities(): { identity: string; recipient: string }[] {
   const parsed: { identities: { identity: string; recipient: string }[] } =
     JSON.parse(readFileSync(join(UPSTREAM_DIR, "identities.json"), "utf8"));
   return parsed.identities;
+}
+
+export function requireFixture(
+  manifest: FixtureManifest,
+  name: string,
+): FixtureCase {
+  const fixture = manifest.cases.find((item) => item.name === name);
+  if (!fixture) throw new Error(`Missing upstream fixture: ${name}`);
+  return fixture;
+}
+
+export function readExpected(
+  fixture: FixtureCase,
+  format = fixture.format,
+): string {
+  return readFixture(`${fixture.expectedFrom ?? fixture.name}.dec.${format}`);
 }
 
 export function readFixture(name: string): string {
