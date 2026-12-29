@@ -11,20 +11,24 @@ import { loadVaultBody } from "../vault/store-body.js";
 import { deferred } from "../vault/store-unlock-races.fixture.js";
 import {
   BODY_PATH,
+  deleteFile,
   lockTomb,
   tombFileKey,
   unlockTomb,
   vfsSeams,
+  writeFile,
   writeSealedFile,
 } from "../vfs.js";
 import { SecretFsUnavailable } from "./errors.js";
 import type { SecretFiles } from "./files.js";
 import { installFileBackedVfs } from "./install.js";
 import { makeMemorySecretFiles } from "./memory.js";
+import { createFileBackedVfs } from "./vfs-files.js";
 
 const tomb = "body-read-owner";
 const manifest = `${tomb}/vault.json`;
-const mirror = (path = BODY_PATH) => vfsSeams.readRaw(tombFileKey(tomb, path));
+const mirror = (path: string = BODY_PATH) =>
+  vfsSeams.readRaw(tombFileKey(tomb, path));
 
 function barrier() {
   const entered = deferred();
@@ -161,4 +165,124 @@ it("does not treat an unreadable legacy body as absent", async () => {
   unavailable = true;
   await expect(load()).rejects.toMatchObject({ _tag: "SecretFsUnavailable" });
   expect(mirror()).toBe(before);
+});
+
+const path = "config/owned";
+const physical = `${tomb}/${path}.json`;
+const text = new TextEncoder().encode("fixture");
+
+function guardedDisk(matches: (file: string) => boolean) {
+  const disk = makeMemorySecretFiles();
+  const remove = disk.removeGuarded?.bind(disk);
+  if (!remove) throw new Error("Missing guarded removal fixture");
+  const gate = barrier();
+  const files: SecretFiles = {
+    ...disk,
+    removeGuarded(file, check, options) {
+      const commit = () => remove(file, check, options);
+      return matches(file)
+        ? Effect.promise(gate.pause).pipe(Effect.flatMap(commit))
+        : commit();
+    },
+  };
+  return { disk, files, gate };
+}
+
+it("does not let a queued delete adopt a new unlock using the same key", async () => {
+  const disk = makeMemorySecretFiles();
+  const key = await open(disk);
+  await writeFile(tomb, path, text);
+  const before = mirror(path);
+  const gate = barrier();
+  const seal = vfsSeams.seal;
+  onTestFinished(() => {
+    vfsSeams.seal = seal;
+  });
+  vfsSeams.seal = async (...args) => {
+    const blob = await seal(...args);
+    await gate.pause();
+    return blob;
+  };
+  const writing = expect(
+    writeFile(tomb, "config/blocker", text),
+  ).rejects.toBeInstanceOf(Error);
+  await gate.entered;
+  const deleting = expect(deleteFile(tomb, path)).rejects.toBeInstanceOf(Error);
+  replaceOwner(key);
+  gate.resume();
+  await Promise.all([writing, deleting]);
+  expect(disk.snapshot().has(physical)).toBe(true);
+  expect(mirror(path)).toBe(before);
+  vfsSeams.seal = seal;
+  await deleteFile(tomb, path);
+  expect(disk.snapshot().has(physical)).toBe(false);
+  expect(mirror(path)).toBeNull();
+});
+
+it("does not physically delete or publish a mirror after an owner is replaced", async () => {
+  const { disk, files, gate } = guardedDisk((file) => file === physical);
+  const key = await open(files);
+  await writeFile(tomb, path, text);
+  const before = mirror(path);
+  const deleting = deleteFile(tomb, path);
+  await gate.entered;
+  replaceOwner(key);
+  gate.resume();
+  await expect(deleting).rejects.toBeInstanceOf(Error);
+  expect(disk.snapshot().has(physical)).toBe(true);
+  expect(mirror(path)).toBe(before);
+});
+
+it("refuses ordinary deletion when guarded removal is unavailable", async () => {
+  const disk = makeMemorySecretFiles();
+  const { removeGuarded: _missing, ...files } = disk;
+  await open(files);
+  await writeFile(tomb, path, text);
+  expect(vfsSeams.deleteOwnedFile).toBeUndefined();
+  await expect(deleteFile(tomb, path)).rejects.toThrow(
+    /original-owner deletion/,
+  );
+  expect(disk.snapshot().has(physical)).toBe(true);
+});
+
+it("guards every physical file when deleting a projected body", async () => {
+  const { disk, files, gate } = guardedDisk((file) =>
+    file.includes("/secrets/"),
+  );
+  const { key, blob } = await seedBody(files);
+  const deleting = deleteFile(tomb, BODY_PATH);
+  await gate.entered;
+  const paths = () => [...disk.snapshot().keys()].sort();
+  const before = paths();
+  expect(disk.snapshot().has(manifest)).toBe(false);
+  replaceOwner(key);
+  gate.resume();
+  await expect(deleting).rejects.toBeInstanceOf(Error);
+  expect(paths()).toEqual(before);
+  expect(mirror()).toBe(JSON.stringify(blob));
+});
+
+it("keeps a competing writer's newer body and documents", async () => {
+  const disk = makeMemorySecretFiles();
+  const { key, body, seal } = await seedBody(disk, 1);
+  const rival = createFileBackedVfs(disk);
+  await rival.hydrate();
+  await rival.seams.openBody(tomb, key);
+  const newer = {
+    ...body,
+    rev: 2,
+    items: [...body.items, createItem("note", "newer")],
+  };
+  await rival.seams.writeRaw(
+    tombFileKey(tomb, BODY_PATH),
+    JSON.stringify(await seal(newer)),
+    key,
+  );
+  const before = disk.snapshot();
+  await expect(deleteFile(tomb, BODY_PATH)).rejects.toMatchObject({
+    _tag: "SecretFsConflict",
+  });
+  const after = disk.snapshot();
+  expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+  for (const [file, bytes] of before) expect(after.get(file)).toEqual(bytes);
 });
