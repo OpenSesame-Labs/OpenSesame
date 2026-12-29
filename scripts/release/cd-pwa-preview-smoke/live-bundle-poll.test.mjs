@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { test } from "node:test";
 import {
   envFor,
@@ -58,236 +58,110 @@ test("cdn poll budget is the deadline form of the hurl retry window", () => {
   assert.deepEqual(cdnPollBudget({}), { deadlineMs: 120_000, pollMs: 2_000 });
 });
 
-test("listStagedShellAssetPaths keeps script, modulepreload, and stylesheet files under dist", () => {
-  const { root, dist } = stageDist();
-  try {
-    assert.deepEqual(listStagedShellAssetPaths(dist, pagesBase), [
-      join(dist, "assets/app.css"),
-      join(dist, "assets/preload.js"),
-      join(dist, "assets/main.js"),
-      join(dist, "boot.js"),
-    ]);
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="./assets/main.js"></script>',
+const main = "assets/main.js";
+const preload = "assets/preload.js";
+const shell = ["assets/app.css", preload, main, "boot.js"];
+const budget = (deadline = 0, poll = 10) => ({
+  PWA_SMOKE_CDN_DEADLINE_MS: String(deadline),
+  PWA_SMOKE_CDN_POLL_MS: String(poll),
+});
+
+function stage(t, count) {
+  const { dist, root } = count ? stageManyShellAssets(count) : stageDist();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (path, body) => writeFileSync(join(dist, path), body);
+  const index = (url = pagesBase + main) =>
+    write("index.html", `<script type="module" src="${url}"></script>`);
+  const paths = (base = pagesBase) =>
+    listStagedShellAssetPaths(dist, base).map((path) =>
+      relative(dist, path).split(sep).join("/"),
     );
-    assert.deepEqual(listStagedShellAssetPaths(dist, pagesBase), [
-      join(dist, "assets/main.js"),
-    ]);
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="https://example.github.io/OpenSesame/assets/main.js"></script>',
-    );
-    assert.deepEqual(
-      listStagedShellAssetPaths(dist, "https://example.github.io/OpenSesame"),
-      [join(dist, "assets/main.js")],
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
+  const run = (fetch, env = {}, options = {}) =>
+    pollLiveShellAssets(envFor(dist, env), { fetch, ...options });
+  const match = (path) => new Response(readFileSync(join(dist, path)));
+  return { dist, write, index, paths, run, match };
+}
+
+test("listStagedShellAssetPaths keeps script, modulepreload, and stylesheet files under dist", (t) => {
+  const { paths, index } = stage(t);
+  assert.deepEqual(paths(), shell);
+  index("./assets/main.js");
+  assert.deepEqual(paths(), [main]);
+  index();
+  assert.deepEqual(paths(pagesBase.slice(0, -1)), [main]);
+});
+test("listStagedShellAssetPaths rejects a root path outside the Pages base", (t) => {
+  const { write, paths } = stage(t);
+  write("index.html", '<script src="/elsewhere/assets/main.js"></script>');
+  assert.throws(() => paths(), /outside Pages base \/OpenSesame\//);
+});
+test("listStagedShellAssetPaths rejects traversal out of the Pages base", (t) => {
+  const { index, paths } = stage(t);
+  for (const base of ["/OpenSesame/", pagesBase]) {
+    index(`${base}assets/../../outside/main.js`);
+    assert.throws(() => paths(), /escapes dist|outside Pages base/);
   }
 });
 
-test("listStagedShellAssetPaths rejects a root path outside the Pages base", () => {
-  const { root, dist } = stageDist();
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script src="/elsewhere/assets/main.js"></script>',
-    );
-    assert.throws(
-      () => listStagedShellAssetPaths(dist, pagesBase),
-      /outside Pages base \/OpenSesame\//,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("listStagedShellAssetPaths rejects traversal out of the Pages base", () => {
-  const { root, dist } = stageDist();
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="/OpenSesame/assets/../../outside/main.js"></script>',
-    );
-    assert.throws(
-      () => listStagedShellAssetPaths(dist, pagesBase),
-      /escapes dist|outside Pages base/,
-    );
-    // A same-origin absolute URL collapses to /outside/main.js via URL
-    // normalization, which is equally outside the Pages base.
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="https://example.github.io/OpenSesame/assets/../../outside/main.js"></script>',
-    );
-    assert.throws(
-      () => listStagedShellAssetPaths(dist, pagesBase),
-      /escapes dist|outside Pages base/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets retries until each live body matches the staged digest", async () => {
-  const { root, dist } = stageDist();
-  const calls = [];
-  let preloadTries = 0;
-  const clock = manualClock();
-  try {
-    const matched = await pollLiveShellAssets(envFor(dist), {
-      fetch: async (url, init) => {
-        const href = hrefOf(url);
-        calls.push({ href, init });
-        if (href.endsWith("/assets/app.css")) {
-          return new Response(readFileSync(join(dist, "assets/app.css")));
-        }
-        if (href.endsWith("/assets/preload.js")) {
-          preloadTries += 1;
-          if (preloadTries === 1)
-            return new Response("missing", { status: 404 });
-          return new Response(readFileSync(join(dist, "assets/preload.js")));
-        }
-        if (href.endsWith("/assets/main.js")) {
-          return new Response(readFileSync(join(dist, "assets/main.js")));
-        }
-        if (href.endsWith("/boot.js")) {
-          return new Response(readFileSync(join(dist, "boot.js")));
-        }
-        throw new Error(`unexpected ${href}`);
-      },
-      sleep: clock.sleep,
-      now: clock.now,
-    });
-    assert.deepEqual(matched, [
-      "assets/app.css",
-      "assets/preload.js",
-      "assets/main.js",
-      "boot.js",
-    ]);
-    assert.equal(preloadTries, 2);
-    assert.equal(
-      calls.filter((call) => call.href.endsWith("/assets/main.js")).length,
-      1,
-    );
-    assert.equal(calls[0].href, `${pagesBase}assets/app.css`);
-    assert.equal(calls[0].init.cache, "no-store");
-    assert.equal(calls[0].init.redirect, "error");
-    assert.equal(clock.now(), 2_000);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets names the first mismatched path when the deadline expires", async () => {
-  const { root, dist } = stageDist();
+async function retry(t, missing) {
+  const { run, match } = stage(t);
   const clock = manualClock();
   const calls = [];
-  try {
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, {
-            PWA_SMOKE_CDN_DEADLINE_MS: "20",
-            PWA_SMOKE_CDN_POLL_MS: "10",
-          }),
-          {
-            fetch: async (url) => {
-              calls.push(hrefOf(url));
-              return new Response("stale", { status: 200 });
-            },
-            sleep: clock.sleep,
-            now: clock.now,
-          },
-        ),
-      /live shell asset mismatch: assets\/app\.css \(CDN poll deadline expired\)/,
-    );
-    // All assets in the batch are checked on every attempt even if the first
-    // one fails. The reported error must still name the first staged asset.
-    for (const ref of [
-      "assets/app.css",
-      "assets/preload.js",
-      "assets/main.js",
-      "boot.js",
-    ]) {
-      assert.equal(
-        calls.filter((call) => call === `${pagesBase}${ref}`).length,
-        3,
-      );
-    }
-    assert.equal(clock.now(), 20);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  let attempts = 0;
+  const fetch = async (url, init) => {
+    const href = hrefOf(url);
+    calls.push({ href, init });
+    const path = shell.find((file) => href.endsWith(`/${file}`));
+    if (!path) throw new Error(`unexpected ${href}`);
+    if (path === preload && ++attempts === 1)
+      return new Response(missing, { status: 404 });
+    return match(path);
+  };
+  const matched = await run(fetch, {}, clock);
+  assert.deepEqual(matched, shell);
+  assert.equal(attempts, 2);
+  assert.equal(
+    calls.filter((call) => call.href.endsWith(`/${main}`)).length,
+    1,
+  );
+  assert.equal(calls[0].href, `${pagesBase}assets/app.css`);
+  assert.equal(calls[0].init.cache, "no-store");
+  assert.equal(calls[0].init.redirect, "error");
+  assert.equal(clock.now(), 2000);
+}
+test("pollLiveShellAssets retries until each live body matches the staged digest", (t) =>
+  retry(t, "missing"));
+test("pollLiveShellAssets drains a non-OK body before retrying", async (t) => {
+  const cancel = t.mock.fn();
+  await retry(t, new ReadableStream({ cancel }));
+  assert.equal(cancel.mock.callCount(), 1);
 });
-
-test("pollLiveShellAssets does not retry a missing staged file", async () => {
-  const { root, dist } = stageDist();
-  let fetched = 0;
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="/OpenSesame/assets/missing.js"></script>',
-    );
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(envFor(dist), {
-          fetch: async () => {
-            fetched += 1;
-            return new Response("no");
-          },
-        }),
-      /staged shell asset missing: assets\/missing\.js/,
-    );
-    assert.equal(fetched, 0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets drains a non-OK body before retrying", async () => {
-  const { root, dist } = stageDist();
+test("pollLiveShellAssets names the first mismatched path when the deadline expires", async (t) => {
+  const { run } = stage(t);
   const clock = manualClock();
-  let bodyReleased = false;
-  let preloadTries = 0;
-  try {
-    const matched = await pollLiveShellAssets(envFor(dist), {
-      fetch: async (url) => {
-        const href = hrefOf(url);
-        if (href.endsWith("/assets/app.css")) {
-          return new Response(readFileSync(join(dist, "assets/app.css")));
-        }
-        if (href.endsWith("/assets/preload.js")) {
-          preloadTries += 1;
-          if (preloadTries === 1) {
-            const body = new ReadableStream({
-              cancel() {
-                bodyReleased = true;
-              },
-            });
-            return new Response(body, { status: 404 });
-          }
-          return new Response(readFileSync(join(dist, "assets/preload.js")));
-        }
-        if (href.endsWith("/assets/main.js")) {
-          return new Response(readFileSync(join(dist, "assets/main.js")));
-        }
-        if (href.endsWith("/boot.js")) {
-          return new Response(readFileSync(join(dist, "boot.js")));
-        }
-        throw new Error(`unexpected ${href}`);
-      },
-      sleep: clock.sleep,
-      now: clock.now,
-    });
-    assert.equal(bodyReleased, true);
-    assert.equal(preloadTries, 2);
-    assert.equal(matched.length, 4);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(hrefOf(url));
+    return new Response("stale");
+  };
+  await assert.rejects(
+    run(fetch, budget(20), clock),
+    /live shell asset mismatch: assets\/app\.css \(CDN poll deadline expired\)/,
+  );
+  for (const ref of shell)
+    assert.equal(calls.filter((call) => call === pagesBase + ref).length, 3);
+  assert.equal(clock.now(), 20);
 });
-
+test("pollLiveShellAssets does not retry a missing staged file", async (t) => {
+  const { index, run } = stage(t);
+  index("/OpenSesame/assets/missing.js");
+  const fetch = t.mock.fn(async () => new Response("no"));
+  await assert.rejects(
+    run(fetch),
+    /staged shell asset missing: assets\/missing\.js/,
+  );
+  assert.equal(fetch.mock.callCount(), 0);
+});
 test("pollLiveShellAssets names the asset path when a body read stalls", async () => {
   const { root, dist } = stageDist();
   try {
