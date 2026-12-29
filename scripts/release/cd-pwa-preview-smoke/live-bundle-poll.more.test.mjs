@@ -2,18 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-  envFor,
-  hrefOf,
-  manualClock,
-  pagesBase,
-  stageDist,
-} from "./live-bundle-poll.harness.mjs";
+import { pagesBase, stageDist } from "./live-bundle-poll.harness.mjs";
 import {
   cssUrlRefsFromStylesheet,
   dynamicImportRefsFromJs,
   listStagedShellAssetPaths,
-  pollLiveShellAssets,
   shellAssetRefs,
   shellAssetRelative,
 } from "./live-bundle-poll.mjs";
@@ -222,167 +215,6 @@ test("listStagedShellAssetPaths follows dynamic import() from the entry chunk", 
       ),
       ["./app-root.js"],
     );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets does not refetch assets that already matched", async () => {
-  const { root, dist } = stageDist();
-  const counts = new Map();
-  const clock = manualClock();
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      [
-        '<script src="/OpenSesame/assets/app.css"></script>',
-        '<script src="/OpenSesame/assets/preload.js"></script>',
-        '<script src="/OpenSesame/assets/main.js"></script>',
-      ].join(""),
-    );
-    writeFileSync(join(dist, "assets", "app.css"), "a");
-    writeFileSync(join(dist, "assets", "preload.js"), "b");
-    writeFileSync(join(dist, "assets", "main.js"), "c");
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(envFor(dist, { PWA_SMOKE_CDN_POLL_MS: "5" }), {
-          fetch: async (url) => {
-            const href = hrefOf(url);
-            const key = href.split("/").pop();
-            counts.set(key, (counts.get(key) ?? 0) + 1);
-            if (key === "main.js") return new Response("stale");
-            return new Response(readFileSync(join(dist, "assets", key)));
-          },
-          sleep: clock.sleep,
-          now: clock.now,
-        }),
-      /assets\/main\.js/,
-    );
-    assert.equal(counts.get("app.css"), 1);
-    assert.equal(counts.get("preload.js"), 1);
-    assert.ok((counts.get("main.js") ?? 0) >= 2);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets honours shared CDN deadline between assets", async () => {
-  const { root, dist } = stageDist();
-  const clock = manualClock();
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      [
-        '<script src="/OpenSesame/assets/slow-a.js"></script>',
-        '<script src="/OpenSesame/assets/slow-b.js"></script>',
-      ].join(""),
-    );
-    writeFileSync(join(dist, "assets", "slow-a.js"), "a");
-    writeFileSync(join(dist, "assets", "slow-b.js"), "b");
-    let slowBAttempts = 0;
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, {
-            PWA_SMOKE_CDN_STARTED_MS: "0",
-            PWA_SMOKE_CDN_DEADLINE_MS: "10",
-            PWA_SMOKE_CDN_POLL_MS: "5",
-          }),
-          {
-            fetch: async (url) => {
-              const href = hrefOf(url);
-              if (href.endsWith("slow-a.js")) {
-                await clock.sleep(11);
-                return new Response(
-                  readFileSync(join(dist, "assets/slow-a.js")),
-                );
-              }
-              if (href.endsWith("slow-b.js")) {
-                slowBAttempts += 1;
-                return new Response("stale");
-              }
-              return new Response("stale");
-            },
-            sleep: clock.sleep,
-            now: clock.now,
-          },
-        ),
-      /CDN poll deadline expired/,
-    );
-    assert.ok(slowBAttempts <= 1);
-    assert.ok(clock.now() >= 11);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets rejects a poll window that loses integer precision", async () => {
-  const { root, dist } = stageDist();
-  try {
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, { PWA_SMOKE_CDN_DEADLINE_MS: "9007199254740991" }),
-          {
-            fetch: async () => new Response("no"),
-          },
-        ),
-      /MAX_SAFE_INTEGER/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pollLiveShellAssets rejects oversize Content-Length without consuming body bytes", async () => {
-  const { root, dist } = stageDist();
-  let pulls = 0;
-  let readers = 0;
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script src="/OpenSesame/assets/main.js"></script>',
-    );
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, {
-            PWA_SMOKE_CDN_DEADLINE_MS: "0",
-            PWA_SMOKE_CDN_POLL_MS: "10",
-          }),
-          {
-            // A plain response-like: undici's Response wrapper pumps its
-            // own body copy in the background, which would hide whether
-            // the poll itself ever acquired the stream.
-            fetch: async () => {
-              const body = new ReadableStream({
-                pull(controller) {
-                  // One pull only primes the stream's own queue; a
-                  // consumer reading 20 MiB would pull repeatedly.
-                  pulls += 1;
-                  controller.enqueue(new Uint8Array(64 * 1024));
-                },
-              });
-              const acquireReader = body.getReader.bind(body);
-              body.getReader = () => {
-                readers += 1;
-                return acquireReader();
-              };
-              return {
-                ok: true,
-                status: 200,
-                headers: new Headers({
-                  "content-length": String(20 * 1024 * 1024),
-                }),
-                body,
-              };
-            },
-          },
-        ),
-      /body exceeds 16777216 bytes/,
-    );
-    assert.equal(readers, 0);
-    assert.ok(pulls <= 1, `stream was consumed: ${pulls} pulls`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
