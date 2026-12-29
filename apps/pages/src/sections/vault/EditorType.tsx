@@ -1,4 +1,5 @@
 import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
+import { isBusy, statusOf } from "@opensesame/app-core/lib/type-packs/state.js";
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import {
   type TypeChoice,
@@ -6,22 +7,40 @@ import {
   typeSuggestions,
 } from "@opensesame/app-core/lib/vault/path-suggest.js";
 import { itemTypeRegistry, typeExtension } from "@opensesame/vault-core";
+import { packEntry } from "@opensesame/vault-item-types";
 import { Link } from "react-router";
+import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { SetupTip } from "../../components/SetupTip.js";
 import { PathSegment } from "./PathSegment.js";
 
-export function UnknownItemType({ kind }: { kind: string }) {
+/** A type still on its way is not a missing one: say so, and suggest nothing. */
+export function UnknownItemType({
+  kind,
+  named,
+}: {
+  kind: string;
+  /** Whether the link named this type: only then is there another to choose. */
+  named: boolean;
+}) {
+  const title = packEntry(kind)?.title;
+  const installing = isBusy(statusOf(kind, usePackSnapshot()).phase);
   return (
     <div className="detail">
       <div className="empty">
-        <h2>Unknown item type</h2>
-        <p>This type is not installed on this device.</p>
-        <SetupTip topic="types" missingType={kind} creating />
+        <h2>{installing ? `Installing ${title}…` : "Unknown item type"}</h2>
+        {installing ? null : (
+          <>
+            <p>This type is not installed on this device.</p>
+            <SetupTip topic="types" missingType={kind} creating />
+          </>
+        )}
         <EmptyTip tip="keymap" />
-        <Link className="btn btn--sm" to="/vault/new">
-          Choose an item type
-        </Link>
+        {named ? (
+          <Link className="btn btn--sm" to="/vault/new">
+            Choose an item type
+          </Link>
+        ) : null}
       </div>
     </div>
   );
