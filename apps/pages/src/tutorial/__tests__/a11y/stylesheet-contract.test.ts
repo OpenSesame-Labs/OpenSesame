@@ -1,15 +1,4 @@
-/**
- * What the two stylesheets this feature ships are allowed to touch.
- *
- * jsdom has no cascade, so these are assertions about the source rather than
- * about a rendered page — and that is the right level for the two questions
- * asked here. A support panel that restyles `button` or `.btn` would change
- * every control in the vault, and the failure would surface as an unrelated
- * screen looking wrong weeks later. A reduced-motion promise that only holds
- * for some of the rules is the same kind of bug. Both are properties of the
- * text of the file, and both are cheap to keep true.
- */
-
+// Check selector scope and motion at source because jsdom has no CSS cascade.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,52 +10,73 @@ import {
   ruleFor,
 } from "./css-contract.js";
 
-const SUPPORT_CSS = new URL("../../support.css", import.meta.url);
-const COACH_CSS = new URL("../../coach/coach.css", import.meta.url);
-const APP_CSS = new URL("../../../styles.css", import.meta.url);
+function readRules(path: string) {
+  return parseRules(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+const supportRules = readRules("../../support.css");
+const coachRules = readRules("../../coach/coach.css");
+const appRules = readRules("../../../styles.css");
 
-const supportRules = parseRules(readFileSync(SUPPORT_CSS, "utf8"));
-const coachRules = parseRules(readFileSync(COACH_CSS, "utf8"));
-
-/** Shared controls the vault defines once, in `styles.css`, and only there. */
 const SHARED_CONTROLS = [
-  ".btn",
-  ".btn--primary",
-  ".btn--sm",
-  ".btn--ghost",
-  ".chip",
-  ".go",
-  ".go-row",
-  ".go-verb",
-  ".f__input",
-  ".f__shell",
-  ".icon-btn",
-  ".note",
-  ".hint",
-  ".actions",
-  ".sheet",
-  ".scrim",
-  ".sheet-layer",
-];
+  ".btn .btn--primary .btn--sm .btn--ghost .chip .go .go-row .go-verb",
+  ".f__input .f__shell .icon-btn .note .hint .actions .sheet .scrim .sheet-layer",
+].flatMap((group) => group.split(" "));
+const BARE_ELEMENTS =
+  "a button input select textarea progress output form section article p h2 html body * :root".split(
+    " ",
+  );
 
-const BARE_ELEMENTS = [
-  "a",
-  "button",
-  "input",
-  "select",
-  "textarea",
-  "progress",
-  "output",
-  "form",
-  "section",
-  "article",
-  "p",
-  "h2",
-  "html",
-  "body",
-  "*",
-  ":root",
-];
+function checkScope(rules: readonly CssRule[], scope: string, owner: string) {
+  const selectors = rules.flatMap((rule) => rule.selectors);
+  it(`anchors every rule on the ${owner}'s own scope`, () => {
+    expect(selectors.filter((s) => !anchor(s).includes(scope))).toEqual([]);
+  });
+  it("never anchors a rule on a shared control or a bare element", () => {
+    for (const found of selectors.map(anchor)) {
+      expect(SHARED_CONTROLS).not.toContain(found);
+      expect(BARE_ELEMENTS).not.toContain(found);
+    }
+  });
+}
+
+function expectMotionReset(
+  rules: readonly CssRule[],
+  property: "animation" | "transition",
+) {
+  const moves =
+    property === "animation"
+      ? (value: string) => value !== "none"
+      : (value: string) => /\b(top|left|width|height|transform)\b/.test(value);
+  const active = rules
+    .filter(
+      (rule) => !reduced(rule) && declarations(rule, property).some(moves),
+    )
+    .flatMap((rule) => rule.selectors);
+  const silenced = rules
+    .filter(
+      (rule) => reduced(rule) && declarations(rule, property).includes("none"),
+    )
+    .flatMap((rule) => rule.selectors);
+  expect(active.length).toBeGreaterThan(0);
+  expect(silenced).toEqual(expect.arrayContaining([...new Set(active)]));
+}
+
+describe("coach.css restyles only the tutorial card", () => {
+  checkScope(coachRules, ".coach", "card");
+  it("draws above the sheets and the launcher, and below nothing", () => {
+    const layer = ruleFor(coachRules, ".coach");
+    expect(Number(declarations(layer, "z-index")[0])).toBeGreaterThan(70);
+  });
+});
+
+describe("coach.css and reduced motion", () => {
+  it("lets the tutorial card glide, and stops every glide under reduced motion", () => {
+    expectMotionReset(coachRules, "transition");
+  });
+  it("neutralises every animation it starts", () => {
+    expectMotionReset(coachRules, "animation");
+  });
+});
 
 describe("support.css restyles only the support panel", () => {
   it("pins the launcher to the same viewport corner on every screen", () => {
@@ -76,117 +86,42 @@ describe("support.css restyles only the support panel", () => {
     expect(declarations(rule, "bottom")[0]).toMatch(/0\.85rem/);
   });
 
-  it("anchors every rule on the panel's own scope", () => {
-    const stray = supportRules.flatMap((rule) =>
-      rule.selectors.filter(
-        (selector) => !anchor(selector).includes(".support"),
-      ),
-    );
-    expect(stray).toEqual([]);
-  });
-
-  it("never anchors a rule on a shared control or a bare element", () => {
-    const anchors = supportRules.flatMap((rule) =>
-      rule.selectors.map((selector) => anchor(selector)),
-    );
-    for (const found of anchors) {
-      expect(SHARED_CONTROLS).not.toContain(found);
-      expect(BARE_ELEMENTS).not.toContain(found);
-    }
-  });
-
+  checkScope(supportRules, ".support", "panel");
   it("reaches a shared control only from inside the panel", () => {
-    // `.support__composer .f__shell` is legitimate — it narrows the shared
-    // field wrapper to the one instance the panel owns. What must never
-    // appear is that class standing on its own.
-    const reaching = supportRules.flatMap((rule) =>
-      rule.selectors.filter((selector) =>
+    for (const selector of supportRules.flatMap((rule) => rule.selectors)) {
+      if (
         SHARED_CONTROLS.some(
           (control) =>
             selector.includes(`${control} `) || selector.endsWith(control),
-        ),
-      ),
-    );
-    for (const selector of reaching) {
-      expect(anchor(selector)).toContain(".support");
+        )
+      ) {
+        expect(anchor(selector)).toContain(".support");
+      }
     }
   });
 });
 
 describe("reduced motion", () => {
-  const files: readonly { name: string; rules: readonly CssRule[] }[] = [
-    { name: "support.css", rules: supportRules },
-    { name: "coach.css", rules: coachRules },
-  ];
-
   it("neutralises every animation each stylesheet starts", () => {
-    for (const file of files) {
-      const quiet = file.rules.filter(reduced);
-      const silenced = new Set(
-        quiet
-          .filter((rule) =>
-            declarations(rule, "animation").some((value) => value === "none"),
-          )
-          .flatMap((rule) => rule.selectors),
-      );
-      const animated = file.rules
-        .filter((rule) => !reduced(rule))
-        .filter((rule) =>
-          declarations(rule, "animation").some((value) => value !== "none"),
-        )
-        .flatMap((rule) => rule.selectors);
-
-      for (const selector of animated) {
-        expect({
-          file: file.name,
-          selector,
-          silenced: silenced.has(selector),
-        }).toEqual({ file: file.name, selector, silenced: true });
-      }
-    }
-    // A guard against the whole check going quiet: support.css does start an
-    // animation, so this suite has something to have proved.
-    expect(
-      supportRules
-        .filter((rule) => !reduced(rule))
-        .flatMap((rule) => declarations(rule, "animation")),
-    ).not.toEqual([]);
+    expectMotionReset(supportRules, "animation");
+    expectMotionReset(coachRules, "animation");
   });
-
   it("moves nothing on a support transition, so a colour fade is all that is left", () => {
-    const MOVING = [
-      "transform",
-      "translate",
-      "top",
-      "left",
-      "right",
-      "bottom",
-      "width",
-      "height",
-      "margin",
-      "all",
-    ];
-    let inspected = 0;
-    for (const file of files.filter((entry) => entry.name === "support.css")) {
-      for (const rule of file.rules) {
-        if (reduced(rule)) continue;
-        for (const value of declarations(rule, "transition")) {
-          inspected += 1;
-          for (const property of MOVING) {
-            expect(`${file.name}:${value}`).not.toContain(`${property} `);
-          }
-        }
-      }
+    const moving =
+      "transform translate top left right bottom width height margin all".split(
+        " ",
+      );
+    const transitions = supportRules
+      .filter((rule) => !reduced(rule))
+      .flatMap((rule) => declarations(rule, "transition"));
+    expect(transitions.length).toBeGreaterThan(0);
+    for (const value of transitions) {
+      for (const property of moving)
+        expect(value).not.toContain(`${property} `);
     }
-    expect(inspected).toBeGreaterThan(0);
   });
-
   it("leans on the app's own global reset for the sheet it borrows", () => {
-    // The panel is a `.sheet`, and `.sheet` slides in from `styles.css` — not
-    // from anything this feature owns. That animation is covered by the
-    // repository-wide reduced-motion reset, which is why support.css does not
-    // (and must not) restate it.
-    const appRules = parseRules(readFileSync(APP_CSS, "utf8"));
+    // The borrowed sheet gets its slide animation and reset from styles.css.
     const reset = ruleFor(appRules, "*", "prefers-reduced-motion: reduce");
     expect(reset.body).toContain("animation-duration");
     expect(reset.body).toContain("transition-duration");
@@ -194,9 +129,7 @@ describe("reduced motion", () => {
   });
 
   it("keeps a non-motion cue where the motion carried meaning", () => {
-    // The pending caret blinks to say an answer is on its way. Killing the
-    // blink outright would leave the state unmarked, so the reduced-motion
-    // rule dims it instead of removing it.
+    // Dimming replaces the pending caret blink.
     const caret = ruleFor(
       supportRules,
       ".support__pending-read::after",
@@ -220,9 +153,6 @@ describe("the panel reflows rather than clipping", () => {
   });
 
   it("scrolls the body, so the head and the foot cannot be scrolled away", () => {
-    // The panel puts its close control in the head and its composer in the
-    // foot; both stay put only because the body is the part that scrolls.
-    const appRules = parseRules(readFileSync(APP_CSS, "utf8"));
     const body = ruleFor(appRules, ".sheet__body");
     expect(declarations(body, "overflow-y")).toContain("auto");
     expect(declarations(body, "min-height")).toContain("0");
