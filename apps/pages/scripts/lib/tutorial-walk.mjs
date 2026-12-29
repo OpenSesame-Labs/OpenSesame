@@ -20,8 +20,7 @@ import {
   measurementTools,
   readableInstruction,
 } from "./tutorial-measure-tools.mjs";
-import { arrivedAt, pressNext, waitsForMove } from "./tutorial-moves.mjs";
-import { isFilterAction } from "./tutorial-page.mjs";
+import { arrivedAt, leftBy, pressNext } from "./tutorial-moves.mjs";
 
 export { stepChecks };
 
@@ -343,8 +342,6 @@ export async function walkSteps(
 
     const byKeyboard =
       press === "keyboard" || (press === "alternate" && guard % 2 === 1);
-    const before = seen.at(-2);
-    const afterFilter = phone && isFilterAction(before);
     await pressNext(page, {
       id,
       info,
@@ -352,8 +349,7 @@ export async function walkSteps(
       check,
       label,
       phone,
-      afterFilter,
-      afterMove: !afterFilter && waitsForMove(before),
+      ...leftBy(seen.at(-2), phone),
     });
     if (!(await advancedFrom(page, info))) {
       check(false, `${label}: Next did not move the tutorial on`);

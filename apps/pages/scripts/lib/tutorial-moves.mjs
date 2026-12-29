@@ -139,6 +139,12 @@ export function arrivedAt(place) {
     );
 }
 
+/** What the step before left behind: a closed filter sheet, or a made move. */
+export function leftBy(before, phone) {
+  const afterFilter = phone && isFilterAction(before);
+  return { afterFilter, afterMove: !afterFilter && waitsForMove(before) };
+}
+
 /** The keyboard stays where the move put it, so Next is reached by Tab. */
 async function tabToNext(page) {
   for (let presses = 0; presses < 120; presses += 1) {
