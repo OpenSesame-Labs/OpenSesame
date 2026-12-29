@@ -143,39 +143,68 @@ export const CONNECTIONS_CATALOG: Provider[] = (() => {
   ];
 })();
 
+type ConnectionFixture = Pick<
+  Connection,
+  "connectionId" | "connectionRef" | "providerId"
+> &
+  Partial<Connection>;
+
+/** Each call owns its scopes, bindings and egress lists. */
+export function connectionRecord(input: ConnectionFixture): Connection {
+  const { connectionId, connectionRef, providerId, ...overrides } = input;
+  return {
+    connectionId,
+    connectionRef,
+    logicalName: connectionId,
+    displayName: connectionId,
+    providerId,
+    integrationId: null,
+    status: "active",
+    statusDetail: null,
+    organizationId: "",
+    projectId: null,
+    ownerKind: "user",
+    shareability: "private",
+    requestedScopes: [],
+    grantedScopes: [],
+    accountLabel: null,
+    expiresAt: null,
+    refreshable: false,
+    lastRefreshedAt: null,
+    maxInvokeLevel: 0,
+    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
+    bindings: [],
+    createdAt: "",
+    updatedAt: input.createdAt ?? "",
+    ...overrides,
+  };
+}
+
 export function makeConnection(
   overrides: Partial<Connection> = {},
 ): Connection {
-  return {
+  return connectionRecord({
     connectionId: "con_1",
     connectionRef: "conn/github/pat",
     logicalName: "github",
     displayName: "GitHub",
     providerId: "github",
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
     organizationId: "org_1",
-    projectId: null,
-    ownerKind: "user",
-    shareability: "private",
     requestedScopes: ["repo"],
     grantedScopes: ["repo"],
     accountLabel: "octocat",
     expiresAt: new Date(Date.now() + 3600_000).toISOString(),
     refreshable: true,
-    lastRefreshedAt: null,
     maxInvokeLevel: 2,
     egress: {
       scheme: "https",
       authorities: ["api.github.com"],
       pathPrefixes: [],
     },
-    bindings: [],
     createdAt: "2026-08-01T00:00:00Z",
     updatedAt: "2026-08-01T00:00:00Z",
     ...overrides,
-  };
+  });
 }
 
 export function renderAt(path: string) {
@@ -219,23 +248,13 @@ export function backendProvider(
 }
 
 export function backendConnection(overrides: Partial<Connection>): Connection {
-  return makeConnection({
+  return connectionRecord({
     connectionId: "backend-one",
     providerId: "local-vault",
     connectionRef: "secret-backend://local-vault/one",
     logicalName: "local-vault/one",
     displayName: "Local vault",
-    status: "active",
-    organizationId: "",
     ownerKind: "person",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    createdAt: "",
     updatedAt: "",
     ...overrides,
   });

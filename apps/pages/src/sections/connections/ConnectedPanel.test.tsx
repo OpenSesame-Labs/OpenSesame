@@ -20,6 +20,7 @@ import {
   installConnectorIntegration,
 } from "./connect/native-connector-integration.test-support.js";
 import { CONNECTIONS_PAGE_SIZE } from "./page-cap.js";
+import { connectionRecord } from "./section-fixtures.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 /**
@@ -38,31 +39,15 @@ interface PanelOverrides {
   connections?: Connection[] | null;
 }
 function connection(index: number): Connection {
-  return {
+  return connectionRecord({
     connectionId: `conn_${index}`,
     connectionRef: `ref_${index}`,
     logicalName: `svc-${index}`,
     displayName: `Service ${index}`,
     providerId: "github",
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
     organizationId: "org",
-    projectId: null,
-    ownerKind: "user",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
     createdAt: "2026-09-01T00:00:00Z",
-    updatedAt: "2026-09-01T00:00:00Z",
-  };
+  });
 }
 
 function renderPanel(over: PanelOverrides) {

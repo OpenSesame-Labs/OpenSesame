@@ -17,6 +17,7 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import { createKeymapHandler } from "../lib/keymap.js";
 import { curatedCatalogProviders } from "../sections/connections/catalog-selection.js";
+import { connectionRecord } from "../sections/connections/section-fixtures.test-support.js";
 import {
   ConnectionsNavigation,
   usePublishConnections,
@@ -52,31 +53,14 @@ function connection(
   id: string,
   status: Connection["status"] = "active",
 ): Connection {
-  return {
+  return connectionRecord({
     connectionId: id,
     connectionRef: `conn/${id}`,
-    logicalName: id,
-    displayName: id,
     providerId: firstProviderId,
-    integrationId: null,
     status,
-    statusDetail: null,
     organizationId: "org_test",
-    projectId: null,
-    ownerKind: "user",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
     createdAt: "2026-09-09T00:00:00Z",
-    updatedAt: "2026-09-09T00:00:00Z",
-  };
+  });
 }
 const connections = [
   connection("region-a"),
@@ -88,7 +72,7 @@ function Page({ catalog }: { catalog: Provider[] | null }) {
   usePublishConnections(catalog, connections);
   const [open, setOpen] = useState(true);
   const location = useLocation();
-  const treeRef = useRef<HTMLElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -105,12 +89,11 @@ function Page({ catalog }: { catalog: Provider[] | null }) {
   }, [navigate]);
   return (
     <>
-      <nav
+      <div
         ref={treeRef}
         className="railtree"
         role="tree"
         aria-label="Sections"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: role=tree with aria-activedescendant is the interactive element; the tab stop belongs on it
         tabIndex={0}
       >
         <SectionRow
@@ -121,7 +104,7 @@ function Page({ catalog }: { catalog: Provider[] | null }) {
           onToggle={() => setOpen(!open)}
         />
         {open ? <ConnectionsTreeEntries pathname={location.pathname} /> : null}
-      </nav>
+      </div>
       <output aria-label="Current route">
         {location.pathname + location.hash}
       </output>
