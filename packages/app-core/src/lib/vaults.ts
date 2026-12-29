@@ -18,7 +18,6 @@
  *    The row says which it will be before the person commits.
  */
 
-import { formatOrgVaultRef } from "@opensesame/os-domain";
 import { deadmanBootKeys } from "./deadman/keys.js";
 import { subscribeFederationSession } from "./federation-session-events.js";
 import { guestsAllowed, subscribeGuestAccess } from "./guest-access.js";
@@ -56,7 +55,11 @@ import {
   guestVault,
   protectedGuests,
 } from "./vaults-guest.js";
-import { publishedAddressOf, vaultLabel } from "./vaults-labels.js";
+import {
+  publishedAddressOf,
+  vaultAddressLabel,
+  vaultLabel,
+} from "./vaults-labels.js";
 import { listTombs, unregisterTomb } from "./vfs.js";
 
 export type {
@@ -92,7 +95,7 @@ function describeVault(project: PagesProject): DeviceVault {
   const alias = open ? localVaultName(project.id) : "";
   const named = project.name !== project.id || Boolean(alias);
   const address = publishedAddressOf(header);
-  const spelled = address ? formatOrgVaultRef(address) : null;
+  const spelled = vaultAddressLabel({ address });
   return {
     id: project.id,
     kind: project.id === PERSONAL_PROJECT_ID ? "personal" : "project",

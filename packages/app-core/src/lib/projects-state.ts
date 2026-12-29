@@ -79,16 +79,11 @@ export function sanitize(raw: BoundaryValue): ProjectsState {
       : PERSONAL_PROJECT_ID,
   };
   if (Array.isArray(candidate.aliases)) {
-    state.aliases = [];
-    for (const alias of candidate.aliases) {
-      if (
-        isJsonObject(alias) &&
-        isString(alias.owner) &&
-        isString(alias.name)
-      ) {
-        state.aliases.push({ owner: alias.owner, name: alias.name });
-      }
-    }
+    state.aliases = candidate.aliases.flatMap((alias) =>
+      isJsonObject(alias) && isString(alias.owner) && isString(alias.name)
+        ? [{ owner: alias.owner, name: alias.name }]
+        : [],
+    );
   }
   if (!state.projects.some((project) => project.id === state.activeId)) {
     state.activeId = PERSONAL_PROJECT_ID;
