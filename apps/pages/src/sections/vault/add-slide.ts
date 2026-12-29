@@ -14,7 +14,7 @@ import { type AddEntry, addEntries } from "./add-menu.js";
  * the same entries as a menu that stays after the finger lifts, so a person
  * who held without sliding can still tap Import or Export; only choosing,
  * the scrim, or Escape closes it. A cancelled touch opens and runs nothing.
- * The lift that ends a hold is never also a tap on the `+`.
+ * The lift that ends a hold is never also a tap, on the `+` or on the menu.
  */
 
 export type Slide = "up" | "down";
@@ -91,6 +91,46 @@ function settleLift(
   }
 }
 
+/**
+ * Takes the click a browser may trail a hold's lift with, wherever it lands:
+ * the menu or sheet the lift opened can already be under the finger, and that
+ * click would choose from it. A new press or a short timeout ends it.
+ */
+function trailingClick() {
+  let until = 0;
+  let timeout: number | undefined;
+  const forget = () => {
+    until = 0;
+    window.clearTimeout(timeout);
+    window.removeEventListener("keydown", forget, true);
+    window.removeEventListener("click", take, true);
+    window.removeEventListener("pointerdown", forget, true);
+  };
+  const take = (event: Event) => {
+    if (Date.now() < until) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    forget();
+  };
+  return {
+    forget,
+    /**
+     * From the lift, for a moment: a browser that makes no click must not
+     * leave a later keyboard activation to be swallowed. What the lift itself
+     * chose has run by then, so a click it makes (the file picker's) is safe.
+     */
+    expect() {
+      forget();
+      until = Date.now() + LIFT_CLICK_MS;
+      timeout = window.setTimeout(forget, LIFT_CLICK_MS);
+      window.addEventListener("keydown", forget, true);
+      window.addEventListener("click", take, true);
+      window.addEventListener("pointerdown", forget, true);
+    },
+  };
+}
+
 function createSlide(
   show: (state: SlideState | null) => void,
   choose: (entry: AddEntry) => void,
@@ -99,12 +139,7 @@ function createSlide(
   let live: SlideState | null = null;
   let down: Touch | null = null;
   let timer: number | undefined;
-  /**
-   * Until when the next click is the lift that ended a hold, not a tap. Open
-   * ended while the hold is on, a moment past the lift: a browser that makes
-   * no click must not leave a later keyboard activation to be swallowed.
-   */
-  let liftedUntil = 0;
+  const trailing = trailingClick();
   /** A touch is on the button, or ended just now: its `contextmenu` is the hold's. */
   let touchUntil = 0;
 
@@ -121,7 +156,6 @@ function createSlide(
   const arm = (target: HTMLElement, pointer: number) => {
     const zones = slideZones();
     if (!down || (!zones.up && !zones.down)) return;
-    liftedUntil = Number.POSITIVE_INFINITY;
     target.setPointerCapture?.(pointer);
     target.focus({ preventScroll: true });
     navigator.vibrate?.(12);
@@ -130,16 +164,10 @@ function createSlide(
 
   return {
     holding: () => Date.now() < touchUntil,
-    /** Swallow the click a hold's lift would make, so it never follows the `+`. */
-    click(event: { preventDefault: () => void }) {
-      if (Date.now() >= liftedUntil) return;
-      liftedUntil = 0;
-      event.preventDefault();
-    },
     down(event: PointerEvent<HTMLElement>) {
       // One finger holds the button; a second landing on it is not another hold.
       if (down && down.id !== event.pointerId) return;
-      liftedUntil = 0;
+      trailing.forget();
       if (event.pointerType === "mouse" && event.button !== 0) return;
       const target = event.currentTarget;
       if (touchLike(event)) touchUntil = Number.POSITIVE_INFINITY;
@@ -168,16 +196,17 @@ function createSlide(
       if (down && down.id !== event.pointerId) return;
       if (touchLike(event)) touchUntil = Date.now() + 700;
       const held = live;
-      if (held) liftedUntil = Date.now() + LIFT_CLICK_MS;
       stop();
       settleLift(held, event, choose, openMenu);
+      if (held) trailing.expect();
     },
     cancel() {
       touchUntil = Date.now() + 700;
       // An armed hold still owes its swallow: a browser may trail
       // pointercancel with a compatibility click, and a cancelled touch
       // opens and runs nothing — following the + included.
-      liftedUntil = live ? Date.now() + LIFT_CLICK_MS : 0;
+      if (live) trailing.expect();
+      else trailing.forget();
       stop();
     },
   };
@@ -202,7 +231,6 @@ export function useAddSlide(
       onPointerMove: slide.move,
       onPointerUp: slide.up,
       onPointerCancel: slide.cancel,
-      onClick: slide.click,
     },
   };
 }
