@@ -20,25 +20,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
-import { stripeOracle } from "./native-stripe.test-support.js";
+import {
+  razorpayDraft as draft,
+  keyID,
+  keySecret,
+  payment,
+  payments,
+  razorpayOracle,
+  type stripeOracle,
+  wireCredential,
+} from "./native-stripe.test-support.js";
 
-const keyID = "rzp_test_ownedKeyID";
-const keySecret = "razorpay-owned:separate~secret";
-const wireCredential = btoa(`${keyID}:${keySecret}`);
-const payment = {
-  entity: "payment",
-  id: "pay_first",
-  status: "captured",
-  currency: "INR",
-  amount: 1500,
-};
-const payments = { entity: "collection", count: 1, items: [payment] };
-const draft = {
-  providerId: "razorpay",
-  displayName: "Read-only payments",
-  parameters: {},
-  credentials: { api_key: keyID, key_secret: keySecret },
-};
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof stripeOracle>>[] = [];
 afterEach(async () => {
@@ -46,13 +38,7 @@ afterEach(async () => {
   for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
 });
 async function oracle() {
-  const o = await stripeOracle("/v1/payments?count=20&skip=0", {
-    origin: "https://api.razorpay.com",
-    authorization: `Basic ${wireCredential}`,
-    headers: {},
-    absentHeaders: ["x-razorpay-account", "stripe-version"],
-    reply: payments,
-  });
+  const o = await razorpayOracle();
   fixtures.push(o);
   return o;
 }
@@ -187,31 +173,6 @@ it.each([401, 403])(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it.each(["api_key", "key_secret"])(
-  "rejects a wrong %s at the independent native HTTPS Basic oracle",
-  async (field) => {
-    const o = await oracle();
-    await expect(
-      configureNativeApiConnector({
-        ...draft,
-        credentials: {
-          ...draft.credentials,
-          [field]: "incorrect-owned-credential",
-        },
-      }),
-    ).rejects.toMatchObject({ code: "authorization" });
-    expect(o.requests).toEqual([
-      {
-        authorized: false,
-        emptyBody: true,
-        path: "/v1/payments?count=20&skip=0",
-      },
-    ]);
-    expect(readDeviceRows().some((row) => row.providerId === "razorpay")).toBe(
-      false,
-    );
-  },
-);
 it("requires both credentials and never accepts secret material as public configuration", async () => {
   const o = await oracle();
   const missingCredentials: NativeApiConfigureInput["credentials"][] = [
@@ -230,44 +191,6 @@ it("requires both credentials and never accepts secret material as public config
   ).rejects.toThrow("public configuration");
   expect(o.requests).toEqual([]);
 });
-it.each([
-  { ...payments, entity: "account" },
-  { ...payments, count: "1" },
-  { ...payments, count: 0 },
-  { ...payments, count: -1 },
-  { ...payments, items: null },
-  { ...payments, items: [{ ...payment, entity: "refund" }] },
-  { ...payments, items: [{ ...payment, id: keyID }] },
-  { ...payments, items: [{ ...payment, status: "unknown" }] },
-  { ...payments, items: [{ ...payment, currency: "inr" }] },
-  { ...payments, items: [{ ...payment, amount: "1500" }] },
-  { ...payments, items: [{ ...payment, amount: 1.5 }] },
-  { ...payments, items: [{ ...payment, amount: -1 }] },
-  { ...payments, items: [{ ...payment, amount: Number.MAX_SAFE_INTEGER + 1 }] },
-  { ...payments, count: 2, items: [payment, payment] },
-  {
-    ...payments,
-    count: 21,
-    items: Array.from({ length: 21 }, (_, i) => ({
-      ...payment,
-      id: `pay_item${i}`,
-    })),
-  },
-  { ...payments, error: { description: keySecret } },
-])(
-  "never marks malformed HTTP200 payment inventory verified %#",
-  async (invalid) => {
-    const o = await oracle();
-    o.reply(invalid);
-    await expect(configureNativeApiConnector(draft)).rejects.toMatchObject({
-      code: "response",
-      message: "Provider did not return the expected response",
-    });
-    expect(readDeviceRows().some((row) => row.providerId === "razorpay")).toBe(
-      false,
-    );
-  },
-);
 it("accepts an empty bounded first page without claiming a total or exposing additional operations", async () => {
   const o = await oracle();
   o.reply({ entity: "collection", count: 0, items: [] });

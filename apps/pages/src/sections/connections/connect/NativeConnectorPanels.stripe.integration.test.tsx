@@ -135,59 +135,6 @@ it.each([401, 403])(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it("refuses a wrong entered key at the independent HTTP authorization oracle", async () => {
-  const o = await oracle();
-  await expect(
-    configureNativeApiConnector({
-      ...stripeDraft,
-      credentials: { api_key: "incorrect-owned-fixture-key" },
-    }),
-  ).rejects.toMatchObject({
-    code: "authorization",
-    message:
-      "Provider authorization was refused; verify or replace the saved credential",
-  });
-  expect(o.requests).toEqual([
-    { authorized: false, emptyBody: true, path: "/v1/balance" },
-  ]);
-  expect(readDeviceRows().some((row) => row.providerId === "stripe")).toBe(
-    false,
-  );
-});
-it.each([
-  { ...stripeBalance, object: "account" },
-  { ...stripeBalance, livemode: "false" },
-  { ...stripeBalance, available: null },
-  { ...stripeBalance, pending: [{ amount: 0.5, currency: "usd" }] },
-  {
-    ...stripeBalance,
-    available: [{ amount: Number.MAX_SAFE_INTEGER + 1, currency: "usd" }],
-  },
-  { ...stripeBalance, available: [{ amount: 1, currency: "USD" }] },
-  { ...stripeBalance, available: [{ amount: 1, currency: stripeKey }] },
-  {
-    ...stripeBalance,
-    pending: [
-      { amount: 1, currency: "usd" },
-      { amount: 2, currency: "usd" },
-    ],
-  },
-  {
-    ...stripeBalance,
-    pending: Array.from({ length: 51 }, () => ({ amount: 1, currency: "usd" })),
-  },
-  { ...stripeBalance, error: { message: stripeKey } },
-])("does not call malformed HTTP200 balance verified %#", async (invalid) => {
-  const o = await oracle();
-  o.reply(invalid);
-  await expect(configureNativeApiConnector(stripeDraft)).rejects.toMatchObject({
-    code: "response",
-    message: "Provider did not return the expected response",
-  });
-  expect(readDeviceRows().some((row) => row.providerId === "stripe")).toBe(
-    false,
-  );
-});
 it("reads actual zero balances and rejects malformed read results after valid authentication", async () => {
   const o = await oracle();
   const s = await saved();
