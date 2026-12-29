@@ -109,6 +109,15 @@ async function nativeSheetLayout(page) {
   return read();
 }
 
+// The form can mount before its key field. Observe the live dialog through
+// any React remount before checking the contents of the matching form.
+export async function waitForModelProviderSheetKeyField(dialog) {
+  await dialog.locator('input[type="password"]').first().waitFor({
+    state: "attached",
+    timeout: 15_000,
+  });
+}
+
 /** The Add sheet's own contract: what it asks for, what it never prefills, and that Close leaves it. */
 async function nativeSheetContract(page, row, sheet, { check, phone }) {
   const dialog = page.getByRole("dialog", {
@@ -119,6 +128,7 @@ async function nativeSheetContract(page, row, sheet, { check, phone }) {
     (await dialog.count()) === 1,
     `${row.id}: a model provider's first connection opens the Add sheet`,
   );
+  await waitForModelProviderSheetKeyField(dialog);
   check(
     await sheet
       .locator('input[type="password"]')
