@@ -1,9 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { lintFile } from "./design-lint.test-support.js";
 
 /**
  * A failure is never drawn in the page — tested on the lint that enforces it.
@@ -14,32 +10,8 @@ import { describe, expect, it } from "vitest";
  * the one that stays legal, against the lint itself.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "..", "..", "..", "..", "..");
-const lint = join(root, "scripts", "quality", "design-lint.mjs");
-
-function runLint(file: string, contents: string) {
-  const dir = mkdtempSync(join(tmpdir(), "failure-lint-"));
-  const path = join(dir, "apps", "pages", "src", "sections", file);
-  execFileSync("mkdir", ["-p", dirname(path)]);
-  writeFileSync(path, contents);
-  try {
-    const output = execFileSync(process.execPath, [lint, "--root", dir, path], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NODE_OPTIONS: "" },
-    });
-    return { code: 0, output };
-  } catch (error) {
-    const failure: { status?: number; stdout?: string; stderr?: string } =
-      Object(error);
-    return {
-      code: failure.status ?? 1,
-      output: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
-    };
-  }
-}
+const runLint = (file: string, contents: string) =>
+  lintFile(`apps/pages/src/sections/${file}`, contents);
 
 describe("a clean file passes", () => {
   it("reports nothing", () => {
@@ -128,44 +100,38 @@ describe("the lint refuses every spelling of an in-page failure", () => {
     expect(result.output).toContain("no-error-box-css");
   });
 
-  it("allows a visually-hidden alert after an arrow", () => {
-    const result = runLint(
+  it.each([
+    [
+      "allows a visually-hidden alert after an arrow",
       "Quiet.tsx",
       'export const A = () => <span onClick={() => go()} role="alert" className="visually-hidden">{e}</span>;\n',
-    );
-    expect(result.code).toBe(0);
-  });
+    ],
 
-  it("allows a visually-hidden alert whose class comes first", () => {
-    const result = runLint(
+    [
+      "allows a visually-hidden alert whose class comes first",
       "Quiet.tsx",
       'export const A = () => <span className="visually-hidden" role={"alert"}>{e}</span>;\n',
-    );
-    expect(result.code).toBe(0);
-  });
+    ],
 
-  it("allows a visually-hidden live region, which draws nothing", () => {
-    const result = runLint(
+    [
+      "allows a visually-hidden live region, which draws nothing",
       "Quiet.tsx",
       'export const A = () => <span role="alert" className="visually-hidden">{e}</span>;\n',
-    );
-    expect(result.code).toBe(0);
-  });
+    ],
 
-  it("allows the notice seam", () => {
-    const result = runLint(
+    [
+      "allows the notice seam",
       "Seam.tsx",
       'export const A = () => <FailureNotice id="a:b" title="B" message={e} />;\n',
-    );
-    expect(result.code).toBe(0);
-  });
+    ],
 
-  it("ignores a failure class mentioned only in a comment", () => {
-    const result = runLint(
+    [
+      "ignores a failure class mentioned only in a comment",
       "Commented.tsx",
       '// was <p className="note note--err" role="alert">\nexport const A = () => null;\n',
-    );
-    expect(result.code).toBe(0);
+    ],
+  ])("%s", (_, file, source) => {
+    expect(runLint(file, source).code).toBe(0);
   });
 });
 

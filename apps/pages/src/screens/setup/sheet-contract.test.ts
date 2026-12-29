@@ -1,9 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { lintFile } from "./design-lint.test-support.js";
 
 /**
  * The sheet rules, watched failing on the sheet that got through.
@@ -15,34 +11,8 @@ import { describe, expect, it } from "vitest";
  * as it shipped; each must fail the lint by its own rule.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "..", "..", "..", "..", "..");
-const lint = join(root, "scripts", "quality", "design-lint.mjs");
-
-type LintRun = { code: number; output: string };
-
-function lintOne(contents: string): LintRun {
-  const dir = mkdtempSync(join(tmpdir(), "design-lint-sheets-"));
-  const file = join(dir, "apps/pages/src/screens/unlock/Broken.tsx");
-  execFileSync("mkdir", ["-p", dirname(file)]);
-  writeFileSync(file, contents);
-  try {
-    const output = execFileSync(process.execPath, [lint, "--root", dir, file], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NODE_OPTIONS: "" },
-    });
-    return { code: 0, output };
-  } catch (error) {
-    const failure: { status?: number; stdout?: string; stderr?: string } =
-      Object(error);
-    return {
-      code: failure.status ?? 1,
-      output: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
-    };
-  }
-}
+const lintOne = (contents: string) =>
+  lintFile("apps/pages/src/screens/unlock/Broken.tsx", contents);
 
 /** The reset sheet's body, as it shipped. */
 const SHIPPED_CARD = `<CeremonyShell
@@ -169,32 +139,8 @@ describe("the shapes the contract asks for pass", () => {
 });
 
 describe("an entrance that holds its transform fails design lint", () => {
-  function lintCss(css: string): LintRun {
-    const dir = mkdtempSync(join(tmpdir(), "design-lint-fill-"));
-    const file = join(dir, "apps/pages/src/screens/broken.css");
-    execFileSync("mkdir", ["-p", dirname(file)]);
-    writeFileSync(file, css);
-    try {
-      const output = execFileSync(
-        process.execPath,
-        [lint, "--root", dir, file],
-        {
-          cwd: root,
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env, NODE_OPTIONS: "" },
-        },
-      );
-      return { code: 0, output };
-    } catch (error) {
-      const failure: { status?: number; stdout?: string; stderr?: string } =
-        Object(error);
-      return {
-        code: failure.status ?? 1,
-        output: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
-      };
-    }
-  }
+  const lintCss = (css: string) =>
+    lintFile("apps/pages/src/screens/broken.css", css);
 
   const SETTLE = `@keyframes settle {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
