@@ -35,7 +35,15 @@ import {
   pfFormReader,
   pfStandard,
 } from "./standard-page";
-import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
+import {
+  type Injector,
+  type Tab,
+  delay,
+  injectorFor,
+  loaded,
+  press,
+  stillOf,
+} from "./tab";
 
 const LOAD_MS = 30_000;
 const SCRIPTING = "scripting" as const;
@@ -104,6 +112,33 @@ async function privateWindow(url: string, origin: string): Promise<Tab | null> {
   }
 }
 
+async function waitForChange(
+  tabId: number,
+  origin: string,
+  inject: Injector["inject"],
+  from: number | null,
+): Promise<"ok" | "stop"> {
+  const until = Date.now() + 8000;
+  while (Date.now() < until) {
+    // Never repeat a credential write or click. Only repeat the
+    // observation when the old document is replaced during injection.
+    const current = await browser.tabs.get(tabId);
+    if (
+      !current.url ||
+      current.url === "about:blank" ||
+      current.status === "loading"
+    ) {
+      await delay(70);
+      continue;
+    }
+    if (!withinOrigin(current.url, origin)) return "stop";
+    if (await inject(pfChangeFinished, [origin, from], 0).catch(() => false))
+      return "ok";
+    await delay(70);
+  }
+  return "stop";
+}
+
 function pagesForTab(tab: Tab, origin: string): StepPages {
   const { tabId } = tab;
   const injector = injectorFor(tabId, origin);
@@ -139,27 +174,7 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
       // No receipt requires a *new* document. Never interpret an explicit
       // refusal as a lost receipt, or a missing receipt as an AJAX success.
       const from = result == null ? before : result.navigationFrom;
-      const until = Date.now() + 8000;
-      while (Date.now() < until) {
-        // Never repeat a credential write or click. Only repeat the
-        // observation when the old document is replaced during injection.
-        const current = await browser.tabs.get(tabId);
-        if (
-          !current.url ||
-          current.url === "about:blank" ||
-          current.status === "loading"
-        ) {
-          await delay(70);
-          continue;
-        }
-        if (!withinOrigin(current.url, origin)) return "stop";
-        if (
-          await inject(pfChangeFinished, [origin, from], 0).catch(() => false)
-        )
-          return "ok";
-        await delay(70);
-      }
-      return "stop";
+      return waitForChange(tabId, origin, inject, from);
     },
     handoff: () => inject(pfHandoff, [origin], 0),
     async focusForUser() {
