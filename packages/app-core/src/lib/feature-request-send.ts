@@ -6,7 +6,7 @@
 
 import { isString } from "@opensesame/os-domain";
 import type { Provider } from "./connections.js";
-import { catalogProvider } from "./connector-catalog.js";
+import { catalogField } from "./connector-catalog.js";
 import { listDeviceConnections } from "./device-connectors.js";
 import type { FeatureOperation } from "./feature-connector-operation.js";
 import type { FeatureRequest } from "./feature-request.js";
@@ -59,7 +59,7 @@ function sendCategory(category: string): FeatureRequest[] {
   for (const row of listDeviceConnections()) {
     if (seen.has(row.providerId)) continue;
     seen.add(row.providerId);
-    if (catalogProvider(row.providerId)?.category !== category) continue;
+    if (catalogField(row.providerId, "category") !== category) continue;
     sent.push(performSavedConnector(row.providerId));
   }
   return sent;
