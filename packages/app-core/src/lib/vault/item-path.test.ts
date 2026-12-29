@@ -1,10 +1,18 @@
 import { createItem, emptyBody } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
-import { FIELD_LIMITS } from "./field-limits.js";
+import { FIELD_LIMITS, clampTypedPath, isFolderPath } from "./field-limits.js";
 import { itemCreatePath, resolveItemPath, writeItem } from "./item-path.js";
+import * as paths from "./path-suggest.js";
 
-const folder = { id: "work", name: "Work", createdAt: "2026-01-01" };
-const nested = { id: "nested", name: "Work/test", createdAt: "2026-01-01" };
+const makeFolder = (id: string, name: string) => ({
+  id,
+  name,
+  createdAt: "2026-01-01",
+});
+const folder = makeFolder("work", "Work");
+const nested = makeFolder("nested", "Work/test");
+const segment = "s".repeat(FIELD_LIMITS.name);
+const deep = Array.from({ length: 4 }, () => segment).join("/");
 
 describe("editor item paths", () => {
   it.each([
@@ -36,17 +44,14 @@ describe("editor item paths", () => {
   it("caps a name and a new folder path, and says which", () => {
     const longest = "n".repeat(FIELD_LIMITS.name);
     expect(resolveItemPath(longest, null, []).name).toBe(longest);
-    expect(() => resolveItemPath(`${longest}n`, null, [])).toThrow(
-      `at most ${FIELD_LIMITS.name} characters`,
-    );
-    expect(() => resolveItemPath(`./a/${longest}n`, null, [])).toThrow(
-      `at most ${FIELD_LIMITS.name} characters`,
-    );
-    const segment = "s".repeat(FIELD_LIMITS.name);
+    for (const path of [`${longest}n`, `./a/${longest}n`]) {
+      expect(() => resolveItemPath(path, null, [])).toThrow(
+        `at most ${FIELD_LIMITS.name} characters`,
+      );
+    }
     expect(() => resolveItemPath(`./${segment}x/login`, null, [])).toThrow(
       "each folder name",
     );
-    const deep = Array.from({ length: 4 }, () => segment).join("/");
     expect(deep.length).toBeGreaterThan(FIELD_LIMITS.folder);
     expect(() => resolveItemPath(`./${deep}/login`, null, [])).toThrow(
       `${FIELD_LIMITS.folder} characters`,
@@ -88,23 +93,143 @@ describe("editor item paths", () => {
     expect(snapshot[0]?.name).toBe("login");
     expect(body.items).toHaveLength(1);
   });
-  it("deduplicates independently staged folders at commit time", () => {
+  it.each([
+    [
+      "deduplicates independently staged folders at commit time",
+      [folder],
+      { ...folder, id: "other" },
+      folder.id,
+    ],
+    [
+      "prefers an id match over a same-name folder when deduplicating",
+      [makeFolder("a", "X"), makeFolder("b", "Y")],
+      makeFolder("b", "X"),
+      "b",
+    ],
+  ] as const)("%s", (_, existing, staged, expected) => {
     const body = emptyBody();
-    body.folders = [folder];
-    const pending = { ...folder, id: "other" };
-    writeItem(body, { ...createItem("note"), folderId: pending.id }, pending);
-    expect(body.folders).toHaveLength(1);
-    expect(body.items[0]?.folderId).toBe(folder.id);
-  });
-  it("prefers an id match over a same-name folder when deduplicating", () => {
-    const body = emptyBody();
-    body.folders = [
-      { id: "a", name: "X", createdAt: "2026-01-01" },
-      { id: "b", name: "Y", createdAt: "2026-01-01" },
-    ];
-    const staged = { id: "b", name: "X", createdAt: "2026-01-01" };
+    body.folders = [...existing];
     writeItem(body, { ...createItem("note"), folderId: staged.id }, staged);
-    expect(body.items[0]?.folderId).toBe("b");
-    expect(body.folders).toHaveLength(2);
+    expect(body.items[0]?.folderId).toBe(expected);
+    expect(body.folders).toHaveLength(existing.length);
+  });
+});
+
+describe("field limits", () => {
+  it("accepts folder paths a vault can hold and refuses the rest", () => {
+    for (const path of ["Work", "Work/Taxes/2026", "测试/🔑"])
+      expect(isFolderPath(path), path).toBe(true);
+    const invalid = ["", "/Work", "Work/", "Work//Taxes", "Work/./Taxes"];
+    const unsafe = ["Work/../Taxes", "Work\\Taxes", "Work\u0000"];
+    for (const path of [...invalid, ...unsafe, `${segment}s`, deep])
+      expect(isFolderPath(path), JSON.stringify(path)).toBe(false);
+  });
+
+  it("holds a typed path's leaf and prefix to their own limits", () => {
+    const { name, folder: limit } = FIELD_LIMITS;
+    expect(clampTypedPath("plain")).toBe("plain");
+    const leaf = "l".repeat(name + 10);
+    expect(clampTypedPath(leaf)).toHaveLength(name);
+    expect(clampTypedPath(`a/b/${leaf}`)).toBe(`a/b/${"l".repeat(name)}`);
+    const prefix = `${"p".repeat(limit + 20)}/`;
+    expect(clampTypedPath(`${prefix}leaf`)).toBe(`${"p".repeat(limit)}leaf`);
+  });
+});
+
+describe("folder suggestions", () => {
+  const folders = [
+    makeFolder("w", "Work"),
+    makeFolder("wt", "Work/Taxes"),
+    makeFolder("p", "Personal"),
+    makeFolder("a", "Archive/Work"),
+  ];
+  const suggest = (query: string) => paths.folderSuggestions(folders, query);
+  const label = (row: paths.SuggestOption) => row.label;
+  const addition = (name: string) => ({
+    key: paths.newFolderKey(name),
+    label: `${name}/`,
+    adding: true,
+  });
+  it("offers the root first, then every folder by name, with nothing typed", () => {
+    expect(suggest("").map(label)).toEqual([
+      "./",
+      "Archive/Work/",
+      "Personal/",
+      "Work/",
+      "Work/Taxes/",
+    ]);
+  });
+
+  it("ranks a prefix before a segment before a substring, ties by name", () => {
+    const matches = (query: string) =>
+      suggest(query)
+        .filter((row) => !row.adding)
+        .map(label);
+    expect(matches("wor")).toEqual(["Work/", "Work/Taxes/", "Archive/Work/"]);
+    expect(matches("ax")).toEqual(["Work/Taxes/"]);
+  });
+
+  it("puts the row that makes a folder last, so the best match is what Enter takes", () => {
+    const rows = suggest("wor");
+    expect(rows.at(-1)).toEqual(addition("wor"));
+    expect(rows[0]?.adding).toBeUndefined();
+  });
+
+  it("reads ./ and / and a trailing slash as the path they name", () => {
+    expect(
+      ["./Work/", "/Work", "./", ".", "  Work/Taxes/ "].map(paths.folderQuery),
+    ).toEqual(["Work", "Work", "", "", "Work/Taxes"]);
+  });
+
+  it("offers to make a folder only for a path a folder could have", () => {
+    const additions = (query: string) =>
+      suggest(query).filter((row) => row.adding);
+    expect(additions("Clients")).toEqual([addition("Clients")]);
+    for (const query of ["Work", "work", "../up", "a//b"])
+      expect(additions(query), query).toEqual([]);
+  });
+
+  it("finds the folder a typed path names exactly, case-insensitively", () => {
+    expect(paths.exactFolder(folders, "work/taxes")?.key).toBe(
+      paths.folderKey("wt"),
+    );
+    expect(paths.exactFolder(folders, "./")?.key).toBe("root");
+    expect(paths.exactFolder(folders, "Wor")).toBeUndefined();
+  });
+
+  it("round-trips its keys", () => {
+    const { parseFolderKey: parse, folderKey, newFolderKey } = paths;
+    expect(parse("root")).toEqual({ kind: "root" });
+    expect(parse(folderKey("wt"))).toEqual({ kind: "folder", id: "wt" });
+    expect(parse(newFolderKey("a/b"))).toEqual({ kind: "new", path: "a/b" });
+    expect(parse("nope")).toBeUndefined();
+  });
+});
+
+describe("type suggestions", () => {
+  const types = [
+    { id: "login", extension: ".login", title: "Login" },
+    { id: "secret", extension: ".secret", title: "Secret" },
+    { id: "safe-deposit", extension: ".safe", title: "Bank locker" },
+  ];
+
+  const keys = (query: string) =>
+    paths.typeSuggestions(types, query).map((row) => row.key);
+  it("lists every type with nothing typed", () => {
+    expect(keys("")).toEqual(["login", "secret", "safe-deposit"]);
+  });
+
+  it("matches the extension with or without its dot, the id and the title", () => {
+    expect(keys(".s")).toEqual(["secret", "safe-deposit"]);
+    expect(keys("LOG")).toEqual(["login"]);
+    expect(keys("locker")).toEqual(["safe-deposit"]);
+    expect(paths.typeSuggestions(types, "zzz")).toEqual([]);
+  });
+
+  it("never invents a type: only a listed extension is exact", () => {
+    expect(paths.exactType(types, ".login")?.key).toBe("login");
+    expect(paths.exactType(types, "SECRET")?.key).toBe("secret");
+    expect(paths.exactType(types, ".log")).toBeUndefined();
+    expect(paths.exactType(types, ".weird")).toBeUndefined();
   });
 });
