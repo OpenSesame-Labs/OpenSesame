@@ -353,7 +353,7 @@ it("never reads Fastmail outside an active reset", async () => {
   expect(calls).toEqual(["https://api.fastmail.com/jmap/session"]);
 });
 
-it("allows a fresh on-device mail check only for the selected saved login", async () => {
+it("checks the selected device login without a hosted run only on explicit request", async () => {
   await open();
   render(<PasswordResetMailPanel />);
   await press("Show mail server");
@@ -372,14 +372,6 @@ it("allows a fresh on-device mail check only for the selected saved login", asyn
   await act(async () => {
     await vaultStore.saveItem(login);
   });
-  setVaultResetRunPhase(
-    vaultStore.getSnapshot().tomb,
-    login.id,
-    "needs-you",
-    null,
-    new Date(),
-    "local",
-  );
   let calls = 0;
   const fetchMail = async () => {
     calls++;
@@ -408,7 +400,8 @@ it("allows a fresh on-device mail check only for the selected saved login", asyn
   await press(label);
   expect(calls).toBe(0);
   view.rerender(<ConnectedReview device={device} fetchMail={fetchMail} />);
+  expect(calls).toBe(0);
   await press(label);
-  expect(calls).toBeGreaterThan(0);
+  expect(calls).toBe(1);
   expect(view.container.textContent).toContain("Could not read mail");
 });

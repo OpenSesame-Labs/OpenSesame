@@ -49,7 +49,11 @@ function originOf(uri: string) {
   }
 }
 
-function activeRun(mailbox: ResetMailbox, site: string) {
+function activeRun(
+  mailbox: ResetMailbox,
+  site: string,
+  device?: DeviceRequest,
+) {
   const state = vaultStore.getSnapshot();
   if (state.status !== "unlocked") return null;
   const accounts = accountsBoundTo(state.items, mailbox.id).filter((a) =>
@@ -57,6 +61,24 @@ function activeRun(mailbox: ResetMailbox, site: string) {
   );
   const account = accounts[0];
   if (!account || accounts.length !== 1) return null;
+  // The device guide owns this visit. It ends on collapse or unmount and
+  // never creates, resumes or replaces a Host rotation.
+  if (device) {
+    if (
+      device.accountId !== account.id ||
+      device.mailboxId !== mailbox.id ||
+      device.site !== site ||
+      !Number.isSafeInteger(device.since) ||
+      !Number.isFinite(new Date(device.since).getTime())
+    )
+      return null;
+    return {
+      runId: device,
+      itemId: account.id,
+      scope: state.tomb,
+      startedAt: new Date(device.since).toISOString(),
+    };
+  }
   const run = vaultResetRunFor(state.tomb, account.id);
   return run?.runId &&
     (run.phase === "in-progress" || run.phase === "needs-you")
@@ -121,18 +143,14 @@ export function MailReview({ mailbox, fetchMail, device }: Props) {
   const request = device ?? reviewRequest(fragment, Date.now());
   const item = vaultStore.getSnapshot().items.find((i) => i.id === mailbox.id);
   if (!item || !mailbox.readable) return null;
-  const run = request && activeRun(mailbox, request.site);
-  if (
-    device &&
-    (!run || run.itemId !== device.accountId || mailbox.id !== device.mailboxId)
-  )
-    return null;
+  const run = request && activeRun(mailbox, request.site, device);
+  if (device && !run) return null;
   if (!request || !run) return reviewButtons(mailbox);
   const { site } = request;
   const since = Math.max(request.since, Date.parse(run.startedAt));
   const { runId, itemId, scope } = run;
   const active = () => {
-    const r = activeRun(mailbox, site);
+    const r = activeRun(mailbox, site, device);
     return (
       r?.runId === runId &&
       r?.itemId === itemId &&
