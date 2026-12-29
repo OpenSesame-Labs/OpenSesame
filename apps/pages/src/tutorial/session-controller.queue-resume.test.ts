@@ -17,19 +17,12 @@ import type {
   GuideOutcome,
   GuideRuntimeSnapshot,
 } from "@opensesame/guide-runtime";
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupportEngine } from "./engine.js";
-import { createSupportController } from "./session-controller.js";
 import {
   QUEUED_RESUME_PROGRAM,
+  controllerFor,
+  deferred,
   stubQueuedResumeEngine,
 } from "./session-controller.queue-resume.test-support.js";
 import { QUEUED_RESUME_ROUTE_SETTLE_MS } from "./session-queued-resume.js";
@@ -60,12 +53,7 @@ function queued(
   loadEngine: () => Promise<SupportEngine>,
   route = "/vault",
 ) {
-  const controller = createSupportController({
-    loadEngine,
-    onLock: () => () => {},
-    clearTargets: () => {},
-  });
-  onTestFinished(() => controller.destroy());
+  const controller = controllerFor(loadEngine);
   controller.setRoute(route);
   queueTutorial(goal, { title: goal === lock ? "Lock the vault" : "Danger" });
   return controller;
@@ -73,11 +61,8 @@ function queued(
 
 describe("resumeQueuedWalkthrough", () => {
   function pendingEngine() {
-    let resolve!: (engine: SupportEngine) => void;
-    const pending = new Promise<SupportEngine>((ready) => {
-      resolve = ready;
-    });
-    return { load: () => pending, resolve };
+    const { promise, resolve } = deferred<SupportEngine>();
+    return { load: () => promise, resolve };
   }
 
   function resumeSettings(completedGoal = danger) {

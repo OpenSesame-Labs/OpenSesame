@@ -1,12 +1,27 @@
-/**
- * Engine stand-in for queued-resume controller tests. Test support: never
- * imported by the app. The real engine loads a model; these tests only need
- * a guide run they can resolve.
- */
-
+/** Shared guide engine for controller tests. The real engine loads a model. */
 import { GUIDE_LANG_VERSION, type GuideProgram } from "@opensesame/guide-lang";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
+import { onTestFinished } from "vitest";
 import type { SupportEngine } from "./engine.js";
+import { createSupportController } from "./session-controller.js";
+
+export function controllerFor(loadEngine: () => Promise<SupportEngine>) {
+  const controller = createSupportController({
+    loadEngine,
+    onLock: () => () => {},
+    clearTargets: () => {},
+  });
+  onTestFinished(() => controller.destroy());
+  return controller;
+}
+
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((ready) => {
+    resolve = ready;
+  });
+  return { promise, resolve };
+}
 
 export const QUEUED_RESUME_PROGRAM: GuideProgram = {
   version: GUIDE_LANG_VERSION,
