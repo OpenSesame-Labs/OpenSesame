@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 /** Real legacy encryption over the existing IDB fixture; only actual open completion is held. */
+
 import { afterEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
 import { fakeIndexedDb, rawRows } from "./at-rest/fake-idb.test-support.js";
 import { atRestReady, forgetAtRestKeyForTest } from "./at-rest/key.js";
 import {
@@ -16,13 +18,6 @@ import {
 } from "./storage-halt.js";
 import { HISTORY_BACKUP_DATABASE } from "./storage-ownership.js";
 
-function deferred() {
-  let complete = () => {};
-  const promise = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
-  return { promise, release: () => complete() };
-}
 const releases: (() => void)[] = [];
 const tasks: Promise<unknown>[] = [];
 const account = {
@@ -45,7 +40,7 @@ async function originalStore(held = false) {
       let callback: IDBOpenDBRequest["onsuccess"] = null;
       Object.defineProperty(request, "onsuccess", {
         get: () => () => {
-          seen.release();
+          seen.resolve();
           void gate.promise.then(() =>
             callback?.call(request, new Event("success")),
           );
@@ -56,7 +51,7 @@ async function originalStore(held = false) {
       });
       return request;
     });
-  releases.push(gate.release);
+  releases.push(gate.resolve);
   configureHost(createTestHost({ indexedDB: db.factory }));
   await atRestReady();
   let current = true;
@@ -110,7 +105,7 @@ it("cannot read a newly configured database after the original real IDB open is 
   const refused = expect(task).rejects.toThrow(
     "history storage operation ended",
   );
-  original.gate.release();
+  original.gate.resolve();
   await refused;
   expect(
     rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),
@@ -126,7 +121,7 @@ it("cannot adopt a replacement device key across the held original open", async 
   const refused = expect(task).rejects.toThrow(
     "history storage operation ended",
   );
-  original.gate.release();
+  original.gate.resolve();
   await refused;
   expect(
     rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),
@@ -138,7 +133,7 @@ it("honors the original operation cancellation after its real database answered"
   await original.seen.promise;
   original.end();
   const refused = expect(task).rejects.toThrow("Original history owner ended");
-  original.gate.release();
+  original.gate.resolve();
   await refused;
   expect(
     rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),
@@ -152,7 +147,7 @@ it("cannot recreate rows after writes halt while open completion is held", async
   const refused = expect(task).rejects.toThrow(
     "history storage operation ended",
   );
-  original.gate.release();
+  original.gate.resolve();
   await refused;
   expect(
     rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),

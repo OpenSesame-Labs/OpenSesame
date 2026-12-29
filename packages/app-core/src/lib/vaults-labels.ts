@@ -7,14 +7,14 @@ import {
 } from "@opensesame/os-domain";
 import type { VaultHeader } from "@opensesame/vault-core";
 import { isGuestVaultId } from "./guest-vault-id.js";
-import { guestVaultLabel } from "./local-guest.js";
 import {
   PERSONAL_PROJECT_ID,
   type PagesProject,
   activeProject,
 } from "./projects.js";
-import { GUEST_TOMB, vaultStore } from "./vault/store.js";
+import { vaultStore } from "./vault/store.js";
 import type { DeviceVault } from "./vaults-guest.js";
+import { guestVaultLabel, localVaultName } from "./vaults-local-name.js";
 
 /**
  * What a vault is called on screen. Before unlock a project's name is sealed
@@ -23,7 +23,7 @@ import type { DeviceVault } from "./vaults-guest.js";
  */
 export function vaultLabel(project: Pick<PagesProject, "id" | "name">): string {
   if (project.id === PERSONAL_PROJECT_ID) return "personal";
-  if (project.id === GUEST_TOMB) return guestVaultLabel();
+  if (isGuestVaultId(project.id)) return "session";
   if (project.name && project.name !== project.id) return project.name;
   return `project · ${project.id.replace(/^prj_/, "").slice(-4)}`;
 }
@@ -35,9 +35,10 @@ export function vaultLabel(project: Pick<PagesProject, "id" | "name">): string {
  */
 export function openVaultLabel(): string {
   const snapshot = vaultStore.getSnapshot();
-  return (snapshot.guest || isGuestVaultId(snapshot.tomb)) && !snapshot.decoy
-    ? guestVaultLabel()
-    : vaultLabel(activeProject());
+  if ((snapshot.guest || isGuestVaultId(snapshot.tomb)) && !snapshot.decoy)
+    return guestVaultLabel();
+  const project = activeProject();
+  return localVaultName(project.id) || vaultLabel(project);
 }
 
 /**
