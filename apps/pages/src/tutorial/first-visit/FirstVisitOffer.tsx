@@ -131,19 +131,29 @@ export function offerBody(steps: number): string {
   return steps === 1 ? "1 step" : `${steps} steps`;
 }
 
-function offerHost(gateScreen: boolean): HTMLElement | null {
-  if (gateScreen)
-    return (
-      document.querySelector<HTMLElement>(
-        '.gate-offer-frame__body [data-first-visit-offer]:not([data-first-visit-offer="shell"]):not([data-first-visit-offer="gate"])',
-      ) ??
-      document.querySelector<HTMLElement>('[data-first-visit-offer="gate"]')
-    );
-  return (
+function offerHost(gateScreen: boolean, goal: string): HTMLElement | null {
+  const page =
+    '[data-first-visit-offer]:not([data-first-visit-offer="shell"]):not([data-first-visit-offer="gate"])';
+  const host =
     document.querySelector<HTMLElement>(
-      '[data-first-visit-offer]:not([data-first-visit-offer="shell"]):not([data-first-visit-offer="gate"])',
-    ) ?? document.querySelector<HTMLElement>('[data-first-visit-offer="shell"]')
-  );
+      gateScreen ? `.gate-offer-frame__body ${page}` : page,
+    ) ??
+    document.querySelector<HTMLElement>(
+      gateScreen
+        ? '[data-first-visit-offer="gate"]'
+        : '[data-first-visit-offer="shell"]',
+    );
+  return goal === "connection.github.setup" &&
+    host?.dataset.firstVisitOffer === "shell"
+    ? null
+    : host;
+}
+
+// A fast click may open the account before the tour. Only editor steps can run there.
+function freshAccountEditor(mode: string, route: string) {
+  return mode === "auto" && route === "/vault/list"
+    ? document.querySelector('form[data-fresh-account="true"]')
+    : null;
 }
 
 function usePendingFirstVisit(
@@ -240,12 +250,7 @@ function useFirstVisitPlacement({
     const speak = () => {
       // The timer can fire before React has committed an updated snapshot.
       if (occupied()) return;
-      // A fast click can open the account before the first tour starts.
-      // Only the navigation-free editor steps may run in that case.
-      const editor =
-        mode === "auto" && route === "/vault/list"
-          ? document.querySelector('form[data-fresh-account="true"]')
-          : null;
+      const editor = freshAccountEditor(mode, route);
       const blocked = () =>
         firstVisitSeams.modalOpen() ||
         (editor
@@ -292,12 +297,8 @@ function useFirstVisitPlacement({
         });
         return;
       }
-      const host = offerHost(gateScreen);
-      if (
-        !host ||
-        (goal.id === "connection.github.setup" &&
-          host.dataset.firstVisitOffer === "shell")
-      ) {
+      const host = offerHost(gateScreen, goal.id);
+      if (!host) {
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
       }
