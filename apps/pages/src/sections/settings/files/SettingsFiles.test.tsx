@@ -1,14 +1,5 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-/** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
+import { itemManifest } from "@opensesame/app-core/lib/item-kinds.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { lockAllTombs, unlockTomb } from "@opensesame/app-core/lib/vfs.js";
 import {
@@ -24,7 +15,16 @@ import {
   syncInstalledTypes,
   uninstallItemType,
 } from "@opensesame/vault-core";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { useState } from "react";
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray, inTray } from "../../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
 import { SettingsFiles } from "./SettingsFiles.js";
@@ -34,31 +34,14 @@ let tomb = "vfiles-0";
 const originalHooks = { ...vaultHooksSeams };
 
 function manifest(id: string) {
-  return JSON.stringify(
+  return itemManifest(
     {
-      apiVersion: "opensesame.dev/v1alpha1",
-      kind: "VaultItemType",
-      metadata: { id, version: "1.0.0", publisher: "https://example.org" },
-      spec: {
-        title: "Viewer test",
-        plural: "Viewer tests",
-        extension: ".vtest",
-        summary: "A type for the file viewer test.",
-        categories: [],
-        sections: [
-          {
-            id: "s",
-            title: "S",
-            fields: [{ id: "a", type: "string", label: "A" }],
-          },
-        ],
-        native: { secret: "a", trailer: [] },
-        cxf: { credential: "custom-fields" },
-        subtitle: [],
-        search: [],
-      },
+      id,
+      title: "Viewer test",
+      publisher: "https://example.org",
+      extension: ".vtest",
+      summary: "A type for the file viewer test.",
     },
-    null,
     2,
   );
 }
@@ -108,7 +91,7 @@ afterEach(() => {
 
 const file = (name: string) => screen.getByRole("button", { name });
 const editor = (path: string) =>
-  screen.getByRole("textbox", { name: path }) as HTMLTextAreaElement;
+  screen.getByRole<HTMLTextAreaElement>("textbox", { name: path });
 
 describe("Settings' file viewer", () => {
   it("lists the files a provider keeps, and not the page's own document", () => {
@@ -124,7 +107,7 @@ describe("Settings' file viewer", () => {
   });
 
   it("draws nothing for a category that keeps no files", () => {
-    render(<Viewer category={"general" as never} />);
+    render(<Viewer category="general" />);
     expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
@@ -140,10 +123,10 @@ describe("Settings' file viewer", () => {
     });
     expect(screen.getByRole("img", { name: /marketplaces\[0\]/ })).toBeTruthy();
     expect(editor(MARKETPLACES_PATH).getAttribute("aria-invalid")).toBe("true");
-    const save = screen.getByRole("button", {
+    const save = screen.getByRole<HTMLButtonElement>("button", {
       name: `Save ${MARKETPLACES_PATH}`,
     });
-    expect((save as HTMLButtonElement).disabled).toBe(true);
+    expect(save.disabled).toBe(true);
     fireEvent.change(editor(MARKETPLACES_PATH), {
       target: { value: '{ "marketplaces": ["codeberg:octo/types"] }\n' },
     });

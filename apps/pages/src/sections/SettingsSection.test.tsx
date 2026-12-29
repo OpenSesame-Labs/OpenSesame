@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+
+import { itemManifest } from "@opensesame/app-core/lib/item-kinds.test-support.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
 import { defaultPrefs } from "@opensesame/app-core/lib/vault/prefs.js";
 import { registerOptionalTutorials } from "@opensesame/app-core/tutorial/registry/optional-tutorials.test-support.js";
@@ -9,8 +11,17 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import { type SettingsPanels, SettingsSection } from "./SettingsSection.js";
-import { VEHICLE_TYPE } from "./settings/vehicle-type.test-support.js";
 import { PURGE_CONFIRM } from "./vault/vault-menu.js";
+
+const VEHICLE_TYPE = itemManifest({
+  id: "vehicle",
+  title: "Vehicle",
+  extension: ".vehicle",
+  summary: "A vehicle and its plate.",
+  fields: [{ id: "plate", type: "string", label: "Plate" }],
+  native: { secret: null, trailer: [{ key: "plate", field: "plate" }] },
+  subtitle: ["plate"],
+});
 
 const stubPanels: SettingsPanels = {
   UnlockMethodsPanel: () => <div data-testid="unlock-methods-panel" />,
