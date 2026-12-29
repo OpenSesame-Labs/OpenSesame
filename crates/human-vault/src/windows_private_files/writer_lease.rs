@@ -186,5 +186,5 @@ fn open(root: &PrivateDirectory, name: &str) -> io::Result<File> {
 }
 
 #[cfg(test)]
-#[path = "writer_lease_tests.rs"]
+#[path = "../unix_private_files/writer_lease_tests.rs"]
 mod tests;
