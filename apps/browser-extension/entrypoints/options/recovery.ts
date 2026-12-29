@@ -1,7 +1,7 @@
 import { drivable, withinOrigin } from "../../runner/origin";
 import { RunnerSettings } from "../../runner/settings";
 import type { SealedKv } from "../../runner/store";
-import { injectorFor, loaded } from "../../runner/tab";
+import { delay, injectorFor } from "../../runner/tab";
 import { grantCleanup } from "../../runner/temporary-grant";
 import type { RunnerVault } from "../../runner/vault";
 import { vaultMailPage, vaultSecurityPage } from "../../runner/vault-app";
@@ -79,15 +79,19 @@ async function requestAndWait(
 ) {
   const { id } = await browser.tabs.create({
     active: false,
-    url: "about:blank",
+    url: forgot,
   });
   if (id === undefined) throw Error("No tab");
   const since = Date.now();
   try {
+    const deadline = since + 10000;
+    while (Date.now() < deadline) {
+      const tab = await browser.tabs.get(id);
+      if (tab.status === "complete" && tab.url === forgot) break;
+      await delay(50);
+    }
     if (
-      !(await loaded(id, 10000, async () => {
-        await browser.tabs.update(id, { url: forgot });
-      })) ||
+      Date.now() >= deadline ||
       !(await injectorFor(id, origin).inject(requestEmail, [forgot, email], 0))
     )
       throw Error("Request stopped");

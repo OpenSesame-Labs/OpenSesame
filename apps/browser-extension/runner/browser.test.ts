@@ -61,6 +61,20 @@ describe("temporary permissions", () => {
     expect(await browserGrants().has("https://two.example")).toBe(true);
   });
 
+  it.each(["armed", "active"])(
+    "keeps scripting for %s loopback work",
+    async (state) => {
+      const release = await granted();
+      const origin = "http://localhost:8080";
+      fake.granted.origins.add("http://localhost/*");
+      if (state === "armed") await settings.arm(origin);
+      else await settings.markActive("other", { origin, tabId: 2 });
+      await release();
+      expect(await browserGrants().has(RP)).toBe(false);
+      expect(await browserGrants().has(origin)).toBe(true);
+    },
+  );
+
   it("preserves access for an active run", async () => {
     const release = await granted();
     await settings.markActive("run", { origin: RP, tabId: 1 });
