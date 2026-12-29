@@ -12,9 +12,8 @@ import { FIELD_TYPES } from "./catalogue.js";
 import { BUILTIN_DEFINITION_JSON } from "./definitions.generated.js";
 import { importPackText, packEntries } from "./packs.js";
 import { ItemTypeRegistry, directoryOf } from "./registry.js";
-import { subtitleFor } from "./values.js";
-
 import { communityDefinition } from "./registry.test-support.js";
+import { subtitleFor } from "./values.js";
 
 describe("directoryOf", () => {
   it("slugifies plurals and trims edge hyphens, even adversarial ones", () => {
@@ -124,7 +123,7 @@ describe("ItemTypeRegistry", () => {
     const registry = builtinRegistry();
     expect(registry.has("field-notes")).toBe(false);
     const outcome = registry.install(
-      communityDefinition("field-notes", "https://community.test"),
+      communityDefinition("field-notes"),
       "vault",
     );
     expect(outcome.ok).toBe(true);
@@ -135,16 +134,14 @@ describe("ItemTypeRegistry", () => {
 
   it("checks an install without making it, and answers as install would", () => {
     const registry = builtinRegistry();
-    const text = communityDefinition("field-notes", "https://community.test");
+    const text = communityDefinition("field-notes");
     expect(registry.check(text).ok).toBe(true);
     expect(registry.has("field-notes")).toBe(false);
     registry.install(text, "vault");
-    const takeover = communityDefinition("field-notes", "https://other.test");
-    const older = communityDefinition(
-      "field-notes",
-      "https://community.test",
-      "0.9.0",
-    );
+    const takeover = communityDefinition("field-notes", {
+      publisher: "https://other.test",
+    });
+    const older = communityDefinition("field-notes", { version: "0.9.0" });
     for (const refused of [takeover, older, "{}"]) {
       const checked = registry.check(refused);
       expect(checked.ok).toBe(false);
@@ -155,10 +152,7 @@ describe("ItemTypeRegistry", () => {
 
   it("uninstalls without touching anything else", () => {
     const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("field-notes", "https://community.test"),
-      "vault",
-    );
+    registry.install(communityDefinition("field-notes"), "vault");
     expect(registry.uninstall("field-notes")).toBe(true);
     expect(registry.has("field-notes")).toBe(false);
     expect(registry.uninstall("field-notes")).toBe(false);
@@ -167,10 +161,7 @@ describe("ItemTypeRegistry", () => {
 
   it("refuses to shadow a built-in id", () => {
     const registry = builtinRegistry();
-    const outcome = registry.install(
-      communityDefinition("account", "https://community.test"),
-      "vault",
-    );
+    const outcome = registry.install(communityDefinition("account"), "vault");
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.errors[0]?.code).toBe("id");
@@ -184,10 +175,7 @@ describe("ItemTypeRegistry", () => {
     // `.account` is how the VFS tree spells an account. A type that could
     // claim it could dress its items as accounts.
     const outcome = registry.install(
-      communityDefinition("impostor", "https://community.test").replace(
-        '".ct"',
-        '".account"',
-      ),
+      communityDefinition("impostor", { extension: ".account" }),
       "vault",
     );
     expect(outcome.ok).toBe(false);
@@ -198,9 +186,12 @@ describe("ItemTypeRegistry", () => {
 
   it("refuses an install that claims another installed type's extension", () => {
     const registry = builtinRegistry();
-    registry.install(communityDefinition("first", "https://a.test"), "vault");
+    registry.install(
+      communityDefinition("first", { publisher: "https://a.test" }),
+      "vault",
+    );
     const outcome = registry.install(
-      communityDefinition("second", "https://b.test"),
+      communityDefinition("second", { publisher: "https://b.test" }),
       "vault",
     );
     expect(outcome.ok).toBe(false);
@@ -211,12 +202,18 @@ describe("ItemTypeRegistry", () => {
   it("lets a type keep its own extension across an upgrade", () => {
     const registry = builtinRegistry();
     registry.install(
-      communityDefinition("same", "https://a.test", "1.0.0"),
+      communityDefinition("same", {
+        publisher: "https://a.test",
+        version: "1.0.0",
+      }),
       "vault",
     );
     expect(
       registry.install(
-        communityDefinition("same", "https://a.test", "1.1.0"),
+        communityDefinition("same", {
+          publisher: "https://a.test",
+          version: "1.1.0",
+        }),
         "vault",
       ).ok,
     ).toBe(true);
@@ -225,11 +222,11 @@ describe("ItemTypeRegistry", () => {
   it("refuses a second publisher taking over an installed id", () => {
     const registry = builtinRegistry();
     registry.install(
-      communityDefinition("shared", "https://first.test"),
+      communityDefinition("shared", { publisher: "https://first.test" }),
       "vault",
     );
     const outcome = registry.install(
-      communityDefinition("shared", "https://second.test"),
+      communityDefinition("shared", { publisher: "https://second.test" }),
       "vault",
     );
     expect(outcome.ok).toBe(false);
@@ -240,17 +237,26 @@ describe("ItemTypeRegistry", () => {
   it("accepts an upgrade and refuses a downgrade from the same publisher", () => {
     const registry = builtinRegistry();
     registry.install(
-      communityDefinition("shared", "https://first.test", "1.2.0"),
+      communityDefinition("shared", {
+        publisher: "https://first.test",
+        version: "1.2.0",
+      }),
       "vault",
     );
     expect(
       registry.install(
-        communityDefinition("shared", "https://first.test", "1.3.0"),
+        communityDefinition("shared", {
+          publisher: "https://first.test",
+          version: "1.3.0",
+        }),
         "vault",
       ).ok,
     ).toBe(true);
     const downgrade = registry.install(
-      communityDefinition("shared", "https://first.test", "1.0.0"),
+      communityDefinition("shared", {
+        publisher: "https://first.test",
+        version: "1.0.0",
+      }),
       "vault",
     );
     expect(downgrade.ok).toBe(false);
@@ -262,11 +268,11 @@ describe("ItemTypeRegistry", () => {
   it("reports only vault-installed definitions for persistence", () => {
     const registry = builtinRegistry();
     registry.install(
-      communityDefinition("from-vault", "https://a.test"),
+      communityDefinition("from-vault", { publisher: "https://a.test" }),
       "vault",
     );
     registry.install(
-      communityDefinition("from-host", "https://b.test"),
+      communityDefinition("from-host", { publisher: "https://b.test" }),
       "host",
     );
     expect(registry.installed().map((d) => d.metadata.id)).toEqual([
@@ -307,22 +313,23 @@ describe("previews", () => {
 
 it("compares title suffixes with ASCII-only trimming and rejects oversized titles", () => {
   const registry = builtinRegistry();
-  const first = communityDefinition(
-    "suffix-first",
-    "https://first.test",
-  ).replace("Community type", `Community${" ".repeat(20)}!`);
+  const publisher = "https://first.test";
+  const title = `Community${" ".repeat(20)}!`;
+  const first = communityDefinition("suffix-first", { publisher, title });
   expect(registry.install(first, "vault")).toMatchObject({ ok: true });
-  const duplicate = communityDefinition("suffix-second", "https://first.test")
-    .replace("Community type", ` Community${" ".repeat(20)}! `)
-    .replace('".ct"', '".other"')
-    .replace("Community types", "Other types");
+  const duplicate = communityDefinition("suffix-second", {
+    publisher,
+    title: ` ${title} `,
+    extension: ".other",
+    plural: "Other types",
+  });
   expect(registry.install(duplicate, "vault")).toMatchObject({
     ok: false,
     errors: [{ code: "name", path: "spec.title" }],
   });
-  const oversized = communityDefinition(
-    "oversized",
-    "https://first.test",
-  ).replace("Community type", `Community${" ".repeat(200_000)}!`);
+  const oversized = communityDefinition("oversized", {
+    publisher,
+    title: `Community${" ".repeat(200_000)}!`,
+  });
   expect(registry.install(oversized, "vault").ok).toBe(false);
 });

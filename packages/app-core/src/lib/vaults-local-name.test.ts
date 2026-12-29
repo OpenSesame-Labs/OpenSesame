@@ -29,21 +29,22 @@ it("seals a personal alias, keeps the original name and restores it on reset", a
   const traveling = await createProject("Travel");
   await forgetDepartedProjects([traveling.id]);
   expect(openVaultLabel()).toBe("Home");
+  const first = renameVaultForMe(PERSONAL_TOMB, "First");
   const user = vi.spyOn(identitySeams, "currentSession").mockReturnValue({
     principalId: "another",
     issuerOrigin: "https://test.invalid",
     accessToken: "",
   });
   expect(openVaultLabel()).toBe("personal");
-  await renameVaultForMe(PERSONAL_TOMB, "Other");
+  await Promise.all([first, renameVaultForMe(PERSONAL_TOMB, "Other")]);
   expect(openVaultLabel()).toBe("Other");
   user.mockRestore();
-  expect(openVaultLabel()).toBe("Home");
+  expect(openVaultLabel()).toBe("First");
   vaultStore.lock();
   expect(openVaultLabel()).toBe("personal");
   await expect(renameVaultForMe(PERSONAL_TOMB, "Locked")).rejects.toThrow();
   await vaultStore.unlockWithPasskey();
-  expect(openVaultLabel()).toBe("Home");
+  expect(openVaultLabel()).toBe("First");
   await renameVaultForMe(PERSONAL_TOMB, "");
   expect(openVaultLabel()).toBe("personal");
   vaultStore.lock();

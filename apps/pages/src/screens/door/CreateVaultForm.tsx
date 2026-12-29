@@ -44,7 +44,7 @@ function creationFailure(error: Error | null) {
     return {
       notice: "This passkey can’t protect your vault.",
       action:
-        "Try a device or security key. If Bitwarden opens, choose “Use your device or hardware key”, then “Just once”.",
+        "Try a device or security key. If Bitwarden opens, choose “Use your device or hardware key”, then “Always for this site”.",
     };
   }
   const message = creationMessage(error);
