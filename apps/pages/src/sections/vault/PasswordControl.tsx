@@ -85,6 +85,7 @@ export function PasswordControl({
         id={`${method.id}-password`}
         type={reveal ? "text" : "password"}
         autoComplete="new-password"
+        placeholder="Enter your password"
         spellCheck={false}
         maxLength={FIELD_LIMITS.secret}
         value={shownPassword(method)}

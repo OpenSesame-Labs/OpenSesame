@@ -30,6 +30,7 @@ export function AccountFields({
         <label htmlFor="username">Username / ID</label>
         <input
           id="username"
+          placeholder="Enter your username or email"
           ref={usernameGuide}
           autoComplete="off"
           autoCapitalize="off"
