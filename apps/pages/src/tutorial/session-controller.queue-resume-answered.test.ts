@@ -15,7 +15,14 @@ import type {
   GuideOutcome,
   GuideRuntimeSnapshot,
 } from "@opensesame/guide-runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import { createSupportController } from "./session-controller.js";
 import {
   QUEUED_RESUME_PROGRAM,
@@ -65,227 +72,99 @@ describe("queued walkthrough completion", () => {
     Object.assign(guidanceSeams, originalGuidance);
   });
 
-  it("records a library walkthrough as answered when it completes", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "vault.lock",
-    });
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      return new Promise((resolve) => {
-        resolveRun = resolve;
+  const lock = "vault.lock";
+  const danger = "settings.danger.review";
+  for (const [title, goal, finish, action, answered] of [
+    [
+      "records a library walkthrough as answered when it completes",
+      lock,
+      "complete",
+      "none",
+      true,
+    ],
+    [
+      "records a completed walkthrough after lock clears the engine",
+      danger,
+      "completeAfterLock",
+      "none",
+      true,
+    ],
+    [
+      "records the lock walkthrough when its button drove the lock",
+      lock,
+      "cancel",
+      "click",
+      true,
+    ],
+    [
+      "keeps the lock walkthrough queued when an incidental lock cancels it",
+      lock,
+      "cancel",
+      "incidental",
+      false,
+    ],
+    [
+      "does not record the lock walkthrough when its step is not waiting on the button",
+      lock,
+      "cancel",
+      "notWaiting",
+      false,
+    ],
+    [
+      "does not record a different tour when lock cancels it",
+      danger,
+      "cancel",
+      "none",
+      false,
+    ],
+  ] as const) {
+    it(title, async () => {
+      const engine = stubQueuedResumeEngine(false);
+      engine.compileAuthored = () => ({ ...QUEUED_RESUME_PROGRAM, goal });
+      let feed: (snapshot: GuideRuntimeSnapshot) => void = () => {};
+      engine.subscribeGuide = (listener) => {
+        feed = listener;
+        return () => {};
+      };
+      const controller = createSupportController({
+        loadEngine: () => Promise.resolve(engine),
+        onLock: () => () => {},
+        clearTargets: () => {},
       });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    expect(loadGuidance().tours).toEqual([]);
-    resolveRun({ kind: "completed", goal: "vault.lock" });
-    await running;
-    expect(loadGuidance().tours).toEqual(["vault.lock"]);
-    expect(listQueuedTutorials()).toEqual([]);
-    controller.destroy();
-  });
+      onTestFinished(() => controller.destroy());
+      controller.setRoute(goal === lock ? "/vault" : "/settings");
+      queueTutorial(goal, {
+        title: goal === lock ? "Lock the vault" : "Danger",
+      });
 
-  it("records a completed walkthrough after lock clears the engine", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "settings.danger.review",
-    });
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/settings");
-    queueTutorial("settings.danger.review", { title: "Danger" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      return new Promise((resolve) => {
-        resolveRun = resolve;
+      let resolveRun: (outcome: GuideOutcome) => void = () => {};
+      const started = new Promise<void>((start) => {
+        engine.runGuide = () => {
+          // Earlier snapshots would represent an already running tour.
+          if (action !== "none")
+            feed(lockStepSnapshot(action !== "notWaiting"));
+          start();
+          return new Promise((resolve) => {
+            resolveRun = resolve;
+          });
+        };
       });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    controller.lock();
-    resolveRun({ kind: "completed", goal: "settings.danger.review" });
-    await running;
-    expect(loadGuidance().tours).toEqual(["settings.danger.review"]);
-    expect(listQueuedTutorials()).toEqual([]);
-    controller.destroy();
-  });
-
-  it("records the lock walkthrough when its button drove the lock", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "vault.lock",
+      if (finish === "cancel") {
+        engine.cancelGuide = (reason) =>
+          resolveRun({ kind: "cancelled", goal, reason });
+      }
+      const running = controller.startGuide("guide", "authored");
+      await started;
+      const reminder = [{ goalId: goal }];
+      expect(listQueuedTutorials()).toEqual(reminder);
+      expect(loadGuidance().tours).toEqual([]);
+      if (action === "click" || action === "notWaiting")
+        reportGuideActivation("shell.lock");
+      if (finish !== "complete") controller.lock();
+      if (finish !== "cancel") resolveRun({ kind: "completed", goal });
+      await running;
+      expect(loadGuidance().tours).toEqual(answered ? [goal] : []);
+      expect(listQueuedTutorials()).toEqual(answered ? [] : reminder);
     });
-    let feed: (snapshot: GuideRuntimeSnapshot) => void = () => {};
-    engine.subscribeGuide = (listener) => {
-      feed = listener;
-      return () => {};
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      // A real engine reports the lock step once its run is underway;
-      // a snapshot before the run would read as a tour already active.
-      feed(lockStepSnapshot(true));
-      return new Promise((resolve) => {
-        resolveRun = resolve;
-      });
-    };
-    engine.cancelGuide = (reason) => {
-      resolveRun({ kind: "cancelled", goal: "vault.lock", reason });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    expect(loadGuidance().tours).toEqual([]);
-    reportGuideActivation("shell.lock");
-    controller.lock();
-    await running;
-    expect(loadGuidance().tours).toEqual(["vault.lock"]);
-    expect(listQueuedTutorials()).toEqual([]);
-    controller.destroy();
-  });
-
-  it("keeps the lock walkthrough queued when an incidental lock cancels it", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "vault.lock",
-    });
-    let feed: (snapshot: GuideRuntimeSnapshot) => void = () => {};
-    engine.subscribeGuide = (listener) => {
-      feed = listener;
-      return () => {};
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      // A real engine reports the lock step once its run is underway;
-      // a snapshot before the run would read as a tour already active.
-      feed(lockStepSnapshot(true));
-      return new Promise((resolve) => {
-        resolveRun = resolve;
-      });
-    };
-    engine.cancelGuide = (reason) => {
-      resolveRun({ kind: "cancelled", goal: "vault.lock", reason });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    controller.lock();
-    await running;
-    expect(loadGuidance().tours).toEqual([]);
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    controller.destroy();
-  });
-
-  it("does not record the lock walkthrough when its step is not waiting on the button", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "vault.lock",
-    });
-    let feed: (snapshot: GuideRuntimeSnapshot) => void = () => {};
-    engine.subscribeGuide = (listener) => {
-      feed = listener;
-      return () => {};
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      // A real engine reports the lock step once its run is underway;
-      // a snapshot before the run would read as a tour already active.
-      feed(lockStepSnapshot(false));
-      return new Promise((resolve) => {
-        resolveRun = resolve;
-      });
-    };
-    engine.cancelGuide = (reason) => {
-      resolveRun({ kind: "cancelled", goal: "vault.lock", reason });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    reportGuideActivation("shell.lock");
-    controller.lock();
-    await running;
-    expect(loadGuidance().tours).toEqual([]);
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    controller.destroy();
-  });
-
-  it("does not record a different tour when lock cancels it", async () => {
-    let resolveRun: (outcome: GuideOutcome) => void = () => {};
-    const engine = stubQueuedResumeEngine(false);
-    engine.compileAuthored = () => ({
-      ...QUEUED_RESUME_PROGRAM,
-      goal: "settings.danger.review",
-    });
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/settings");
-    queueTutorial("settings.danger.review", { title: "Danger" });
-    let started = false;
-    engine.runGuide = () => {
-      started = true;
-      return new Promise((resolve) => {
-        resolveRun = resolve;
-      });
-    };
-    engine.cancelGuide = (reason) => {
-      resolveRun({ kind: "cancelled", goal: "settings.danger.review", reason });
-    };
-    const running = controller.startGuide("guide", "authored");
-    await vi.waitFor(() => expect(started).toBe(true));
-    controller.lock();
-    await running;
-    expect(loadGuidance().tours).toEqual([]);
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
-    controller.destroy();
-  });
+  }
 });
