@@ -49,7 +49,7 @@ describe("legacy aliases (ADR 0172)", () => {
 
   it("refuses an install that takes the retired id", () => {
     const outcome = builtinRegistry().install(
-      communityDefinition("login", "https://community.test"),
+      communityDefinition("login"),
       "vault",
     );
     expect(outcome.ok).toBe(false);
@@ -59,10 +59,7 @@ describe("legacy aliases (ADR 0172)", () => {
 
   it("refuses an install that claims the retired extension", () => {
     const outcome = builtinRegistry().install(
-      communityDefinition("impostor", "https://community.test").replace(
-        '".ct"',
-        '".login"',
-      ),
+      communityDefinition("impostor", { extension: ".login" }),
       "vault",
     );
     expect(outcome.ok).toBe(false);
