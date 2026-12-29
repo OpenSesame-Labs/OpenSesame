@@ -40,6 +40,8 @@
     $("credentials").textContent.includes(config.profile.origin),
   );
   $("forgot-url").value = config.forgot;
+  $("email-recovery").open = true;
+  await new Promise((resolve) => setTimeout(resolve, 250));
   await signal("begin");
   $("request-reset").click();
   const action = (name) =>

@@ -5,6 +5,7 @@ import {
   type MailboxServer,
 } from "@opensesame/app-core/lib/password-reset/mailbox-store.js";
 import { useId } from "react";
+import { MailAction } from "./MailAction.js";
 import type { InvalidField } from "./mailbox-copy.js";
 
 function TextField({
@@ -103,9 +104,8 @@ function ServerFields({
         password.
       </p>
       {!savedPassword ? (
-        <button
-          className="btn mail-action"
-          type="button"
+        <MailAction
+          label="Use Fastmail settings"
           onClick={() =>
             onChange({
               host: "api.fastmail.com",
@@ -116,9 +116,7 @@ function ServerFields({
               password: "",
             })
           }
-        >
-          Use Fastmail settings
-        </button>
+        />
       ) : null}
       <TextField
         id={`${id}-host`}

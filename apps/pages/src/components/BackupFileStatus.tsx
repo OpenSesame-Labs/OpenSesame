@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { canSyncFile } from "../lib/backup-access.js";
 import {
   backupFile,
-  canSyncFile,
   rememberFile,
   syncPaused,
 } from "../lib/backup-file-sync.js";
@@ -32,7 +32,13 @@ export function FileStatus({
   return (
     <>
       {supported && <p>{accessNotice()}</p>}
-      {failed && <p>{pauseReason(state)}</p>}
+      {failed && (
+        <p>
+          {supported
+            ? pauseReason(state)
+            : "File access is unavailable. Download a copy or restore file access in your browser."}
+        </p>
+      )}
       {!synced && !failed && reminder && (
         <p>Clearing browser data can erase this vault.</p>
       )}
