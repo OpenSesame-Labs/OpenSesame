@@ -24,11 +24,13 @@ export type PagesProject = {
   createdAt: string;
 };
 
+type VaultAlias = { owner: string; name: string };
+
 export type ProjectsState = {
   v: 1;
   projects: PagesProject[];
   /** Private to this sealed device view. Never copied into a new tomb. */
-  aliases?: { owner: string; name: string }[];
+  aliases?: VaultAlias[];
   activeId: string;
 };
 
@@ -45,51 +47,48 @@ function defaultState(): ProjectsState {
   return { v: 1, projects: [personalProject()], activeId: PERSONAL_PROJECT_ID };
 }
 
+/** The named vaults of a stored list. Guest vaults are listed separately. */
+function storedProjects(raw: BoundaryValue): PagesProject[] {
+  const projects: PagesProject[] = [];
+  if (!Array.isArray(raw)) return projects;
+  for (const entry of raw) {
+    if (!isJsonObject(entry) || !isString(entry.id) || !isString(entry.name))
+      continue;
+    const { id, name } = entry;
+    if (isGuestVaultId(id) || id === "guest-scratch") continue;
+    projects.push({
+      id,
+      name,
+      kind: id === PERSONAL_PROJECT_ID ? "personal" : "standard",
+      createdAt: isString(entry.createdAt)
+        ? entry.createdAt
+        : new Date(0).toISOString(),
+    });
+  }
+  return projects;
+}
+
+function storedAliases(raw: readonly BoundaryValue[]): VaultAlias[] {
+  const aliases: VaultAlias[] = [];
+  for (const alias of raw) {
+    if (isJsonObject(alias) && isString(alias.owner) && isString(alias.name))
+      aliases.push({ owner: alias.owner, name: alias.name });
+  }
+  return aliases;
+}
+
 export function sanitize(raw: BoundaryValue): ProjectsState {
   if (!isJsonObject(raw)) return defaultState();
-  const candidate = raw;
-  const projects: PagesProject[] = [];
-  if (Array.isArray(candidate.projects)) {
-    for (const entry of candidate.projects) {
-      if (isJsonObject(entry) && isString(entry.id) && isString(entry.name)) {
-        const id = entry.id;
-        const name = entry.name;
-        // Guest vaults are listed separately from projects.
-        if (isGuestVaultId(id) || id === "guest-scratch") continue;
-        projects.push({
-          id,
-          name,
-          kind: id === PERSONAL_PROJECT_ID ? "personal" : "standard",
-          createdAt: isString(entry.createdAt)
-            ? entry.createdAt
-            : new Date(0).toISOString(),
-        });
-      }
-    }
-  }
   // The personal project always exists and always comes first.
-  const withoutPersonal = projects.filter(
+  const withoutPersonal = storedProjects(raw.projects).filter(
     (project) => project.id !== PERSONAL_PROJECT_ID,
   );
   const state: ProjectsState = {
     v: 1,
     projects: [personalProject(), ...withoutPersonal],
-    activeId: isString(candidate.activeId)
-      ? candidate.activeId
-      : PERSONAL_PROJECT_ID,
+    activeId: isString(raw.activeId) ? raw.activeId : PERSONAL_PROJECT_ID,
   };
-  if (Array.isArray(candidate.aliases)) {
-    state.aliases = [];
-    for (const alias of candidate.aliases) {
-      if (
-        isJsonObject(alias) &&
-        isString(alias.owner) &&
-        isString(alias.name)
-      ) {
-        state.aliases.push({ owner: alias.owner, name: alias.name });
-      }
-    }
-  }
+  if (Array.isArray(raw.aliases)) state.aliases = storedAliases(raw.aliases);
   if (!state.projects.some((project) => project.id === state.activeId)) {
     state.activeId = PERSONAL_PROJECT_ID;
   }
