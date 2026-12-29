@@ -251,6 +251,7 @@ export function CommandGuide({
           className="icon-btn"
           aria-label="Close command guide"
           onClick={close}
+          title="Close command guide"
         >
           <IconX size={16} />
         </button>

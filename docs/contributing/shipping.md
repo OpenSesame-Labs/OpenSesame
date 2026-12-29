@@ -153,7 +153,25 @@ build output that exists only because of that commit. Leave unrelated
 worktrees, running local services, and the primary checkout's uncommitted
 work in place. Remove a
 task worktree only after its branch has been squash-merged and its remote
-branch deleted (`git worktree remove`, then `git worktree prune`).
+branch deleted.
+
+A cold Pages build can leave read-only Go module directories. Before removing
+a clean, idle task worktree, restore owner write access only to those generated
+directories. Run from a different checkout with `worktree` set to the task's
+absolute path. Skip the permission change if the cache is shared or symlinked.
+
+```bash
+scratch="${worktree:?Set the absolute task worktree path}/.cache/pwa-tailscale-native-http/work"
+if test -d "$scratch" && test "$(realpath "$scratch")" = "$scratch"; then
+  find "$scratch" -type d \( -path '*/build/cache/mod' -o -path '*/build/cache/mod/*' \) \
+    ! -perm -u+w -exec chmod u+w {} +
+fi
+git worktree remove "$worktree" && test ! -e "$worktree"
+```
+
+Check both the directory and `git worktree list`. A failed removal can drop
+the registration while leaving files on disk. Inspect any remainder for local
+work before removing it.
 
 ### Done
 

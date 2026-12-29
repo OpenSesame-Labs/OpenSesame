@@ -1,3 +1,4 @@
+import { IconSettings } from "./Icons.js";
 /**
  * The `@tomb` segment of the shell prompt — swaps the vault everything else
  * lives in (ADR 0089).
@@ -240,13 +241,15 @@ function ProjectSwitcherDefault({
             <div className="project-switcher__foot">
               <button
                 type="button"
-                className="unlock__switch"
+                className="icon-btn"
                 onClick={() => {
                   close();
                   navigate(settingsPath("vaults"));
                 }}
+                aria-label="Manage"
+                title="Manage"
               >
-                Manage
+                <IconSettings size={17} />
               </button>
             </div>
             <FailureNotice

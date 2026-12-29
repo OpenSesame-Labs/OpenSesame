@@ -101,7 +101,9 @@ export function missingRequired(
   const missing: MissingField[] = [];
   for (const field of definitionFields(definition)) {
     if (field.required !== true) continue;
-    if (displayText(field, values[field.id]) !== "") continue;
+    const text = displayText(field, values[field.id]);
+    if (FIELD_TYPES[field.type].concealed ? text !== "" : text.trim() !== "")
+      continue;
     missing.push({ id: field.id, label: field.label });
   }
   return missing;

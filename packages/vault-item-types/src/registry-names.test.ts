@@ -3,13 +3,32 @@
  * types from drawing as one in the vault rail or the type picker.
  */
 import { describe, expect, it } from "vitest";
+import cases from "../../../spec/conformance/item-type-cases.json" with {
+  type: "json",
+};
 import { builtinDefinitions, builtinRegistry } from "./builtin.js";
+import {
+  LEGACY_EXTENSION_ALIASES,
+  LEGACY_TYPE_ALIASES,
+  isLegacyTypeAlias,
+  resolveExtension,
+  resolveTypeId,
+} from "./legacy-aliases.js";
 import {
   RESERVED_DIRECTORIES,
   RESERVED_TYPE_IDS,
   directoryName,
 } from "./registry.js";
 import { communityDefinition } from "./registry.test-support.js";
+
+function refusal(...args: Parameters<typeof communityDefinition>) {
+  const result = builtinRegistry().install(
+    communityDefinition(...args),
+    "vault",
+  );
+  expect(result.ok).toBe(false);
+  return result.ok ? undefined : result.errors[0];
+}
 
 describe("the built-in corpus", () => {
   it("gives every type a distinct title and vault directory", () => {
@@ -43,52 +62,25 @@ describe("registered names", () => {
   });
 
   it("refuses an install whose directory is another type's", () => {
-    const registry = builtinRegistry();
-    // `Accounts` is the directory every account already lives in; a second type
-    // there would pour its items in with them.
-    const outcome = registry.install(
-      communityDefinition("impostor", { plural: " ACCOUNTS " }),
-      "vault",
-    );
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.errors[0]).toMatchObject({
-      code: "name",
-      path: "spec.plural",
-    });
-    expect(outcome.errors[0]?.message).toContain("account");
+    const error = refusal("impostor", { plural: " ACCOUNTS " });
+    expect(error).toMatchObject({ code: "name", path: "spec.plural" });
+    expect(error?.message).toContain("account");
   });
 
   it("refuses an install whose title is another type's", () => {
-    const registry = builtinRegistry();
-    const outcome = registry.install(
-      communityDefinition("impostor", { title: "secure NOTE" }),
-      "vault",
-    );
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.errors[0]).toMatchObject({
-      code: "name",
-      path: "spec.title",
-    });
+    const error = refusal("impostor", { title: "secure NOTE" });
+    expect(error).toMatchObject({ code: "name", path: "spec.title" });
   });
 
   it("refuses an id that is already a vault filter", () => {
-    for (const reserved of RESERVED_TYPE_IDS) {
-      const outcome = builtinRegistry().install(
-        communityDefinition(reserved),
-        "vault",
-      );
-      expect(outcome.ok ? "installed" : outcome.errors[0]?.code).toBe("id");
+    for (const id of RESERVED_TYPE_IDS) {
+      expect(refusal(id)?.code).toBe("id");
     }
   });
 
   it("compares titles without case or surrounding ASCII space", () => {
-    const outcome = builtinRegistry().install(
-      communityDefinition("impostor", { title: "\t ACCOUNT \n" }),
-      "vault",
-    );
-    expect(outcome.ok ? "installed" : outcome.errors[0]?.code).toBe("name");
+    const error = refusal("impostor", { title: "\t ACCOUNT \n" });
+    expect(error?.code).toBe("name");
     // A byte-order mark is not space on both planes, so it is part of the
     // title on both, and the install is not a clash on either.
     const marked = builtinRegistry().install(
@@ -99,12 +91,8 @@ describe("registered names", () => {
   });
 
   it("refuses a directory the rail keeps for itself", () => {
-    for (const reserved of RESERVED_DIRECTORIES) {
-      const outcome = builtinRegistry().install(
-        communityDefinition("impostor", { plural: reserved }),
-        "vault",
-      );
-      expect(outcome.ok ? "installed" : outcome.errors[0]?.code).toBe("name");
+    for (const plural of RESERVED_DIRECTORIES) {
+      expect(refusal("impostor", { plural })?.code).toBe("name");
     }
   });
 
@@ -125,5 +113,51 @@ describe("registered names", () => {
     // Uninstalling frees the names for the next type.
     registry.uninstall("first");
     expect(registry.install(second, "vault").ok).toBe(true);
+  });
+});
+
+describe("legacy aliases (ADR 0172)", () => {
+  it("is the table crates/vault-item-types carries", () => {
+    expect(LEGACY_TYPE_ALIASES).toEqual(cases.legacyAliases.types);
+    expect(LEGACY_EXTENSION_ALIASES).toEqual(cases.legacyAliases.extensions);
+  });
+
+  it("resolves a retired id and extension, and leaves current ones alone", () => {
+    expect(resolveTypeId("login")).toBe("account");
+    expect(resolveTypeId("account")).toBe("account");
+    expect(resolveTypeId("note")).toBe("note");
+    expect(resolveTypeId("constructor")).toBe("constructor");
+    expect(resolveExtension(".login")).toBe(".account");
+    expect(resolveExtension(".account")).toBe(".account");
+    expect(isLegacyTypeAlias("login")).toBe(true);
+    expect(isLegacyTypeAlias("account")).toBe(false);
+  });
+
+  it("answers `login` with the account definition", () => {
+    const registry = builtinRegistry();
+    expect(registry.get("login")).toBe(registry.get("account"));
+    expect(registry.get("login")?.metadata.id).toBe("account");
+    expect(registry.get("login")?.spec.extension).toBe(".account");
+    expect(registry.has("login")).toBe(true);
+    expect(registry.sourceOf("login")).toBe("builtin");
+    expect(registry.isBuiltin("login")).toBe(true);
+  });
+
+  it("lists no `login` type of its own", () => {
+    const ids = builtinRegistry()
+      .list()
+      .map((entry) => entry.definition.metadata.id);
+    expect(ids).toContain("account");
+    expect(ids).not.toContain("login");
+  });
+
+  it("refuses an install that takes the retired id", () => {
+    expect(refusal("login")?.code).toBe("id");
+  });
+
+  it("refuses an install that claims the retired extension", () => {
+    const error = refusal("impostor", { extension: ".login" });
+    expect(error?.code).toBe("extension");
+    expect(error?.message).toContain("`account`");
   });
 });

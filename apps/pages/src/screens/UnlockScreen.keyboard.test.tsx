@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
+import { noButton } from "./unlock-guest.test-support.js";
 import {
   ANSWERED,
   goLocalOnly,
@@ -18,42 +19,42 @@ import {
   v,
 } from "./unlock-screen-harness.js";
 
-// Where the keyboard lands on the unlock screen: split from
-// UnlockScreen.test.tsx to keep that file inside the module budget.
+const initial = { ...v.state };
+const hasStatus = () =>
+  listNotices().some((notice) => notice.kind === "status");
 
-beforeEach(resetUnlockHarness);
+beforeEach(() => {
+  resetUnlockHarness();
+  v.state = { ...initial };
+  v.methods = ["passkey", "pin", "password"];
+  v.preferred = "passkey";
+  v.host = { ok: true };
+  for (const fn of Object.values(v.store)) fn.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  clearNotices();
+});
+
+function openDeviceChooser() {
+  v.state.status = "empty";
+  setupHolder.current = ANSWERED;
+  render(<UnlockScreen />);
+  goLocalOnly();
+}
 
 describe("UnlockScreen — where the keyboard lands", () => {
-  beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
-    v.methods = ["passkey", "pin", "password"];
-    v.preferred = "passkey";
-    v.host = { ok: true };
-    for (const fn of Object.values(v.store)) fn.mockReset();
-  });
-
-  afterEach(() => {
-    cleanup();
-    clearNotices();
-  });
-
   it("lands on the go control for passkey, then follows the method tabs", () => {
     // A returning vault opens on passkey, which has no field: Enter on the go
     // control starts the ceremony. Choosing a typed method moves the caret
     // into its field — no click in the field first.
     render(<UnlockScreen />);
     expect(document.activeElement).toBe(submitButton());
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("PIN"));
+    for (const name of ["Password", "PIN"]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      expect(document.activeElement).toBe(screen.getByLabelText(name));
+    }
   });
 
   it("lands on the code mid-MFA", () => {
@@ -65,11 +66,8 @@ describe("UnlockScreen — where the keyboard lands", () => {
   });
 
   it("offers no typed fallback on a host without passkeys", () => {
-    v.state.status = "empty";
-    setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
-    render(<UnlockScreen />);
-    goLocalOnly();
+    openDeviceChooser();
     expect(screen.queryByLabelText("Device PIN")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Back to vault creation" }),
@@ -78,10 +76,7 @@ describe("UnlockScreen — where the keyboard lands", () => {
 
   it("lands on the seal button when the seal form opens on passkey", () => {
     // Passkey has nothing to type, so the button is the first answer.
-    v.state.status = "empty";
-    setupHolder.current = ANSWERED;
-    render(<UnlockScreen />);
-    goLocalOnly();
+    openDeviceChooser();
     expect(document.activeElement).toBe(submitButton());
   });
 
@@ -100,9 +95,30 @@ describe("UnlockScreen — where the keyboard lands", () => {
     const field = screen.getByLabelText("Password");
     fireEvent.change(field, { target: { value: "nope" } });
     fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(listNotices().some((n) => n.kind === "status")).toBe(true),
-    );
+    await waitFor(() => expect(hasStatus()).toBe(true));
     expect(document.activeElement).toBe(field);
+  });
+});
+
+describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
+  it("says so in the page when a vault has an authenticator code but no key", () => {
+    setupHolder.current = ANSWERED;
+    v.state.header = { unlocks: { totp: {} } };
+    v.methods = [];
+    v.preferred = "password";
+    render(<UnlockScreen />);
+    const note = screen.getByText(/nothing here can open it/);
+    expect(note.className).toBe("door__note");
+    expect(hasStatus()).toBe(false);
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    noButton(/^Unlock/);
+    // The roads that still work stay: the guest tomb, and deleting to seal again.
+    expect(
+      screen.getByRole("button", { name: "Skip to the guest vault" }),
+    ).toBeTruthy();
+    noButton("Continue as guest");
+    expect(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    ).toBeTruthy();
   });
 });
