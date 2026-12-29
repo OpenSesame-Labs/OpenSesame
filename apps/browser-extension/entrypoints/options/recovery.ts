@@ -11,6 +11,15 @@ import { vaultMailPage, vaultSecurityPage } from "../../runner/vault-app";
 // No selectors from the service and no retry after submitting.
 function requestEmail(url: string, email: string) {
   if (window !== top || location.href !== url) return false;
+  if (
+    document.querySelector(
+      "iframe,object,embed,[data-sitekey],[autocomplete~='one-time-code'],[autocomplete~='webauthn'],[role=dialog]",
+    ) ||
+    /captcha|security check|verify (?:that )?you|robot check|human verification|challenge|verification code|one.time code|passkey|security key|two.factor|approve (?:this|the) sign.in/i.test(
+      document.body.innerText,
+    )
+  )
+    return false;
   const forms = Array.from(document.forms).filter((f) =>
     Array.from(f.elements).some(
       (e) => e instanceof HTMLInputElement && e.type === "email",
