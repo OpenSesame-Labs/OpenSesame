@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { test } from "vitest";
+import { describe, onTestFinished, test } from "vitest";
 import { capabilityCompose } from "../capability-compose-plugin.mjs";
 import { bundleChunk } from "./bundle-chunk.mjs";
 import { makeFixtureTree } from "./capability-fixtures.mjs";
 import { lazyLeafChunk } from "./capability-lazy-leaves.mjs";
+import { itemTypePackChunk } from "./item-type-pack-chunks.mjs";
+
+const core = "/repo/packages/app-core/src/lib";
+const ai = `${core}/command-bar/interpret-generate-object.ts`;
+const sdk = `${core}/secret-backends/onepassword-sdk-loader.ts`;
+const vendor = "/repo/node_modules/ai/dist/index.mjs";
 
 const matches = [
   ["/repo/node_modules/react/index.js", "react-dom"],
@@ -17,10 +23,7 @@ const matches = [
   ["/repo/node_modules/react-router-dom/dist/index.js", "react-router"],
   ["/repo/node_modules/react/index.js", "react-dom"],
   ["/repo/node_modules/react/index.js?commonjs-proxy", "react-dom"],
-  [
-    "/repo/packages/app-core/src/lib/device-identity-host.ts",
-    "device-identity-host",
-  ],
+  [`${core}/device-identity-host.ts`, "device-identity-host"],
   ["/repo/src/lib/device-identity-host.ts?worker", "device-identity-host"],
 ];
 
@@ -54,31 +57,19 @@ test.each([
   "/repo/src/lib/device-inbox.ts",
   "/repo/lib/device-identity-host-extra.ts",
   "/repo/src/main.tsx",
-  "/repo/packages/app-core/src/lib/secret-backends/onepassword-sdk-loader.ts",
+  sdk,
   "/repo/apps/pages/src/modules/networking.tailnet/browser/worker.ts",
-  "/repo/packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
-  "/repo/node_modules/ai/dist/index.mjs",
+  ai,
+  vendor,
 ])("leaves existing capability placement alone for %s", (id) => {
   assert.equal(bundleChunk(id), undefined);
 });
 
 test("preserves the local AI and native SDK lazy owner pins", () => {
   const cases = [
-    [
-      "/repo/packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
-      "support.local-ai",
-      "local-ai-sdk-entry",
-    ],
-    [
-      "/repo/node_modules/ai/dist/index.mjs",
-      "support.local-ai",
-      "vendor-ai-sdk",
-    ],
-    [
-      "/repo/packages/app-core/src/lib/secret-backends/onepassword-sdk-loader.ts",
-      "connectors.external",
-      "secret-backend-onepassword-sdk",
-    ],
+    [ai, "support.local-ai", "local-ai-sdk-entry"],
+    [vendor, "support.local-ai", "vendor-ai-sdk"],
+    [sdk, "connectors.external", "secret-backend-onepassword-sdk"],
   ];
   for (const [id, capability, expected] of cases) {
     assert.equal(bundleChunk(id), undefined);
@@ -95,43 +86,46 @@ test("preserves the local AI and native SDK lazy owner pins", () => {
 
 test("the actual capability plugin keeps partition priority and this fallback", async () => {
   const tree = makeFixtureTree();
-  try {
-    const [plugin] = capabilityCompose({
-      appRoot: tree.appRoot,
-      repoRoot: tree.tmpRoot,
-      inventory: tree.inventory,
-      mode: "selective",
-      env: {},
-    });
-    const config = {
-      build: { rollupOptions: { output: { manualChunks: bundleChunk } } },
-    };
-    await plugin.config(config, { command: "build", mode: "production" });
-    const output = config.build.rollupOptions.output;
-    assert.equal(output.codeSplitting.includeDependenciesRecursively, false);
-    assert.equal(
-      output.codeSplitting.groups[0].name(
-        `${tree.appRoot}/src/modules/sharing.drops/runtime.ts`,
-      ),
-      "cap-sharing.drops",
-    );
-    assert.equal(
-      output.codeSplitting.groups[0].name(
-        `${tree.tmpRoot}/node_modules/react/index.js`,
-      ),
-      "react-dom",
-    );
-    assert.equal(
-      output.codeSplitting.groups[0].name(
-        `${tree.appRoot}/src/lib/device-identity-host.ts`,
-      ),
-      "device-identity-host",
-    );
-    assert.equal(
-      output.codeSplitting.groups[0].name(`${tree.appRoot}/src/lib/unowned.ts`),
-      undefined,
-    );
-  } finally {
-    rmSync(tree.tmpRoot, { recursive: true, force: true });
-  }
+  onTestFinished(() => rmSync(tree.tmpRoot, { recursive: true, force: true }));
+  const [plugin] = capabilityCompose({
+    appRoot: tree.appRoot,
+    repoRoot: tree.tmpRoot,
+    inventory: tree.inventory,
+    mode: "selective",
+    env: {},
+  });
+  const config = {
+    build: { rollupOptions: { output: { manualChunks: bundleChunk } } },
+  };
+  await plugin.config(config, { command: "build", mode: "production" });
+  const output = config.build.rollupOptions.output;
+  const { includeDependenciesRecursively, groups } = output.codeSplitting;
+  assert.equal(includeDependenciesRecursively, false);
+  const src = `${tree.appRoot}/src`;
+  for (const [id, expected] of [
+    [`${src}/modules/sharing.drops/runtime.ts`, "cap-sharing.drops"],
+    [`${tree.tmpRoot}/node_modules/react/index.js`, "react-dom"],
+    [`${src}/lib/device-identity-host.ts`, "device-identity-host"],
+    [`${src}/lib/unowned.ts`, undefined],
+  ])
+    assert.equal(groups[0].name(id), expected, id);
+});
+
+describe("item-type pack chunks", () => {
+  const root = "/repo/packages/vault-item-types/src";
+  test("names one chunk per pack module", () => {
+    for (const name of ["wifi", "ssh-key"]) {
+      const file = `${root}/packs/${name}.generated.ts`;
+      for (const path of [file, file.replaceAll("/", "\\")])
+        assert.equal(itemTypePackChunk(path), `item-type-pack-${name}`, path);
+    }
+  });
+  test("leaves the index and the embedded core where they are", () => {
+    for (const file of [
+      "packs.generated.ts",
+      "definitions.generated.ts",
+      "packs.ts",
+    ])
+      assert.equal(itemTypePackChunk(`${root}/${file}`), undefined, file);
+  });
 });
