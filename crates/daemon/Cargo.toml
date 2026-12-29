@@ -6,6 +6,7 @@ license.workspace = true
 description = "OpenSesame host daemon — local session capabilities (ADR 0017)"
 
 [dependencies]
+opensesame-authenticator-core = { path = "../authenticator-core" }
 opensesame-cli-app-integration = { path = "../../crates/cli-app-integration", features = ["test-seams"] }
 opensesame-connection-detect = { path = "../../crates/connection-detect" }
 opensesame-invoke-through = { path = "../../crates/invoke-through" }
