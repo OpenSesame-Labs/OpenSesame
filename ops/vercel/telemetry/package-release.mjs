@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const intake = process.argv[2] === "events";
 if (!intake && process.argv[2] !== "replays")
@@ -24,8 +25,28 @@ add(
 if (intake) {
   add("public/robots.txt", "User-agent: *\nDisallow: /\n");
 } else {
-  add("public/index.html", read("index.html"));
-  add("public/viewer.js", read("viewer.js"));
+  const css = read(
+    import.meta.resolve("@opensesame/integration-ui/providers.css"),
+  );
+  add(
+    "public/index.html",
+    read("index.html").replace("/* provider grid */", css),
+  );
+  const { build } = await import("vite");
+  const bundle = await build({
+    configFile: false,
+    envFile: false,
+    publicDir: false,
+    logLevel: "silent",
+    build: {
+      write: false,
+      rolldownOptions: {
+        input: fileURLToPath(new URL("dashboard.jsx", import.meta.url)),
+        output: { codeSplitting: false },
+      },
+    },
+  });
+  add("public/viewer.js", bundle.output[0].code);
 }
 add(
   "vercel.json",

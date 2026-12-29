@@ -1,4 +1,5 @@
 const get = (id) => document.getElementById(id);
+let selected, prune;
 let timer = null,
   expiry,
   rows = [],
@@ -15,6 +16,10 @@ function pause() {
 }
 function reset() {
   pause();
+  selected = undefined;
+  sessions
+    .querySelector('[aria-pressed="true"]')
+    ?.setAttribute("aria-pressed", "false");
   clearTimeout(expiry);
   rows = [];
   index = 0;
@@ -62,6 +67,7 @@ async function load(options) {
 }
 async function select(item, button) {
   reset();
+  selected = item.id;
   const seq = request;
   for (const b of sessions.children)
     b.setAttribute("aria-pressed", String(b === button));
@@ -78,7 +84,7 @@ async function select(item, button) {
       return;
     }
     rows = data;
-    expiry = setTimeout(refresh, item.start + 1800000 - Date.now());
+    expiry = setTimeout(reset, item.start + 1800000 - Date.now());
     get("title").textContent = new Date(item.start).toLocaleString();
     const errors = rows.filter((e) =>
       ["error", "rejection"].includes(e.action),
@@ -104,27 +110,36 @@ async function select(item, button) {
       get("title").textContent = "Unable to load this session";
   }
 }
-async function refresh() {
-  reset();
-  const seq = request;
-  sessions.textContent = "Loading…";
-  try {
-    const list = await load();
-    if (request !== seq) return;
-    sessions.textContent = list.length ? "" : "No recent sessions";
-    for (const item of list) {
-      const b = document.createElement("button");
-      b.textContent = new Date(item.start).toLocaleTimeString();
-      const id = document.createElement("code");
-      id.textContent = item.id;
-      b.append(id);
-      b.onclick = () => select(item, b);
-      sessions.append(b);
-    }
-  } catch {
-    if (request === seq)
-      sessions.textContent = "Storage unavailable or sign-in required.";
+export function showSessions(list, preserve) {
+  if (!preserve || !list?.some((item) => item.id === selected)) reset();
+  clearTimeout(prune);
+  sessions.replaceChildren();
+  if (!list) {
+    sessions.textContent = "No sessions to display. Check storage above.";
+    return;
+  }
+  sessions.textContent = list.length ? "" : "No recent sessions";
+  if (list.length) {
+    const lifetime = 1800000;
+    const oldest = Math.min(...list.map((item) => item.start));
+    prune = setTimeout(
+      () => {
+        showSessions(
+          list.filter((item) => item.start + lifetime > Date.now()),
+          true,
+        );
+      },
+      Math.max(0, oldest + lifetime - Date.now()),
+    );
+  }
+  for (const item of list) {
+    const b = document.createElement("button");
+    b.textContent = new Date(item.start).toLocaleTimeString();
+    const id = document.createElement("code");
+    id.textContent = item.id;
+    b.append(id);
+    b.setAttribute("aria-pressed", String(item.id === selected));
+    b.onclick = () => select(item, b);
+    sessions.append(b);
   }
 }
-get("refresh").onclick = refresh;
-refresh();
