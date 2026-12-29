@@ -4,7 +4,7 @@
  * has to happen here, in the gesture, so the popup makes the request and the
  * background reads the browser's answer back.
  */
-import { renderPanel } from "../../lib/popup/panel";
+import { renderPanel, retryKey } from "../../lib/popup/panel";
 import {
   POPUP_MESSAGE,
   type PopupAction,
@@ -79,10 +79,7 @@ async function draw(root: HTMLElement, notice: HTMLElement) {
     root.querySelector<HTMLButtonElement>("button")?.focus();
   } catch {
     notice.textContent = "Could not load bridge status.";
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.textContent = "Retry";
-    retry.addEventListener("click", () => {
+    const retry = retryKey(() => {
       notice.textContent = "";
       retry.disabled = true;
       void draw(root, notice);
