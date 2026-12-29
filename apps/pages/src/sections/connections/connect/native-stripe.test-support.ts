@@ -1,5 +1,3 @@
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import {
@@ -12,26 +10,10 @@ import {
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
-import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
-import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
-import { localVaultSessionGuard } from "@opensesame/app-core/lib/secret-backends/local-vault-port.js";
-import {
-  deferred,
-  runtimeFixture,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
-import {
-  type TailscaleBrowserNode,
-  TailscaleNativeHTTPConfiguration,
-  bindTailscaleBrowserNode,
-} from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
-import { openBrowserNodeState } from "@opensesame/app-core/lib/tailscale/browser-node-store.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import type { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
+import { deferred } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import type { BoundaryObject, BoundaryValue } from "@opensesame/os-domain";
-import { vi } from "vitest";
-import { createActivation } from "../../../modules/activation.js";
-import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
-import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
-import { createTestContext } from "../../../modules/test-context.js";
+import { openNativeOracle } from "./native-api-primary.test-support.js";
 
 export const stripeKey = "stripe-owned:read-only~credential";
 export const stripeOrigin = "https://api.stripe.com";
@@ -119,134 +101,17 @@ function routeOracle(
   };
 }
 
-/** Match the production controller's captured vault-owner transport lifetime. */
-function bindOracleOwner(lifetime: AbortController) {
-  const owner = localVaultSessionGuard(vaultStore);
-  // The real browser-node controller terminates its transport on owner withdrawal.
-  const releaseOwner = vaultStore.subscribe(() => {
-    try {
-      owner.current();
-    } catch {
-      lifetime.abort();
-    }
-  });
-  return () => {
-    releaseOwner();
-    owner.close();
-  };
-}
-
-function oracleFetch(
-  ca: Uint8Array,
-  port: number,
-  contract: PaymentOracleContract,
-  signal: AbortSignal,
-) {
-  const fetcher = tlsFetch(ca);
-  return vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const source = new Request(input, init);
-    const request = new Request(source, {
-      signal: AbortSignal.any([source.signal, signal]),
-    });
-    signal.throwIfAborted();
-    if (new URL(request.url).origin !== contract.origin)
-      throw new Error("Unexpected provider origin");
-    const response = await fetcher(
-      new URL(
-        new URL(request.url).pathname + new URL(request.url).search,
-        `https://127.0.0.1:${port}`,
-      ),
-      request,
-    );
-    signal.throwIfAborted();
-    return response;
-  });
-}
-
 /** Independent HTTPS route/auth oracle behind the real captured native transport boundary. */
 export async function stripeOracle(
   expectedPath: string | readonly string[] = "/v1/balance",
   contract: PaymentOracleContract = stripeContract,
 ) {
-  const storage = await runtimeFixture();
-  const tls = loopbackCertificate("stripe-native-balance-");
-  const oracle = routeOracle(tls, expectedPath, contract);
-  const { server } = oracle;
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const address = server.address();
-  if (!address || !(address instanceof Object))
-    throw new Error("TLS oracle address missing");
-  const lifetime = new AbortController();
-  const releaseOwner = bindOracleOwner(lifetime);
-  const fetch = oracleFetch(tls.cert, address.port, contract, lifetime.signal);
-  const snapshot: ReturnType<TailscaleBrowserNode["snapshot"]> = {
-    status: "connected",
-    hostname: "stripe-browser",
-    controlURL: "https://controlplane.tailscale.com",
-    authURL: "",
-    addresses: ["100.64.0.3"],
-    peerCount: 1,
-    failure: "",
-  };
-  const node: TailscaleBrowserNode = {
-    captureNativeHTTP: () => ({
-      fetch,
-      signal: lifetime.signal,
-      assertCurrent: () => lifetime.signal.throwIfAborted(),
-    }),
-    snapshot: () => snapshot,
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer probe in this test");
-    },
-  };
-  await openBrowserNodeState(
-    {
-      hostname: "stripe-browser",
-      controlURL: "https://controlplane.tailscale.com",
-      nativeHTTP: TailscaleNativeHTTPConfiguration.parse({
-        version: 1,
-        exitNodeID: "approved-exit",
-        trustMode: "public",
-        targets: [{ origin: contract.origin, prefixes: ["203.0.113.0/24"] }],
-      }),
-    },
-    vaultStore.getSnapshot().tomb,
-    () => {
-      if (!vaultStore.isUnlocked()) throw new Error("Vault locked");
-    },
+  return openNativeOracle(
+    contract.origin,
+    "stripe-browser",
+    "stripe-native-balance-",
+    (tls) => routeOracle(tls, expectedPath, contract),
   );
-  const release = bindTailscaleBrowserNode(node);
-  const context = createTestContext();
-  const activation = createActivation(context.ctx, "connectors.external");
-  bindNativeRuntime(context.ctx, activation);
-  bindNativeApiRuntime(activation);
-  const browser = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("Browser fallback forbidden"));
-  return {
-    storage,
-    ...oracle,
-    fetch,
-    browser,
-    context,
-    activation,
-    lifetime,
-    async close() {
-      releaseOwner();
-      activation.dispose();
-      lifetime.abort();
-      release();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      rmSync(tls.directory, { recursive: true, force: true });
-      await storage.close();
-    },
-  };
 }
 
 export const keyID = "rzp_test_ownedKeyID";
