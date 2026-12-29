@@ -8,6 +8,7 @@ import * as vfs from "@opensesame/app-core/lib/vfs.js";
 import { overlapCast } from "@opensesame/os-domain";
 import { openVaultBody, readVaultFile } from "@opensesame/vault-core";
 import { vi } from "vitest";
+import { type Binding, fileBindings, fileScope } from "./backup-file-sync.js";
 
 const prfOutput = crypto.getRandomValues(new Uint8Array(32)).buffer;
 
@@ -47,4 +48,56 @@ export function supportFileSync<T>(choose: () => Promise<T>) {
     "navigator",
     Object.create(navigator, { locks: { value: locks } }),
   );
+}
+
+export function vaultScope() {
+  const scope = fileScope(vaultStore.getSnapshot());
+  if (!scope) throw new Error("Missing vault");
+  return scope;
+}
+
+type Access = "implicit" | "prompt";
+export function picker(access: Access = "implicit") {
+  const file = { text: "", permission: "granted" };
+  const close = vi.fn(async () => {});
+  const write = vi.fn(async (value: string) => {
+    file.text = value;
+  });
+  const requestPermission = vi.fn(async () => "granted");
+  const handle = {
+    ...(access === "prompt" && {
+      requestPermission,
+      queryPermission: async () => file.permission,
+    }),
+    getFile: async () => ({
+      size: file.text.length,
+      text: async () => file.text,
+    }),
+    createWritable: async () => ({ write, close, abort: async () => {} }),
+  };
+  const choose = vi.fn(async () => handle);
+  supportFileSync(choose);
+  return { file, choose, write, close, requestPermission };
+}
+
+export function storedFile(access: Access = "implicit") {
+  let binding: Binding | undefined;
+  vi.spyOn(fileBindings, "read").mockImplementation(async () => binding);
+  vi.spyOn(fileBindings, "save").mockImplementation(async (key, value) => {
+    binding = value;
+    return key;
+  });
+  vi.spyOn(fileBindings, "remove").mockImplementation(async () => {
+    binding = undefined;
+  });
+  return { ...picker(access), binding: () => binding };
+}
+
+export function readDownload(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
 }
