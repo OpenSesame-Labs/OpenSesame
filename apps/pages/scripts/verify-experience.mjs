@@ -69,7 +69,7 @@ if (reached("@opensesame/pages")) {
     "src/sections/identity/management.test.tsx",
     "src/sections/SettingsSection.test.tsx",
     "src/sections/settings/GeneralPrefsPanel.test.tsx",
-    "src/lib/keymap.behavior.test.ts",
+    "src/lib/keymap.test.ts",
   ]);
 }
 
