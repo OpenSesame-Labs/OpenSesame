@@ -110,7 +110,8 @@ async function create(page, walk) {
     await page
       .locator(".door__problem")
       .filter({
-        hasText: "Use your device or hardware key",
+        hasText:
+          "“Use your device or hardware key”, then “Always for this site”",
       })
       .waitFor(PATIENCE);
     assert.equal(await page.getByRole("dialog").count(), 0);
