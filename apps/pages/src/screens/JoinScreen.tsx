@@ -27,7 +27,7 @@ import { FailureNotice } from "../components/FailureNotice.js";
 import {
   IconArrowRight,
   IconCheck,
-  IconChevronLeft,
+  IconRefresh,
   IconX,
 } from "../components/Icons.js";
 import { StatusMark } from "../components/StatusMark.js";
@@ -139,7 +139,7 @@ function JoinFoot({
           title="Start over"
           onClick={join.back}
         >
-          <IconChevronLeft size={18} />
+          <IconRefresh size={18} />
         </button>
         <Outcome join={join} />
       </div>

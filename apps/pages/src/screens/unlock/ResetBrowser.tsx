@@ -28,7 +28,7 @@
 
 import { pagesPublicBase } from "@opensesame/app-core/lib/site-broker.js";
 import { briefOrigin } from "@opensesame/os-domain";
-import { type RefObject, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
 import { useDeviceVaults } from "../../bindings/vaults.js";
 import { CeremonyShell } from "../../components/CeremonyShell.js";
 import { IconTrash, IconX } from "../../components/Icons.js";
@@ -65,7 +65,7 @@ export function ResetBrowser() {
     <>
       <button
         type="button"
-        className="unlock__switch"
+        className="icon-btn"
         onClick={(event) => {
           // A real browser focuses a button the moment it is
           // pressed; jsdom does not. Say it here, so the sheet
@@ -74,8 +74,10 @@ export function ResetBrowser() {
           event.currentTarget.focus();
           setPhase("asking");
         }}
+        aria-label="Reset this browser?"
+        title="Reset this browser?"
       >
-        Reset this browser?
+        <IconTrash size={17} />
       </button>
       {open ? (
         <ResetBrowserSheet
@@ -105,21 +107,18 @@ function ResetBrowserSheet({
   sheetRef: RefObject<HTMLDivElement | null>;
 }) {
   const vaults = useDeviceVaults().filter((vault) => vault.state !== "empty");
+  function onEscape(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape" && !busy) {
+      event.stopPropagation();
+      onClose();
+    }
+  }
   return (
-    <div
-      className="sheet-layer"
-      // Escape is spent at the layer, before it can reach the
-      // screen behind the sheet.
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
+    <div className="sheet-layer">
       <button
         type="button"
         className="scrim"
+        onKeyDown={onEscape}
         aria-label="Close"
         onClick={onClose}
       />
@@ -130,6 +129,7 @@ function ResetBrowserSheet({
         role="dialog"
         aria-label="Reset this browser"
         aria-modal="true"
+        onKeyDown={onEscape}
       >
         <div className="sheet__head">
           <span className="sheet__mark" aria-hidden="true">

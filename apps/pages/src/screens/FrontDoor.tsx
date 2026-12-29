@@ -1,3 +1,4 @@
+import { IconRefresh, IconSignOut } from "../components/Icons.js";
 /** Passkey-only vault creation with guest, import, join and setup alongside. */
 
 import { clearAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
@@ -63,18 +64,26 @@ function GuestFailureAction({
       {message === FRESH_GUEST_SIGN_OUT_MESSAGE ? (
         <button
           type="button"
-          className="unlock__switch"
+          className="icon-btn"
           onClick={() => {
             signOut();
             onClear();
           }}
+          aria-label="Sign out"
+          title="Sign out"
         >
-          Sign out
+          <IconSignOut size={17} />
         </button>
       ) : null}
       {message === FRESH_GUEST_STATUS_UNKNOWN_MESSAGE ? (
-        <button type="button" className="unlock__switch" onClick={onRetry}>
-          Try again
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onRetry}
+          aria-label="Try again"
+          title="Try again"
+        >
+          <IconRefresh size={17} />
         </button>
       ) : null}
     </div>
