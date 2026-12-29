@@ -13,8 +13,7 @@ import {
   subscribePacks,
   verifyPackText,
 } from "./packs.js";
-import { loadEveryPack } from "./packs.test-support.js";
-import { communityDefinition } from "./registry.test-support.js";
+import { communityDefinition, loadEveryPack } from "./registry.test-support.js";
 
 beforeEach(() => {
   for (const entry of packEntries()) dropPack(entry.id);
@@ -72,20 +71,17 @@ describe("packs", () => {
 
   it("keep their id, title, directory and extension while off", () => {
     const registry = builtinRegistry();
-    const clash = (id: string, patch: (text: string) => string) =>
-      registry.check(patch(communityDefinition(id, "https://community.test")));
-    const taken = registry.check(
-      communityDefinition("wifi", "https://community.test"),
-    );
-    expect(taken).toMatchObject({ ok: false });
+    expect(registry.check(communityDefinition("wifi"))).toMatchObject({
+      ok: false,
+    });
     expect(registry.isBuiltin("wifi")).toBe(true);
-    const byExtension = clash("my-wifi", (text) =>
-      text.replace(/"extension":\s*"[^"]*"/, '"extension": ".wifi"'),
-    );
-    expect(byExtension).toMatchObject({ ok: false });
-    const byTitle = clash("my-wifi", (text) =>
-      text.replace(/"title":\s*"[^"]*"/, '"title": "Wi-Fi network"'),
-    );
-    expect(byTitle).toMatchObject({ ok: false });
+    for (const collision of [
+      { extension: ".wifi" },
+      { title: "Wi-Fi network" },
+    ]) {
+      expect(
+        registry.check(communityDefinition("my-wifi", collision)),
+      ).toMatchObject({ ok: false });
+    }
   });
 });
