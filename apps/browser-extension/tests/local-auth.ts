@@ -20,9 +20,13 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         : flask
           ? id >= 216
           : id >= 206;
-  const lab = ["delight", "laravel", "symfonycasts"][
-    Math.floor((id - 234) / 2)
-  ];
+  const lab = [
+    "delight",
+    "laravel",
+    "symfonycasts",
+    "djoser",
+    "rest-registration",
+  ][Math.floor((id - 234) / 2)];
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
     lab
@@ -39,6 +43,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         ...(lab
           ? {
               AUTH_PHP: process.env.AUTH_PHP,
+              PYTHONPATH: process.env.AUTH_TEST_PACKAGES,
               AUTH_VENDOR: process.env.AUTH_VENDOR,
               PHPRC: process.env.PHPRC,
               LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
