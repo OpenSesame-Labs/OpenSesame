@@ -3,9 +3,11 @@
 import { backupSeams } from "@opensesame/app-core/lib/backup.js";
 import { githubAppRepoSeams } from "@opensesame/app-core/lib/github-app-repos.js";
 import { DEFAULT_PASSWORD_REPO_NAME } from "@opensesame/app-core/lib/github-history.js";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expectInTray, inTray } from "../../components/tray.test-support.js";
 import {
   GithubBackupField,
   existingRepo,
@@ -94,6 +96,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearNotices();
   vi.clearAllMocks();
   Object.assign(backupSeams, originalBackup);
   Object.assign(githubAppRepoSeams, originalAppRepos);
@@ -238,4 +241,79 @@ it("keeps only characters a repository name can hold", () => {
       [{ installationId: "1", accountLogin: "octocat", accountType: "User" }],
     ).kind,
   ).toBe("invalid");
+});
+
+it("opens the full install list when the field is cleared", async () => {
+  listRepos(
+    Array.from(
+      { length: 120 },
+      (_, index) => `repo-${String(index + 1).padStart(3, "0")}`,
+    ),
+  );
+  await clearField();
+  expect(postRelay).toHaveBeenCalled();
+  await userEvent.keyboard("{Escape}");
+  const list = await showList();
+  expect(
+    list.querySelectorAll('[role="option"]').length,
+  ).toBeGreaterThanOrEqual(120);
+  expect(list.textContent).toContain("octocat/repo-001");
+  expect(list.textContent).toContain("octocat/repo-120");
+});
+
+it("filters the open list as characters are typed", async () => {
+  listRepos(["alpha", "vault-backup", "vault-notes", "zeta"]);
+  await userEvent.type(await clearField(), "vault");
+  const list = await screen.findByTestId("github-repo-list");
+  expect(list.textContent).toContain("octocat/vault-backup");
+  expect(list.textContent).toContain("octocat/vault-notes");
+  expect(list.textContent).not.toContain("octocat/alpha");
+  expect(list.textContent).not.toContain("octocat/zeta");
+});
+
+const denied = "Resource not accessible by integration";
+const failure = { ok: false, status: 403, payload: { message: denied } };
+
+it("marks a list failure instead of showing an empty success", async () => {
+  postRelay.mockResolvedValue(failure);
+  render(field());
+  expect(await screen.findByLabelText(denied)).toBeTruthy();
+  const list = await showList();
+  await expectInTray(denied);
+  expect(list.textContent).not.toContain("No matching repositories");
+  expect(
+    list.querySelector(`[role="img"][aria-label="${denied}"]`),
+  ).not.toBeNull();
+  expect(screen.getByRole("combobox").getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+  expect(list.querySelectorAll('[role="option"]')).toHaveLength(0);
+});
+
+it("keeps one list failure per connection when another recovers", async () => {
+  const second = { ...connection, connectionId: "con_gh_2" };
+  const fields = () => (
+    <>
+      {field()}
+      {field(second)}
+    </>
+  );
+  const failures = () =>
+    listNotices().filter((notice) => notice.body.includes(denied));
+  postRelay.mockResolvedValue(failure);
+  const view = render(fields());
+  await waitFor(() => expect(screen.getAllByLabelText(denied)).toHaveLength(2));
+  await waitFor(() => expect(inTray(denied)).toBe(true));
+  const ids = failures().map((notice) => notice.id);
+  expect(new Set(ids).size).toBe(2);
+  listRepos([]);
+  view.rerender(fields());
+  const secondRefresh = screen.getAllByTestId("github-repo-refresh")[1];
+  if (!secondRefresh) throw new Error("no second refresh");
+  await userEvent.click(secondRefresh);
+  await waitFor(() =>
+    expect(failures().map((notice) => notice.id)).toEqual([
+      `github-backup:repo-list:${connection.connectionId}`,
+    ]),
+  );
 });
