@@ -40,6 +40,7 @@ const proj = vi.hoisted(() => ({
 }));
 
 import { projectSeams } from "@opensesame/app-core/lib/projects.js";
+
 Object.assign(projectSeams, {
   projectsState: () => proj.state,
   subscribeProjects: () => () => {},
@@ -48,12 +49,15 @@ Object.assign(projectSeams, {
 });
 
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+
 vi.spyOn(vaultStore, "isUnlocked").mockImplementation(() => proj.unlocked);
 
 import { guestAuthSeams } from "@opensesame/app-core/lib/guest-auth.js";
+
 Object.assign(guestAuthSeams, { continueAsGuest: proj.continueAsGuest });
 
 import { ProjectSwitcher, projectSwitcherSeams } from "./ProjectSwitcher.js";
+
 Object.assign(projectSwitcherSeams, {
   afterProjectChange: proj.afterProjectChange,
 });
@@ -66,10 +70,11 @@ function renderSwitcher() {
   );
 }
 
+const click = fireEvent.click;
 function openMenu() {
   const toggle = document.querySelector(".project-switcher .prompt__seg");
   if (!toggle) throw new Error("switcher toggle not rendered");
-  fireEvent.click(toggle);
+  click(toggle);
 }
 
 /** A vault row inside the open menu, by its label. */
@@ -81,11 +86,52 @@ function vaultRow(label: string): HTMLElement {
   return overlapCast(matches[0]);
 }
 
-/** A pointer event of the kind a finger sends, which jsdom has no class for. */
-function pointer(type: string, pointerType = "touch"): Event {
-  const event = new MouseEvent(type, { bubbles: true, clientX: 4, clientY: 4 });
-  Object.defineProperty(event, "pointerType", { value: pointerType });
-  return event;
+const title = "Vaults on this device";
+const personal = () => screen.getByRole("button", { name: "personal" });
+
+function pointerDown(target: Element) {
+  const event = new MouseEvent("pointerdown", {
+    bubbles: true,
+    clientX: 4,
+    clientY: 4,
+  });
+  Object.defineProperty(event, "pointerType", { value: "touch" });
+  target.dispatchEvent(event);
+}
+
+function hold() {
+  vi.useFakeTimers();
+  renderSwitcher();
+  const toggle = personal();
+  act(() => {
+    pointerDown(toggle);
+    vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
+  });
+  return toggle;
+}
+
+function contextMenu(touch: boolean) {
+  vi.stubGlobal("matchMedia", matchMediaFor(touch));
+  const session = vi.fn();
+  const { container } = render(
+    <MemoryRouter>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: observe context events that reach the parent */}
+      <div onContextMenu={session}>
+        <ProjectSwitcher />
+      </div>
+    </MemoryRouter>,
+  );
+  const asked = fireEvent.contextMenu(personal());
+  return {
+    asked,
+    session,
+    menu: container.querySelector(".project-switcher__menu"),
+  };
+}
+function expectSessionMenu(touch: boolean) {
+  const { menu, session } = contextMenu(touch);
+  expect(session).toHaveBeenCalledTimes(1);
+  expect(menu).toBeNull();
 }
 
 /** The phone's top bar draws the glyph alone: `glyph.css` hides the name. */
@@ -96,23 +142,21 @@ function hideNames(): () => void {
   return () => style.remove();
 }
 
+beforeEach(() => {
+  proj.state.activeId = "personal";
+  proj.unlocked = false;
+  proj.setActiveProject.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 describe("ProjectSwitcher — the glyph a phone draws for the name", () => {
-  let showNames = () => {};
-  beforeEach(() => {
-    proj.state.activeId = "personal";
-    proj.unlocked = false;
-    showNames = hideNames();
-  });
-  afterEach(() => {
-    showNames();
-    cleanup();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
+  beforeEach(hideNames);
   it("keeps the name for assistive tech and draws the dots beside it", () => {
     renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
+    const toggle = personal();
     expect(toggle.querySelector(".prompt__name")?.textContent).toBe("personal");
     expect(toggle.querySelector("svg.prompt__glyph")).not.toBeNull();
     expect(toggle.getAttribute("title")).toBe("Switch vault");
@@ -128,7 +172,7 @@ describe("ProjectSwitcher — the glyph a phone draws for the name", () => {
     );
     openMenu();
     const rows = [...document.querySelectorAll(".vault-row")];
-    const faces = rows.map((row) => face(row));
+    const faces = rows.map(face);
     expect(new Set(faces).size).toBe(rows.length);
     const workRow = rows.find(
       (row) => row.querySelector(".vault-row__name")?.textContent === "Work",
@@ -138,103 +182,55 @@ describe("ProjectSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("a finger held on it opens the list of vaults by name, and the lift does not close it", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
-    act(() => {
-      toggle.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
-    expect(screen.getByLabelText("Vaults on this device")).toBeTruthy();
+    const toggle = hold();
+    expect(screen.getByLabelText(title)).toBeTruthy();
     expect(vaultRow("Work")).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(screen.getByLabelText("Vaults on this device")).toBeTruthy();
+    click(toggle);
+    expect(screen.getByLabelText(title)).toBeTruthy();
     // The next press is an ordinary one again.
-    fireEvent.click(toggle);
-    expect(screen.queryByLabelText("Vaults on this device")).toBeNull();
+    click(toggle);
+    expect(screen.queryByLabelText(title)).toBeNull();
   });
 
   it("keeps the list open when the browser aims the lift's click at the backdrop that appeared under the finger", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
-    act(() => {
-      toggle.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    hold();
     const backdrop = document.querySelector(".project-switcher__backdrop");
     if (!backdrop) throw new Error("no backdrop");
-    fireEvent.click(backdrop);
-    expect(screen.getByLabelText("Vaults on this device")).toBeTruthy();
+    click(backdrop);
+    expect(screen.getByLabelText(title)).toBeTruthy();
     // A later press on the backdrop is a real dismissal.
     act(() => {
-      backdrop.dispatchEvent(pointer("pointerdown"));
+      pointerDown(backdrop);
     });
-    fireEvent.click(backdrop);
-    expect(screen.queryByLabelText("Vaults on this device")).toBeNull();
+    click(backdrop);
+    expect(screen.queryByLabelText(title)).toBeNull();
   });
 
   it("lets a held finger pick another vault from the list", async () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
-    act(() => {
-      toggle.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    hold();
     vi.useRealTimers();
-    fireEvent.click(vaultRow("Work"));
+    click(vaultRow("Work"));
     await waitFor(() =>
       expect(proj.setActiveProject).toHaveBeenCalledWith("prj_work"),
     );
   });
 
   it("answers a touch long-press's own contextmenu with the list, not the session menu", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(true));
-    const session = vi.fn();
-    const { container } = render(
-      <MemoryRouter>
-        <div onContextMenu={session}>
-          <ProjectSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    const toggle = screen.getByRole("button", { name: "personal" });
-    const asked = fireEvent.contextMenu(toggle);
+    const { asked, session, menu } = contextMenu(true);
     expect(asked).toBe(false);
     expect(session).not.toHaveBeenCalled();
-    expect(container.querySelector(".project-switcher__menu")).not.toBeNull();
+    expect(menu).not.toBeNull();
   });
 
   it("leaves a mouse's right-click to the session menu", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(false));
-    const session = vi.fn();
-    const { container } = render(
-      <MemoryRouter>
-        <div onContextMenu={session}>
-          <ProjectSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    fireEvent.contextMenu(screen.getByRole("button", { name: "personal" }));
-    expect(session).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(".project-switcher__menu")).toBeNull();
+    expectSessionMenu(false);
   });
 });
 
 describe("ProjectSwitcher — where the name is drawn beside its glyph, nothing changes", () => {
-  beforeEach(() => {
-    proj.state.activeId = "personal";
-  });
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
   it("draws the glyph and the name together, the mark first", () => {
     renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
+    const toggle = personal();
     const children = [...toggle.children].map((el) => el.getAttribute("class"));
     expect(children[0]).toContain("prompt__glyph");
     expect(toggle.querySelector("svg.prompt__glyph")).not.toBeNull();
@@ -244,31 +240,14 @@ describe("ProjectSwitcher — where the name is drawn beside its glyph, nothing 
   });
 
   it("leaves a touch long-press's contextmenu to the session menu, as before", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(true));
-    const session = vi.fn();
-    const { container } = render(
-      <MemoryRouter>
-        <div onContextMenu={session}>
-          <ProjectSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    fireEvent.contextMenu(screen.getByRole("button", { name: "personal" }));
-    expect(session).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(".project-switcher__menu")).toBeNull();
+    expectSessionMenu(true);
   });
 
   it("does not take a held finger for the switcher either", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const toggle = screen.getByRole("button", { name: "personal" });
-    act(() => {
-      toggle.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
-    expect(screen.queryByLabelText("Vaults on this device")).toBeNull();
+    const toggle = hold();
+    expect(screen.queryByLabelText(title)).toBeNull();
     // …and the lift is an ordinary tap that opens it, as it always did.
-    fireEvent.click(toggle);
-    expect(screen.getByLabelText("Vaults on this device")).toBeTruthy();
+    click(toggle);
+    expect(screen.getByLabelText(title)).toBeTruthy();
   });
 });
