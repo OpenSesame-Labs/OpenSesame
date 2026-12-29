@@ -1,5 +1,6 @@
 import { sameOriginPath } from "../middleware/same-origin-path.js";
 import { escapeHtml } from "../middleware/security-headers.js";
+import { actionIcon } from "./action-key.js";
 
 export const AGENT_AUTH_CLAIM_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'";
@@ -88,7 +89,7 @@ html,body{margin:0;min-height:100dvh;background:var(--canvas);color:var(--ink);f
 .hint{margin:0;font-family:var(--mono);font-size:0.75rem;color:var(--ink-2)}
 .alert{margin:0;color:var(--err);font-size:0.875rem}
 .go-row{display:flex;align-items:center;gap:0.6rem}
-.go{appearance:none;display:grid;place-items:center;width:2.5rem;height:2.5rem;flex:none;border:0;border-radius:var(--radius);background:var(--ink);color:var(--canvas);cursor:pointer}
+.go{appearance:none;display:grid;place-items:center;width:2.75rem;height:2.75rem;flex:none;border:0;border-radius:var(--radius);background:var(--ink);color:var(--canvas);cursor:pointer}
 .go:hover{background:color-mix(in srgb,var(--ink) 82%,var(--canvas))}
 .go:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .go-verb{font-family:var(--mono);font-size:0.8125rem;color:var(--ink-2)}
@@ -164,7 +165,7 @@ ${error}
 <input type="hidden" name="claim_attempt_token" value="${token}">
 <div class="field"><label for="user_code">Code</label><input id="user_code" name="user_code" inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done" spellcheck="false" required pattern="[0-9]{6}" maxlength="6" aria-describedby="${describedBy}"${invalid}></div>
 <p class="hint" id="claim-hint">Six digits. Not a password.</p>
-<div class="go-row"><button class="go" type="submit" aria-label="Confirm this agent" title="Confirm this agent"></button><span class="go-verb" aria-hidden="true">Confirm this agent</span></div>
+<div class="go-row"><button class="go" type="submit" aria-label="Confirm this agent" title="Confirm this agent">${actionIcon("confirm")}</button><span class="go-verb" aria-hidden="true">Confirm this agent</span></div>
 </form>
 <p class="mute">If this was not you, close the window. The agent will not gain these scopes.</p>`,
   );
@@ -188,7 +189,7 @@ export function renderAgentAuthLoginPage(opts: {
 <p class="signin__provider-note">Google via this Identity API</p>
 <form class="signin__more" method="post" action="/login/start">
 <input type="hidden" name="return_to" value="${returnTo}">
-<button type="submit">More sign-in options</button>
+<button class="choice" type="submit">More sign-in options</button>
 </form>
 </div>
 <p class="mute">After sign-in you return to <a class="inline" href="${returnTo}">the claim page</a>. ${issuer}</p>`,

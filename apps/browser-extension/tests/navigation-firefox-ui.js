@@ -17,7 +17,7 @@
   };
   const click = (label) => {
     const button = [...document.querySelectorAll("button")].find((b) =>
-      b.textContent.startsWith(label),
+      (b.getAttribute("aria-label") ?? b.textContent).startsWith(label),
     );
     if (!button) throw Error(`missing ${label}`);
     button.click();

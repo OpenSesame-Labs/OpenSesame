@@ -6,6 +6,7 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import { mountKeys } from "../../runner/action-key";
 
 type HealthResponse = {
   health?: { ok?: boolean };
@@ -14,6 +15,8 @@ type HealthResponse = {
   hostBase?: string;
   error?: string;
 };
+
+mountKeys(document);
 
 const DEFAULT_HOST = ENDPOINTS.host.default;
 /** Where `hostApiBase` rests, sealed (ADR 0149). */

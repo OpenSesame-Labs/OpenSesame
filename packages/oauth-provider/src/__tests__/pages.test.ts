@@ -72,6 +72,9 @@ describe("providerPages", () => {
     );
     expect(page.body).toContain(form);
     expect(page.body).toContain('form="op.deviceInputForm"');
+    expect(page.body).toMatch(
+      /aria-label="Continue" title="Continue"><svg aria-hidden="true"[^>]*><path d="[^"]+"\/><\/svg><\/button><span aria-hidden="true">Continue<\/span>/,
+    );
     // The bare field meets the touch floor: 16px text, 44px tall.
     expect(page.body).toContain("font-size:16px");
     expect(page.body).toContain("min-height:44px");
@@ -114,6 +117,12 @@ describe("providerPages", () => {
     );
     expect(page.body).toContain("id.example");
     expect(page.body).toContain('name="logout"');
+    expect(page.body).toMatch(
+      /aria-label="Stay signed in" title="Stay signed in"><svg aria-hidden="true"[^>]*><path d="[^"]+"\/><\/svg><\/button><span aria-hidden="true">Stay signed in<\/span>/,
+    );
+    expect(page.body).toMatch(
+      /aria-label="Sign out" title="Sign out"><svg aria-hidden="true"[^>]*><path d="[^"]+"\/><\/svg><\/button><span aria-hidden="true">Sign out<\/span>/,
+    );
     expect(page.body.match(/form="op\.logoutForm"/g)).toHaveLength(2);
     expect(page.body).not.toMatch(EXTERNAL);
   });

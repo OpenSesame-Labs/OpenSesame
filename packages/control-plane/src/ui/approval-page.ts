@@ -1,3 +1,4 @@
+import { verificationKeys } from "./action-key.js";
 import { ceremonyClientScript } from "./ceremony-client-script.js";
 
 /** No assertion leaves this origin. The requesting portal reads the decision from Identity. */
@@ -27,7 +28,10 @@ async function load() {
     facts.textContent = JSON.stringify({request:request.bindingMessage, requester:request.requesterRef,
       details:request.authorizationDetails, digest:request.requestDigest, decision, expires:request.expiresAt},null,2);
     comparison.hidden = !requirement.requireComparison;
-    approve.textContent = decision === "approve" ? "Verify and approve" : "Verify and deny";
+    const verb = decision === "approve" ? "Verify and approve" : "Verify and deny";
+    approve.setAttribute("aria-label", verb);
+    approve.title = verb;
+    document.getElementById("approve-verb").textContent = verb;
     message.textContent = "Review this exact request and decision. Verification authorizes nothing else.";
     approve.disabled = false;
   } catch { fail(); }
@@ -78,6 +82,5 @@ export const approvalPage = `<!doctype html><html lang="en"><head>
 <p id="message" role="status">Loading your request…</p><pre id="facts"></pre>
 <div id="comparison" class="field" hidden><label for="code">Comparison code from requester</label>
 <input id="code" inputmode="numeric" maxlength="6" autocomplete="off"></div>
-<button id="approve" class="btn-primary" type="button" disabled>Verify decision</button>
-<button id="cancel" type="button">Close</button></main>
+${verificationKeys("Verify decision", "Close")}</main>
 <script src="ceremony.js"></script></body></html>`;
