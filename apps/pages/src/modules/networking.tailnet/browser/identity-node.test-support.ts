@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tlsOracle } from "@opensesame/app-core/browser/oidc/tls.test-support.js";
 import {
-  TAILSCALE_BROWSER_NODE_PURPOSE,
-  TAILSCALE_IDENTITY_HTTP_PURPOSE,
-} from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
-import {
   CAPABILITY_CATALOG,
   describeCapability,
 } from "@opensesame/app-core/lib/capabilities/catalog.js";
+import {
+  TAILSCALE_BROWSER_NODE_PURPOSE,
+  TAILSCALE_IDENTITY_HTTP_PURPOSE,
+} from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
 import { createEgressPort } from "@opensesame/app-core/lib/capabilities/egress.js";
 import {
   type IdentityBrowserNodeConfiguration,
@@ -181,11 +181,29 @@ export async function identityNodeFixture() {
       targets: origins.map((origin) => ({ origin, prefixes: ["127.0.0.0/8"] })),
     }),
   };
+  // Worker startup can outlast the default polling window on a busy runner.
+  const reached = (expected: "login" | "connected") =>
+    new Promise<void>((resolve, reject) => {
+      const check = () => {
+        const { status } = node.snapshot();
+        if (status === expected) {
+          stop();
+          resolve();
+        } else if (status === "error" || status === "stopped") {
+          stop();
+          reject(
+            new Error(`Worker reached ${status} while awaiting ${expected}`),
+          );
+        }
+      };
+      const stop = node.subscribe(check);
+      check();
+    });
   const connect = async (
     selected: IdentityBrowserNodeConfiguration = configuration,
   ) => {
     node.start(selected);
-    await vi.waitFor(() => expect(node.snapshot().status).toBe("login"));
+    await reached("login");
     expect(thread.diagnostics).toContainEqual({
       fixture: "memory",
       noAuthKey: true,
@@ -196,7 +214,7 @@ export async function identityNodeFixture() {
       thread.diagnostics.some((entry) => entry.fixture === "explicit-login"),
     ).toBe(false);
     node.login();
-    await vi.waitFor(() => expect(node.snapshot().status).toBe("connected"));
+    await reached("connected");
   };
   return {
     idp,
