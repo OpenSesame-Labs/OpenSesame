@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   setTimelineSharing,
   sharingTimelines,
-} from "../../host/capability-artifacts.js";
+} from "../../host/telemetry-relay.js";
 import {
   PERSONAL_SELECTION,
   installPanelFixture,

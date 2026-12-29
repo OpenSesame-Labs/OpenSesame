@@ -92,7 +92,7 @@ export function firstLoadGroup(apart, eligible) {
     },
     tags: ["$initial"],
     entriesAware: true,
-    entriesAwareMergeThreshold: 600_000,
+    entriesAwareMergeThreshold: 300_000,
     minShareCount: 2,
     priority: -1,
   };

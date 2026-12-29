@@ -14,6 +14,8 @@ import {
   profileSelection,
 } from "./__tests__/vault-profiles.js";
 
+import { classify } from "./classification.js";
+
 const SECTIONS = [
   "connectors.external",
   "access.authority",
@@ -80,6 +82,29 @@ describe("minimal surface", () => {
 });
 
 describe("encrypted search across the capability profiles", () => {
+  it("shares the sealed file primitives but keeps search and its stores optional", () => {
+    const storage = (file: string) =>
+      classify(`src/lib/encrypted-db/${file}.ts`);
+    for (const file of ["idb", "keys"]) {
+      expect(storage(file)).toMatchObject({
+        classification: "shared",
+        capability: null,
+      });
+    }
+    for (const file of [
+      "layers",
+      "entries",
+      "install",
+      "history-store",
+      "db",
+    ]) {
+      expect(storage(file)).toMatchObject({
+        classification: "optional",
+        capability: "storage.encrypted-search",
+      });
+    }
+  });
+
   it("minimal-local proves encrypted search absent: no module, and the stores stay device-sealed", () => {
     const plan = profilePlan("minimal-local");
     const id = "storage.encrypted-search";
