@@ -126,7 +126,7 @@ export async function switchOnAndPair(session, popup) {
   await popup.waitFor(
     () => document.getElementById("code")?.textContent !== "",
   );
-  session.daemon.approve(
+  await session.daemon.approve(
     await popup.evaluate(() => document.getElementById("code").textContent),
   );
   await popup.click("#pair");
