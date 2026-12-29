@@ -9,7 +9,7 @@ import {
 } from "@opensesame/app-core/lib/secret-backends/schema.js";
 import type { SecretBackendDraft } from "@opensesame/app-core/lib/secret-backends/types.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -60,7 +60,7 @@ function displayed(): SecretBackendDraft {
 
 const field = (label: string) => screen.getByLabelText(label);
 let stored: SecretBackendDraft | null;
-
+let lock: () => void;
 function draw(provider: typeof bitwarden, id = provider.id) {
   const onFlash = vi.fn();
   const onChanged = vi.fn();
@@ -101,7 +101,11 @@ function draw(provider: typeof bitwarden, id = provider.id) {
 }
 beforeEach(() => {
   stored = null;
-  vi.spyOn(vaultStore, "onLock").mockImplementation(() => () => {});
+  lock = () => {};
+  vi.spyOn(vaultStore, "onLock").mockImplementation((callback) => {
+    lock = callback;
+    return () => {};
+  });
   vi.spyOn(dependencies, "listSecretBackendConnections").mockReturnValue([]);
   vi.spyOn(dependencies, "readSecretBackendConnection").mockImplementation(
     () => stored,
@@ -175,3 +179,90 @@ it.each(["Test", "Connect"])(
     expect(view.onChanged).not.toHaveBeenCalled();
   },
 );
+
+const clientSecret = "Personal API client secret";
+const device = "Device identifier";
+
+it("drops an unrelated organization target when BYO switches from Secrets Manager to a personal account", async () => {
+  const { select, type, click } = draw(bitwarden, "byo-secret-backend");
+  await select("bitwarden-secrets");
+  await type("Organization ID", "previous-machine-organization");
+  await select("bitwarden-api");
+  await type(master, "one-attempt-password");
+  await click("Test secret backend");
+  const probe = vi.mocked(dependencies.probeSecretBackend);
+  await waitFor(() => expect(probe).toHaveBeenCalledOnce());
+  expect(probe.mock.calls[0][0]).toMatchObject({
+    organizationId: "",
+    mode: "bitwarden-api",
+  });
+});
+
+it.each(["bitwarden", "vaultwarden", "byo-secret-backend"])(
+  "composes identical personal-account fields and an ephemeral concealed unlock control for %s",
+  async (id) => {
+    const { select } = draw(bitwarden, id);
+    if (id === "byo-secret-backend") await select("bitwarden-api");
+    for (const label of [
+      "API base URL",
+      "Identity API URL",
+      "Account email",
+      "Personal API client ID",
+      "Personal folder ID (optional)",
+    ])
+      expect(field(label)).toBeTruthy();
+    expect(field(clientSecret)).toHaveProperty("type", "password");
+    expect(field(master)).toMatchObject({
+      type: "password",
+      autocomplete: "off",
+    });
+    expect(field(device)).toHaveProperty(
+      "value",
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    );
+    expect(dependencies.probeSecretBackend).not.toHaveBeenCalled();
+    expect(dependencies.connectSecretBackend).not.toHaveBeenCalled();
+  },
+);
+
+it("saves shared native metadata without the master password, blanks the API secret, and retains the connection-specific device identifier", async () => {
+  stored = displayed();
+  const { type, click, onChanged } = draw(bitwarden);
+  const identifier = field(device).getAttribute("value");
+  await type(clientSecret, "owned-api-secret");
+  await type(master, "never-save-this-password");
+  await click("Save secret backend");
+  await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+  const save = vi.mocked(dependencies.saveSecretBackendConnection);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      clientSecret: "owned-api-secret",
+      accountEmail: "owned@example.test",
+      deviceIdentifier: identifier,
+    }),
+    savedId,
+  );
+  expect(save.mock.calls[0][0]).not.toHaveProperty("masterPassword");
+  expect(field(master)).toHaveProperty("value", "");
+  expect(field(clientSecret)).toHaveProperty("value", "");
+  expect(field(device)).toHaveProperty("value", identifier);
+  expect(stored).not.toHaveProperty("masterPassword");
+});
+
+it("clears temporary unlock input on target edit, reload, method change, and vault lock", async () => {
+  stored = displayed();
+  const { type, click, select } = draw(bitwarden);
+  await type(master, "target-bound");
+  await type("Account email", "x");
+  expect(field(master)).toHaveProperty("value", "");
+  await type(master, "reload-bound");
+  await click("Reload secret backend");
+  expect(field(master)).toHaveProperty("value", "");
+  await type(master, "lock-bound");
+  act(() => lock());
+  expect(field(master)).toHaveProperty("value", "");
+  await type(master, "method-bound");
+  await select("file-import");
+  await select("bitwarden-api");
+  expect(field(master)).toHaveProperty("value", "");
+});
