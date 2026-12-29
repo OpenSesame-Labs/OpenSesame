@@ -104,6 +104,7 @@ def run(case):
                 expired, invalid, owner = reset_password_token_status(token)
                 if owner and not expired and not invalid:
                     session["renew"] = token
+                    emit(event="redemptions")
                     return redirect(change)
 
         @app.route(change, methods=["GET", "POST"])

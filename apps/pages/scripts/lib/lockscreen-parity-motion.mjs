@@ -21,6 +21,18 @@ export function dialFrame() {
 
 function heroFrame() {
   const canvas = document.querySelector(".unlock__hero canvas");
+  if (!canvas) {
+    const svg = document.querySelector(".unlock__hero svg");
+    if (
+      !svg?.getBoundingClientRect().width ||
+      !svg.querySelector("mask text")?.getBBox().width
+    )
+      return null;
+    let hash = 2166136261;
+    for (const ch of svg.outerHTML)
+      hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+    return hash >>> 0;
+  }
   if (!(canvas instanceof HTMLCanvasElement)) return null;
   const data = canvas
     .getContext("2d")

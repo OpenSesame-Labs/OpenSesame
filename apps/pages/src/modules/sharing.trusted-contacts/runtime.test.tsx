@@ -1,28 +1,20 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("sharing.trusted-contacts runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe(
-      "sharing.trusted-contacts",
-    );
-  });
+  const getRuntime = testRuntimeImport(
+    "sharing.trusted-contacts",
+    () => import("./runtime.js"),
+  );
 
   it("registers the Trusted contacts Security panel and its walkthrough, and disposes them (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "sharing.trusted-contacts",
       kinds: [
         "settings-panel",
@@ -32,15 +24,15 @@ describe("sharing.trusted-contacts runtime", () => {
       ],
       count:
         1 +
-        runtime.TUTORIAL.targets.length +
-        runtime.TUTORIAL.goals.length +
-        runtime.TUTORIAL.routes.length,
+        getRuntime().TUTORIAL.targets.length +
+        getRuntime().TUTORIAL.goals.length +
+        getRuntime().TUTORIAL.routes.length,
     });
   });
 
   it("draws one panel inside Security, with no settings file and no network", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [panel] = t.entries("settings-panel");
     expect(panel?.id).toBe("trusted-contacts");
     expect(panel?.label).toBe("Trusted contacts");

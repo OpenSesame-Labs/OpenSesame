@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="OpenSesame privacy: local-first encryption, no server-side vault key, and no password recovery." />
+    <meta name="description" content="Learn what stays on your device, what other services can see and how to keep access to your vault." />
     <link rel="canonical" href="https://opensesame-labs.github.io/OpenSesame/privacy.html" />
     <title>Privacy — OpenSesame</title>
     <style>
@@ -19,13 +19,13 @@
     <main>
       <p><a href="./">OpenSesame</a></p>
       <h1>Privacy</h1>
-      <p>OpenSesame is built so the operator of the public site cannot read a vault. Item encryption and decryption happen in the browser with a key derived from the person's master password. The static site does not receive that key.</p>
+      <p>Your browser locks and unlocks your vault. The site operator never receives the key.</p>
       <h2>What the public site stores</h2>
-      <p>The Pages build serves static files. It does not run a hosted vault database, does not accept a master password on a server, and does not keep a copy of vault items. Browser storage on the device holds the encrypted vault and its local configuration.</p>
+      <p>Your encrypted vault and settings stay in this browser. The public site doesn’t store a copy of your vault or collect your password.</p>
       <h2>What leaves the device</h2>
-      <p>A network request leaves the device only when a feature needs one: for example, a native connector, an identity provider, or a backup target that the person configured. Those requests are visible to the provider they name. OpenSesame does not add analytics or advertising identifiers to the Pages build.</p>
+      <p>Services you use for sign-in, backups or connections can see requests sent to them. The public app uses no analytics or advertising identifiers.</p>
       <h2>Recovery</h2>
-      <p>There is no server-side password recovery. Losing every enrolled unlock method loses the vault. Keep an encrypted backup and the recovery methods you enrolled.</p>
+      <p>If you lose every way to unlock your vault, we can’t recover it. Keep an encrypted backup and save your recovery key separately.</p>
       <h2>More</h2>
       <p>The repository's <a href="https://github.com/OpenSesame-Labs/OpenSesame/blob/main/docs/architecture/privacy.md">privacy architecture</a> and <a href="https://github.com/OpenSesame-Labs/OpenSesame/blob/main/SECURITY.md">security policy</a> describe the design in detail.</p>
       <nav aria-label="Related pages">

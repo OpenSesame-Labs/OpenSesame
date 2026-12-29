@@ -42,13 +42,13 @@ function IssuedKey({ model }: { model: TailscaleEditor }) {
           </p>
         ) : (
           <p>
-            This pasted key's validity, expiry and reuse policy are unverified.
-            Follow the limits shown by Tailscale when it issued the key.
+            This key is unverified. Check its expiration and reuse limits in
+            Tailscale.
           </p>
         )}
         <p>
-          Use the copied key with tailscale up --auth-key on the target device.
-          Device enrollment is completed by that device's Tailscale client.
+          On the device you’re adding, run tailscale up --auth-key with the
+          copied key.
         </p>
         <FormCommit label="Dismiss device auth key" onClick={model.cancel} />
       </div>
@@ -82,9 +82,8 @@ export function TailscaleDevicePanel({ model }: { model: TailscaleEditor }) {
           <details className="conn-client-alt">
             <summary>Device handoff</summary>
             <p>
-              Provide a key issued by Tailscale through your authorized account.
-              This browser does not contact a helper, run a process, verify a
-              pasted key or claim that a device has enrolled.
+              Paste a key from your Tailscale account. This browser can’t verify
+              the key or confirm that the device joined.
             </p>
             <a
               href="https://console.tailscale.com/admin/settings/keys"

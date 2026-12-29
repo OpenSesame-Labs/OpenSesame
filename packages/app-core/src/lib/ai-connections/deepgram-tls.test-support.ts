@@ -1,94 +1,19 @@
 /** Independently owned raw-audio TLS service; no production builder or parser defines the oracle. */
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { Duplex } from "node:stream";
-import { z } from "zod";
-import { tlsFetch } from "../native-s3-backup.test-support.js";
-import type { AiConnectionTransport } from "./types.js";
-
+import {
+  type SpeechExchange,
+  type SpeechState,
+  serveSpeech,
+  speechExchange,
+} from "./speech-tls.test-support.js";
 export const DEEPGRAM_TOKEN = "owned-deepgram-primary-token";
 export const DEEPGRAM_TEXT = "search the recorded command";
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "deepgram-primary-tls-"));
-  for (let ancestor = directory; ; ancestor = dirname(ancestor)) {
-    const state = lstatSync(ancestor);
-    if (!state.isDirectory() || state.isSymbolicLink())
-      throw new Error("Owned TLS parent must be a regular directory");
-    if (ancestor === "/") break;
-  }
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
-
-export type DeepgramExchange = {
-  path: string;
-  method: string;
+export type DeepgramExchange = SpeechExchange & {
   authorization: string;
   mime: string;
   accept: string;
-  body: Buffer;
-  authenticated: boolean;
-  ended: boolean;
-  closed: boolean;
 };
-type DeepgramState = { mode: string; heldResponse?: ServerResponse };
-async function exchange(request: IncomingMessage, response: ServerResponse) {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > 1024 * 1024) throw new Error("Native request bound");
-    chunks.push(Buffer.from(chunk));
-  }
-  const row: DeepgramExchange = {
-    path: request.url ?? "",
-    method: request.method ?? "",
-    authorization: String(request.headers.authorization ?? ""),
-    mime: String(request.headers["content-type"] ?? ""),
-    accept: String(request.headers.accept ?? ""),
-    body: Buffer.concat(chunks),
-    authenticated: false,
-    ended: false,
-    closed: false,
-  };
-  response.on("finish", () => {
-    row.ended = true;
-  });
-  response.on("close", () => {
-    row.closed = true;
-  });
-  return row;
-}
 function validateRequest(
   row: DeepgramExchange,
   prefix: string,
@@ -160,12 +85,16 @@ function deepgramService(
   prefix: string,
   expectedModel: string,
   records: DeepgramExchange[],
-  state: DeepgramState,
+  state: SpeechState,
   resolveHeld: () => void,
 ) {
   return async (request: IncomingMessage, response: ServerResponse) => {
     try {
-      const row = await exchange(request, response);
+      const row = await speechExchange(request, response, {
+        authorization: String(request.headers.authorization ?? ""),
+        mime: String(request.headers["content-type"] ?? ""),
+        accept: String(request.headers.accept ?? ""),
+      });
       records.push(row);
       response.setHeader(
         "content-type",
@@ -221,64 +150,11 @@ export async function deepgramTlsFixture(
   baseUrl = "https://api.deepgram.com/v1",
   expectedModel = "nova-3",
 ) {
-  const tls = certificate();
-  const base = new URL(baseUrl);
-  const prefix = base.pathname.replace(/\/$/, "");
-  const records: DeepgramExchange[] = [];
-  const sockets = new Set<Duplex>();
-  const state: DeepgramState = {
-    mode: "complete",
-  };
-  let resolveHeld = () => {};
-  const held = new Promise<void>((resolve) => {
-    resolveHeld = resolve;
-  });
-  const server = createServer(
-    tls,
-    deepgramService(prefix, expectedModel, records, state, resolveHeld),
-  );
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const address = z.object({ port: z.number() }).parse(server.address());
-  const origin = `https://127.0.0.1:${address.port}`;
-  const abort = new AbortController();
-  const fetcher = tlsFetch(tls.cert);
-  const port: AiConnectionTransport = {
-    signal: abort.signal,
-    assertCurrent: () => abort.signal.throwIfAborted(),
-    fetch(input, init) {
-      const url = new URL(input);
-      if (url.origin !== base.origin || url.pathname !== `${prefix}/listen`)
-        throw new Error("Unowned transcription target");
-      return fetcher(new URL(url.pathname + url.search, origin), init);
-    },
-  };
-  return {
+  return serveSpeech<DeepgramExchange>(
     baseUrl,
-    records,
-    port,
-    abort,
-    state,
-    held,
-    release() {
-      state.heldResponse?.end(
-        `${JSON.stringify({
-          channels: [{ alternatives: [{ transcript: DEEPGRAM_TEXT }] }],
-        })}}`,
-      );
-    },
-    async close() {
-      abort.abort();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      if (sockets.size) throw new Error("Owned TLS sockets remain");
-      rmSync(tls.directory, { recursive: true, force: true });
-    },
-  };
+    "listen",
+    (prefix, records, state, held) =>
+      deepgramService(prefix, expectedModel, records, state, held),
+    { channels: [{ alternatives: [{ transcript: DEEPGRAM_TEXT }] }] },
+  );
 }

@@ -148,8 +148,8 @@ export function SiopConsentView({
               <SiopPersonSelect state={state} />
               {people.length === 0 ? (
                 <p>
-                  No enabled people belong to this application&apos;s
-                  organization. Assign membership in Identity before signing in.
+                  In Identity, add an active member to this app’s organization
+                  before signing in.
                 </p>
               ) : null}
               {socialChoices.length > 0 && !session ? (

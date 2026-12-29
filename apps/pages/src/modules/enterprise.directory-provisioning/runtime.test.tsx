@@ -7,15 +7,11 @@ import {
   resetIdentityViewsForTests,
 } from "../../sections/identity/identity-views.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("enterprise.directory-provisioning runtime", () => {
   afterEach(() => {
@@ -23,18 +19,14 @@ describe("enterprise.directory-provisioning runtime", () => {
     resetIdentityViewsForTests();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe(
-      "enterprise.directory-provisioning",
-    );
-  });
+  const getRuntime = testRuntimeImport(
+    "enterprise.directory-provisioning",
+    () => import("./runtime.js"),
+  );
 
   it("registers the directory tutorials and disposes them (LOAD-09)", async () => {
-    const { targets, goals } = runtime.TUTORIAL;
-    await expectLifecycle(runtimeOf(runtime), {
+    const { targets, goals } = getRuntime().TUTORIAL;
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "enterprise.directory-provisioning",
       kinds: ["command-path", "tutorial-goal", "tutorial-target"],
       // 4 tab commands + tutorial descriptors
@@ -45,7 +37,7 @@ describe("enterprise.directory-provisioning runtime", () => {
   it("hands the Identity section its panels and takes them back", async () => {
     // The section is always on and never imports these (ADR 0142).
     expect(currentDirectoryPanels()).toBeNull();
-    const handle = await runtime.capabilityRuntime.activate(
+    const handle = await getRuntime().capabilityRuntime.activate(
       createTestContext().ctx,
     );
     expect(currentDirectoryPanels()).toBe(DIRECTORY_PANELS);
@@ -56,7 +48,7 @@ describe("enterprise.directory-provisioning runtime", () => {
   it("puts the four Identity-API tabs on the page and takes them back", async () => {
     expect(enabledIdentityViews()).toEqual([]);
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     // The section's canonical order, not the order they were contributed in.
     expect(enabledIdentityViews()).toEqual([
       "people",

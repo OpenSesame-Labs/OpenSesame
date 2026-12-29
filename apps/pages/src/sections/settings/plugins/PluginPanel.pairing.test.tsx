@@ -80,7 +80,7 @@ function mount(
 }
 
 const field = () => screen.getByLabelText("Pairing code");
-const PAIR = { name: "Pair with the daemon" };
+const PAIR = { name: "Connect the plugin to OpenSesame" };
 const pairKey = () => screen.getByRole("button", PAIR);
 const noPairKey = () => screen.queryByRole("button", PAIR);
 
@@ -108,10 +108,10 @@ describe("PluginPanel pairing", () => {
 
   it("takes a pasted code with one icon key, then draws the daemon's answer", async () => {
     const { pair, sent } = mount();
-    expect(screen.getByLabelText("No daemon paired")).toBeTruthy();
+    expect(screen.getByLabelText("No app paired")).toBeTruthy();
     expect(noPairKey()).toBeNull();
     fireEvent.change(field(), { target: { value: CODE } });
-    expect(pairKey().getAttribute("title")).toBe("Pair with the daemon");
+    expect(pairKey().getAttribute("title")).toBe(PAIR.name);
     fireEvent.click(pairKey());
     await waitFor(() => expect(pair).toHaveBeenCalledTimes(1));
     expect(pair.mock.calls[0]?.[0]).toBe(CODE);
@@ -126,7 +126,7 @@ describe("PluginPanel pairing", () => {
     fireEvent.change(field(), { target: { value: CODE } });
     fireEvent.click(pairKey());
     expect(
-      await screen.findByLabelText("The daemon would not take that code"),
+      await screen.findByLabelText("The app rejected this pairing code"),
     ).toBeTruthy();
     expect(field()).toBeTruthy();
     expect(document.querySelector(".note, .conn-flash")).toBeNull();
@@ -135,7 +135,7 @@ describe("PluginPanel pairing", () => {
   it("draws no tile at all with no vault to keep the key in: a name and a mark nobody can act on", async () => {
     const { sent } = mount({ open: false, accept: true });
     expect(document.getElementById("plugin-surrogate-proxy")).toBeNull();
-    expect(screen.queryByLabelText("No daemon paired")).toBeNull();
+    expect(screen.queryByLabelText("No app paired")).toBeNull();
     expect(screen.queryByLabelText("Pairing code")).toBeNull();
     expect(noPairKey()).toBeNull();
     expect(document.querySelector("form, input")).toBeNull();
@@ -175,13 +175,13 @@ describe("PluginPanel pairing", () => {
     fireEvent.change(field(), { target: { value: CODE } });
     fireEvent.click(pairKey());
     const key = await screen.findByRole("button", {
-      name: "Forget the paired daemon",
+      name: "Forget the paired app",
     });
     key.focus();
     fireEvent.click(key);
     await screen.findByLabelText("Pairing code");
     expect(
-      screen.queryByRole("button", { name: "Forget the paired daemon" }),
+      screen.queryByRole("button", { name: "Forget the paired app" }),
     ).toBeNull();
     const tile = document.getElementById("plugin-surrogate-proxy");
     expect(tile?.contains(document.activeElement)).toBe(true);
@@ -192,12 +192,12 @@ describe("PluginPanel pairing", () => {
     fireEvent.change(field(), { target: { value: CODE } });
     fireEvent.click(pairKey());
     const key = await screen.findByRole("button", {
-      name: "Forget the paired daemon",
+      name: "Forget the paired app",
     });
-    expect(key.getAttribute("title")).toBe("Forget the paired daemon");
+    expect(key.getAttribute("title")).toBe("Forget the paired app");
     fireEvent.click(key);
     await waitFor(() => expect(forget).toHaveBeenCalledTimes(1));
     expect(await screen.findByLabelText("Pairing code")).toBeTruthy();
-    expect(screen.getByLabelText("No daemon paired")).toBeTruthy();
+    expect(screen.getByLabelText("No app paired")).toBeTruthy();
   });
 });

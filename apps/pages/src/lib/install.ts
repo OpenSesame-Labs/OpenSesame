@@ -51,11 +51,7 @@ import { overlapCast } from "@opensesame/os-domain";
  *                    install to offer and no instruction worth giving.
  */
 export type InstallState =
-  | "installed"
-  | "prompt"
-  | "manual"
-  | "dismissed"
-  | "unavailable";
+  "installed" | "prompt" | "manual" | "dismissed" | "unavailable";
 
 /**
  * Chromium's `BeforeInstallPromptEvent`, narrowed to what we use.
@@ -351,19 +347,9 @@ function recordPersisted(granted: boolean): boolean {
 }
 
 /**
- * Ask once, and only when asking can succeed.
- *
- * Chromium grants this silently to an installed site and refuses a plain tab;
- * Firefox asks the person. So the gate is the browser's OWN confirmation —
- * `appinstalled`, or already running standalone — and deliberately not
- * `installState()`, which turns `installed` the instant `promptInstall` reads
- * an accept. Asking then would spend the single attempt this page load gets on
- * a refusal Chromium is guaranteed to give, and the retry that would have
- * succeeded a moment later would find the attempt already spent.
- *
- * The in-flight promise is shared rather than latched to a boolean, so a
- * second caller arriving mid-request gets the real answer instead of "somebody
- * else asked" — which would otherwise render "not kept" over a grant.
+ * Only browser confirmation earns the installed retry. An accepted prompt
+ * can precede installation, when Chromium still denies persistence.
+ * Share the result so concurrent callers see the same grant.
  */
 export async function ensurePersistence(): Promise<boolean> {
   if (store.persisted) return true;
@@ -371,6 +357,17 @@ export async function ensurePersistence(): Promise<boolean> {
   if (!browserConfirmsInstalled()) return false;
   store.persistenceInFlight ??= requestPersistence().then(recordPersisted);
   return store.persistenceInFlight;
+}
+
+// A saved vault also needs eviction protection in a normal tab. Keep a
+// separate attempt so a denial cannot consume the post-install retry.
+let tabRequest: Promise<boolean> | undefined;
+export async function protectVaultFiles() {
+  if (browserConfirmsInstalled()) return ensurePersistence();
+  if (store.persisted || (await storagePersisted()))
+    return recordPersisted(true);
+  tabRequest ??= requestPersistence().then(recordPersisted);
+  return tabRequest;
 }
 
 /** Whether the browser has agreed to keep this origin's storage. */
@@ -477,6 +474,7 @@ export async function promptInstall(): Promise<InstallOutcome> {
 
 /** Test seam: forget everything this module has captured. */
 export function resetInstallForTest(): void {
+  tabRequest = undefined;
   if (globalThis.window !== undefined) {
     if (store.onBeforePrompt) {
       window.removeEventListener("beforeinstallprompt", store.onBeforePrompt);

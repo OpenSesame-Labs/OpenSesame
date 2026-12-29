@@ -1,6 +1,18 @@
+/** @vitest-environment jsdom */
+
+import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
+import type {
+  AccountItem,
+  CardItem,
+  Folder,
+  NoteItem,
+  PasskeyItem,
+  SecretItem,
+  VaultItem,
+} from "@opensesame/vault-core";
+import { manualPassword } from "@opensesame/vault-core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-/** @vitest-environment jsdom */
 import { MemoryRouter, Route, Routes } from "react-router";
 import {
   afterAll,
@@ -12,17 +24,12 @@ import {
   vi,
 } from "vitest";
 import { planeHookSeams } from "../../bindings/planes.js";
-
-import type {
-  AccountItem,
-  CardItem,
-  Folder,
-  NoteItem,
-  PasskeyItem,
-  SecretItem,
-  VaultItem,
-} from "@opensesame/vault-core";
-import { manualPassword } from "@opensesame/vault-core";
+import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import {
+  type AccountSeed,
+  makeAccount as makeAccountBase,
+} from "./account.test-support.js";
+import { ItemDetail } from "./ItemDetail.js";
 
 type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
 
@@ -42,7 +49,6 @@ const planes = vi.hoisted(() => ({
 }));
 const listConnections = vi.hoisted(() => vi.fn());
 
-import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -52,16 +58,10 @@ Object.assign(vaultHooksSeams, {
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
 Object.assign(planeHookSeams, { usePlaneStatus: () => planes.value });
-import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
+
 const originalConnectionSeams = { ...connectionSeams };
 Object.assign(connectionSeams, { listConnections });
 afterAll(() => Object.assign(connectionSeams, originalConnectionSeams));
-
-import { ItemDetail } from "./ItemDetail.js";
-import {
-  type AccountSeed,
-  makeAccount as makeAccountBase,
-} from "./account.test-support.js";
 
 function base<K extends VaultItem["kind"]>(kind: K, id: string, name: string) {
   return {
@@ -220,7 +220,7 @@ describe("ItemDetail", () => {
     );
     expect(
       screen.getByRole("img", {
-        name: /Scan to enroll this authenticator secret/,
+        name: /Scan with your authenticator app/,
       }),
     ).toBeTruthy();
     await userEvent.click(
@@ -445,8 +445,7 @@ describe("ItemDetail", () => {
     renderAt("itm_pk");
     expect(screen.getByText("example.com")).toBeTruthy();
     expect(screen.getByText("OpenSesame synced passkey")).toBeTruthy();
-    expect(screen.getByText("Yes, via WebAuthn PRF")).toBeTruthy();
-    expect(screen.getByText("OpenSesame synced passkey")).toBeTruthy();
+    expect(screen.getByText("Yes")).toBeTruthy();
   });
 
   it("renders a note and its empty fallback", () => {

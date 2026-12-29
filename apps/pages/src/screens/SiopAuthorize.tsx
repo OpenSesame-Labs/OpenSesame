@@ -20,15 +20,15 @@ export function SiopAuthorize() {
   }, [search]);
   if (!request)
     return (
-      <section className="panel" aria-label="Self-issued sign-in">
+      <section className="panel" aria-label="Sign in">
         <div className="panel__head">
-          <h1>Invalid Self-Issued request</h1>
+          <h1>This sign-in request is invalid</h1>
         </div>
         <div className="panel__body">
           <FailureNotice
             id="siop-authorize:request"
-            title="Invalid Self-Issued request"
-            message="Start sign-in again from the registered application."
+            title="This sign-in request is invalid"
+            message="Go back to the app and try again."
           />
           <Link to="/identity?view=applications">Manage applications</Link>
         </div>

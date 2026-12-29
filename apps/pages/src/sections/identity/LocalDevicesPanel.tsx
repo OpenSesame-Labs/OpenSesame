@@ -71,7 +71,7 @@ export function LocalDevicesPanel({ tomb }: { tomb: string }) {
           !listsThisBrowser(devices) ? (
             <StatusMark
               tone="warn"
-              label="This vault lists as many devices as it can hold, so this browser is not among them. Remove one, then reload."
+              label="Your device list is full. Remove a device and reload to add this browser."
             />
           ) : null}
         </div>
@@ -167,7 +167,7 @@ export function useDevices(
       setError(
         caught instanceof Error
           ? caught.message
-          : "Could not save this change. Check that the vault is unlocked and browser storage has space, then retry. Your draft has been kept.",
+          : "Draft kept. Unlock your vault, check browser storage space and try again.",
       );
     } finally {
       setBusy(false);

@@ -127,7 +127,7 @@ async function gotoUnlocked(page, url) {
     exact: true,
   });
   const unlocked = page.getByRole("heading", {
-    name: /Self-issued sign-in to|Invalid Self-Issued|Vaults|Vault /,
+    name: /Self-issued sign-in to|This sign-in request is invalid|Vaults|Vault /,
   });
   // Full navigations drop in-memory vault keys; wait for unlock chrome or the
   // destination rather than racing isVisible() on a still-hydrating form.

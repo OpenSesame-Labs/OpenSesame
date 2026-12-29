@@ -125,7 +125,7 @@ export function ProvidersPanel({
         <fieldset className="vtree__keys" aria-label="Provider commands">
           <IconKey
             id={REGISTER_KEY_ID}
-            label="Register an IdP"
+            label="Add a sign-in provider"
             small
             keyRef={registerRef}
             onClick={onOpenCeremony}

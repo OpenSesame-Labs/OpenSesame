@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
+
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import { tailnetAdminSeams } from "@opensesame/app-core/lib/tailnet-admin/client.js";
+import {
+  TailnetAdminError,
+  tailnetErrorText,
+} from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { tailscaleKindPrefix } from "@opensesame/app-core/lib/tailscale-key-prefix.js";
 import { TAILNET_DEVICES_TARGETS } from "@opensesame/app-core/tutorial/registry/tailnet-devices-catalog.js";
 import {
@@ -48,15 +53,15 @@ describe("Tailnet devices", () => {
     render(<TailnetDevices admin={admin} />);
     expect(
       screen.getByRole("img", {
-        name: "No daemon paired for device management.",
+        name: "Connect a device manager first.",
       }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
     await userEvent.click(
-      screen.getByRole("button", { name: "Pair with the tailnet daemon" }),
+      screen.getByRole("button", { name: "Connect a device manager" }),
     );
     expect(
-      screen.getByRole("dialog", { name: "Pair with the tailnet daemon" }),
+      screen.getByRole("dialog", { name: "Connect a device manager" }),
     ).toBeTruthy();
     expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy();
   });
@@ -234,7 +239,7 @@ describe("Tailnet devices", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Add a device" }));
     expect(
       sheet.getByRole("img", {
-        name: "The daemon's OAuth client mints tagged keys only",
+        name: "This connection can only create keys with tags",
       }),
     ).toBeTruthy();
     expect(
@@ -288,16 +293,21 @@ describe("Tailnet devices", () => {
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
   });
 
-  it("says what Tailscale refused, as a mark and an alert", async () => {
+  it.each([
+    [502, "tailscale_credential_refused"],
+    [401, "tailnet_pairing_required"],
+  ] as const)("reports %s %s in the device alert", async (status, error) => {
     const daemon = fakeDaemon([router()]);
     daemon.refuse = {
       path: "/v1/tailnet/devices",
-      status: 502,
-      body: { error: "tailscale_credential_refused" },
+      status,
+      body: { error },
     };
     render(<TailnetDevices admin={pairedClient(daemon)} />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/refused the daemon's credential/);
+    expect(alert.textContent).toContain(
+      tailnetErrorText(new TailnetAdminError(error)),
+    );
   });
 
   it("filters to what needs someone", async () => {

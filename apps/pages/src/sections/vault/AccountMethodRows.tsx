@@ -178,7 +178,10 @@ export function TokenRows({
 export function OAuthRows({
   method,
   ports,
-}: { method: OAuthMethod; ports: Ports }) {
+}: {
+  method: OAuthMethod;
+  ports: Ports;
+}) {
   return (
     <>
       {method.clientId ? (
@@ -285,7 +288,7 @@ export function AuthenticatorRows({
                 label: ports.name || "OpenSesame",
                 issuer: "OpenSesame",
               })}
-              label="Scan to enroll this authenticator secret in an authenticator app"
+              label="Scan with your authenticator app"
               size={144}
             />
           </div>

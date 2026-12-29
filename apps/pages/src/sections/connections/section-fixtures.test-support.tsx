@@ -84,35 +84,16 @@ export const CONNECTIONS_CATALOG: Provider[] = (() => {
   };
 
   const plainProvider: Provider = {
-    id: "plain",
-    displayName: "Plain storage",
+    ...backendProvider("plain", "Plain storage", "https://example.com/docs"),
     category: "local_storage",
-    docsUrl: "https://example.com/docs",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
     autoConfigurable: true,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
   };
 
   const vaultwardenProvider: Provider = {
-    id: "vaultwarden",
-    displayName: "Vaultwarden",
+    ...backendProvider("vaultwarden", "Vaultwarden", "https://example.com/vw"),
     category: "password_managers",
-    docsUrl: "https://example.com/vw",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
     configurationFields: [
       {
         name: "server_url",
@@ -125,17 +106,13 @@ export const CONNECTIONS_CATALOG: Provider[] = (() => {
   };
 
   const betterAuthProvider: Provider = {
-    id: "better-auth",
-    displayName: "Better Auth",
+    ...backendProvider(
+      "better-auth",
+      "Better Auth",
+      "https://better-auth.com/docs/plugins/api-key",
+    ),
     category: "identity",
-    docsUrl: "https://better-auth.com/docs/plugins/api-key",
-    authKind: "configuration",
-    supportsRefresh: false,
     configured: true,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
     egress: { scheme: "none", authorities: [], pathPrefixes: [] },
     operations: ["identity.configure"],
     configurationFields: [
@@ -217,4 +194,49 @@ export function renderAt(path: string) {
       </Routes>
     </MemoryRouter>,
   );
+}
+
+export function backendProvider(
+  id: string,
+  displayName = id,
+  docsUrl = "https://example.com",
+): Provider {
+  return {
+    id,
+    displayName,
+    category: "developer",
+    authKind: "configuration",
+    configured: false,
+    docsUrl,
+    supportsRefresh: false,
+    autoConfigurable: false,
+    missingConfig: [],
+    callbackUrl: null,
+    scopes: [],
+    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
+    operations: [],
+  };
+}
+
+export function backendConnection(overrides: Partial<Connection>): Connection {
+  return makeConnection({
+    connectionId: "backend-one",
+    providerId: "local-vault",
+    connectionRef: "secret-backend://local-vault/one",
+    logicalName: "local-vault/one",
+    displayName: "Local vault",
+    status: "active",
+    organizationId: "",
+    ownerKind: "person",
+    requestedScopes: [],
+    grantedScopes: [],
+    accountLabel: null,
+    expiresAt: null,
+    refreshable: false,
+    maxInvokeLevel: 0,
+    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
+    createdAt: "",
+    updatedAt: "",
+    ...overrides,
+  });
 }

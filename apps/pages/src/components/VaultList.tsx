@@ -35,14 +35,14 @@ type Props = {
 /** The second line: what a person needs to know before pressing the row. */
 export function describeVaultRow(vault: DeviceVault): string {
   if (vault.kind === "guest" && !vault.sealedAt) {
-    return "no key · this tab only · nothing here is touched";
+    return "temporary · your saved vaults stay unchanged";
   }
   const parts: string[] = [];
   const sealed = describeSealedAt(vault.sealedAt);
   if (sealed) parts.push(sealed);
-  if (vault.state === "empty") parts.push("not sealed yet");
+  if (vault.state === "empty") parts.push("not set up yet");
   else if (vault.sharedKey) parts.push("opens without a prompt");
-  else if (!vault.named) parts.push("name is inside the vault");
+  else if (!vault.named) parts.push("unlock to see the name");
   const address = vault.named ? vaultAddressLabel(vault) : null;
   if (address) parts.push(address);
   return parts.join(" · ");
@@ -52,7 +52,7 @@ function StateChip({ vault }: { vault: DeviceVault }) {
   if (vault.state === "open") {
     return <StatusMark tone="ok" label="Open" />;
   }
-  // A vault never sealed is not locked: its line says "not sealed yet",
+  // A vault never sealed is not locked: its line says "not set up yet",
   // and the idle glyph is a lock — which read as "locked" beside it.
   if (vault.state === "empty") return null;
   return <StatusMark tone="idle" label="Locked" />;

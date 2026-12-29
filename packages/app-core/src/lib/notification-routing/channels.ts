@@ -19,6 +19,7 @@ import { channelName } from "@opensesame/ceremony-kit";
 
 /** A channel's name in a list ("1. Telegram"), for a surface drawing one. */
 export { channelName };
+
 import {
   type BoundaryValue,
   type ChannelCapabilities,
@@ -105,7 +106,7 @@ const EXCLUSION_SENTENCES = {
     "Allowed, but you have not put it in your order, so it is not used.",
 } as const satisfies Record<ChannelIneligibilityReason, string>;
 
-const STATE_SENTENCES: Readonly<Record<string, string>> = {
+const STATE_SENTENCES = {
   pending: "Waiting to be confirmed — nothing is delivered here yet",
   active: "Active",
   revoked: "Revoked — nothing is delivered here",
@@ -114,7 +115,7 @@ const STATE_SENTENCES: Readonly<Record<string, string>> = {
 
 /** The standing sentence the notification screen exists to carry. */
 export const ASSURANCE_NOTE =
-  "Choosing where you're notified doesn't change what it takes to approve. High-risk requests always come back here for a passkey — a message can tell you something is waiting, but it can never be the thing that says yes.";
+  "Notifications can’t approve requests. You’ll still need a passkey here for high-risk actions.";
 
 export const CLASS_LABELS = {
   authorization_request: "Someone asks to use your authority",
@@ -127,8 +128,8 @@ function kindOf(value: BoundaryValue): NotificationChannelKind | null {
 }
 
 /** An own entry of a sentence table; a key like `constructor` finds none. */
-function lookup(
-  table: Readonly<Record<string, string>>,
+function lookup<T extends Readonly<Record<string, string>>>(
+  table: T,
   key: string,
   fallback: string,
 ): string {
@@ -218,14 +219,15 @@ export function readBindings(body: BoundaryValue): BindingRow[] {
     const kind = kindOf(entry.kind);
     if (kind === null) continue;
     const state = isString(entry.state) ? entry.state : "pending";
-    rows.push({
+    const row: BindingRow = {
       id: entry.id,
       kind,
       name: channelName(kind),
-      ...(isString(entry.displayLabel) ? { label: entry.displayLabel } : {}),
       state,
       stateSentence: bindingStateSentence(state),
-    });
+    };
+    if (isString(entry.displayLabel)) row.label = entry.displayLabel;
+    rows.push(row);
   }
   return rows;
 }

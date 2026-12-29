@@ -90,7 +90,7 @@ function apiEvidence(providerId: string): NativeBrowserPolicyDecision {
     available: true,
     reason: null,
     advice:
-      "Published evidence reports browser access restrictions at this provider's hosted endpoint. Test the connection using the configured native Tailscale HTTP transport. For direct browser requests, the endpoint must permit this site's origin and required headers.",
+      "This provider may block direct browser access. Try your Tailscale connection or ask the provider to allow requests from this site.",
     evidenceUrls: row.sources.map((source) => source.url),
   };
 }
@@ -132,7 +132,7 @@ export function nativeBrowserMethodPolicy(
       return {
         available: true,
         reason: null,
-        advice: `The ${policy.checked_date} probe from ${policy.audited_origin} did not allow browser access to this provider's hosted endpoint. Test the connection using the configured native Tailscale HTTP transport. For direct browser requests, the endpoint must permit this site's origin and required headers.`,
+        advice: `This provider blocked requests from ${policy.audited_origin} on ${policy.checked_date}. Try your Tailscale connection or ask the provider to allow requests from this site.`,
         evidenceUrls: [...rule.evidence_urls],
       };
     return {

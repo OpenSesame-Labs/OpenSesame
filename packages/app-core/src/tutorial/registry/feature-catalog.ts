@@ -89,7 +89,8 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "feature.autofill",
-    description: "Manage the companion autofill extension on a paired daemon.",
+    description:
+      "Manage the companion autofill extension on your paired computer.",
     role: "surface",
     routes: ["/settings/features"],
     capabilityId: null,
@@ -126,7 +127,7 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "feature.surrogates",
-    description: "Manage the surrogate proxy on a paired daemon.",
+    description: "Manage the surrogate proxy on your paired computer.",
     role: "surface",
     routes: ["/settings/features"],
     capabilityId: null,
@@ -156,7 +157,7 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "feature.telemetry",
     description:
-      "Enable usage and error telemetry when approved by the operator's plan.",
+      "Choose whether to share usage reports when your plan allows it.",
     role: "surface",
     routes: ["/settings/features"],
     capabilityId: null,

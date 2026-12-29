@@ -80,6 +80,8 @@ async function measure(page, label) {
 }
 
 async function notesExpand(page, label) {
+  const history = page.locator('button[aria-controls="release-history"]');
+  await history.click();
   const summary = page.locator(".unlock__notes-summary").first();
   if ((await summary.getAttribute("aria-expanded")) !== "true") {
     await summary.scrollIntoViewIfNeeded();
@@ -143,6 +145,7 @@ async function notesExpand(page, label) {
     .locator(".unlock__notes-body")
     .first()
     .waitFor({ state: "detached" });
+  await history.click();
   await page.locator(".unlock").evaluate((node) => node.scrollTo(0, 0));
 }
 
@@ -187,6 +190,45 @@ async function reducedMotion(page, label) {
   await unlockWithPasskey(page);
 }
 
+async function checkIdleMotion(page, phone, label) {
+  const motion = await measureIdleMotion(page, false);
+  if (phone) {
+    check(
+      motion.changedRings === 0 &&
+        motion.frames.every((frame) => frame.some((ring) => ring?.ink > 100)),
+      "phone dial stays painted without idle redraws",
+    );
+    check(
+      !motion.heroChanged && motion.heroFrames.every(Number.isFinite),
+      "phone wordmark stays visible and static",
+    );
+  } else {
+    check(
+      motion.changedRings > 0,
+      "idle cipher rings visibly repaint over time",
+    );
+    check(
+      motion.heroChanged,
+      "large hero wordmark keeps its authored live animation",
+    );
+  }
+  measurements.push({ label: `${label}-idle-motion`, motion });
+}
+
+async function waitForHero(page, width) {
+  const phone = width <= 900;
+  const expected = phone ? ".unlock__hero svg" : ".unlock__hero canvas";
+  const selector =
+    stage === "before" ? ".unlock__hero :is(canvas, svg)" : expected;
+  await page.locator(selector).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(1800);
+  // A temporary reload mark may have given way to a canvas during startup.
+  if (stage === "before") return page.locator(".unlock__hero svg").isVisible();
+  await page.locator(expected).waitFor();
+  return phone;
+}
+
 async function walk(size) {
   const label = `${size.width}x${size.height}`;
   const { page, context } = await harness.newPage(browser, {
@@ -202,9 +244,10 @@ async function walk(size) {
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     await sealLocalOnly(page);
     await lockVault(page);
-    await page.locator(".unlock__hero canvas").waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(1800);
+    const staticHero = await waitForHero(page, size.width);
+    // Measure idle before tapping the theme control. Taps can scroll the
+    // pane and palette changes invalidate the dial's entire glyph sheet.
+    await checkIdleMotion(page, staticHero, label);
     for (const theme of ["dark", "light"]) {
       await selectTheme(page, theme);
       await page.waitForTimeout(250);
@@ -215,35 +258,48 @@ async function walk(size) {
       });
     }
     await selectTheme(page, "dark");
-    const motion = await measureIdleMotion(page, false);
-    check(
-      motion.changedRings > 0,
-      "idle cipher rings visibly repaint over time",
-    );
-    check(
-      motion.heroChanged,
-      "large hero wordmark keeps its authored live animation",
-    );
-    measurements.push({ label: `${label}-idle-motion`, motion });
     await notesExpand(page, label);
     const resized =
       size.width >= 1100
         ? { width: 390, height: 844 }
         : { width: 1280, height: 900 };
     await page.setViewportSize(resized);
+    if (resized.width >= 1100) {
+      await page.waitForFunction(() => {
+        const hero = document.querySelector(".unlock__hero canvas");
+        const card = document.querySelector(".unlock__card");
+        return (
+          hero &&
+          card &&
+          Math.abs(
+            hero.getBoundingClientRect().left -
+              card.getBoundingClientRect().left,
+          ) < 2
+        );
+      });
+    }
     await page.waitForTimeout(500);
     await measure(page, `${label}-resized-${resized.width}`);
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.waitForTimeout(500);
-    const doors = await observeDoors(
-      page,
-      path.join(out, `${label}-doors.png`),
-    );
-    check(
-      doors.shifts.length >= 3 && Math.max(...doors.shifts) >= 90,
-      "real passkey unlock advances the opening doors and reaches the vault",
-    );
-    measurements.push({ label: `${label}-doors`, doors });
+    if (staticHero) {
+      await unlockWithPasskey(page);
+      await page.locator(".unlock").waitFor({ state: "detached" });
+      check(
+        await page.locator(".vault").first().isVisible(),
+        "phone unlock reaches the vault",
+      );
+    } else {
+      const doors = await observeDoors(
+        page,
+        path.join(out, `${label}-doors.png`),
+      );
+      check(
+        doors.shifts.length >= 3 && Math.max(...doors.shifts) >= 90,
+        "real passkey unlock advances the opening doors and reaches the vault",
+      );
+      measurements.push({ label: `${label}-doors`, doors });
+    }
     await reducedMotion(page, label);
     console.log(`${stage} ${label} complete`);
   } finally {

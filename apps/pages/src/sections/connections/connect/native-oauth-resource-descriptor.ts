@@ -35,7 +35,7 @@ function resourceParameterFields(value?: "send" | "omit"): NativeField[] {
             { id: "send", label: "Send the configured API resource" },
             { id: "omit", label: "Use scopes without a resource parameter" },
           ],
-          help: "Select the authorization-server contract. The configured API resource is always checked before this connection is verified.",
+          help: "Choose your sign-in service. OpenSesame checks access before connecting.",
         },
       ]
     : [];
@@ -113,7 +113,7 @@ function oauthClientSecretField(
     secret: true,
     required: true,
     when: { fieldId: "token_auth_method", value: method },
-    help: "Stored as a sealed Token item in your open vault. This operator credential is not a public application secret. Leave blank only when retaining the same saved configuration.",
+    help: "Your vault encrypts this token. Leave blank only if you’re keeping the same settings.",
   };
 }
 
@@ -156,7 +156,7 @@ export function nativeOAuthResourceDescriptor(
       ? undefined
       : "Enable External connectors to configure this OAuth application on this device.",
     instructions:
-      "Configure your registered OAuth application and exact API resource. Authorization uses PKCE. A connection is verified only after the configured resource returns JSON with its issued access token. Disconnect forgets local authorization; revoke provider access in your application's settings.",
+      "Enter your OAuth app and API address. OpenSesame checks access before connecting. Disconnect removes local access only. Revoke access in your app settings to stop all use.",
     fields: permittedOAuthFields(
       [
         {
@@ -193,7 +193,7 @@ export function nativeOAuthResourceDescriptor(
           kind: "url",
           secret: false,
           required: false,
-          help: "Use a relay you control to keep the client secret off this device. The relay receives the authorization-code form and performs the exchange at the token endpoint.",
+          help: "Use a relay you control. It receives the sign-in code and exchanges it for a token, keeping the client secret off this device.",
         },
         publicEndpoint(
           "resource",

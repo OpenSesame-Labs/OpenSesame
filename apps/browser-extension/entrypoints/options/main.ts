@@ -24,7 +24,10 @@ import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
+import { bindLive } from "./live";
+import { bindNavigation } from "./navigation";
 import { bindProvider } from "./provider";
+import { bindRecovery } from "./recovery";
 import { type Row, rows } from "./rows";
 import { bindVaultAppNavigation } from "./vault-app";
 
@@ -60,7 +63,7 @@ async function arm(origin: string) {
   );
   say(
     reply.result === "armed"
-      ? `Driving ${origin} for 30 minutes.`
+      ? `Allowed ${origin} for 30 minutes.`
       : `Not armed: ${reply.result ?? reply.error}.`,
   );
   await render();
@@ -79,7 +82,7 @@ async function render() {
   clearTimeout(update);
   const now = await status().catch(() => null);
   if (!now) {
-    say("The background worker did not answer.");
+    say("Reopen the extension and try again.");
     return;
   }
   if (now.active.length || now.armed.length) {
@@ -88,14 +91,14 @@ async function render() {
     }, 2000);
   }
   rows(el("ready"), [
-    { text: "Host session", ok: now.session },
+    { text: "Server connection", ok: now.session },
     {
       text: "Private window allowed (to prove a login)",
       ok: now.privateAllowed,
     },
-    { text: "Recovery key pinned (to back a candidate up)", ok: now.recovery },
+    { text: "Recovery key for backups", ok: now.recovery },
     {
-      text: `Credentials held: ${now.credentials.length}`,
+      text: `Saved logins: ${now.credentials.length}`,
       ok: now.credentials.length > 0,
     },
   ]);
@@ -104,7 +107,7 @@ async function render() {
     const why = pass.error ?? pass.skipped.join(", ");
     rows(el("pass"), [
       {
-        text: `Last pass: ${pass.driven} driven, ${pass.settled} steps${why ? `, ${why}` : ""}`,
+        text: `Last check: ${pass.driven} runs, ${pass.settled} steps${why ? `, ${why}` : ""}`,
         ok: pass.error === null,
       },
     ]);
@@ -172,7 +175,7 @@ async function recover(handle: string) {
   out.textContent = "";
   const token = await settings.token();
   if (!token) {
-    say("Needs a Host session.");
+    say("Connect to the server first.");
     return;
   }
   try {
@@ -182,7 +185,7 @@ async function recover(handle: string) {
     });
     const bytes = await recoverBackup(client, backupId(handle));
     if (!bytes) {
-      say("The Host holds no backup for that candidate.");
+      say("There’s no backup for this password.");
       return;
     }
     const key: JsonWebKey = JSON.parse(
@@ -201,13 +204,13 @@ async function recover(handle: string) {
 function describe(error: FormError): string {
   switch (error) {
     case "origin":
-      return "Enter an HTTPS origin without a path, such as https://example.com. HTTP works on localhost.";
+      return "Enter the site address only, like https://example.com.";
     case "password":
       return "A password is required.";
     case "login_url":
-      return "The login URL must be on the same origin.";
+      return "Use a login address on the same site.";
     case "standard_urls":
-      return "Use a username and three different URLs on the saved origin, without query strings, fragments or selectors.";
+      return "Enter your username and three different addresses on this site. Leave out everything after ? or #.";
     case "login_selector":
       return "A selector does not parse.";
     case "login_incomplete":
@@ -282,7 +285,7 @@ credential.addEventListener("submit", (event) => {
 el("token-save").addEventListener("click", () => {
   const input = el<HTMLInputElement>("token");
   if (input.value.trim() === "") {
-    say("Enter a Host access token.");
+    say("Enter your server access token.");
     input.focus();
     return;
   }
@@ -312,7 +315,7 @@ el("recovery-pin").addEventListener("click", () => {
   try {
     jwk = JSON.parse(field.value);
   } catch {
-    say("That is not JSON.");
+    say("Paste the full recovery key, including the braces.");
     return;
   }
   void vault.setRecipient(jwk).then((pinned) => {
@@ -353,6 +356,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void render();
 });
 bindProvider();
+bindNavigation(kv);
+bindLive(kv);
+bindRecovery(vault, kv, requestSite, arm, say);
 bindVaultAppNavigation(kv, say);
 
 void render();

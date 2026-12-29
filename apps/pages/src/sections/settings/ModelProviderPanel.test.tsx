@@ -254,7 +254,7 @@ describe("ModelProviderPanel", () => {
     render(<ModelProviderPanel />);
     expect(
       await screen.findByRole("img", {
-        name: "Hosted model selected. Answers require a verified connector and active Remote AI support and External connectors capabilities.",
+        name: "To use a hosted model, verify the connection and enable Remote AI support and External connectors.",
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/Running at the provider/)).toBeNull();
@@ -294,7 +294,7 @@ describe("ModelProviderPanel", () => {
       render(<ModelProviderPanel />);
       // Wait for the initial option discovery to finish before authority becomes ready.
       await screen.findByRole("img", {
-        name: "Hosted model selected. Answers require a verified connector and active Remote AI support and External connectors capabilities.",
+        name: "To use a hosted model, verify the connection and enable Remote AI support and External connectors.",
       });
       await waitFor(() => {
         expect(screen.getByLabelText("Inference model")).toHaveProperty(

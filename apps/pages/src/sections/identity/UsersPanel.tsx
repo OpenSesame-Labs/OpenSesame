@@ -224,7 +224,7 @@ function UsersForm({
           id="identity-user-name"
           required
           maxLength={320}
-          title="Match the verified subject from your organization's sign-in provider; this does not set a password or mark an email as verified"
+          title="Use the ID from your organization’s sign-in service. This won’t set a password or verify an email."
           value={draft.userName}
           disabled={busy}
           onChange={(event) =>
@@ -313,7 +313,10 @@ function UserDetail({
 function DirectoryOrganization({
   model,
   online,
-}: { model: ReturnType<typeof useUsers>; online: boolean }) {
+}: {
+  model: ReturnType<typeof useUsers>;
+  online: boolean;
+}) {
   const navigate = useNavigate();
   const { organization, setOrganization, organizations, busy, loading } = model;
   return (

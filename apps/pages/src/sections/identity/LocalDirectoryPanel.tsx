@@ -1,6 +1,5 @@
 import { kvDurability } from "@opensesame/app-core/lib/kv.js";
 import { ensureDefaultAccess } from "@opensesame/app-core/lib/local-access-bootstrap.js";
-import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import {
   type LocalDirectory,
   type LocalDirectoryChange,
@@ -9,6 +8,7 @@ import {
   type LocalIdentityKind,
   readLocalDirectory,
 } from "@opensesame/app-core/lib/local-directory.js";
+import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import { subscribeLocalIamChanges } from "@opensesame/app-core/lib/local-iam-events.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconKey, ReloadKey } from "../../components/IconKey.js";
@@ -132,7 +132,7 @@ export function useDirectory(
       setError(
         error instanceof LocalDirectoryError
           ? error.message
-          : "Could not save this change. Check that the vault is unlocked and browser storage has space, then retry. Your draft has been kept.",
+          : "Draft kept. Unlock your vault, check browser storage space and try again.",
       );
     } finally {
       setBusy(false);
@@ -156,7 +156,10 @@ export function useDirectory(
 function DirectoryEditor({
   tomb,
   kind,
-}: { tomb: string; kind: LocalIdentityKind }) {
+}: {
+  tomb: string;
+  kind: LocalIdentityKind;
+}) {
   const model = useDirectory(tomb);
   const { directory, draft, setDraft, busy, seeding, error, load } = model;
   const label = LABELS[kind];

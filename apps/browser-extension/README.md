@@ -183,3 +183,36 @@ The model has no authority to choose destinations, read mail, grant access,
 solve a challenge, decide verification succeeded or promote a password.
 Those operations remain under the existing workflow. Arbitrary site
 discovery and visual navigation are outside this model's capabilities.
+
+### Remembering a verified sign-in
+
+For standard forms, the local extension remembers up to twelve confirmed
+variants per exact origin. Each record contains three observation digests and
+field positions, plus the category of any human verification step. Digests
+include the approved URLs, policy version and model identity. The device seals
+the records. Removing a credential removes its history.
+
+A matching prefix can skip model calls. The live form, origin, permission and
+account checks still run. An unfamiliar observation goes to the local model.
+If verification fails, the extension discards matching history and holds the
+candidate for review. It never retries a submission to learn another variant.
+Use the held candidate recovery controls to reconcile access before trying
+again. Human verification stays on the website. The extension records no
+keystrokes or challenge responses and cannot edit signed Host recipes.
+
+### Find the sign-in page
+
+Open extension options and enter a start page under **Find the sign-in page**.
+Optionally enter the exact sign-in address to restrict the destination.
+Choose **Check route**. The extension checks up to six same-origin public
+links with anonymous GET requests. It uses saved choices, then the bundled
+model, then asks you. Check each address before **Confirm and save**.
+**Correct route** lets you choose every link. **Forget routes** clears the
+history for the entered start and optional destination pair.
+
+This works with static HTML menus and standard password sign-in pages.
+Interactive menus, redirects and security challenges require manual navigation.
+The extension opens the destination only when you choose **Open sign-in page**.
+Sign-in and verification stay with you. This feature stores sealed fingerprints
+and choice positions and never operates the sign-in form.
+See the [navigation benchmark](tests/public-navigation.md).

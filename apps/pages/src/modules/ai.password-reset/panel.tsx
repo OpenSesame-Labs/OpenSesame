@@ -1,7 +1,4 @@
-import {
-  accountsBoundTo,
-  resetMailboxes,
-} from "@opensesame/app-core/lib/password-reset-mail.js";
+import type { MailFetch } from "@opensesame/app-core/lib/password-reset/jmap.js";
 import {
   type MailboxDraft,
   type MailboxSave,
@@ -10,11 +7,16 @@ import {
   removeMailbox,
   updateMailbox,
 } from "@opensesame/app-core/lib/password-reset/mailbox-store.js";
+import {
+  accountsBoundTo,
+  resetMailboxes,
+} from "@opensesame/app-core/lib/password-reset-mail.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { Fragment, useMemo, useState, useSyncExternalStore } from "react";
 import { useFailureNotice } from "../../components/use-failure-notice.js";
 import { MailboxForm, type SaveOutcome } from "./MailboxForm.js";
 import { MailboxRow } from "./MailboxRow.js";
+import { MailReview } from "./MailReview.js";
 import { refusalField, refusalText } from "./mailbox-copy.js";
 
 const snapshot = () => vaultStore.getSnapshot();
@@ -27,7 +29,11 @@ type Failure = { readonly message: string };
  * if wanted, the server and login that let the app read its mail. A login picks
  * one in its own editor.
  */
-export function PasswordResetMailPanel() {
+export function PasswordResetMailPanel({
+  fetchMail,
+}: {
+  fetchMail?: MailFetch;
+}) {
   const state = useSyncExternalStore(vaultStore.subscribe, snapshot, snapshot);
   const [failure, setFailure] = useState<Failure | null>(null);
   useFailureNotice(
@@ -68,16 +74,20 @@ export function PasswordResetMailPanel() {
   return (
     <div className="editor__grid">
       {rows.map(({ mailbox, draft }) => (
-        <MailboxRow
-          key={mailbox.id}
-          mailbox={mailbox}
-          draft={draft}
-          bound={accountsBoundTo(state.items, mailbox.id).length}
-          onSave={(next: MailboxDraft) =>
-            guarded(() => updateMailbox(vaultStore, mailbox.id, next))
-          }
-          onRemove={() => void removeMailbox(vaultStore, mailbox.id)}
-        />
+        <Fragment key={mailbox.id}>
+          <MailboxRow
+            mailbox={mailbox}
+            draft={draft}
+            bound={accountsBoundTo(state.items, mailbox.id).length}
+            onSave={(next: MailboxDraft) =>
+              guarded(() => updateMailbox(vaultStore, mailbox.id, next))
+            }
+            onRemove={() => void removeMailbox(vaultStore, mailbox.id)}
+          />
+          {fetchMail ? (
+            <MailReview mailbox={mailbox} fetchMail={fetchMail} />
+          ) : null}
+        </Fragment>
       ))}
       <MailboxForm
         adding

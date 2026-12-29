@@ -177,6 +177,7 @@ export const PROOF_CHECKOUT_PLAN = Object.freeze({
     Object.freeze({
       paths: [
         "scripts",
+        "/apps/pages/package.json",
         "apps/pages/scripts",
         "apps/pages/capability-profiles",
         "/package.json",

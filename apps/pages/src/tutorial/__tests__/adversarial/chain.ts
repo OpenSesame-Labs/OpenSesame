@@ -20,6 +20,7 @@ import {
 import {
   isKnownGuideTarget,
   isMountedGuideTarget,
+  isReadyGuideTarget,
   mountGuideTarget,
   observeGuideTarget,
 } from "@opensesame/app-core/tutorial/registry/targets.js";
@@ -213,6 +214,7 @@ export function createSupportChain(route = "/vault"): SupportChain {
     targets: {
       isKnown: isKnownGuideTarget,
       isMounted: isMountedGuideTarget,
+      isReady: isReadyGuideTarget,
       isVisible: isMountedGuideTarget,
       observe: observeGuideTarget,
     },

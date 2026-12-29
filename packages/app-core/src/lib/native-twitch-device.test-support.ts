@@ -1,11 +1,20 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
+import { configureHost } from "../host.js";
+import { createTestHost } from "../test-host.js";
+import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import * as kv from "./kv.js";
 import { nativeBrowserOAuthCleanup } from "./native-browser-oauth-cleanup.js";
 import { configureNativeBrowserOAuthConnector } from "./native-browser-oauth-config.js";
 import { registerNativeProviderCleanup } from "./native-connector-lifecycle.js";
+import {
+  loadNativeConnectorRecord,
+  readNativeConnector,
+} from "./native-connector-store.js";
 import { bindNativeProviderTransport } from "./native-connector-transport.js";
 import type { NativeOAuthDeviceConsentRequest } from "./native-oauth-browser-port.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
+import { beginNativeTwitchDeviceAuthorization } from "./native-twitch-device.js";
+import { refreshNativeTwitchAuthorization } from "./native-twitch-device-refresh.js";
 
 export const deviceCode = "private-device-code-01234567890123456789";
 export const access = "test-issued-twitch-access-token";
@@ -26,7 +35,7 @@ export const token = {
   expires_in: 14400,
   scope: [],
 };
-export const disposers: (() => void)[] = [];
+const disposers: (() => void)[] = [];
 export function backend() {
   const memory = new Map<string, string>();
   const disk = new Map<string, string>();
@@ -76,13 +85,7 @@ export function runtime() {
             ?.replace(/^OAuth /, "") ?? "",
         )
           ? Response.json({ message: "invalid access token" }, { status: 401 })
-          : Response.json({
-              client_id: clientId,
-              user_id: "12345",
-              login: "engineer",
-              scopes: [],
-              expires_in: 14000,
-            });
+          : validation(clientId);
       if (url === "https://api.twitch.tv/helix/users")
         return Response.json({
           data: [{ id: "12345", login: "engineer", display_name: "Engineer" }],
@@ -141,4 +144,70 @@ export async function configured() {
     requestedScopes: { user: [] },
     targetIds: {},
   });
+}
+
+export async function device(...responses: Response[]) {
+  const reload = backend();
+  const session = runtime();
+  const { connectionId: id } = await configured();
+  const { fetcher } = session;
+  for (const response of responses) fetcher.mockResolvedValueOnce(response);
+  return {
+    ...session,
+    id,
+    reload,
+    authorize: (wait = session.wait) =>
+      beginNativeTwitchDeviceAuthorization(id, "user", wait),
+    view: () => readNativeConnector(id),
+    state: () => loadNativeConnectorRecord(id)?.privateState,
+    revokes: () =>
+      fetcher.mock.calls.filter(([url]) => String(url).endsWith("/revoke")),
+  };
+}
+
+export function form(call: [RequestInfo | URL, RequestInit?]) {
+  return new URLSearchParams(String(call[1]?.body));
+}
+
+export async function interruptReply(
+  interrupt: (s: Awaited<ReturnType<typeof device>>) => void,
+  reason: string,
+) {
+  const flow = await device(Response.json(challenge));
+  flow.fetcher.mockImplementationOnce(async () => {
+    interrupt(flow);
+    return Response.json(token);
+  });
+  await expect(flow.authorize()).rejects.toThrow(reason);
+  return flow;
+}
+
+export async function signedIn() {
+  const flow = await device();
+  await flow.authorize();
+  const record = loadNativeConnectorRecord(flow.id);
+  if (!record) throw new Error("Missing Twitch connection");
+  return {
+    ...flow,
+    rotate: () => refreshNativeTwitchAuthorization(record, flow.transport),
+    retained: () =>
+      flow.state()?.recovery.map((entry) => entry.grant?.accessToken),
+    revoked: () => flow.revokes().map((call) => form(call).get("token")),
+  };
+}
+
+export function validation(client_id: string) {
+  return Response.json({
+    client_id,
+    user_id: "12345",
+    login: "engineer",
+    scopes: [],
+    expires_in: 14000,
+  });
+}
+export function restoreDevice() {
+  for (const dispose of disposers.splice(0).reverse()) dispose();
+  vi.restoreAllMocks();
+  configureHost(createTestHost());
+  forgetAtRestKeyForTest();
 }

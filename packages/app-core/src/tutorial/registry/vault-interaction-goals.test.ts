@@ -87,9 +87,22 @@ describe("the tutorials for what a person does with an item", () => {
     }
   });
 
-  it("make no tutorial wait for the person to act on an item", () => {
-    for (const goal of GOALS) {
-      expect(goal.guide, goal.id).not.toContain("event=activate");
+  it("requires desktop actions as well as phone actions", () => {
+    for (const id of [
+      "vault.item.favorite",
+      "vault.item.accounts",
+      "vault.item.copy",
+      "vault.item.edit",
+    ]) {
+      const guide = GOALS.find((goal) => goal.id === id)?.guide ?? "";
+      const steps = guide.split("\n");
+      for (const [index, line] of steps.entries()) {
+        const target = /^focus "([^"]+)"/.exec(line)?.[1];
+        if (target)
+          expect(steps[index + 1], id).toContain(
+            `wait target "${target}" event=activate`,
+          );
+      }
     }
   });
 

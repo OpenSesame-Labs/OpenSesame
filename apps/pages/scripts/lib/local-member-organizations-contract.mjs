@@ -91,7 +91,7 @@ async function signInOwner(page, tabTo) {
   await page.keyboard.press("Enter");
   await expect(
     person.getByRole("status", { name: "Passkey status" }),
-  ).toContainText("Passkey enrolled.");
+  ).toContainText("Passkey added.");
   await tabTo(
     page,
     person.getByRole("button", { name: "Sign in locally", exact: true }),

@@ -97,7 +97,7 @@ function accountPassword(
     return {
       refusal: {
         ok: false,
-        message: `${item.name} was made with an earlier pepper: open it to convert it.`,
+        message: `${item.name} needs a password update. Open the item to continue.`,
       },
     };
   }
@@ -208,8 +208,8 @@ async function copyField(
       ok: true,
       message:
         read.password === "pepper-at-end"
-          ? `Copied password for ${item.name}: add your pepper after it`
-          : `Copied the start of the password for ${item.name}: add your pepper, then copy the rest`,
+          ? `Copied password for ${item.name}. Type your part at the end.`
+          : `Copied the start of the password for ${item.name}. Type your part, then copy the rest.`,
     };
   }
   return { ok: true, message: `Copied ${command.field} for ${item.name}` };

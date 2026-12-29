@@ -46,7 +46,10 @@ export function LocalAuthorize() {
 function LocalConsent({
   tomb,
   request,
-}: { tomb: string; request: LocalAuthorizationRequest }) {
+}: {
+  tomb: string;
+  request: LocalAuthorizationRequest;
+}) {
   const model = useLocalConsent(tomb, request);
   return (
     <section
@@ -116,7 +119,9 @@ function connectionStatus({
 
 function ConsentControls({
   model,
-}: { model: ReturnType<typeof useLocalConsent> }) {
+}: {
+  model: ReturnType<typeof useLocalConsent>;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const { busy, loaded, status } = model;
   useEffect(() => {
@@ -172,8 +177,8 @@ function ConsentForm({ model }: { model: ReturnType<typeof useLocalConsent> }) {
       {model.people.length === 0 ? (
         <p>
           {model.agent
-            ? "No enabled owners or admins belong to this application's organization. Assign membership in Identity before approving agent access."
-            : "No enabled people belong to this application's organization. Assign membership in Identity before signing in."}
+            ? "In Identity, add an active owner or admin to this app’s organization before approving access."
+            : "In Identity, add an active member to this app’s organization before signing in."}
         </p>
       ) : null}
       <FormCommit

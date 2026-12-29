@@ -91,7 +91,7 @@ export function useGcpKmsConnect(onFlash: (flash: Flash) => void) {
     if (enrolled && form.keyName.trim() !== saved?.keyName) {
       onFlash({
         tone: "err",
-        text: "A vault protector wraps with this key. Remove the protector before changing the crypto key.",
+        text: "Remove this key from Keys to this vault before changing it.",
       });
       return;
     }
@@ -105,7 +105,7 @@ export function useGcpKmsConnect(onFlash: (flash: Flash) => void) {
       setForm(formFromConfig(next));
       onFlash({
         tone: "ok",
-        text: "Google Cloud KMS credentials sealed on this device.",
+        text: "Google Cloud KMS credentials saved securely on this device.",
         connected: true,
       });
     } catch (error) {

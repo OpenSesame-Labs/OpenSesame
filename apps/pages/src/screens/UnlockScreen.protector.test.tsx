@@ -332,11 +332,13 @@ describe("UnlockScreen — age key and age passkey", () => {
 
   it("holds the passkey tab back when this origin cannot run a ceremony", () => {
     lockedWith("agePasskey");
-    v.host = { ok: false, reason: "Passkeys need a DNS hostname." };
+    v.host = { ok: false, reason: "Passkeys won’t work at this address." };
     render(<UnlockScreen />);
     fireEvent.click(screen.getByRole("tab", { name: "Age passkey" }));
     expect(submitButton().disabled).toBe(true);
-    expect(screen.getByText(/Passkeys need a DNS hostname/)).toBeTruthy();
+    expect(
+      screen.getByText(/Passkeys won’t work at this address/),
+    ).toBeTruthy();
   });
 
   it("answers a forgotten password with the recovery key, before deleting", () => {

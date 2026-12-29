@@ -205,7 +205,7 @@ function FanOut({
   on: boolean;
   session: RoutingSession;
 }) {
-  const label = "Tell me on every destination that works, not just the first";
+  const label = "Notify me at every available destination";
   return (
     <div className="sw">
       <span className="sw__name">Every destination that works</span>

@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { pageTreeLeaves } from "../../lib/page-to-tree.js";
 import {
   catalogPageItems,
+  connectionsPageIndex,
+  connectionsPageSources,
   connectionsPageTree,
   featureBindingSections,
 } from "./page-tree.js";
@@ -109,4 +111,12 @@ describe("connections page tree", () => {
       catalogPageItems(providers).length,
     );
   });
+});
+
+it("keeps the lightweight panel index aligned with the full navigation tree", () => {
+  const index = connectionsPageIndex(null);
+  expect(index.map((entry) => entry.href)).toEqual(
+    connectionsPageSources(providers, []).map((entry) => entry.href),
+  );
+  expect(index.every((entry) => !("items" in entry))).toBe(true);
 });

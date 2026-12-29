@@ -5,7 +5,6 @@ import { captureNativeAuthorizationTransport } from "@opensesame/app-core/lib/na
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { registerNativeProviderCleanup } from "@opensesame/app-core/lib/native-connector-lifecycle.js";
 import { loadNativeConnectorRecord } from "@opensesame/app-core/lib/native-connector-store.js";
-import type { NativeConnectorView } from "@opensesame/app-core/lib/native-connector-view.js";
 import {
   MCP_KEY,
   type McpCredentialMode,
@@ -13,6 +12,7 @@ import {
   configuredMcpFixture,
 } from "@opensesame/app-core/lib/native-mcp-configured.test-support.js";
 import { nativeOAuthBrowserPort } from "@opensesame/app-core/lib/native-oauth-browser-port.js";
+import { deferred } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -75,17 +75,17 @@ it.each(["bearer", "header", "anonymous"] as const)(
       captureNativeAuthorizationTransport(f.owner.transport),
     ).toThrow("Reserve a fresh provider sign-in window first");
     expect(f.rows).toEqual([]);
-    const views: NativeConnectorView[] = [];
-    const failures: string[] = [];
+    const connection = deferred<{ status: string } | { error: string }>();
     const mounted = render(
       <NativeConnectorForm
         descriptor={f.descriptor}
         controller={f.controller}
         onFlash={(flash) => {
-          if (flash?.tone === "err") failures.push(flash.text);
+          if (flash?.tone === "err") connection.resolve({ error: flash.text });
         }}
         onChanged={(view) => {
-          if (view) views.push(view);
+          if (view?.status === "connected")
+            connection.resolve({ status: view.status });
         }}
       />,
     );
@@ -132,9 +132,7 @@ it.each(["bearer", "header", "anonymous"] as const)(
     fireEvent.click(
       screen.getByRole("button", { name: "Verify and connect Adobe" }),
     );
-    await expect
-      .poll(() => failures[0] ?? views.at(-1)?.status)
-      .toBe("connected");
+    expect(await connection.promise).toEqual({ status: "connected" });
     if (!f.controller.load())
       throw new Error("Missing genuinely verified connection");
     const view = await f.controller.verify();
@@ -166,20 +164,16 @@ it.each(["bearer", "header", "anonymous"] as const)(
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Discover MCP tools" }));
-    await expect
-      .poll(
-        () => screen.queryByLabelText("Tool arguments (JSON object)") !== null,
-      )
-      .toBe(true);
+    expect(
+      await screen.findByLabelText("Tool arguments (JSON object)"),
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Tool arguments (JSON object)"), {
       target: { value: '{"text":"mounted safe input"}' },
     });
     fireEvent.click(screen.getByRole("button", { name: /echo/ }));
-    await expect
-      .poll(
-        () => screen.queryByText("Credential MCP: mounted safe input") !== null,
-      )
-      .toBe(true);
+    expect(
+      await screen.findByText("Credential MCP: mounted safe input"),
+    ).toBeTruthy();
     expect(f.authorize).not.toHaveBeenCalled();
     expect(f.popup).not.toHaveBeenCalled();
     expect(f.browserFetch).not.toHaveBeenCalled();

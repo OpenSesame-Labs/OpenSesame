@@ -15,12 +15,12 @@
   <body>
     <main class="shell">
       <p class="brand">OpenSesame</p>
-      <h1>Local runner</h1>
+      <h1>Password resets</h1>
 
       <section aria-labelledby="vault-security-h">
         <h2 id="vault-security-h">Vault security</h2>
-        <p>Retired passwords are managed in your vault app. Your current key and second step stay there.</p>
-        <label class="field">Vault app base URL<input id="vault-app-url" type="url" autocomplete="url" placeholder="https://your-vault.example/" /></label>
+        <p>Manage old passwords in your vault. Your unlock details stay there.</p>
+        <label class="field">Vault address<input id="vault-app-url" type="url" autocomplete="url" placeholder="https://your-vault.example/" /></label>
         <div class="actions"><button id="vault-app-save" type="button">Save vault app</button><a id="vault-security-open" target="_blank" rel="noopener noreferrer" hidden>Manage retired passwords in vault app</a></div>
       </section>
       <section aria-labelledby="ready-h">
@@ -30,7 +30,7 @@
       </section>
 
       <section aria-labelledby="session-h">
-        <h2 id="session-h">Host session</h2>
+        <h2 id="session-h">Server connection</h2>
         <label class="field">
           Access token
           <input id="token" type="password" autocomplete="off" spellcheck="false" />
@@ -44,7 +44,7 @@
       <section aria-labelledby="recovery-h">
         <h2 id="recovery-h">Recovery key</h2>
         <label class="field">
-          Public key (JWK)
+          Public recovery key
           <textarea id="recovery-public" rows="3" spellcheck="false"></textarea>
         </label>
         <div class="actions">
@@ -52,7 +52,7 @@
           <button id="recovery-create" type="button" class="secondary">Create key</button>
         </div>
         <label class="field" id="recovery-private-field" hidden>
-          Private key (JWK) — shown once, keep it off this device
+          Private key — shown once. Save it off this device.
           <textarea id="recovery-private" rows="4" readonly spellcheck="false"></textarea>
         </label>
       </section>
@@ -64,13 +64,12 @@
           <label class="field">Username<input name="username" type="text" autocomplete="off" /></label>
           <label class="field">Current password<input name="password" type="password" autocomplete="off" /></label>
           <fieldset>
-            <legend>Login check (optional, proves a new password works)</legend>
+            <legend>Check the new password (optional)</legend>
             <label class="field">Login URL<input name="loginUrl" type="url" /></label>
             <details><summary>Detect standard forms on this site</summary>
-              <p>Use the login URL above and both URLs below to approve automatic field detection. Use permanent addresses only. Never paste a recovery link. The account page must show your username and a sign-out option.</p>
+              <p>Enter all three permanent addresses. Never paste a recovery link. The account page must show your username and a sign-out option.</p>
               <label class="field">Password change URL<input name="changeUrl" type="url" /></label>
               <label class="field">Signed-in account URL<input name="accountUrl" type="url" /></label>
-              <p>When the reset page is ready, you can save and allow OpenSesame to run on this site for 30 minutes.</p>
             </details>
             <details><summary>Advanced field selectors</summary>
             <label class="field">Username selector (optional)<input name="usernameSelector" type="text" /></label>
@@ -87,7 +86,7 @@
 
       <section aria-labelledby="provider-h">
         <h2 id="provider-h">Use a passkey or company sign-in</h2>
-        <p>Allow site access to check public settings. You can remove access in your browser’s extension settings. Your browser handles security keys and passkey prompts. This check does not start a reset.</p>
+        <p>Allow access to check sign-in options without starting a reset. You can revoke access in your browser’s extension settings.</p>
         <form id="provider">
           <label class="field">Site address<input type="url" name="site" placeholder="https://example.com" required /></label>
           <button type="submit">Find sign-in options</button>
@@ -95,25 +94,54 @@
         <p role="status" id="provider-result"></p>
       </section>
 
+      <section aria-labelledby="navigation-h">
+        <h2 id="navigation-h">Find the sign-in page</h2>
+        <p>Follow public links on one site without signing in. You handle sign-in and verification. Confirm new routes before this device remembers them.</p>
+        <form id="navigation">
+          <label class="field">Start page<input name="start" type="url" required /></label>
+          <label class="field">Sign-in page (optional)<input name="goal" type="url" /></label>
+          <button type="submit">Check route</button>
+          <button type="submit" name="teach">Correct route</button>
+          <button type="submit" name="forget">Forget routes</button>
+        </form>
+        <ol id="route-history"></ol>
+        <div id="route-review" aria-live="polite"></div>
+      </section>
+
+      <section aria-labelledby="live-h">
+        <h2 id="live-h">Guide me through site menus</h2>
+        <p>Use a site you already signed into in this browser. Choose each step here, then use the highlighted control on the site. The guide ends after three minutes or at a form or verification check.</p>
+        <form id="live">
+          <label class="field">Site start address<input name="address" type="url" required /></label>
+          <button type="submit">Start guide</button>
+        </form>
+        <div id="live-review" aria-live="polite"></div>
+      </section>
+
       <section aria-labelledby="drive-h">
-        <h2 id="drive-h">Drive a site</h2>
+        <h2 id="drive-h">Allow password resets</h2>
         <label class="field">
-          Origin
+          Site
           <select id="drive-origin" disabled></select>
         </label>
         <p id="model-info">OpenSesame checks password fields and buttons on this device. If a step is unclear, it stops.</p>
-        <p>If a private window asks for verification, finish it there within 45 seconds. If access remains uncertain, check Held candidates before starting another reset.</p>
+        <p>Finish private-window verification within 45 seconds. Check Pending passwords before trying again.</p>
         <div class="actions">
           <button id="drive-arm" type="button" disabled>Allow this site</button>
         </div>
         <ul id="armed" class="status"></ul>
+        <details id="email-recovery"><summary>Forgot your password?</summary>
+          <p>Check your inbox yourself. After opening the reset link, return here within two minutes to confirm the account.</p>
+          <label class="field">Forgot password page<input id="forgot-url" type="url" /></label>
+          <button id="request-reset" type="button">Request reset email</button>
+        </details>
       </section>
 
       <section aria-labelledby="held-h">
-        <h2 id="held-h">Held candidates</h2>
+        <h2 id="held-h">Pending passwords</h2>
         <ul id="held" class="status"></ul>
         <label class="field">
-          Recovery private key (JWK)
+          Private recovery key
           <textarea id="reveal-key" rows="3" spellcheck="false"></textarea>
         </label>
         <output id="revealed" class="hint"></output>

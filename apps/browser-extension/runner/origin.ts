@@ -36,7 +36,15 @@ export function withinOrigin(url: string, origin: string): boolean {
   return originOf(url) === origin;
 }
 
-/** The browser match pattern that grants exactly `origin`. */
+/** Firefox rejects ports in host patterns. The two HTTP loopback hosts
+ * already have manifest grants across ports. Keep the exact port in every
+ * URL, vault key, tab and injection check. */
 export function matchPattern(origin: string): string {
+  const url = new URL(origin);
+  if (
+    url.protocol === "http:" &&
+    ["127.0.0.1", "localhost"].includes(url.hostname)
+  )
+    return `http://${url.hostname}/*`;
   return `${origin}/*`;
 }

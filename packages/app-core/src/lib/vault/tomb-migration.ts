@@ -66,6 +66,7 @@ import {
 import { GUEST_DELETE_JOURNAL } from "../vfs-guest-deletion.js";
 import { enqueueTombWrite } from "../vfs-shared-write.js";
 import { vfsFlushWrites } from "../vfs-write-order.js";
+import { LOCAL_COPY_PATH } from "./offline-backup-file.js";
 import { PREFS_CONFIG_PATH, PREFS_SOURCE_CONFIG_PATH } from "./prefs-io.js";
 import { retireUnusedConnectionConfigs } from "./retired-config.js";
 
@@ -295,6 +296,7 @@ export async function wipeTombOnDestroy(tomb: string): Promise<void> {
   await Promise.all(
     [
       ...tombSessionKeys(tomb),
+      tombFileKey(tomb, LOCAL_COPY_PATH),
       tombFileKey(tomb, MIGRATION_MARKER_PATH),
       tombFileKey(tomb, SEAL_BOUND_MARKER_PATH),
     ].map((key) => vfsSeams.deleteRaw(key)),

@@ -110,7 +110,7 @@ describe("VaultsScreen — the front door", () => {
     ).toBeTruthy();
     expect(document.querySelectorAll(".vault-row")).toHaveLength(2);
     expect(
-      screen.getByRole("button", { name: /Seal a new vault/ }),
+      screen.getByRole("button", { name: /Create a new vault/ }),
     ).toBeTruthy();
   });
 
@@ -147,8 +147,8 @@ describe("VaultsScreen — the front door", () => {
 
   it("seals a new vault with its own key — nothing to share before unlock", async () => {
     const onPicked = renderScreen();
-    fireEvent.click(screen.getByRole("button", { name: /Seal a new vault/ }));
-    fireEvent.change(screen.getByLabelText("Seal a new vault"), {
+    fireEvent.click(screen.getByRole("button", { name: /Create a new vault/ }));
+    fireEvent.change(screen.getByLabelText("Create a new vault"), {
       target: { value: "Side" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
@@ -165,7 +165,8 @@ describe("VaultsScreen — the front door", () => {
     await waitFor(() =>
       expect(
         listNotices().some(
-          (n) => n.kind === "status" && n.body.includes("storage refused"),
+          (n) =>
+            n.kind === "status" && n.body.includes("Couldn’t switch vaults"),
         ),
       ).toBe(true),
     );
@@ -223,9 +224,9 @@ describe("VaultsScreen — where the keyboard lands", () => {
 
   it("moves to the name when sealing a new vault", () => {
     renderScreen();
-    fireEvent.click(screen.getByRole("button", { name: /Seal a new vault/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create a new vault/ }));
     expect(document.activeElement).toBe(
-      screen.getByLabelText("Seal a new vault"),
+      screen.getByLabelText("Create a new vault"),
     );
   });
 });

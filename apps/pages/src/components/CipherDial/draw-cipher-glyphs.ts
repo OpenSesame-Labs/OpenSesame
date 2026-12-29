@@ -27,6 +27,8 @@ function drawCipherSprites(
   const box = Math.ceil(q.fs * 1.3);
   const half = box / 2;
   ensureRingAtlas(q, ink, dpr);
+  if (!q.atlas) return;
+  const { sheet, offsets, cell } = q.atlas;
 
   for (let j = 0; j < q.N; j += 1) {
     if (j === under) continue;
@@ -39,8 +41,8 @@ function drawCipherSprites(
       continue;
     }
     if (glyphInQuiet(x, y, quiet)) continue;
-    const sprite = q.atlas?.get(q.cipher[j]);
-    if (!sprite) continue;
+    const left = offsets.get(q.cipher[j]);
+    if (left === undefined) continue;
     g.setTransform(
       -sa * dpr,
       ca * dpr,
@@ -49,7 +51,7 @@ function drawCipherSprites(
       (x - q.bx0) * dpr,
       (y - q.by0) * dpr,
     );
-    g.drawImage(sprite, -half, -half, box, box);
+    g.drawImage(sheet, left, 0, cell, cell, -half, -half, box, box);
   }
   g.setTransform(dpr, 0, 0, dpr, -q.bx0 * dpr, -q.by0 * dpr);
 }

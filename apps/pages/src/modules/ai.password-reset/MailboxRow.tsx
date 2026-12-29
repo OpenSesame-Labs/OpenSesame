@@ -1,5 +1,5 @@
-import type { ResetMailbox } from "@opensesame/app-core/lib/password-reset-mail.js";
 import type { MailboxDraft } from "@opensesame/app-core/lib/password-reset/mailbox-store.js";
+import type { ResetMailbox } from "@opensesame/app-core/lib/password-reset-mail.js";
 import { useState } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconEdit, IconTrash } from "../../components/Icons.js";
@@ -25,7 +25,7 @@ function ReadMark({
   return (
     <StatusMark
       tone="warn"
-      label="Its mail is not read: it needs a JMAP server over TLS and a password"
+      label="Can’t read mail. Check your secure JMAP address and password."
     />
   );
 }

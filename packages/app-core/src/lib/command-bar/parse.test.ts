@@ -229,7 +229,7 @@ describe("executeCommand copy_field", () => {
     expect(first).toEqual({
       ok: true,
       message:
-        "Copied the start of the password for GitHub: add your pepper, then copy the rest",
+        "Copied the start of the password for GitHub. Type your part, then copy the rest.",
     });
     const rest = await executeCommand(
       { action: "copy_field", field: "rest", query: "git" },
@@ -248,7 +248,7 @@ describe("executeCommand copy_field", () => {
     );
     expect(outcome).toEqual({
       ok: true,
-      message: "Copied password for GitHub: add your pepper after it",
+      message: "Copied password for GitHub. Type your part at the end.",
     });
     expect(copied).toEqual(["abcdefgh"]);
     const rest = await executeCommand(

@@ -1,8 +1,5 @@
 /** @vitest-environment jsdom */
-import type {
-  Connection,
-  Provider,
-} from "@opensesame/app-core/lib/connections.js";
+
 import { secretBackendDraft } from "@opensesame/app-core/lib/secret-backends/presets.js";
 import type {
   SecretBackend,
@@ -12,6 +9,10 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  backendConnection,
+  backendProvider,
+} from "../section-fixtures.test-support.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
 import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
@@ -20,51 +21,6 @@ declareConnectionsTutorial();
 
 let stored: SecretBackendDraft | null;
 const locks = new Set<() => void>();
-function makeConnection(overrides: Partial<Connection>): Connection {
-  return {
-    connectionId: "backend-one",
-    providerId: "local-vault",
-    connectionRef: "secret-backend://local-vault/one",
-    logicalName: "local-vault/one",
-    displayName: "Local vault",
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
-    organizationId: "",
-    projectId: null,
-    ownerKind: "person",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
-    createdAt: "",
-    updatedAt: "",
-    ...overrides,
-  };
-}
-function provider(id: string): Provider {
-  return {
-    id,
-    displayName: id,
-    category: "developer",
-    authKind: "configuration",
-    configured: false,
-    docsUrl: "https://example.com",
-    supportsRefresh: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
-  };
-}
 function backend(): SecretBackend {
   return {
     id: "fixture",
@@ -110,7 +66,7 @@ beforeEach(() => {
   vi.spyOn(dependencies, "saveSecretBackendConnection").mockImplementation(
     async (draft) => {
       stored = { ...draft, token: "", clientSecret: "" };
-      return makeConnection({
+      return backendConnection({
         connectionId: "backend-one",
         providerId: draft.providerId,
       });
@@ -135,7 +91,7 @@ function draw(id = "byo-secret-backend") {
   return render(
     <SecretBackendPanels
       key={id}
-      provider={provider(id)}
+      provider={backendProvider(id)}
       connection={null}
       online
       onFlash={vi.fn()}
@@ -385,7 +341,7 @@ it("does not retain another provider's unsaved settings after switching partners
   view.rerender(
     <SecretBackendPanels
       key="passwordstate"
-      provider={provider("passwordstate")}
+      provider={backendProvider("passwordstate")}
       connection={null}
       online
       onFlash={vi.fn()}

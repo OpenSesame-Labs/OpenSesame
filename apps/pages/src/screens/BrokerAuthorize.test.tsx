@@ -61,7 +61,7 @@ import {
   consentFor,
 } from "@opensesame/app-core/lib/site-broker.js";
 import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
-import { expectInTray, inTray } from "../components/tray.test-support.js";
+import { inTray } from "../components/tray.test-support.js";
 import { BrokerAuthorize } from "./BrokerAuthorize.js";
 
 const mockedDeliver = vi.mocked(siteBrokerSeams.deliverToRp);
@@ -116,11 +116,11 @@ describe("BrokerAuthorize", () => {
 
   it("rejects requests missing the required parameters", async () => {
     renderBroker("?client_id=origin:x");
-    await expectInTray(
-      "invalid_request — client_id, origin, and state are required.",
+    await waitFor(() =>
+      expect(inTray("Nothing was shared. Go back to the site")).toBe(true),
     );
     expect(listNotices().map((n) => n.title)).toContain("Invalid request");
-    expect(screen.getByText(/did not ask in a way that is safe/)).toBeTruthy();
+    expect(screen.getByText(/Nothing was shared/)).toBeTruthy();
   });
 
   it("rejects a client_id that does not match the origin", async () => {
@@ -131,15 +131,16 @@ describe("BrokerAuthorize", () => {
       state: STATE,
     });
     renderBroker(`?${params.toString()}`);
-    await expectInTray("origin_mismatch");
+    await waitFor(() => expect(inTray("Nothing was shared")).toBe(true));
+    expect(inTray("origin_mismatch")).toBe(false);
   });
 
   it("blocks origins denied by the domain policy and informs the site", async () => {
     addDomainRule("localhost:5173", "blacklist");
     renderBroker(validSearch());
-    await expectInTray("matches a blocked domain");
-    expect(listNotices().map((n) => n.title)).toContain("Domain not allowed");
-    expect(screen.getByText(/Your rules do not allow signing in/)).toBeTruthy();
+    await waitFor(() => expect(inTray("Your rules block sign-in")).toBe(true));
+    expect(listNotices().map((n) => n.title)).toContain("Site blocked");
+    expect(screen.getByText(/Your rules block sign-in/)).toBeTruthy();
     expect(mockedDeliver).toHaveBeenCalledTimes(1);
     const [message, targetOrigin] = mockedDeliver.mock.calls[0] ?? [];
     expect(message).toMatchObject({
@@ -212,8 +213,9 @@ describe("BrokerAuthorize", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
     );
-    expect(await screen.findByText("Could not reach the IdP.")).toBeTruthy();
-    expect(inTray("Could not reach the IdP.")).toBe(true);
+    expect(await screen.findByText(/Couldn’t open sign-in/)).toBeTruthy();
+    expect(inTray("Couldn’t open sign-in")).toBe(true);
+    expect(inTray("IdP")).toBe(false);
     expect(listNotices().map((n) => n.title)).toContain("Sign-in failed");
   });
 
