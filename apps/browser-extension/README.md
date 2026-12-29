@@ -183,3 +183,19 @@ The model has no authority to choose destinations, read mail, grant access,
 solve a challenge, decide verification succeeded or promote a password.
 Those operations remain under the existing workflow. Arbitrary site
 discovery and visual navigation are outside this model's capabilities.
+
+### Remembering a verified sign-in
+
+For standard forms, the local extension remembers up to twelve confirmed
+variants per exact origin. Each record contains three observation digests and
+field positions, plus the category of any human verification step. Digests
+include the approved URLs, policy version and model identity. The device seals
+the records. Removing a credential removes its history.
+
+A matching prefix can skip model calls. The live form, origin, permission and
+account checks still run. An unfamiliar observation goes to the local model.
+If verification fails, the extension discards matching history and holds the
+candidate for review. It never retries a submission to learn another variant.
+Use the held candidate recovery controls to reconcile access before trying
+again. Human verification stays on the website. The extension records no
+keystrokes or challenge responses and cannot edit signed Host recipes.
