@@ -5,6 +5,7 @@ import {
 } from "@opensesame/wallet-consent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStore } from "../ports.js";
+import { memoryStorage } from "../test-host.js";
 import {
   buildLocalPaymentApprovalDigest,
   enrollPaymentApprovalKey,
@@ -25,26 +26,6 @@ import {
   resetSpendingLedgerCache,
 } from "./spending-ledger.js";
 import { setWalletStorageTomb } from "./wallet-storage-scope.js";
-
-function ensureLocalStorage(): void {
-  const map = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    clear: () => {
-      map.clear();
-    },
-    get length() {
-      return map.size;
-    },
-    key: (index: number) => [...map.keys()][index] ?? null,
-  } satisfies Storage);
-}
 
 function windowedIntent(
   overrides: Parameters<typeof localPaymentApprovalIntent>[0] = {},
@@ -71,7 +52,7 @@ function signedProof(digest: string, keys = OWNER_KEYS) {
 
 describe("spending-leases", () => {
   beforeEach(() => {
-    ensureLocalStorage();
+    vi.stubGlobal("localStorage", memoryStorage());
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
     clearSpendingLeases();

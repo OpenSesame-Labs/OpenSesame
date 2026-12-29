@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 import type { BoundaryValue, JsonObject } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 import { deviceIdentitySeams } from "./device-identity.js";
+import type { UpstreamIdentity } from "./federation.js";
 import {
   FederationError,
   TRUSTED_UPSTREAMS,
@@ -24,7 +26,6 @@ import {
   saveSession,
   upstreamByIssuer,
 } from "./federation.js";
-import type { UpstreamIdentity } from "./federation.js";
 import { identitySeams } from "./identity.js";
 import {
   brokeredRealmUpstream,
@@ -86,32 +87,8 @@ function identity(overrides: Partial<UpstreamIdentity> = {}): UpstreamIdentity {
 
 import { localStore, sessionStore } from "../ports.js";
 import { localNetworkFetchSeams } from "./local-network-fetch.js";
-const originalNetworkEligibility = localNetworkFetchSeams.eligible;
 
-/** Node 24 shadows Storage with an unavailable experimental global. */
-function ensureWebStorage(): void {
-  const memory = (): Storage => {
-    const map = new Map<string, string>();
-    return {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value);
-      },
-      removeItem: (key: string) => {
-        map.delete(key);
-      },
-      clear: () => {
-        map.clear();
-      },
-      get length() {
-        return map.size;
-      },
-      key: (index: number) => [...map.keys()][index] ?? null,
-    };
-  };
-  vi.stubGlobal("localStorage", memory());
-  vi.stubGlobal("sessionStorage", memory());
-}
+const originalNetworkEligibility = localNetworkFetchSeams.eligible;
 
 /**
  * jsdom does not navigate: a real `location.assign` there only reports "not
@@ -133,7 +110,8 @@ function captureNavigation(): string[] {
 }
 
 beforeEach(() => {
-  ensureWebStorage();
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
   localNetworkFetchSeams.eligible = () => true;
   sessionStorage.clear();
   localStorage.clear();
@@ -1281,7 +1259,8 @@ describe("an operator's own identity provider", () => {
 describe("prompt=login for switching accounts", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    ensureWebStorage();
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("sessionStorage", memoryStorage());
     localStorage.clear();
     sessionStorage.clear();
   });

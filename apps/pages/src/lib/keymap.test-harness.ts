@@ -1,15 +1,9 @@
-/**
- * The doubles and key-press helpers the keymap coverage suite drives the
- * handler with.
- *
- * Split out of `keymap.coverage.test.ts` when that file crossed the
- * module-size budget (ADR 0093). A suite owns its own lifecycle hooks; this
- * owns only the listing doubles and how a keydown is synthesised. Test
- * support: never imported by the app.
- */
+/** Test-only keymap inputs, listing doubles and keyboard event helpers. */
 
 import { registerLegacyShellData } from "@opensesame/app-core/lib/contributions.test-support.js";
-import { onTestFinished, vi } from "vitest";
+import type { KeymapConfig } from "@opensesame/app-core/lib/keymap/config.js";
+import { saveKeymap } from "@opensesame/app-core/lib/keymap/store.js";
+import { expect, onTestFinished, vi } from "vitest";
 import {
   type ListingMotion,
   type VaultKeymapTarget,
@@ -102,6 +96,16 @@ export function targeted(
   if (target) Object.defineProperty(event, "target", { value: target });
   handler(event);
   return event;
+}
+
+export function keymap(partial: Partial<KeymapConfig>): void {
+  const saved = saveKeymap({
+    bindings: {},
+    macros: {},
+    singleKeys: true,
+    ...partial,
+  });
+  expect(saved.ok).toBe(true);
 }
 
 export function shortcuts() {

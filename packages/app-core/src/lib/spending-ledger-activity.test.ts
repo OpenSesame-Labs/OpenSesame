@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 import {
   ACTIVITY_LOG_PATH,
   activitySeams,
@@ -22,24 +23,6 @@ import {
   vfsFlush,
 } from "./vfs.js";
 
-function stubLocalStorage(): void {
-  const map = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    clear: () => map.clear(),
-    get length() {
-      return map.size;
-    },
-    key: (index: number) => [...map.keys()][index] ?? null,
-  } satisfies Storage);
-}
-
 async function walletEvents(): Promise<string[]> {
   await new Promise((resolve) => setTimeout(resolve, 20));
   const events = await listActivityEvents(PERSONAL_TOMB);
@@ -55,7 +38,7 @@ async function walletEvents(): Promise<string[]> {
  */
 describe("wallet budget activity", () => {
   beforeEach(async () => {
-    stubLocalStorage();
+    vi.stubGlobal("localStorage", memoryStorage());
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
     await vfsFlush();
