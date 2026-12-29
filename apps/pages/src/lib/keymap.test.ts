@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { JOIN_COMMAND_PATH } from "@opensesame/app-core/lib/command-bar/types.js";
 import {
   currentKeybindings,
   persistKeybindings,
@@ -16,13 +17,13 @@ import {
   rail as railTarget,
   registerShellJumps,
   resetKeymapDom,
+  targeted,
   vault as vaultTarget,
 } from "./keymap.test-harness.js";
 
 afterEach(resetKeymapDom);
 
-function listing(tree = vaultTarget()) {
-  onTestFinished(registerVaultKeymap(tree));
+function shortcuts() {
   const navigate = vi.fn();
   const handler = createKeymapHandler({ navigate, showHelp: vi.fn() });
   const key = (name: string, init?: KeyboardEventInit) =>
@@ -30,7 +31,12 @@ function listing(tree = vaultTarget()) {
   const type = (keys: string) => {
     for (const char of keys) key(char);
   };
-  return { tree, navigate, handler, key, type };
+  return { navigate, handler, key, type };
+}
+
+function listing(tree = vaultTarget()) {
+  onTestFinished(registerVaultKeymap(tree));
+  return { tree, ...shortcuts() };
 }
 
 function withRail(tree = vaultTarget()) {
@@ -127,10 +133,7 @@ describe("application keymap", () => {
   it("drives the rail when no vault tree is bound", () => {
     const rail = railTarget();
     onTestFinished(registerRailKeymap(rail));
-    const handler = createKeymapHandler({
-      navigate: vi.fn(),
-      showHelp: vi.fn(),
-    });
+    const { handler } = shortcuts();
     for (const key of ["ArrowDown", "ArrowUp", "j"]) press(handler, key);
     expect(rail.next).toHaveBeenCalledTimes(2);
     expect(rail.previous).toHaveBeenCalledOnce();
@@ -319,5 +322,43 @@ describe("chaos — listing keymap under overlapping input", () => {
     const { tree, key } = listing();
     expect(key("c", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(tree.page).not.toHaveBeenCalled();
+  });
+});
+
+describe("join keymap", () => {
+  it("g then j opens join", () => {
+    const { navigate, type } = shortcuts();
+    type("gj");
+    expect(navigate).toHaveBeenCalledWith(JOIN_COMMAND_PATH);
+  });
+});
+
+describe("claim route keymap", () => {
+  it("on /claim Ctrl-l and Cmd-l stay with the browser address bar", () => {
+    onTestFinished(() => history.replaceState(null, "", "/"));
+    document.body.innerHTML = '<input id="command-bar-input" />';
+    const field = document.createElement("input");
+    document.body.append(field);
+    const { handler } = shortcuts();
+    for (const [path, target, modifiers] of [
+      ["/claim", field, { ctrlKey: true }],
+      ["/claim", field, { metaKey: true }],
+      ["/claim", document.body, { ctrlKey: true }],
+      ["/OpenSesame/claim", field, { ctrlKey: true }],
+    ] as const) {
+      history.replaceState(null, "", path);
+      expect(targeted(handler, "l", target, modifiers).defaultPrevented).toBe(
+        false,
+      );
+      expect(document.activeElement?.id).not.toBe("command-bar-input");
+    }
+    history.replaceState(null, "", "/claim");
+    expect(press(handler, ":").defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe("command-bar-input");
+    history.replaceState(null, "", "/vault");
+    expect(
+      targeted(handler, "l", field, { ctrlKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(document.activeElement?.id).toBe("command-bar-input");
   });
 });
