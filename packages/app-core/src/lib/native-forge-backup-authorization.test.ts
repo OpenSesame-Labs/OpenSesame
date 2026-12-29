@@ -1,15 +1,27 @@
+import { createItem } from "@opensesame/vault-core";
 import { expect, it, onTestFinished, vi } from "vitest";
+import {
+  DEVICE_CONNECTOR_KEYS,
+  readDeviceRows,
+} from "./device-connector-records.js";
+import { kvFileName, kvFlush, kvForgetFiles, kvHydrate } from "./kv.js";
 import { configureNativeApiConnector as configureGitlab } from "./native-api-connectors.js";
-import { configureNativeBrowserOAuthConnector as configureCodeberg } from "./native-browser-oauth-connectors.js";
+import {
+  configureNativeBrowserOAuthConnector as configureCodeberg,
+  verifyNativeBrowserOAuthConnector,
+} from "./native-browser-oauth-connectors.js";
 import { openNativeCodebergBackup as codeberg } from "./native-codeberg-backup.js";
 import {
+  codebergBackupToken,
   nativeCodebergBackupFixture,
   codebergBackupTarget as repo,
 } from "./native-codeberg-backup.test-support.js";
+import { nativeCodebergBackupTarget as parseCodeberg } from "./native-codeberg-backup-target.js";
 import { readNativeConnector as read } from "./native-connector-store.js";
 import { bindNativeProviderTransport as bind } from "./native-connector-transport.js";
 import { openNativeGitlabBackup as gitlab } from "./native-gitlab-backup.js";
 import {
+  gitlabBackupToken,
   nativeGitlabBackupFixture,
   gitlabBackupTarget as project,
 } from "./native-gitlab-backup.test-support.js";
@@ -84,6 +96,78 @@ function both(
   it(gitlabName, async () => run(await setup("GitLab")));
 }
 both(
+  "cold-reopens an actual PKCE grant with its exact saved target and independently retained credential custody",
+  "cold-reopens the exact target and original sealed key without exposing it in public records or durable local storage",
+  async ({ local, lab, id, state, open }) => {
+    const token = lab ? gitlabBackupToken : codebergBackupToken;
+    const pin = "83619472";
+    if (lab) {
+      await vault.enrollPin(pin);
+      await vault.removePassword();
+    }
+    const saved = read(id);
+    expect(saved?.status).toBe("connected");
+    if (lab) await vault.flushPendingWrites();
+    else
+      expect(saved?.configuration.parameters).toEqual({
+        backup_owner: "owned-user",
+        backup_repo: "sealed-vault",
+        backup_branch: "backup/encrypted",
+      });
+    await kvFlush();
+    if (lab) vault.lock();
+    kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
+    if (lab) await vault.unlockWithPin(pin);
+    await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+    expect(read(id)?.configuration).toEqual(saved?.configuration);
+    expect(JSON.stringify(readDeviceRows())).not.toContain(token);
+    expect([...local.files.values()].join()).not.toContain(token);
+    await vault.saveItem(createItem("note", "Cold backup source"));
+    expect(await backup(await open(), "Cold backup")).toHaveProperty("id");
+    if ("exchanges" in state) {
+      expect(state.exchanges).toBe(1);
+      expect(state.refreshes).toBe(0);
+    }
+  },
+);
+both(
+  "keeps an already verified account revision stable under the actual rendered-view caller fence",
+  "keeps an existing verified revision stable under a rendered-view caller fence",
+  async ({ options, id, open }) => {
+    const saved = read(id);
+    if (!saved) throw Error("Missing saved connection");
+    const assertCurrent = () => expect(read(id)?.revision).toBe(saved.revision);
+    const handle = await open({ ...options, assertCurrent });
+    expect(await backup(handle, "Rendered backup")).toHaveProperty("id");
+    assertCurrent();
+  },
+);
+both(
+  "does not substitute a passed target for the configured target or perform protected HTTP for mismatches",
+  "does not substitute an unconfigured project or branch before any protected request",
+  async ({ lab, options, id, offline }) => {
+    await offline(() =>
+      lab
+        ? gitlab(id, { ...project, project: "foreign/project" }, options)
+        : codeberg(id, { ...repo, repo: "foreign" }, options),
+    );
+  },
+);
+both(
+  "ends old handles on a target-only edit even when the OAuth account fingerprint remains unchanged",
+  "invalidates the original handle after a same-key configuration edit",
+  async ({ id, lab, saved, open, offline, edit }) => {
+    const handle = await open();
+    const before = lab ? saved : read(id);
+    const { configuration } = await edit("other", "Edited destination owner");
+    expect(configuration.fingerprint).toBe(before?.configuration.fingerprint);
+    expect(handle.session.signal?.aborted).toBe(true);
+    await offline(() => get(handle));
+    if (!lab)
+      expect(parseCodeberg(configuration.parameters)?.repo).toBe("other");
+  },
+);
+both(
   "refuses a different actual account before obtaining repository authority",
   "rejects a different actual account before acquiring repository authority",
   async ({ lab, open, state }) => {
@@ -93,6 +177,18 @@ both(
     expect(state.requests.slice(start).map((r) => r.url)).toEqual([
       lab ? "/api/v4/user" : "/api/v1/user",
     ]);
+  },
+);
+both(
+  "physically drains the initial account probe when its exact target changes",
+  "cancels the initial account probe on saved-configuration replacement",
+  async ({ state, open, drain, edit }) => {
+    state.hold = "GET";
+    if ("holdPath" in state) state.holdPath = "/api/v4/user";
+    await drain(open(), () => {
+      if ("holdPath" in state) state.hold = "";
+      return edit("changed-during-probe", "Replaced during account proof");
+    });
   },
 );
 both(
@@ -162,3 +258,14 @@ for (const method of ["POST", "PUT"]) {
     },
   );
 }
+it("refuses an absent branch while opening instead of returning a usable backup handle", async () => {
+  const { draft, transport, id, options } = await setup("Codeberg");
+  if (!("method" in draft)) throw Error("Expected OAuth");
+  const parameters = { ...draft.parameters, backup_branch: "missing" };
+  const update = { connectionId: id, revision: read(id)?.revision };
+  await configureCodeberg({ ...draft, ...update, parameters }, transport);
+  await verifyNativeBrowserOAuthConnector(id, transport);
+  await expect(
+    codeberg(id, { ...repo, branch: "missing" }, options),
+  ).rejects.toMatchObject({ code: "not-found" });
+});

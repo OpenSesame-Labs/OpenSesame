@@ -1,15 +1,11 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("backup.git-remote runtime", () => {
   afterEach(() => {
@@ -23,14 +19,13 @@ describe("backup.git-remote runtime", () => {
     vi.spyOn(backupEgressGate, "allowed").mockReturnValue(allowed);
   }
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "backup.git-remote",
+    () => import("./runtime.js"),
+  );
 
   it("registers only the observer job (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "backup.git-remote",
       kinds: ["background-job"],
       count: 1,
@@ -39,7 +34,7 @@ describe("backup.git-remote runtime", () => {
 
   it("adds no settings category: Capabilities draws the Backups tiles", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("settings-category")).toEqual([]);
     expect(t.hydrated).toEqual([]);
     expect(t.egressCalls).toEqual([]);
@@ -54,7 +49,7 @@ describe("backup.git-remote runtime", () => {
     const interval = vi.spyOn(globalThis, "setInterval");
     const clear = vi.spyOn(globalThis, "clearInterval");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
 
     // Registering the job does not start it: the core decides when.
     const [job] = t.entries("background-job");
@@ -79,7 +74,7 @@ describe("backup.git-remote runtime", () => {
   it("starts nothing when the job signal is already aborted", async () => {
     const interval = vi.spyOn(globalThis, "setInterval");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [job] = t.entries("background-job");
     const stale = new AbortController();
     stale.abort("superseded");
@@ -94,7 +89,7 @@ describe("backup.git-remote runtime", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [job] = t.entries("background-job");
     job?.start(new AbortController().signal);
     expect(interval).not.toHaveBeenCalled();

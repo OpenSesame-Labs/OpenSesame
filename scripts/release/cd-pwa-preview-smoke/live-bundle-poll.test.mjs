@@ -17,8 +17,8 @@ import {
 import { cdnPollBudget } from "./retry-budget.mjs";
 
 for (const stale of [false, true]) {
-  test(`shell assets use bounded concurrency and ${stale ? "reject stale bytes" : "all match"}`, async () => {
-    const { root, dist } = stageManyShellAssets(12);
+  test(`shell assets use bounded concurrency and ${stale ? "reject stale bytes" : "all match"}`, async (t) => {
+    const { run, match } = stage(t, 12);
     let active = 0;
     let maximum = 0;
     const calls = [];
@@ -28,29 +28,20 @@ for (const stale of [false, true]) {
       maximum = Math.max(maximum, ++active);
       await new Promise((resolve) => setTimeout(resolve, 10));
       active--;
-      return new Response(
-        stale && rel === "assets/2.js"
-          ? "stale"
-          : readFileSync(join(dist, rel)),
-      );
+      return stale && rel === "assets/2.js"
+        ? new Response("stale")
+        : match(rel);
     };
-    try {
-      const run = () =>
-        pollLiveShellAssets(envFor(dist, { PWA_SMOKE_CDN_DEADLINE_MS: "0" }), {
-          fetch,
-        });
-      if (stale) {
-        await assert.rejects(run, /assets\/2\.js/);
-        assert.equal(calls.length, 8);
-      } else {
-        assert.equal((await run()).length, 12);
-        assert.equal(new Set(calls).size, 12);
-      }
-      assert.equal(maximum, 8);
-      assert.equal(active, 0);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
+    const result = run(fetch, budget());
+    if (stale) {
+      await assert.rejects(result, /assets\/2\.js/);
+      assert.equal(calls.length, 8);
+    } else {
+      assert.equal((await result).length, 12);
+      assert.equal(new Set(calls).size, 12);
     }
+    assert.equal(maximum, 8);
+    assert.equal(active, 0);
   });
 }
 
@@ -162,73 +153,96 @@ test("pollLiveShellAssets does not retry a missing staged file", async (t) => {
   );
   assert.equal(fetch.mock.callCount(), 0);
 });
-test("pollLiveShellAssets names the asset path when a body read stalls", async () => {
-  const { root, dist } = stageDist();
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="/OpenSesame/assets/main.js"></script>',
-    );
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, {
-            PWA_SMOKE_CDN_DEADLINE_MS: "0",
-            PWA_SMOKE_CDN_POLL_MS: "10",
-          }),
-          {
-            fetch: async () =>
-              new Response(
-                new ReadableStream({
-                  pull() {},
-                }),
-                { status: 200 },
-              ),
-            readTimeoutMs: 25,
-          },
-        ),
-      /live shell asset mismatch: assets\/main\.js \(body read timed out\)/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+test("pollLiveShellAssets names the asset path when a body read stalls", async (t) => {
+  const { index, run } = stage(t);
+  index(`/OpenSesame/${main}`);
+  const fetch = async () => new Response(new ReadableStream({ pull() {} }));
+  await assert.rejects(
+    run(fetch, budget(), { readTimeoutMs: 25 }),
+    /live shell asset mismatch: assets\/main\.js \(body read timed out\)/,
+  );
 });
-
-test("pollLiveShellAssets rejects an oversized live body by its path", async () => {
-  const { root, dist } = stageDist();
+test("pollLiveShellAssets rejects an oversized live body by its path", async (t) => {
+  const { index, run } = stage(t);
+  index(`/OpenSesame/${main}`);
   const chunk = new Uint8Array(1024 * 1024);
-  try {
-    writeFileSync(
-      join(dist, "index.html"),
-      '<script type="module" src="/OpenSesame/assets/main.js"></script>',
-    );
-    await assert.rejects(
-      () =>
-        pollLiveShellAssets(
-          envFor(dist, {
-            PWA_SMOKE_CDN_DEADLINE_MS: "0",
-            PWA_SMOKE_CDN_POLL_MS: "10",
-          }),
-          {
-            fetch: async () => {
-              let sent = 0;
-              const body = new ReadableStream({
-                pull(controller) {
-                  if (sent > 16 * 1024 * 1024) {
-                    controller.close();
-                    return;
-                  }
-                  controller.enqueue(chunk);
-                  sent += chunk.byteLength;
-                },
-              });
-              return new Response(body, { status: 200 });
-            },
-          },
-        ),
-      /live shell asset mismatch: assets\/main\.js \(body exceeds 16777216 bytes\)/,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const fetch = async () =>
+    new Response(ReadableStream.from(Array(17).fill(chunk)));
+  await assert.rejects(
+    run(fetch, budget()),
+    /live shell asset mismatch: assets\/main\.js \(body exceeds 16777216 bytes\)/,
+  );
+});
+function scripts(t, files) {
+  const fixture = stage(t);
+  const tags = Object.entries(files).map(([name, body]) => {
+    fixture.write(`assets/${name}`, body);
+    return `<script src="/OpenSesame/assets/${name}"></script>`;
+  });
+  fixture.write("index.html", tags.join(""));
+  return fixture;
+}
+test("pollLiveShellAssets does not refetch assets that already matched", async (t) => {
+  const { run, match } = scripts(t, {
+    "app.css": "a",
+    "preload.js": "b",
+    "main.js": "c",
+  });
+  const counts = new Map();
+  const fetch = async (url) => {
+    const key = hrefOf(url).split("/").pop();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return key === "main.js" ? new Response("stale") : match(`assets/${key}`);
+  };
+  await assert.rejects(
+    run(fetch, budget(10, 5), manualClock()),
+    /assets\/main\.js/,
+  );
+  assert.equal(counts.get("app.css"), 1);
+  assert.equal(counts.get("preload.js"), 1);
+  assert.equal(counts.get("main.js"), 3);
+});
+test("pollLiveShellAssets honours shared CDN deadline between assets", async (t) => {
+  const { run, match } = scripts(t, { "slow-a.js": "a", "slow-b.js": "b" });
+  const clock = manualClock();
+  let attempts = 0;
+  const fetch = async (url) => {
+    if (hrefOf(url).endsWith("slow-a.js")) {
+      await clock.sleep(11);
+      return match("assets/slow-a.js");
+    }
+    if (hrefOf(url).endsWith("slow-b.js")) attempts++;
+    return new Response("stale");
+  };
+  const env = { ...budget(10, 5), PWA_SMOKE_CDN_STARTED_MS: "0" };
+  await assert.rejects(run(fetch, env, clock), /CDN poll deadline expired/);
+  assert.ok(attempts <= 1);
+  assert.ok(clock.now() >= 11);
+});
+test("pollLiveShellAssets rejects a poll window that loses integer precision", async (t) => {
+  const { run } = stage(t);
+  const fetch = async () => new Response("no");
+  await assert.rejects(
+    run(fetch, budget(Number.MAX_SAFE_INTEGER)),
+    /MAX_SAFE_INTEGER/,
+  );
+});
+test("pollLiveShellAssets rejects oversize Content-Length without consuming body bytes", async (t) => {
+  const { run, write } = stage(t);
+  write("index.html", '<script src="/OpenSesame/assets/main.js"></script>');
+  let pulls = 0;
+
+  // A Response wrapper would pump the body itself and hide reader acquisition.
+  const body = new ReadableStream({
+    pull(controller) {
+      pulls++;
+      controller.enqueue(new Uint8Array(64 * 1024));
+    },
+  });
+  const acquire = t.mock.method(body, "getReader");
+  const headers = new Headers({ "content-length": String(20 * 1024 * 1024) });
+  const fetch = async () => ({ ok: true, status: 200, headers, body });
+  await assert.rejects(run(fetch, budget()), /body exceeds 16777216 bytes/);
+  assert.equal(acquire.mock.callCount(), 0);
+  assert.ok(pulls <= 1, `stream was consumed: ${pulls} pulls`);
 });
