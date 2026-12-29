@@ -13,7 +13,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { currentVaultTarget } from "../lib/keymap-targets.js";
 import { NARROW_QUERY } from "../lib/use-narrow.js";
-import { FakeMediaQueryList } from "../lib/use-narrow.test-fake.js";
+import { stubMatchMedia } from "../lib/use-narrow.test-support.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { RecordWorkspace } from "./RecordWorkspace.js";
 import { countOf } from "./record-workspace-contract.js";
@@ -22,11 +22,7 @@ let narrow = false;
 
 beforeEach(() => {
   narrow = false;
-  vi.stubGlobal(
-    "matchMedia",
-    (query: string) =>
-      new FakeMediaQueryList(query, narrow && query === NARROW_QUERY),
-  );
+  stubMatchMedia((query) => narrow && query === NARROW_QUERY);
   const rect = new DOMRect();
   const rects: DOMRectList = {
     0: rect,

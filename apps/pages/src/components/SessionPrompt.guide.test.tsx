@@ -25,7 +25,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { FakeMediaQueryList } from "../lib/use-narrow.test-fake.js";
+import { stubMatchMedia } from "../lib/use-narrow.test-support.js";
 import {
   SupportProvider,
   loadBrowserEngine,
@@ -83,11 +83,7 @@ describe("Next-only session tutorials", () => {
     async (id, target) => {
       const user = userEvent.setup();
       provideGuideDeviceForm(() => ({ narrow: true, keys: false }));
-      vi.stubGlobal(
-        "matchMedia",
-        (query: string) =>
-          new FakeMediaQueryList(query, query === "(max-width: 900px)"),
-      );
+      stubMatchMedia((query) => query === "(max-width: 900px)");
       vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
         ...vaultStore.getSnapshot(),
         status: "unlocked",

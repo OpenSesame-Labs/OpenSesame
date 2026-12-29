@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadTheme, setTheme } from "../lib/theme.js";
-import { matchMediaFor } from "../lib/use-narrow.test-fake.js";
+import { stubPointer } from "../lib/use-narrow.test-support.js";
 import { SupportProvider } from "../tutorial/session.js";
 import { touchTips } from "./EmptyTip.js";
 import { MoreMenu } from "./MoreMenu.js";
@@ -12,10 +12,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-function pointer(coarse: boolean) {
-  vi.stubGlobal("matchMedia", matchMediaFor(coarse));
-}
 
 function menuRows(): string[] {
   render(
@@ -34,7 +30,7 @@ function menuRows(): string[] {
 
 describe("the ⋯ menu's rows", () => {
   it("lists Gestures under a finger, and Help is the other row", () => {
-    pointer(true);
+    stubPointer(true);
     const rows = menuRows();
     expect(rows).toContain("Gestures");
     expect(rows).toContain("Help");
@@ -44,7 +40,7 @@ describe("the ⋯ menu's rows", () => {
   it("is the row the keymap tip's touch twin sends a finger to", () => {
     // The twin must name a row the menu really draws, and not the Help row,
     // which opens Support rather than the list of gestures.
-    pointer(true);
+    stubPointer(true);
     const rows = menuRows();
     const named = rows.filter((name) => touchTips.keymap.startsWith(name));
     expect(named).toEqual(["Gestures"]);
@@ -54,7 +50,7 @@ describe("the ⋯ menu's rows", () => {
 
 describe("the More key as a tutorial target", () => {
   it("is where the connections' state is read, before and after it opens", () => {
-    pointer(true);
+    stubPointer(true);
     render(
       <MemoryRouter>
         <SupportProvider>
@@ -77,7 +73,7 @@ describe("the More key as a tutorial target", () => {
 
 describe("appearance in the mobile menu", () => {
   it("selects Day, Night and System without closing the context menu", () => {
-    pointer(true);
+    stubPointer(true);
     menuRows();
     for (const [name, theme] of [
       ["Day", "light"],

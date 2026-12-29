@@ -11,7 +11,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { identityHookSeams } from "../bindings/identity.js";
 import { gestureLimits } from "../lib/gestures.js";
-import { matchMediaFor } from "../lib/use-narrow.test-fake.js";
+import { stubPointer } from "../lib/use-narrow.test-support.js";
 
 const orgs = vi.hoisted(() => ({
   listOrgMemberships: vi.fn(),
@@ -95,7 +95,7 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   }
 
   it("opens User Settings by tapping the phone's account menu, without a context menu", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(true));
+    stubPointer(true);
     function Where() {
       return <output aria-label="where">{useLocation().pathname}</output>;
     }
@@ -192,7 +192,7 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("answers a touch long-press's own contextmenu with the profiles, not the session menu", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(true));
+    stubPointer(true);
     const session = vi.fn();
     render(
       <MemoryRouter>
@@ -208,7 +208,7 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("opens User Settings from a mouse right-click without bubbling to the session menu", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(false));
+    stubPointer(false);
     const session = vi.fn();
     render(
       <MemoryRouter>
@@ -256,7 +256,7 @@ describe("AccountSwitcher — where the name is drawn beside its glyph, nothing 
   });
 
   it("opens User Settings from a touch contextmenu when the name is visible", () => {
-    vi.stubGlobal("matchMedia", matchMediaFor(true));
+    stubPointer(true);
     const session = vi.fn();
     render(
       <MemoryRouter>

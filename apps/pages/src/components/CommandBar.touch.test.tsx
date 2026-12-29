@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { matchMediaFor } from "../lib/use-narrow.test-fake.js";
+import { stubPointer } from "../lib/use-narrow.test-support.js";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import { CommandBar, commandPlaceholder } from "./CommandBar.js";
 
@@ -20,10 +20,6 @@ afterAll(() => {
   Object.assign(vaultHooksSeams, original);
 });
 
-function pointer(coarse: boolean) {
-  vi.stubGlobal("matchMedia", matchMediaFor(coarse));
-}
-
 function placeholder(): string | null {
   render(
     <MemoryRouter initialEntries={["/vault"]}>
@@ -37,14 +33,14 @@ function placeholder(): string | null {
 
 describe("the command bar's hint", () => {
   it("keeps the whole desktop line with a mouse", () => {
-    pointer(false);
+    stubPointer(false);
     expect(placeholder()).toBe(
       "Type a command or /help for keyboard and voice",
     );
   });
 
   it("says a short line a phone's field can show whole", () => {
-    pointer(true);
+    stubPointer(true);
     const hint = placeholder();
     expect(hint).toBe("Command · /help");
     // The 320px field is ~18 mono characters wide; the desktop line is cut.
