@@ -84,12 +84,6 @@ pub(super) fn eligible(entry: &Entry, origin: &WebOrigin, field: Option<Field>) 
         return false;
     }
     let login = is_login(&meta);
-    let available_password = |m: &Value| {
-        m["type"] == "password"
-            && (!m["sealed"].is_null()
-                || m["generator"]["id"] == "sphinx"
-                || m["secret"].as_str().is_some_and(|s| !s.is_empty()))
-    };
     let credential =
         |kind: &str| meta["kind"] == "credential" && meta["values"]["method"]["type"] == kind;
     match field {
@@ -100,12 +94,22 @@ pub(super) fn eligible(entry: &Entry, origin: &WebOrigin, field: Option<Field>) 
                     .is_some_and(|user| !user.trim().is_empty())
         }
         Field::Password => {
-            (login || credential("password"))
-                && (!entry.secret.is_empty()
-                    || available_password(&meta["values"]["method"])
-                    || meta["values"]["methods"]
-                        .as_array()
-                        .is_some_and(|list| list.iter().any(available_password)))
+            if !login && !credential("password") {
+                return false;
+            }
+            // Mirror the facade's first-password selection without deriving a
+            // password while listing suggestions.
+            let values = &meta["values"];
+            let method = std::iter::once(&values["method"])
+                .chain(values["methods"].as_array().into_iter().flatten())
+                .find(|method| method["type"] == "password");
+            let Some(method) = method else {
+                return !entry.secret.is_empty();
+            };
+            !method["sealed"].is_null()
+                || method["generator"]["id"] == "sphinx"
+                || method["secret"].as_str().is_some_and(|s| !s.is_empty())
+                || (method["generator"]["id"] != "derived" && !entry.secret.is_empty())
         }
         Field::OneTimeCode => {
             (login || credential("authenticator")) && authenticator(entry, &meta).is_some()

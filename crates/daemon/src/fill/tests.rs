@@ -276,6 +276,13 @@ async fn unscoped_entries_are_suggested_only_for_compatible_fields() {
     let source = MemorySource {
         entries: vec![
             (
+                "Empty first".into(),
+                entry(
+                    "",
+                    r#"{"kind":"account","values":{"methods":[{"type":"password","secret":""},{"type":"password","secret":"later"}]}}"#,
+                ),
+            ),
+            (
                 "Old".into(),
                 entry(SECRET, r#"{"kind":"login","username":"alice"}"#),
             ),
