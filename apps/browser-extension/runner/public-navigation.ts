@@ -10,6 +10,7 @@ import type { SealedKv } from "./store";
 type Choice = { label: string; url: string };
 export type Source = "Saved" | "Local model" | "Your choice";
 type Ask = (page: string, links: Choice[]) => Promise<number>;
+type Chosen = { index: number; source: Source };
 
 export function publicPage(value: string, origin: string) {
   try {
@@ -33,6 +34,49 @@ export function publicPage(value: string, origin: string) {
   }
 }
 
+// Only recognize the boundary. Never read a field value or operate a form.
+function signInForm(doc: DocumentFragment, page: string) {
+  const passwords = doc.querySelectorAll('input[type="password" i]');
+  const form = passwords[0]?.closest('form[method="post" i]');
+  return (
+    passwords.length === 1 &&
+    form !== null &&
+    form !== undefined &&
+    !form.querySelector('[autocomplete~="new-password"], [formaction]') &&
+    form.querySelector(
+      'input[type="email"],input[type="text"],input[autocomplete~="username"]',
+    ) !== null &&
+    publicPage(
+      new URL(form.getAttribute("action") || page, page).href,
+      new URL(page).origin,
+    )
+  );
+}
+
+function publicLink(a: HTMLAnchorElement, page: string): Choice | null {
+  if (
+    a.closest(
+      "[hidden],[inert],[aria-hidden=true],[style], [download],[onclick],[target]",
+    )
+  )
+    return null;
+  const label = a.textContent?.trim().replace(/\s+/g, " ");
+  if (
+    !label ||
+    label.length > 80 ||
+    /[\u202a-\u202e\u2066-\u2069]/u.test(label)
+  )
+    return null;
+  try {
+    const url = new URL(a.getAttribute("href") ?? "", page).href;
+    return url !== page && publicPage(url, new URL(page).origin)
+      ? { url, label }
+      : null;
+  } catch {
+    return null; // malformed links are unavailable
+  }
+}
+
 // Detached template contents stay inert. Never attach provider markup to the
 // options document. No script execution, cookies, form data or redirects.
 export function readPublicLinks(
@@ -52,23 +96,8 @@ export function readPublicLinks(
     )
   )
     throw Error("handoff");
-  // Only recognize the boundary. Never read a field value or operate a form.
   if (terminal) {
-    const passwords = doc.querySelectorAll('input[type="password" i]');
-    const form = passwords[0]?.closest('form[method="post" i]');
-    if (
-      passwords.length === 1 &&
-      form &&
-      !form.querySelector('[autocomplete~="new-password"], [formaction]') &&
-      form.querySelector(
-        'input[type="email"],input[type="text"],input[autocomplete~="username"]',
-      ) &&
-      publicPage(
-        new URL(form.getAttribute("action") || page, page).href,
-        new URL(page).origin,
-      )
-    )
-      return [];
+    if (signInForm(doc, page)) return [];
     if (terminal === true) throw Error("handoff");
   }
   if (
@@ -77,29 +106,9 @@ export function readPublicLinks(
     )
   )
     throw Error("handoff");
-  const links: Choice[] = [];
-  for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-    if (
-      a.closest(
-        "[hidden],[inert],[aria-hidden=true],[style], [download],[onclick],[target]",
-      )
-    )
-      continue;
-    const label = a.textContent?.trim().replace(/\s+/g, " ");
-    if (
-      !label ||
-      label.length > 80 ||
-      /[\u202a-\u202e\u2066-\u2069]/u.test(label)
-    )
-      continue;
-    try {
-      const url = new URL(a.getAttribute("href") ?? "", page).href;
-      if (url !== page && publicPage(url, new URL(page).origin))
-        links.push({ url, label });
-    } catch {
-      /* malformed links are unavailable */
-    }
-  }
+  const links = [...doc.querySelectorAll<HTMLAnchorElement>("a[href]")].flatMap(
+    (a) => publicLink(a, page) ?? [],
+  );
   if (!links.length || links.length > 32) throw Error("handoff");
   return links;
 }
@@ -147,6 +156,43 @@ function localChoice(links: Choice[]) {
   return candidates[0];
 }
 
+async function savedRoutes(kv: SealedKv, key: string) {
+  const raw = await kv.getJson(key);
+  const saved = new Map<string, number>();
+  if (Array.isArray(raw))
+    for (const row of raw.slice(0, 64)) {
+      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
+      saved.set(row.slice(0, 64), Number(row.slice(65)));
+    }
+  return saved;
+}
+
+// A saved choice first, then the local model, then the person.
+async function chooseLink(
+  page: string,
+  links: Choice[],
+  known: number | undefined,
+  teach: boolean,
+  ask: Ask,
+): Promise<Chosen> {
+  if (!teach) {
+    if (known !== undefined && links[known])
+      return { index: known, source: "Saved" };
+    const index = localChoice(links);
+    if (index !== undefined) return { index, source: "Local model" };
+  }
+  return { index: await ask(page, links), source: "Your choice" };
+}
+
+function inScope(start: string, goal: string) {
+  const origin = new URL(start).origin;
+  return (
+    publicPage(start, origin) &&
+    (!goal || publicPage(goal, origin)) &&
+    start !== goal
+  );
+}
+
 export async function navigatePublic(
   kv: SealedKv,
   start: string,
@@ -156,21 +202,9 @@ export async function navigatePublic(
   signal: AbortSignal,
   report: (source: Source, url: string) => void,
 ) {
-  const origin = new URL(start).origin;
-  if (
-    !publicPage(start, origin) ||
-    (goal && !publicPage(goal, origin)) ||
-    start === goal
-  )
-    throw Error("scope");
+  if (!inScope(start, goal)) throw Error("scope");
   const key = await routeKey(start, goal);
-  const raw = await kv.getJson(key);
-  const saved = new Map<string, number>();
-  if (Array.isArray(raw))
-    for (const row of raw.slice(0, 64)) {
-      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
-      saved.set(row.slice(0, 64), Number(row.slice(65)));
-    }
+  const saved = await savedRoutes(kv, key);
   const visited = new Set<string>();
   const updates = new Map<string, number>();
   let current = start;
@@ -189,17 +223,13 @@ export async function navigatePublic(
     }
     if (visited.size > 6) throw Error("depth");
     const fingerprint = await sha256Hex(JSON.stringify([current, links]));
-    const known = saved.get(fingerprint);
-    let index = teach ? undefined : known;
-    let source: Source = "Saved";
-    if (!teach && (index === undefined || !links[index])) {
-      index = localChoice(links);
-      source = "Local model";
-    }
-    if (index === undefined) {
-      index = await ask(current, links);
-      source = "Your choice";
-    }
+    const { index, source } = await chooseLink(
+      current,
+      links,
+      saved.get(fingerprint),
+      teach,
+      ask,
+    );
     signal.throwIfAborted();
     const next = links[index];
     if (!next || visited.has(next.url)) throw Error("loop");
