@@ -29,6 +29,7 @@ import {
   IconPause,
   IconRefresh,
   IconSettings,
+  IconSkip,
   IconX,
 } from "./Icons.js";
 
@@ -381,11 +382,13 @@ export function BackupSetup({ done }: { done: () => void }) {
           </fieldset>
           <button
             type="button"
-            className="unlock__switch"
+            className="icon-btn"
             disabled={busy}
             onClick={done}
+            aria-label="Skip external backup"
+            title="Skip external backup"
           >
-            Skip external backup
+            <IconSkip size={17} />
           </button>
         </div>
       </div>

@@ -278,7 +278,9 @@ it("keeps the full direct action and its notice in flow", () => {
   const action = screen.getByRole("button", {
     name: "Open connection settings",
   });
-  expect(action.textContent).toContain("Open connection settings");
+  expect(action.title).toBe("Open connection settings");
+  expect(action.textContent).toBe("");
+  expect(action.querySelector("svg")).toBeTruthy();
   fireEvent.click(action);
   expect(screen.getByTestId("path").textContent).toBe("/repair");
   expect(listNotices().map((notice) => notice.id)).toContain("repair");

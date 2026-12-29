@@ -332,7 +332,9 @@ it("shows the destination label and navigates only when its action is pressed", 
   mount();
   const { card, open } = notify();
   expect(within(card).getByText("Notification:")).toBeTruthy();
-  expect(open.textContent).toBe("Review requests");
+  expect(open.title).toBe("Review requests");
+  expect(open.textContent).toBe("");
+  expect(open.querySelector("svg")).toBeTruthy();
   expect(screen.getByTestId("path").textContent).toBe("/");
   fireEvent.click(open);
   expect(screen.getByTestId("path").textContent).toBe("/requests");
