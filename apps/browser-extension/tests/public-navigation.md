@@ -28,3 +28,12 @@ for the previously chosen page. The extension can reconsider the remaining
 links once. It asks the person when the model abstains. A response with
 content, a denial or a challenge stops the check instead. Reopen Chrome
 with the same profile to exercise both confirmed corrections.
+
+For desktop Firefox, run `npm run build:firefox`. Set FIREFOX and
+GECKODRIVER to the browser and driver executables. With Selenium and
+the same fixture dependencies, run
+`python tests/navigation-firefox.py /tmp/navigation-firefox.json`.
+A temporary launcher opens the real options page and a test-only driver
+operates its controls. The driver reloads options between cases. It uses
+the manifest's existing loopback access and adds no permissions. This
+checks reload persistence. The Chrome and Brave runs restart the browser.
