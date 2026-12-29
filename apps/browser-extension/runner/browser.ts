@@ -63,7 +63,10 @@ export function browserGrants(): Grants {
       }
     },
     async privateAllowed() {
-      return browser.extension.isAllowedIncognitoAccess();
+      return (
+        !!browser.windows?.create &&
+        browser.extension.isAllowedIncognitoAccess()
+      );
     },
   };
 }
@@ -176,7 +179,11 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     capture: (maskSelectors) => stillOf(tabId, injector, maskSelectors),
     async fresh(url) {
       if (!withinOrigin(url, origin)) return null;
-      if (!(await browser.extension.isAllowedIncognitoAccess())) return null;
+      if (
+        !browser.windows?.create ||
+        !(await browser.extension.isAllowedIncognitoAccess())
+      )
+        return null;
       // Chromium shares the cookie jar across private windows.
       if ((await browser.windows.getAll()).some((w) => w.incognito))
         return null;

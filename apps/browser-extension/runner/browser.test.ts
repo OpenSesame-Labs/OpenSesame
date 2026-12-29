@@ -4,6 +4,7 @@ import { runStep } from "./driver";
 import { RunnerSettings } from "./settings";
 import { SealedKv } from "./store";
 import { loaded } from "./tab";
+import { grantCleanup } from "./temporary-grant";
 import { FakeBrowser } from "./test-support/fake-browser";
 import { MemoryStore, useTestDeviceKey } from "./test-support/memory";
 import { RP, Site } from "./test-support/site";
@@ -28,6 +29,52 @@ async function pages() {
   if (!opened) throw new Error("no pages");
   return opened;
 }
+
+describe("temporary permissions", () => {
+  async function granted() {
+    const release = await grantCleanup(RP, settings);
+    fake.granted.origins.add(`${RP}/*`);
+    fake.granted.permissions.add("scripting");
+    return release;
+  }
+
+  it("releases new access after a stopped request", async () => {
+    await (await granted())();
+    expect(fake.granted.origins.size).toBe(0);
+    expect(fake.granted.permissions.has("scripting")).toBe(false);
+  });
+
+  it("preserves existing access and grants still needed elsewhere", async () => {
+    fake.granted.permissions.add("scripting");
+    await (await granted())();
+    expect(fake.granted.permissions.has("scripting")).toBe(true);
+    fake.granted.origins.add(`${RP}/*`);
+    await (await granted())();
+    expect(await browserGrants().has(RP)).toBe(true);
+  });
+
+  it("leaves scripting available to another site granted meanwhile", async () => {
+    const release = await granted();
+    fake.granted.origins.add("https://two.example/*");
+    await release();
+    expect(await browserGrants().has(RP)).toBe(false);
+    expect(await browserGrants().has("https://two.example")).toBe(true);
+  });
+
+  it("preserves access for an active run", async () => {
+    const release = await granted();
+    await settings.markActive("run", { origin: RP, tabId: 1 });
+    await release();
+    expect(await browserGrants().has(RP)).toBe(true);
+  });
+
+  it("keeps a site armed while the request was pending", async () => {
+    const release = await granted();
+    await settings.arm(RP);
+    await release();
+    expect(await browserGrants().has(RP)).toBe(true);
+  });
+});
 
 describe("grants", () => {
   it("holds a grant only with both the origin and the scripting permission", async () => {
