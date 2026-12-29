@@ -25,6 +25,7 @@ export interface Harness {
   enabled: Set<string>;
   injected: number[];
   /** What the fake guard does with an arm; throwing means nobody listens. */
+  probe: GuardReply;
   guard: (message: ArmMessage) => GuardReply | Promise<GuardReply>;
 }
 
@@ -41,6 +42,7 @@ export function harness(over: Partial<DaemonClient> = {}): Harness {
     daemonCalls,
     enabled,
     injected,
+    probe: { field: "password", passkey: false },
     guard: () => ({ outcome: "filled" }),
     ports: {
       ownId: OWN,
@@ -50,6 +52,7 @@ export function harness(over: Partial<DaemonClient> = {}): Harness {
         injected.push(tabId);
       },
       send: async (_tab, message) => {
+        if (message.mode === "probe") return h.probe;
         sent.push(message);
         return h.guard(message);
       },

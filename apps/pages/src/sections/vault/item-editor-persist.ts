@@ -11,18 +11,23 @@ import { contributionsSnapshot } from "@opensesame/app-core/lib/contributions.js
 import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
+import { isString } from "@opensesame/os-domain";
 import {
   type Folder,
   type VaultItem,
   definitionFor,
 } from "@opensesame/vault-core";
-import { missingRequired } from "@opensesame/vault-item-types";
+import {
+  definitionFields,
+  missingRequired,
+} from "@opensesame/vault-item-types";
 import {
   type ItemWriter,
   saveWithCredentials,
   settleForSave,
   settleMethods,
 } from "./account-secrets.js";
+import { itemFieldError } from "./editor-guidance.js";
 
 export type EditorPersistResult =
   | { ok: true; id: string; folderId: string | null; passwordUpdated?: true }
@@ -48,7 +53,11 @@ export type EditorPersistInput = {
 
 /** What the editor says before it tries to seal. Null when the draft can be saved. */
 export function editorDraftError(draft: VaultItem): string | null {
-  if (!draft.name.trim() && draft.kind !== "certificate") {
+  // Only issuance supplies a missing name from the common name.
+  if (
+    !draft.name.trim() &&
+    (draft.kind !== "certificate" || draft.certificatePem)
+  ) {
     return "Give this item a name so you can find it again.";
   }
   if (
@@ -58,12 +67,24 @@ export function editorDraftError(draft: VaultItem): string | null {
   ) {
     return "Enter the certificate's common name before issuing it.";
   }
+  const error = itemFieldError(draft);
+  if (error) return error;
   if (draft.kind === "typed") {
     const definition = definitionFor(draft);
     if (definition !== undefined) {
       const missing = missingRequired(definition, draft.values);
       if (missing.length > 0) {
         return `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`;
+      }
+      for (const field of definitionFields(definition)) {
+        if (field.type !== "host-port") continue;
+        const value = draft.values[field.id];
+        if (!value || isString(value) || Array.isArray(value)) continue;
+        const port = value.port?.trim();
+        if (!port) continue;
+        if (!value.host?.trim()) return `Enter a host for ${field.label}.`;
+        if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535)
+          return "Enter a port from 1 to 65535.";
       }
       const problem = contributionsSnapshot("item-kind")
         .find((entry) => entry.kind === definition.metadata.id)

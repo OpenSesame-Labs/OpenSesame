@@ -11,7 +11,7 @@
 //! store path, `rotation-web`'s `FillCredential { reference, … }` without the
 //! selector — the person's focus is the selector) and the origin of the page
 //! it verified, and this module answers with **one field's value**, and only
-//! when that entry declares exactly that origin. It never lists a value;
+//! when that entry matches the approved origin. It never lists a value;
 //! `/v1/fill/match` answers with entry names alone.
 //!
 //! # ADR 0052 §2: the three conditions, and how each is met
@@ -36,7 +36,7 @@
 //!   (ADR 0150 §6.4): a model has no tool that returns a value.
 //!
 //! Every value-bearing route is rate limited per extension origin, refused
-//! without an exact-origin match, and answers `Cache-Control: no-store`.
+//! without exact-origin approval, and answers `Cache-Control: no-store`.
 //! Values are never logged; entries are zeroized once the answer is built.
 //! Pairing identifies a caller; it no longer authorizes credential release.
 //! A separate local operator approves the exact site, entry and field for
@@ -47,7 +47,9 @@
 
 mod approval;
 mod caller;
+mod fields;
 mod gate;
+use fields::Field;
 mod operator;
 mod origin;
 mod pairing;
@@ -67,14 +69,14 @@ use axum::{
 };
 use caller::{extension_caller, paired_caller, refuse};
 use gate::{PluginGate, SettingsGate};
-use origin::{entry_matches, login_of, valid_reference, WebOrigin};
+use origin::{valid_reference, WebOrigin};
 use pairing::{PairOutcome, Pairings};
-use produced::{password_of, Filled};
+use produced::Filled;
 use serde::Deserialize;
 use serde_json::json;
 use source::{EntrySource, SealedSource, SourceError};
 use std::{path::PathBuf, sync::Arc};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroize;
 
 /// Largest request body: a reference, an origin and a field name.
 const MAX_BODY_BYTES: usize = 4 * 1024;
@@ -86,27 +88,11 @@ pub(crate) const MAX_REFERENCES: usize = 32;
 /// Where paired extensions are recorded, overriding the state directory.
 pub(crate) const ENV_FILL_STATE_DIR: &str = "OPENSESAME_FILL_STATE_DIR";
 
-/// Which one field a fill returns.
-#[derive(Clone, Copy, Debug, Deserialize, serde::Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Field {
-    Password,
-    Username,
-}
-
-impl Field {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Password => "password",
-            Self::Username => "username",
-        }
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MatchReq {
     origin: String,
+    field: Option<Field>,
 }
 
 #[derive(Deserialize)]
@@ -164,9 +150,13 @@ impl FillState {
         ))
     }
 
-    /// Names of entries declaring exactly `origin`, and whether the scan
+    /// Names of entries matching `origin`, and whether the scan
     /// stopped early.
-    fn matches(&self, origin: &WebOrigin) -> Result<(Vec<String>, bool), SourceError> {
+    fn matches(
+        &self,
+        origin: &WebOrigin,
+        field: Option<Field>,
+    ) -> Result<(Vec<String>, bool), SourceError> {
         let reader = self.source.open()?;
         let names = reader.names()?;
         let truncated = names.len() > MAX_SCAN;
@@ -178,7 +168,7 @@ impl FillState {
                 // One entry this reader cannot open does not hide the rest.
                 Err(_) => continue,
             };
-            let matched = entry_matches(&entry.trailer, origin);
+            let matched = fields::eligible(&entry, origin, field);
             entry.secret.zeroize();
             entry.trailer.zeroize();
             if matched && found.len() < MAX_REFERENCES {
@@ -188,7 +178,7 @@ impl FillState {
         Ok((found, truncated))
     }
 
-    /// One field of `reference`, only if that entry declares `origin`.
+    /// One field of `reference`, only if that entry matches `origin`.
     fn resolve(
         &self,
         reference: &str,
@@ -199,17 +189,7 @@ impl FillState {
         let mut entry = reader.read(reference)?;
         // A reference for another site answers exactly like one that does not
         // exist, so the route cannot be used to probe which names are stored.
-        let filled = if entry_matches(&entry.trailer, origin) {
-            match field {
-                Field::Password => password_of(&entry),
-                Field::Username => Ok(Filled {
-                    value: Zeroizing::new(login_of(reference, &entry.trailer)),
-                    pepper: false,
-                }),
-            }
-        } else {
-            Err(SourceError::Missing)
-        };
+        let filled = fields::resolve(&entry, reference, origin, field);
         entry.secret.zeroize();
         entry.trailer.zeroize();
         filled
@@ -228,13 +208,13 @@ fn no_store(mut response: Response) -> Response {
 fn value_response(field: Field, filled: &Filled) -> Response {
     #[derive(serde::Serialize)]
     struct FillBody<'a> {
-        field: &'static str,
+        field: Field,
         value: &'a str,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         pepper: bool,
     }
     match serde_json::to_vec(&FillBody {
-        field: field.as_str(),
+        field,
         value: &filled.value,
         pepper: filled.pepper,
     }) {
@@ -283,7 +263,7 @@ async fn pair(Extension(fill): Extension<Arc<FillState>>, headers: HeaderMap) ->
     }
 }
 
-/// `POST /v1/fill/match`: names of the entries declaring exactly `origin`.
+/// `POST /v1/fill/match`: names of the entries matching `origin`.
 async fn match_origin(
     Extension(fill): Extension<Arc<FillState>>,
     headers: HeaderMap,
@@ -309,7 +289,7 @@ async fn match_origin(
         return no_store(refuse(StatusCode::FORBIDDEN, "approval_required"));
     }
     let scan = Arc::clone(&fill);
-    match tokio::task::spawn_blocking(move || scan.matches(&origin)).await {
+    match tokio::task::spawn_blocking(move || scan.matches(&origin, req.field)).await {
         Ok(Ok((references, truncated))) => no_store(
             Json(json!({ "references": references, "truncated": truncated })).into_response(),
         ),
@@ -318,7 +298,7 @@ async fn match_origin(
     }
 }
 
-/// `POST /v1/fill`: one field of one entry, for exactly its own origin.
+/// `POST /v1/fill`: one field of one entry, for the approved origin.
 async fn fill_value(
     Extension(fill): Extension<Arc<FillState>>,
     headers: HeaderMap,

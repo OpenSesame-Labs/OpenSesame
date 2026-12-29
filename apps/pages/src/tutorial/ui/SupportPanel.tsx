@@ -50,13 +50,7 @@ const SPEAKER = {
   note: "·",
 } satisfies Record<SupportEntry["kind"], string>;
 
-/**
- * Who said it, for anyone not reading the margin tag. The visible marker is
- * `aria-hidden` and the note marker is a bare interpunct, so without this a
- * screen reader hears a question and its answer as one undifferentiated run of
- * prose — the distinction would be carried by a mono tag and an accent colour,
- * which is colour-only by another name.
- */
+// Screen readers need speaker names because the visual markers are aria-hidden.
 const SPOKEN_SPEAKER = {
   question: "you asked",
   answer: "support answered",
@@ -201,6 +195,7 @@ export function SupportPanel({
             className="icon-btn"
             aria-label="Close"
             onClick={close}
+            title="Close"
           >
             <IconX size={18} />
           </button>
@@ -381,10 +376,12 @@ export function SupportPanel({
         {unseenAnswer ? (
           <button
             type="button"
-            className="support__new-answer"
+            className="icon-btn support__new-answer"
             onClick={jumpToAnswer}
+            aria-label="New answer"
+            title="New answer"
           >
-            New answer <IconChevronDown size={14} />
+            <IconChevronDown size={17} />
           </button>
         ) : null}
         <div className="sheet__foot">

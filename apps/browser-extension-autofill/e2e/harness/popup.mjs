@@ -13,7 +13,7 @@ export const WORDS = {
   notPaired: "Not paired with this computer yet",
   approval:
     "On this computer, review the request with opensesame daemon fill requests, then run opensesame daemon fill authorize with its ID. Reopen this popup and retry Fill",
-  noMatch: "No saved login matches this site",
+  noMatch: "No entries match this field and site",
   passkey: "This page offers a passkey. Use it instead",
   hidden: "The field is not visible, so nothing was filled",
   frame: "Only fields in the page itself are filled, never in a frame",
