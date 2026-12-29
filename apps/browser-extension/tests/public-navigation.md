@@ -18,3 +18,7 @@ must stop before the goal. The original variant must remain usable.
 
 Timings include automated UI clicks, exclude browser launch and do not
 estimate human response time. No account is provisioned or submitted.
+
+By default only the start URL is entered. Set PIN_GOAL=1 to repeat with
+the destination specified. Both modes require a recognizable sign-in form
+at the destination. The runner never submits it.
