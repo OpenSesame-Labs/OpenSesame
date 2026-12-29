@@ -1,11 +1,11 @@
-import { type ComponentProps, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { FieldShell } from "../../../components/FieldShell.js";
 
 /** A ceremony asking for a single answer. The sheet first focuses Close
  * in its layout effect. Wait until the field is enabled, then hand it the
  * caret once. Resending a code and editing the answer must not move it. */
 export function CeremonyEntry(
-  props: Omit<ComponentProps<typeof FieldShell>, "inputRef">,
+  props: Omit<Parameters<typeof FieldShell>[0], "inputRef">,
 ) {
   const input = useRef<HTMLInputElement>(null);
   const landed = useRef(false);
