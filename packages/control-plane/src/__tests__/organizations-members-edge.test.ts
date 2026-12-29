@@ -1,5 +1,6 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { createControlPlane } from "../create-app.js";
 
 import {
@@ -7,9 +8,10 @@ import {
   createOrg,
   mockHostFetch,
   provisional,
-  testConfig,
+  readOrg,
+  baseTestConfig as testConfig,
   verified,
-} from "./organizations-edge.test-support.js";
+} from "./organization-tenant-fixture.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -21,8 +23,8 @@ describe("organizations routes edge cases", () => {
     const owner = await verified(app, "org-role-owner");
     const member = await provisional(app);
 
-    const org = overlapCast(
-      await (await createOrg(app, owner.accessToken, "role-org")).json(),
+    const org = await readOrg(
+      await createOrg(app, owner.accessToken, "role-org"),
     );
     await app.request(`/v1/organizations/${org.id}/members`, {
       method: "POST",
@@ -103,7 +105,13 @@ describe("organizations routes edge cases", () => {
     const members = await app.request(`/v1/organizations/${org.id}/members`, {
       headers: auth(owner.accessToken),
     });
-    const rows = overlapCast(await members.json()).members;
+    const rows = z
+      .object({
+        members: z.array(
+          z.object({ principalId: z.string(), role: z.string() }),
+        ),
+      })
+      .parse(await members.json()).members;
     expect(rows.find((m) => m.principalId === member.principalId)?.role).toBe(
       "admin",
     );
@@ -122,8 +130,8 @@ describe("organizations routes edge cases", () => {
     const member = await provisional(app);
     const outsider = await provisional(app);
 
-    const org = overlapCast(
-      await (await createOrg(app, owner.accessToken, "remove-org")).json(),
+    const org = await readOrg(
+      await createOrg(app, owner.accessToken, "remove-org"),
     );
     await app.request(`/v1/organizations/${org.id}/members`, {
       method: "POST",

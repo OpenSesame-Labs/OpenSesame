@@ -15,9 +15,10 @@ import {
   auth,
   createOrg,
   provisional,
-  testConfig,
+  readOrg,
+  baseTestConfig as testConfig,
   verified,
-} from "./organizations-edge.test-support.js";
+} from "./organization-tenant-fixture.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -27,14 +28,12 @@ async function fixture() {
   await plane.withdrawalRecovery.firstPass;
   const owner = await verified(app, "withdrawal-owner");
   const member = await provisional(app);
-  const org = overlapCast(
-    await (
-      await createOrg(
-        app,
-        owner.accessToken,
-        `withdrawal-${crypto.randomUUID()}`,
-      )
-    ).json(),
+  const org = await readOrg(
+    await createOrg(
+      app,
+      owner.accessToken,
+      `withdrawal-${crypto.randomUUID()}`,
+    ),
   );
   const add = () =>
     app.request(`/v1/organizations/${org.id}/members`, {
@@ -225,7 +224,10 @@ it("counts another owner even when legacy membership incarnations match", async 
     vi.spyOn(
       MemoryOrganizationMembershipStore.prototype,
       "listVersionedByOrganization",
-    ).mockImplementation(function (organizationId) {
+    ).mockImplementation(function (
+      this: MemoryOrganizationMembershipStore,
+      organizationId,
+    ) {
       return list.call(this, organizationId).map((row) => ({
         ...row,
         incarnation: member.incarnation,

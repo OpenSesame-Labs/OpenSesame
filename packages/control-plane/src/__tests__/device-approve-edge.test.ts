@@ -7,9 +7,10 @@ import {
   createOrg,
   mockHostFetch,
   provisional,
-  testConfig,
+  readOrg,
+  baseTestConfig as testConfig,
   verified,
-} from "./organizations-edge.test-support.js";
+} from "./organization-tenant-fixture.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -67,7 +68,7 @@ describe("device approve edge cases", () => {
     // Personal workspace plus one created organization.
     const created = await createOrg(app, owner.accessToken, "second-org");
     expect(created.status).toBe(201);
-    const organization = overlapCast(await created.json());
+    const organization = await readOrg(created);
 
     const res = await app.request("/v1/device/approve", {
       method: "POST",
@@ -130,8 +131,8 @@ describe("device approve edge cases", () => {
     const { app, ctx } = createControlPlane({ config: testConfig() });
     const owner = await verified(app, "device-deny-owner");
     const other = await verified(app, "device-deny-other");
-    const foreignOrg = overlapCast(
-      await (await createOrg(app, other.accessToken, "foreign-org")).json(),
+    const foreignOrg = await readOrg(
+      await createOrg(app, other.accessToken, "foreign-org"),
     );
 
     // Not a member.

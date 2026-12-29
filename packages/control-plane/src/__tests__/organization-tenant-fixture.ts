@@ -1,5 +1,5 @@
-import { overlapCast } from "@opensesame/os-domain";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
+import { z } from "zod";
 import type { createControlPlane } from "../create-app.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
@@ -26,9 +26,13 @@ export async function provisional(app: App) {
     method: "POST",
   });
   expect(res.status).toBe(201);
-  const session: { principalId: string; accessToken: string } =
-    await res.json();
-  return session;
+  return z
+    .object({
+      principalId: z.string(),
+      sessionId: z.string(),
+      accessToken: z.string(),
+    })
+    .parse(await res.json());
 }
 
 export async function verified(app: App, subject: string) {
@@ -54,29 +58,33 @@ export function auth(token: string) {
   return { authorization: `Bearer ${token}` };
 }
 
-export function createOrg(app: App, token: string, slug: string) {
+export function createOrg(
+  app: App,
+  token: string,
+  slug: string,
+  displayName = `Org ${slug}`,
+) {
   return app.request("/v1/organizations", {
     method: "POST",
     headers: { ...auth(token), "content-type": "application/json" },
-    body: JSON.stringify({ slug, displayName: `Org ${slug}` }),
+    body: JSON.stringify({ slug, displayName }),
   });
 }
 
+const organization = z.object({ id: z.string(), slug: z.string() });
+export async function readOrg(response: Response) {
+  return organization.parse(await response.json());
+}
+export async function listOrgs(response: Response) {
+  return z
+    .object({ organizations: z.array(organization) })
+    .parse(await response.json()).organizations;
+}
 export async function seedOrg(app: App) {
   const owner = await verified(app, "tenant-owner");
-  const created = await app.request("/v1/organizations", {
-    method: "POST",
-    headers: {
-      ...auth(owner.accessToken),
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      slug: "acme",
-      displayName: "Acme",
-    }),
-  });
+  const created = await createOrg(app, owner.accessToken, "acme", "Acme");
   expect(created.status).toBe(201);
-  const org = overlapCast(await created.json());
+  const org = await readOrg(created);
   operatorApprovals.push(
     `${org.id}|http://127.0.0.1:9090`,
     `${org.id}|http://127.0.0.1:8080/realms/acme`,
@@ -94,5 +102,11 @@ export async function seedOrg(app: App) {
     }),
   });
   expect(configured.status).toBe(200);
-  return overlapCast(await configured.json());
+  return organization
+    .extend({ samlIssuer: z.string() })
+    .parse(await configured.json());
+}
+
+export function mockHostFetch(impl: () => Promise<Response>) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(impl);
 }

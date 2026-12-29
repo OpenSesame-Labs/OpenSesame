@@ -5,10 +5,12 @@ import { createControlPlane } from "../create-app.js";
 import {
   auth,
   createOrg,
+  listOrgs,
   provisional,
-  testConfig,
+  readOrg,
+  baseTestConfig as testConfig,
   verified,
-} from "./organizations-edge.test-support.js";
+} from "./organization-tenant-fixture.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -48,7 +50,7 @@ describe("organizations routes edge cases", () => {
     const outsider = await verified(app, "org-read-outsider");
 
     const created = await createOrg(app, owner.accessToken, "readable");
-    const org = overlapCast(await created.json());
+    const org = await readOrg(created);
 
     expect(
       (
@@ -89,7 +91,7 @@ describe("organizations routes edge cases", () => {
     const list = await app.request("/v1/organizations", {
       headers: auth(owner.accessToken),
     });
-    const ids = overlapCast(await list.json()).organizations.map((o) => o.id);
+    const ids = (await listOrgs(list)).map((o) => o.id);
     expect(ids).not.toContain(org.id);
   });
 
@@ -99,10 +101,8 @@ describe("organizations routes edge cases", () => {
       const { app, ctx } = createControlPlane({ config: testConfig() });
       const owner = await verified(app, `org-inactive-owner-${state}`);
       const target = await provisional(app);
-      const org = overlapCast(
-        await (
-          await createOrg(app, owner.accessToken, `inactive-members-${state}`)
-        ).json(),
+      const org = await readOrg(
+        await createOrg(app, owner.accessToken, `inactive-members-${state}`),
       );
       const stored = await ctx.stores.organizations.get(String(org.id));
       if (!stored) throw new Error("organization missing");
@@ -143,8 +143,8 @@ describe("organizations routes edge cases", () => {
     const member = await provisional(app);
     const outsider = await provisional(app);
 
-    const org = overlapCast(
-      await (await createOrg(app, owner.accessToken, "members-org")).json(),
+    const org = await readOrg(
+      await createOrg(app, owner.accessToken, "members-org"),
     );
 
     expect(
@@ -185,8 +185,8 @@ describe("organizations routes edge cases", () => {
     const third = await provisional(app);
     const outsider = await provisional(app);
 
-    const org = overlapCast(
-      await (await createOrg(app, owner.accessToken, "add-org")).json(),
+    const org = await readOrg(
+      await createOrg(app, owner.accessToken, "add-org"),
     );
     const add = (token: string, body: BoundaryValue) =>
       app.request(`/v1/organizations/${org.id}/members`, {
