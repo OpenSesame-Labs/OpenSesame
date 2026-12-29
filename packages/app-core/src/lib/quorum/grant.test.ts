@@ -4,11 +4,10 @@
  * share ledger: what the guardians approved is what gets written, once, for a
  * person, and only after the quorum and the delay.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readLocalDirectory } from "../local-directory.js";
-import { localRequestFixture } from "../local-request.fixture.js";
+import * as fixtures from "../local-request.fixture.js";
 import { type LocalShare, listLocalShares } from "../local-share-grants.js";
-import { lockAllTombs } from "../vfs.js";
 import { buildApproval } from "./approve.js";
 import { toB64url } from "./bytes.js";
 import {
@@ -22,17 +21,9 @@ import { createRequest } from "./request.js";
 import type { Grant, QuorumRequest } from "./types.js";
 import { T0, type World, buildWorld, person } from "./world.test-support.js";
 
-beforeEach(() => {
-  // The share-ledger tests run jsdom with Node's typed arrays; so do these.
-  vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
-  vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
-});
+beforeEach(fixtures.stubNodeArrays);
 
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(fixtures.resetLocalRequest);
 
 const NAMES = ["Ada", "Ben", "Cy"];
 
@@ -53,7 +44,7 @@ function clock() {
 }
 
 async function setup(overrides: Partial<Grant> = {}) {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const world = await buildWorld({
     names: NAMES,
     groups: [{ id: "g", threshold: 2, members: NAMES }],
@@ -209,7 +200,7 @@ describe("a quorum-approved standing share", () => {
   });
 
   it("will not grant an agent or an application: those need the owner's own approval", async () => {
-    const fixture = await localRequestFixture();
+    const fixture = await fixtures.localRequestFixture();
     await fixture.change({ action: "create", kind: "agent", name: "Helper" });
     const directory = await readLocalDirectory(fixture.tomb);
     const agent = directory.entries.find((e) => e.kind === "agent");

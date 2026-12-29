@@ -10,10 +10,10 @@ import {
   decideLocalAccessRequest,
   revokeLocalAccessRequest,
 } from "./local-access-requests.js";
-import { localRequestFixture } from "./local-request.fixture.js";
+import * as fixtures from "./local-request.fixture.js";
 import { lockAllTombs } from "./vfs.js";
 
-type Fixture = Awaited<ReturnType<typeof localRequestFixture>>;
+type Fixture = Awaited<ReturnType<typeof fixtures.localRequestFixture>>;
 let fx: Fixture;
 let clock: number;
 
@@ -33,14 +33,10 @@ function raise(reason: string) {
 }
 
 beforeEach(async () => {
-  fx = await localRequestFixture();
+  fx = await fixtures.localRequestFixture();
   clock = Date.now();
 });
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(fixtures.resetLocalRequest);
 
 it("is empty when nothing has been asked", async () => {
   expect(await listInbox(fx.tomb)).toEqual([]);

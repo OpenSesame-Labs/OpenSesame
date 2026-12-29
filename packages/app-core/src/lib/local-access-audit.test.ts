@@ -1,26 +1,19 @@
 import { assertNoSentinels } from "@opensesame/testing";
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   listAccessAuditEvents,
   recordAccessAuditEvent,
 } from "./local-access-audit.js";
-import { localRequestFixture } from "./local-request.fixture.js";
-import { lockAllTombs, readFile, writeFile } from "./vfs.js";
+import * as fixtures from "./local-request.fixture.js";
+import { readFile, writeFile } from "./vfs.js";
 
-beforeEach(() => {
-  vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
-  vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
-});
+beforeEach(fixtures.stubNodeArrays);
 
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(fixtures.resetLocalRequest);
 
 it("records allowlisted Access audit metadata and drops SII/PII keys", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   await recordAccessAuditEvent(fixture.tomb, {
     eventType: "access.connection.granted",
     outcome: "succeeded",
@@ -64,7 +57,7 @@ it("records allowlisted Access audit metadata and drops SII/PII keys", async () 
 });
 
 it("never trims the newest revocation for a grant, while the trail stays capped", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const decide = (
     eventType: "access.connection.granted" | "access.connection.revoked",
     subject: string,
@@ -95,7 +88,7 @@ it("never trims the newest revocation for a grant, while the trail stays capped"
 });
 
 it("keeps an event name a newer build wrote, in place, and never hands it to logic", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const future = {
     id: "future-1",
     occurredAt: "2026-10-04T00:00:00.000Z",
@@ -134,7 +127,7 @@ it("keeps an event name a newer build wrote, in place, and never hands it to log
 });
 
 it("still refuses a file that is not an audit trail at all", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   await writeFile(
     fixture.tomb,
     "config/access-audit",
