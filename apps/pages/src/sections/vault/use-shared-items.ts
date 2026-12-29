@@ -25,7 +25,7 @@ export type SharedBy = {
 };
 
 export type SharedItemMark = {
-  /** Standing item grants this actor issued to someone else. */
+  /** Distinct recipients other than the current actor. */
   outgoing: number;
   /** People who shared this item with the actor, or with All users. */
   incoming: readonly SharedBy[];
@@ -34,7 +34,7 @@ export type SharedItemMark = {
 export type SharedItemMarks = ReadonlyMap<string, SharedItemMark>;
 
 type MutableMark = {
-  outgoing: number;
+  outgoing: Set<string>;
   incoming: Map<string, string>;
 };
 
@@ -44,7 +44,10 @@ function markOf(
 ): MutableMark {
   const existing = marks.get(resourceId);
   if (existing) return existing;
-  const next = { outgoing: 0, incoming: new Map<string, string>() };
+  const next = {
+    outgoing: new Set<string>(),
+    incoming: new Map<string, string>(),
+  };
   marks.set(resourceId, next);
   return next;
 }
@@ -56,7 +59,7 @@ function sharedWithActor(share: LocalShare, actorId: string | null): boolean {
   );
 }
 
-function targetIds(
+export function targetIds(
   tomb: string,
   share: LocalShare,
   items: readonly VaultItem[],
@@ -91,28 +94,16 @@ function markItem(
   names: ReadonlyMap<string, string>,
 ): void {
   const mark = markOf(marks, resourceId);
-  if (actorId === null) {
-    // A custodian has no person-level attribution: keep the existing count.
-    mark.outgoing += 1;
-    return;
-  }
-  if (share.issuedBy === actorId) {
-    mark.outgoing += 1;
-    return;
-  }
-  if (sharedWithActor(share, actorId)) {
+  if (share.principalId !== actorId) mark.outgoing.add(share.principalId);
+  if (share.issuedBy !== actorId && sharedWithActor(share, actorId)) {
     const id = share.issuedBy ?? "";
     mark.incoming.set(
       id,
       share.issuedBy
-        ? (names.get(share.issuedBy) ?? "Another user")
-        : "Another user",
+        ? (names.get(share.issuedBy) ?? "Unknown grantor")
+        : "Unknown grantor",
     );
-    return;
   }
-  // A legacy share to someone else does not name its issuer. It is neither
-  // this actor's outgoing grant nor a grant they received, so it stays
-  // unattributed rather than becoming a false claim.
 }
 
 function finishMarks(marks: Map<string, MutableMark>): SharedItemMarks {
@@ -120,7 +111,7 @@ function finishMarks(marks: Map<string, MutableMark>): SharedItemMarks {
     [...marks].map(([id, mark]) => [
       id,
       {
-        outgoing: mark.outgoing,
+        outgoing: mark.outgoing.size,
         incoming: [...mark.incoming].map(([issuerId, name]) => ({
           id: issuerId,
           name,
@@ -137,17 +128,33 @@ function finishMarks(marks: Map<string, MutableMark>): SharedItemMarks {
  * share ledger records both, plus the issuer where one was present, so the
  * vault can show "Shared by Ada" instead of only counting identities.
  */
+const EMPTY_ITEMS: readonly VaultItem[] = [];
+const EMPTY_MARKS: SharedItemMarks = new Map();
+
 export function useSharedItems(
   tomb: string,
-  items: readonly VaultItem[] = [],
+  items = EMPTY_ITEMS,
 ): SharedItemMarks {
-  const [shared, setShared] = useState<SharedItemMarks>(() => new Map());
+  return useItemSharing(tomb, items).marks;
+}
 
+export type SharingState = {
+  tomb: string;
+  items: readonly VaultItem[];
+  marks: SharedItemMarks;
+  grants: readonly LocalShare[];
+  names: ReadonlyMap<string, string>;
+  actorId: string | null;
+};
+
+export function useItemSharing(tomb: string, items: readonly VaultItem[]) {
+  const [state, setState] = useState<SharingState | null>();
   useEffect(() => {
     if (!tomb) {
-      setShared(new Map());
+      setState(undefined);
       return;
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
     let generation = 0;
     const load = () => {
@@ -165,11 +172,26 @@ export function useSharedItems(
           const marks = new Map<string, MutableMark>();
           for (const share of shares)
             markShare(tomb, marks, share, items, actorId, names);
-          setShared(finishMarks(marks));
+          setState({
+            tomb,
+            items,
+            marks: finishMarks(marks),
+            grants: shares,
+            names,
+            actorId,
+          });
+          clearTimeout(timer);
+          if (shares.length) {
+            const expiry = Math.min(...shares.map((share) => share.expiresAt));
+            timer = setTimeout(
+              load,
+              Math.min(2147483647, Math.max(1, expiry - Date.now())),
+            );
+          }
         })
         .catch(() => {
           if (!live || request !== generation) return;
-          setShared(new Map());
+          setState(null);
         });
     };
     const stop = sharedItemsSeams.subscribe(load);
@@ -177,10 +199,13 @@ export function useSharedItems(
     load();
     return () => {
       live = false;
+      clearTimeout(timer);
       stop();
       stopIdentity();
     };
   }, [items, tomb]);
 
-  return shared;
+  const current =
+    state && (state.tomb !== tomb || state.items !== items) ? undefined : state;
+  return { marks: current?.marks ?? EMPTY_MARKS, state: current };
 }

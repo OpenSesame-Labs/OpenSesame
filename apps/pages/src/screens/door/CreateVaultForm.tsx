@@ -1,4 +1,7 @@
-import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
+import {
+  PrfCeremonyError,
+  isPrfUnsupported,
+} from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   type FormEvent,
@@ -36,6 +39,18 @@ function creationMessage(error: Error | null): string {
   return "Couldn’t create your vault. Try again.";
 }
 
+function creationFailure(error: Error | null) {
+  if (isPrfUnsupported(error)) {
+    return {
+      notice: "This passkey can’t protect your vault.",
+      action:
+        "Try a device or security key. If Bitwarden opens, choose “Use your device or hardware key”, then “Just once”.",
+    };
+  }
+  const message = creationMessage(error);
+  return { notice: message, action: message };
+}
+
 export function CreateVaultForm({
   buttonRef,
   disabled,
@@ -49,7 +64,9 @@ export function CreateVaultForm({
   const { durable } = useVault();
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReturnType<
+    typeof creationFailure
+  > | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
   async function onSubmit(event: FormEvent) {
@@ -68,7 +85,7 @@ export function CreateVaultForm({
       );
     } catch (error) {
       if (controller.signal.aborted) return;
-      setFailure(creationMessage(error instanceof Error ? error : null));
+      setFailure(creationFailure(error instanceof Error ? error : null));
       buttonRef.current?.focus();
     } finally {
       pending.current = null;
@@ -98,13 +115,13 @@ export function CreateVaultForm({
         {busy ? "Creating your vault…" : "Create my vault"}
       </button>
       <p className="hint door__problem" aria-live="polite">
-        {failure}
+        {failure?.action}
       </p>
-      <GoToMyVault said={failure} />
+      <GoToMyVault said={failure?.notice} />
       <FailureNotice
         id="front-door:create"
         title="Create vault"
-        message={failure}
+        message={failure?.notice}
       />
     </form>
   );

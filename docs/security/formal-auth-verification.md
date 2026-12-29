@@ -919,3 +919,13 @@ model.
 2026-12-29. **Unproved.** In `ops/vercel/telemetry/supabase.sql`, `relay.authorize` must restrict `relay_write` to the intake token and `relay_list` and `relay_read` to the viewer token sent by `supabase.mjs`. The anonymous API role must have no direct table access. Local PostgreSQL (PGlite 0.6.4, Cron omitted) returned SQLSTATE 42501 for direct event reads and all three RPCs without a token. Valid writes and reads passed, cross-role requests failed, and expired rows disappeared from both reads before purge. The five relay tests and formal inventory passed. No suite in `spec/formal/proof-registry.json` maps these files, so no model, proof, formal conformance or drift check covers this boundary. Hosted roles and Cron remain unverified.
 
 2026-12-29. The relay write RPC now takes an independent-report flag for admission accounting. Its authorization requirement and token check are unchanged. The local PostgreSQL checks above passed again, including all three missing-token denials and both cross-role denials. The six relay tests passed. This admission policy remains unproved and has no mapped suite.
+
+## Personal and guest vault permissions
+
+`packages/app-core/src/lib/local-access-bootstrap.ts` must neither create nor
+renew a vault grant during personal or guest setup. Existing grants retain
+their expiry. Personal connector permissions remain separate. The bootstrap
+and local vault session Vitest suites passed all 14 tests, including repeated
+setup, a distinct guest vault and connector revocation. These checks do not
+establish the history or recipients of any existing grant. The policy is
+unproved and has no mapped suite in `spec/formal/proof-registry.json`.

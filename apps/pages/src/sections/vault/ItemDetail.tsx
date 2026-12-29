@@ -14,13 +14,14 @@ import { UpLink } from "../../components/UpLink.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultList } from "../../lib/vault-list-path.js";
 import { DeviceReset } from "./DeviceReset.js";
+import { ItemAccess } from "./ItemAccess.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
 import { ItemTools } from "./ItemTools.js";
 import { updateItemSecret } from "./item-secret-update.js";
 import { RotationPanel } from "./RotationPanel.js";
-import { useSharedItems } from "./use-shared-items.js";
+import { useItemSharing } from "./use-shared-items.js";
 import { VaultSetupTip, VaultTipContext } from "./VaultSetupTip.js";
 
 function formatDate(iso: string): string {
@@ -68,7 +69,7 @@ export function ItemDetail() {
   const { items, folders, guest } = useVault();
   const store = useVaultStore();
   const tomb = store.activeTomb?.() ?? "";
-  const sharedItems = useSharedItems(tomb, items);
+  const { marks: sharedItems, state } = useItemSharing(tomb, items);
   const copying = useCopyFeedback();
   const { offer } = useContext(VaultTipContext);
   const { revealed, toggle, confirmPurge, setConfirmPurge } =
@@ -123,6 +124,13 @@ export function ItemDetail() {
         />
       </div>
 
+      {tomb ? (
+        <ItemAccess
+          key={JSON.stringify([tomb, item.id])}
+          state={state}
+          item={item}
+        />
+      ) : null}
       <ItemFields
         item={item}
         revealed={revealed}

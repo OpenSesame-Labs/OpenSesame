@@ -6,10 +6,22 @@ import {
 } from "@opensesame/app-core/lib/local-share-grants.js";
 import { lockAllTombs } from "@opensesame/app-core/lib/vfs.js";
 import type { VaultItem } from "@opensesame/vault-core";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ItemAccess } from "./ItemAccess.js";
 import { makeNote } from "./section-items.test-support.js";
-import { sharedItemsSeams, useSharedItems } from "./use-shared-items.js";
+import {
+  sharedItemsSeams,
+  useItemSharing,
+  useSharedItems,
+} from "./use-shared-items.js";
 
 const NO_ITEMS: readonly VaultItem[] = [];
 
@@ -57,7 +69,7 @@ it("counts standing item grants and reloads when the ledger changes", async () =
 
   await act(async () => {
     await createLocalShare(fixture.tomb, {
-      principalId: fixture.personId,
+      principalId: "local_bob",
       resourceKind: "item",
       resourceId: "item-1",
       resourceLabel: "Work / API key",
@@ -72,7 +84,7 @@ it("counts standing item grants and reloads when the ledger changes", async () =
   let secondShareId = "";
   await act(async () => {
     const shares = await createLocalShare(fixture.tomb, {
-      principalId: fixture.personId,
+      principalId: "local_bob",
       resourceKind: "item",
       resourceId: "item-2",
       resourceLabel: "Work / Other key",
@@ -143,4 +155,61 @@ it("marks items reached through a folder share", async () => {
     ),
   );
   actor.mockRestore();
+});
+
+it("counts one recipient across policies and lets an operator revoke each grant", async () => {
+  const fixture = await localRequestFixture();
+  const item = makeNote({ id: "note" });
+  const items = [item];
+  const grant = {
+    principalId: "local_bob",
+    resourceKind: "vault" as const,
+    resourceId: fixture.tomb,
+    resourceLabel: "Personal",
+    durationSeconds: 3600,
+  };
+  await createLocalShare(fixture.tomb, { ...grant, policy: "open" });
+  await createLocalShare(fixture.tomb, { ...grant, policy: "items" });
+  await createLocalShare(fixture.tomb, {
+    ...grant,
+    principalId: fixture.personId,
+    policy: "open",
+  });
+  function Detail() {
+    const { state, marks } = useItemSharing(fixture.tomb, items);
+    return (
+      <>
+        <output>{marks.get(item.id)?.outgoing}</output>
+        <ItemAccess state={state} item={item} />
+      </>
+    );
+  }
+  render(<Detail />);
+  fireEvent.click(
+    await screen.findByText("Manage access · 3 active permissions"),
+  );
+  expect(screen.getByRole("status").textContent).toBe("1");
+  expect(screen.getAllByText("local_bob")).toHaveLength(2);
+  expect(screen.getByText("Test person (you)")).toBeTruthy();
+  for (const count of [2, 1]) {
+    const buttons = await screen.findAllByRole("button", { name: "Revoke" });
+    const button = buttons[0];
+    if (!button) throw new Error("Missing revoke control");
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Confirm revoke" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const restored = screen.getAllByRole("button", { name: "Revoke" })[0];
+    expect(document.activeElement).toBe(restored);
+    if (!restored) throw new Error("Missing restored control");
+    fireEvent.click(restored);
+    expect(screen.getByText(/every item in this vault/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+    await screen.findByText(new RegExp(`Manage access · ${count} active`));
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
+    expect(screen.getByRole("status").textContent).toBe(String(count - 1));
+  }
+  expect(screen.queryByText("local_bob")).toBeNull();
 });
