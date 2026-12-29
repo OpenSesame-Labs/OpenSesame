@@ -4,8 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { IconChevronLeft } from "../../components/Icons.js";
 import { firstControl } from "../../lib/focus.js";
 import { useVault } from "../../lib/vault/hooks.js";
-import { VirtualFileEditor } from "../../sections/settings/files/VirtualFileEditor.js";
 import { SettingsFileContext } from "../../sections/settings/files/context.js";
+import { VirtualFileEditor } from "../../sections/settings/files/VirtualFileEditor.js";
 import "../../sections/settings/files/settings-files.css";
 import { LiveRoutesPanel } from "./LiveRoutesPanel.js";
 import { useLandOnChange } from "./live-focus.js";
@@ -31,6 +31,7 @@ function TransportSettings() {
             className="icon-btn"
             aria-label="Back to routes"
             onClick={() => setPath(null)}
+            title="Back to routes"
           >
             <IconChevronLeft size={18} />
           </button>

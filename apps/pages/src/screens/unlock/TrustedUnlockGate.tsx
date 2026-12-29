@@ -83,17 +83,15 @@ export function TrustedUnlockGate({
         message={error}
       />
       <div className="actions">
-        <button
-          type="button"
-          className="go-row"
+        <IconKey
+          label="Cancel"
           onClick={() => {
             cancelUnlockCeremony();
             onCancel();
           }}
         >
           <IconX size={16} />
-          <span className="go-verb">Cancel</span>
-        </button>
+        </IconKey>
       </div>
     </div>
   );

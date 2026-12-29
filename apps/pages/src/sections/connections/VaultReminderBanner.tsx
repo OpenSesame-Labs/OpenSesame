@@ -11,7 +11,7 @@ import {
   errorText,
 } from "@opensesame/app-core/sections/connections/shared.js";
 import { useState } from "react";
-import { IconCheck } from "../../components/Icons.js";
+import { IconCheck, IconVault, IconX } from "../../components/Icons.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 
 /** After a connect, offer to drop a pointer (never the token) into the vault. */
@@ -56,14 +56,22 @@ export function VaultReminderBanner({
       </span>
       <button
         type="button"
-        className="btn btn--sm btn--primary"
+        className="icon-btn"
         disabled={busy}
         onClick={() => void save()}
+        aria-label="Remember in vault"
+        title="Remember in vault"
       >
-        Remember in vault
+        <IconVault size={17} />
       </button>
-      <button type="button" className="btn btn--sm" onClick={onDismiss}>
-        Not now
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={onDismiss}
+        aria-label="Not now"
+        title="Not now"
+      >
+        <IconX size={17} />
       </button>
     </output>
   );

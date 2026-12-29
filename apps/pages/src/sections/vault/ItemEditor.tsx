@@ -29,6 +29,7 @@ import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
+import { IconChevronLeft } from "../../components/Icons.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useOpenedFromList } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
@@ -172,8 +173,13 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         <div className="empty">
           <h2>Nothing to edit</h2>
           <EmptyTip tip="escBack" />
-          <Link className="btn btn--sm" to="/vault">
-            Back to the vault
+          <Link
+            className="icon-btn"
+            to="/vault"
+            aria-label="Back to the vault"
+            title="Back to the vault"
+          >
+            <IconChevronLeft size={17} />
           </Link>
         </div>
       </div>
@@ -212,8 +218,13 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         <div className="empty">
           <h2>Drops cannot be edited</h2>
           <EmptyTip tip="escBack" />
-          <Link className="btn btn--sm" to={`/vault/${draft.id}`}>
-            Back to the drop
+          <Link
+            className="icon-btn"
+            to={`/vault/${draft.id}`}
+            aria-label="Back to the drop"
+            title="Back to the drop"
+          >
+            <IconChevronLeft size={17} />
           </Link>
         </div>
       </div>

@@ -141,6 +141,7 @@ export function AccountWebsites({
               onClick={() =>
                 onChange(uris.filter((candidate) => candidate.id !== uri.id))
               }
+              title={`Remove address ${index + 1}`}
             >
               <IconX size={17} />
             </button>

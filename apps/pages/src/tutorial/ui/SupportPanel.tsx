@@ -201,6 +201,7 @@ export function SupportPanel({
             className="icon-btn"
             aria-label="Close"
             onClick={close}
+            title="Close"
           >
             <IconX size={18} />
           </button>
@@ -381,10 +382,12 @@ export function SupportPanel({
         {unseenAnswer ? (
           <button
             type="button"
-            className="support__new-answer"
+            className="icon-btn support__new-answer"
             onClick={jumpToAnswer}
+            aria-label="New answer"
+            title="New answer"
           >
-            New answer <IconChevronDown size={14} />
+            <IconChevronDown size={17} />
           </button>
         ) : null}
         <div className="sheet__foot">

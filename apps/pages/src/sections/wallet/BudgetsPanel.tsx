@@ -165,6 +165,10 @@ function BudgetDetail({
 }) {
   const { items } = useVault();
   const instruments = listPaymentInstruments(items);
+  const assigned = instrumentIdsForBudget(selected.nodeId).flatMap((id) => {
+    const item = instruments.find((candidate) => candidate.id === id);
+    return item ? [item] : [];
+  });
   const removeLabel = armed
     ? `Confirm remove ${selected.label}`
     : `Remove ${selected.label}`;
@@ -220,19 +224,16 @@ function BudgetDetail({
           </span>
         </FieldRow>
       </section>
-      {instrumentIdsForBudget(selected.nodeId).length > 0 ? (
+      {assigned.length > 0 ? (
         <section className="detail__group">
           <h2 className="detail__grouphead">Payment methods</h2>
-          {instrumentIdsForBudget(selected.nodeId).map((id) => {
-            const item = instruments.find((candidate) => candidate.id === id);
-            return item ? (
-              <FieldRow key={id} label="Method">
-                <Link to={walletRecordPath("/wallet/methods", id)}>
-                  {item.name}
-                </Link>
-              </FieldRow>
-            ) : null;
-          })}
+          {assigned.map((item) => (
+            <FieldRow key={item.id} label="Method">
+              <Link to={walletRecordPath("/wallet/methods", item.id)}>
+                {item.name}
+              </Link>
+            </FieldRow>
+          ))}
         </section>
       ) : null}
     </div>

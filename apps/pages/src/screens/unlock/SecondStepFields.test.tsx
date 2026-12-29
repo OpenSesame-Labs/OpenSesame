@@ -65,6 +65,8 @@ describe("SecondStepFields — Send it again", () => {
   it("is off through the resend cooldown", () => {
     draw({ resendIn: 12 });
     expect(resend().disabled).toBe(true);
-    expect(resend().textContent).toContain("12s");
+    expect(screen.getByText("12s")).toBeTruthy();
+    expect(resend().title).toContain("12s");
+    expect(resend().textContent).toBe("");
   });
 });

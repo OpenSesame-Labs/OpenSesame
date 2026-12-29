@@ -16,6 +16,28 @@ once, by somebody who has never seen the product. The sheet's **Print** and
 feature review's **Turn on** and a site sign-in's **Allow**. Nothing else may
 use `.plain-key`.
 
+## Detail card actions
+
+The “Edit to generate” button was a design violation. A link styled as a
+button follows the same rule as a button. Use the symbol for the action
+that happens on activation, with an accessible name and tooltip. A pencil
+opens the editor. A generation key must actually generate a value.
+
+Omit a subsection when all of its content and actions require edit mode.
+Leave out its heading, divider and shortcuts too. On guest account and secret
+cards, the existing Edit key opens the editor where generation is available.
+
+Resolve references and filter unavailable rows before deciding whether to
+render a section. Preserve meaningful status information, inline actions
+and saved values, including concealed values.
+
+The design checks flag missing names or tooltips (`named-action`), visible
+labels on icon keys (`icon-key-text`), mismatched symbols for common commands
+(`action-symbol`) and empty or edit-only groups (`empty-detail-group`).
+The mobile layout audit checks the rendered controls and groups at each stop.
+For a new action, verify the glyph against the effect of pressing it. Include
+a rendered test for a new group's empty state.
+
 ## Native dropdowns
 
 Keep native selection and keyboard behavior. Popup options and groups pair
@@ -331,10 +353,9 @@ second layout row that shifts one icon above another. All controls form one
 left-aligned strip; no utility group is pushed to the opposite edge. Static-origin
 browser checks compare actual hit areas, glyph centers, group gaps, and surface styles.
 
-`npm run lint:design` also rejects a `<button>` whose face carries an executing
-verb (`Revoke`, `Rename`, `Review`, `Sync`, `Use`, `Approve`, `Load N more`,
-and the rest of the list in `scripts/quality/design-lint-verbs.mjs`) unless the
-control is `icon-btn` or `.go`. The face is every JSX text run *and* every
+`npm run lint:design` rejects visible action verbs on buttons, icon keys and
+links styled as buttons. Giving a command a `choice`, `unlock__switch`,
+`icon-btn` or `go` class does not exempt it. The face is every JSX text run *and* every
 string literal between the tags, so `{busy ? "Syncing…" : "Sync connectors"}`
 is read too, and a tag ends at the first `>` outside braces, so an
 `onClick={() => …}` no longer hides the button behind it.

@@ -1,3 +1,4 @@
+import { IconX } from "../../components/Icons.js";
 /**
  * Before / after — what Apply would change, from the store's review: first
  * in the words of somebody deciding, then, under Technical details, every
@@ -241,11 +242,13 @@ function ReviewFoot({
       </button>
       <button
         type="button"
-        className="unlock__switch"
+        className="icon-btn"
         disabled={busy}
         onClick={onCancel}
+        aria-label="Cancel"
+        title="Cancel"
       >
-        Cancel
+        <IconX size={17} />
       </button>
     </div>
   );

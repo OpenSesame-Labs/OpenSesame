@@ -171,6 +171,7 @@ function FilterSheet({
             aria-label="Close"
             ref={closeRef}
             onClick={close}
+            title="Close"
           >
             <IconX size={18} />
           </button>

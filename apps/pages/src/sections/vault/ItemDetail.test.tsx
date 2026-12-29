@@ -10,7 +10,7 @@ import type {
   SecretItem,
   VaultItem,
 } from "@opensesame/vault-core";
-import { manualPassword } from "@opensesame/vault-core";
+import { createItem, manualPassword } from "@opensesame/vault-core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -93,7 +93,7 @@ function savedItem(): VaultItem {
 }
 
 function renderAt(itemId: string, search = "") {
-  return render(
+  const view = render(
     <MemoryRouter initialEntries={[`/vault/${itemId}${search}`]}>
       <Routes>
         <Route path="/vault/:itemId" element={<ItemDetail />} />
@@ -101,6 +101,23 @@ function renderAt(itemId: string, search = "") {
       </Routes>
     </MemoryRouter>,
   );
+  // Check every fixture after rendering. A child component can return null
+  // even when its parent contains apparently populated JSX.
+  for (const group of view.container.querySelectorAll(
+    "section.detail__group",
+  )) {
+    const content = group.querySelectorAll(
+      ":scope > :not(.detail__grouphead, [hidden])",
+    );
+    expect(
+      content.length,
+      group.querySelector("h2")?.textContent,
+    ).toBeGreaterThan(0);
+    if (content.length === 1) {
+      expect(content[0]?.matches("a[href$='/edit']")).toBe(false);
+    }
+  }
+  return view;
 }
 
 describe("ItemDetail", () => {
@@ -349,7 +366,7 @@ describe("ItemDetail", () => {
     expect(screen.queryByText("whsec_123")).toBeNull();
   });
 
-  it("shows an empty grantee list and no receipt lookup for secrets", async () => {
+  it("omits an empty grantee list and no receipt lookup for secrets", async () => {
     const secret: SecretItem = {
       ...base("secret", "itm_secret", "Loose secret"),
       value: "whsec_123",
@@ -360,7 +377,7 @@ describe("ItemDetail", () => {
     vault.current = { items: [secret], folders: [] };
     renderAt("itm_secret");
     expect(screen.queryByText(/Capability ceiling|No ceiling set/)).toBeNull();
-    expect(screen.getByText("None")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Grantees" })).toBeNull();
     expect(screen.queryByText("Connection reference")).toBeNull();
     expect(
       screen.queryByRole("link", { name: /Authorize a connector first/i }),
@@ -448,14 +465,72 @@ describe("ItemDetail", () => {
     expect(screen.getByText("Yes")).toBeTruthy();
   });
 
-  it("renders a note and its empty fallback", () => {
+  it("omits the credentials and websites groups when the editor has only blank fields", () => {
+    const item: AccountItem = {
+      ...makeAccount(),
+      username: "",
+      methods: [],
+      uris: [{ id: "blank", uri: "", match: "domain" }],
+    };
+    vault.current = { items: [item], folders: [] };
+    renderAt(item.id);
+    expect(
+      screen.queryByRole("heading", { name: /Credentials|Websites/ }),
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("omits the card group when none of the fields is filled", () => {
+    const card: CardItem = {
+      ...base("card", "itm_blank", "Blank"),
+      cardholder: "",
+      brand: "",
+      number: "",
+      expMonth: "",
+      expYear: "",
+      code: "",
+    };
+    vault.current = { items: [card], folders: [] };
+    renderAt(card.id);
+    expect(screen.queryByRole("heading", { name: "Card" })).toBeNull();
+  });
+
+  it("omits certificate details and material until there is something to inspect", () => {
+    const item = {
+      ...createItem("certificate", "Blank"),
+      commonName: "",
+      dnsNames: "",
+      ipAddrs: "",
+    };
+    vault.current = { items: [item], folders: [] };
+    renderAt(item.id);
+    expect(
+      screen.queryByRole("heading", { name: /Dev certificate|Material/ }),
+    ).toBeNull();
+  });
+
+  it.each(["", "kept"])(
+    "shows custom fields only for saved values (%s)",
+    (value) => {
+      const item = makeAccount();
+      item.fields = [{ id: "x", name: "Extra", value, hidden: false }];
+      vault.current = { items: [item], folders: [] };
+      renderAt(item.id);
+      expect(
+        Boolean(screen.queryByRole("heading", { name: "Custom fields" })),
+      ).toBe(Boolean(value));
+      if (value) expect(screen.getByText(value)).toBeTruthy();
+    },
+  );
+
+  it("omits an empty note group", () => {
     const note: NoteItem = {
       ...base("note", "itm_note", "Scratch"),
       notes: "",
     };
     vault.current = { items: [note], folders: [] };
     renderAt("itm_note");
-    expect(screen.getByText("This note is empty.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Note" })).toBeNull();
   });
 
   it("keeps the list filter when navigating back", () => {
