@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { CipherDial } from "../components/CipherDial/index.js";
 import { CipherWordmark } from "../components/CipherWordmark/index.js";
+import { IconKey } from "../components/IconKey.js";
+import { IconPlay } from "../components/Icons.js";
 import { VaultDoors } from "../components/VaultDoors/index.js";
 import { injectedNowMs } from "../lib/injected-clock.js";
 import "./lock-v5-demo.css";
@@ -70,13 +72,9 @@ export function LockV5Demo() {
           />
         </div>
         <div className="lock-v5-demo__actions">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Open vault doors"
-            title="Open vault doors"
-            onClick={openDoors}
-          />
+          <IconKey label="Open vault doors" onClick={openDoors}>
+            <IconPlay size={18} />
+          </IconKey>
         </div>
       </section>
     </main>
