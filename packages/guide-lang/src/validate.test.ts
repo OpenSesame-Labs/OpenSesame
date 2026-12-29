@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { GUIDE_LANG_HEADER, type GuideProgram } from "./ast.js";
 import {
   GUIDE_GOAL_INDEX,
+  type GuideValidationErrorCode,
   type GuideVocabulary,
   compileGuide,
   validateGuide,
@@ -43,99 +44,91 @@ const known: GuideProgram = {
   ],
 };
 
+function errors(
+  code: GuideValidationErrorCode,
+  id: string,
+  ...indices: number[]
+) {
+  return indices.map((index) => ({ code, index, id }));
+}
+
+function routeSteps(route: string): GuideProgram["instructions"] {
+  return [
+    { kind: "navigate", route },
+    { kind: "wait", subject: "route", route, timeoutMs: 1000 },
+  ];
+}
+
 describe("validateGuide", () => {
   it("accepts a program whose every identifier is registered", () => {
     expect(validateGuide(known, vocabulary)).toEqual({ ok: true });
   });
 
-  it("rejects an unregistered goal", () => {
+  function reject(
+    instructions: GuideProgram["instructions"],
+    expected: ReturnType<typeof errors>,
+    goal = known.goal,
+  ) {
     const result = validateGuide(
-      { version: 1, goal: "connection.destroy", instructions: [] },
+      { version: 1, goal, instructions },
       vocabulary,
     );
-    expect(result).toEqual({
-      ok: false,
-      errors: [
-        {
-          code: "unknown_goal",
-          index: GUIDE_GOAL_INDEX,
-          id: "connection.destroy",
-        },
-      ],
-    });
+    expect(result).toEqual({ ok: false, errors: expected });
+  }
+
+  it("rejects an unregistered goal", () => {
+    const goal = "connection.destroy";
+    reject([], errors("unknown_goal", goal, GUIDE_GOAL_INDEX), goal);
   });
 
   it("rejects an unregistered target, in a popover and in a wait", () => {
-    const result = validateGuide(
-      {
-        version: 1,
-        goal: "connection.create",
-        instructions: [
-          { kind: "hint", target: "nav.secrets", message: "x", side: null },
-          {
-            kind: "wait",
-            subject: "target",
-            target: "nav.secrets",
-            event: "activate",
-            timeoutMs: 1000,
-          },
-        ],
-      },
-      vocabulary,
-    );
-    expect(result).toEqual({
-      ok: false,
-      errors: [
-        { code: "unknown_target", index: 0, id: "nav.secrets" },
-        { code: "unknown_target", index: 1, id: "nav.secrets" },
+    const target = "nav.secrets";
+    reject(
+      [
+        { kind: "hint", target, message: "x", side: null },
+        {
+          kind: "wait",
+          subject: "target",
+          target,
+          event: "activate",
+          timeoutMs: 1000,
+        },
       ],
-    });
+      errors("unknown_target", target, 0, 1),
+    );
   });
 
   it("rejects an unregistered route", () => {
-    const result = validateGuide(
-      {
-        version: 1,
-        goal: "connection.create",
-        instructions: [
-          { kind: "navigate", route: "/admin" },
-          { kind: "wait", subject: "route", route: "/admin", timeoutMs: 1000 },
-        ],
-      },
-      vocabulary,
-    );
-    expect(result).toEqual({
-      ok: false,
-      errors: [
-        { code: "unknown_route", index: 0, id: "/admin" },
-        { code: "unknown_route", index: 1, id: "/admin" },
-      ],
-    });
+    reject(routeSteps("/admin"), errors("unknown_route", "/admin", 0, 1));
   });
 
   it("rejects an unregistered predicate", () => {
-    const result = validateGuide(
-      {
-        version: 1,
-        goal: "connection.create",
-        instructions: [
-          {
-            kind: "wait",
-            subject: "state",
-            predicate: "vault.locked",
-            expected: false,
-            timeoutMs: 1000,
-          },
-        ],
-      },
-      vocabulary,
+    const predicate = "vault.locked";
+    reject(
+      [
+        {
+          kind: "wait",
+          subject: "state",
+          predicate,
+          expected: false,
+          timeoutMs: 1000,
+        },
+      ],
+      errors("unknown_predicate", predicate, 0),
     );
-    expect(result).toEqual({
-      ok: false,
-      errors: [{ code: "unknown_predicate", index: 0, id: "vault.locked" }],
-    });
   });
 });
+
+function expectFailure(
+  source: string,
+  stage: "parse" | "validate",
+  vocab = vocabulary,
+) {
+  const result = compileGuide(source, vocab);
+  expect(result).toMatchObject({ ok: false, stage });
+  expect(Object.hasOwn(result, "program")).toBe(false);
+  return result;
+}
 
 describe("compileGuide", () => {
   it("returns the program when the source parses and every identifier is known", () => {
@@ -153,44 +146,23 @@ describe("compileGuide", () => {
   });
 
   it("stops at the parse stage and yields no program", () => {
-    const result = compileGuide(programOf('click "#x"'), vocabulary);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.stage).toBe("parse");
-    expect(Object.hasOwn(result, "program")).toBe(false);
+    expectFailure(programOf('click "#x"'), "parse");
   });
 
   it("stops at the validate stage and yields no program", () => {
-    const result = compileGuide(
+    const result = expectFailure(
       programOf('focus "nav.secrets" "Here." side=top'),
-      vocabulary,
+      "validate",
     );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.stage).toBe("validate");
-    expect(result.errors).toEqual([
-      { code: "unknown_target", index: 0, id: "nav.secrets" },
-    ]);
-    expect(Object.hasOwn(result, "program")).toBe(false);
+    if (!result.ok)
+      expect(result.errors).toEqual(errors("unknown_target", "nav.secrets", 0));
   });
 
   it("reports a syntactically valid but unregistered route as a validation failure", () => {
-    const result = compileGuide(
-      programOf('navigate "/admin/secrets"'),
-      vocabulary,
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.stage).toBe("validate");
+    expectFailure(programOf('navigate "/admin/secrets"'), "validate");
   });
 
   it("reports an unusable route as a parse failure, before the vocabulary is consulted", () => {
-    const result = compileGuide(
-      programOf('navigate "https://evil.example"'),
-      vocabulary,
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.stage).toBe("parse");
+    expectFailure(programOf('navigate "https://evil.example"'), "parse");
   });
 });
