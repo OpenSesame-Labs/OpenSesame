@@ -6,11 +6,6 @@
   padding: 2rem 1.25rem;
 }
 
-.deadman-release__leave {
-  justify-self: start;
-  text-decoration: underline;
-}
-
 .deadman-release__form {
   display: grid;
   gap: 0.8rem;

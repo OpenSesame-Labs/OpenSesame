@@ -65,9 +65,9 @@ afterEach(() => {
 const title = "Vaults on this device";
 const personal = () => screen.getByRole("button", { name: "personal" });
 const click = fireEvent.click;
-
-function renderSwitcher() {
-  return render(<ProjectSwitcher />, { wrapper: MemoryRouter });
+function renderSwitcher(accountLabel = "") {
+  const prompt = <ProjectSwitcher accountLabel={accountLabel} />;
+  return render(prompt, { wrapper: MemoryRouter });
 }
 
 function openMenu() {
@@ -76,7 +76,6 @@ function openMenu() {
   click(toggle);
 }
 
-/** A vault row inside the open menu, by its label. */
 function vaultRow(label: string): HTMLElement {
   const matches = [...document.querySelectorAll(".vault-row__body")].filter(
     (el) => el.querySelector(".vault-row__name")?.textContent === label,
@@ -145,6 +144,11 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     expect(screen.getByText(title)).toBeTruthy();
     // The cost of a switch is said where it is paid.
     expect(screen.getByText("switching locks this one")).toBeTruthy();
+  });
+
+  it("distinguishes a vault named after the active account", () => {
+    renderSwitcher("Personal");
+    expect(screen.getByRole("button", { name: "vault" })).toBeTruthy();
   });
 
   it("lists device vaults without an extra guest option", () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DeleteVaultSheet } from "../../components/DeleteVaultSheet.js";
+import { IconTrash, IconX } from "../../components/Icons.js";
 import { landFocus } from "../../lib/focus.js";
 
 /**
@@ -79,13 +80,21 @@ export function ResetVault({
       </p>
       <button
         type="button"
-        className="unlock__switch"
+        className="icon-btn"
         onClick={() => setConfirming(true)}
+        aria-label="Delete this vault"
+        title="Delete this vault"
       >
-        Delete this vault
+        <IconTrash size={17} />
       </button>
-      <button type="button" className="unlock__switch" onClick={onKeep}>
-        Keep it
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={onKeep}
+        aria-label="Keep it"
+        title="Keep it"
+      >
+        <IconX size={17} />
       </button>
       {confirming ? (
         <DeleteVaultSheet
