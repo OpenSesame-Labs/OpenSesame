@@ -12,13 +12,13 @@ import {
 } from "./native-connector-store.js";
 import { configureNativeS3, nativeS3Cleanup } from "./native-s3.js";
 import { openNativeS3Backup } from "./native-s3-backup.js";
+import { nativeS3BackupFixture } from "./native-s3-backup.test-support.js";
 import {
   type SecretBackendBackupHandle,
   backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
 import { deferred } from "./secret-backends/runtime.test-support.js";
-import { nativeS3BackupFixture } from "./test/native-s3-backup-fixtures.js";
 import { testVaultKey } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { bodyPortOf } from "./vault/store-device-key.js";
