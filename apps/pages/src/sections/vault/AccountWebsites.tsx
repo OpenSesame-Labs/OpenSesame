@@ -1,9 +1,13 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
-import { testWebsitePattern } from "@opensesame/app-core/lib/vault/website-pattern.js";
+import {
+  hasWebsiteRule,
+  testWebsitePattern,
+} from "@opensesame/app-core/lib/vault/website-pattern.js";
 import { type LoginUri, type UriMatch, newUri } from "@opensesame/vault-core";
 import { useState } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconCheck, IconPlus, IconX } from "../../components/Icons.js";
+
 import { useLandOnAdded } from "./EditorExtras.js";
 
 const MATCHES = [
@@ -68,16 +72,19 @@ function PatternTest({ uri }: { uri: LoginUri }) {
 }
 
 export function AccountWebsites({
-  uris,
+  uris: addresses,
   onChange,
 }: {
   uris: LoginUri[];
   onChange: (uris: LoginUri[]) => void;
 }) {
+  const [empty] = useState(() => newUri("", "wildcard"));
+  const uris = addresses.length ? addresses : [empty];
+  const allDomains = !uris.some(hasWebsiteRule);
+  const landing = useLandOnAdded();
   function update(id: string, patch: Partial<LoginUri>) {
     onChange(uris.map((uri) => (uri.id === id ? { ...uri, ...patch } : uri)));
   }
-  const landing = useLandOnAdded();
   return (
     <div className="field">
       <span className="label editor__grouplabel">
@@ -103,11 +110,15 @@ export function AccountWebsites({
               aria-label={`Address ${index + 1}`}
               maxLength={FIELD_LIMITS.uri}
               placeholder={
-                uri.match === "wildcard"
-                  ? "*.example.com"
-                  : uri.match === "regex"
-                    ? "(.*\\.)?example\\.com"
-                    : "https://example.com"
+                allDomains && index === 0
+                  ? "All domains"
+                  : uri.match === "never"
+                    ? "Never autofill"
+                    : uri.match === "wildcard"
+                      ? "*.example.com"
+                      : uri.match === "regex"
+                        ? "(.*\\.)?example\\.com"
+                        : "https://example.com"
               }
               autoComplete="off"
               spellCheck={false}
@@ -137,6 +148,9 @@ export function AccountWebsites({
             <button
               type="button"
               className="icon-btn"
+              disabled={
+                uris.length === 1 && !uri.uri && uri.match === "wildcard"
+              }
               aria-label={`Remove address ${index + 1}`}
               onClick={() =>
                 onChange(uris.filter((candidate) => candidate.id !== uri.id))
@@ -146,7 +160,8 @@ export function AccountWebsites({
               <IconX size={17} />
             </button>
           </div>
-          {uri.match === "wildcard" || uri.match === "regex" ? (
+          {uri.uri.trim() &&
+          (uri.match === "wildcard" || uri.match === "regex") ? (
             <PatternTest key={`${uri.uri}:${uri.match}`} uri={uri} />
           ) : null}
         </div>
