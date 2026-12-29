@@ -4,10 +4,6 @@ import {
   sealAtRest,
 } from "@opensesame/app-core/lib/at-rest/cipher.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
-import {
-  compiledSecurityProfile,
-  resolveDeploymentProfile,
-} from "@opensesame/app-core/lib/deployment-profile.js";
 import { kvDurability } from "@opensesame/app-core/lib/kv.js";
 import {
   browserResetting,
@@ -31,17 +27,19 @@ import {
   openOwnedDatabase,
 } from "@opensesame/app-core/ports.js";
 import { z } from "zod";
-import { canSyncFile, onBackupReturn, waitForPicker } from "./backup-access.js";
+import {
+  type BackupHandle,
+  canSyncFile,
+  checkFile,
+  chooseBackup,
+  fingerprint,
+  onBackupReturn,
+  rememberFile,
+  waitForPicker,
+  writeBackup,
+} from "./backup-access.js";
 import { downloadBlob } from "./file-system.js";
 import { protectVaultFiles } from "./install.js";
-
-type PermissionCheck = (options: {
-  mode: "readwrite";
-}) => Promise<PermissionState>;
-type BackupHandle = FileSystemFileHandle & {
-  requestPermission?: PermissionCheck;
-  queryPermission?: PermissionCheck;
-};
 
 /** File handles are structured-cloneable capabilities. Never store vault contents here. */
 export type Binding = {
@@ -50,16 +48,6 @@ export type Binding = {
   revision: number;
   mark: string;
 };
-
-export async function fingerprint(value: string) {
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Array.from(new Uint8Array(bytes), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 function connect(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -115,16 +103,6 @@ function rowBinding(key: string) {
 // A browser without durable storage can still sync while this tab is open.
 const session = new Map<string, Binding>();
 onBrowserResetting(() => session.clear());
-
-// A native writable handle is accessible to every project on its origin.
-export function rememberFile() {
-  return (
-    resolveDeploymentProfile(
-      globalThis.location.origin,
-      compiledSecurityProfile(),
-    ) !== "shared_origin_demo"
-  );
-}
 
 async function storageKey() {
   if (!rememberFile() || !maybeIndexedDatabases()) return;
@@ -186,17 +164,6 @@ function current(scope: string) {
   if (browserResetting() || fileScope(vault) !== scope)
     throw new Error("Vault changed");
   return vault;
-}
-
-async function write(handle: FileSystemFileHandle, text: string) {
-  const stream = await handle.createWritable();
-  try {
-    await stream.write(text);
-    await stream.close();
-  } catch (error) {
-    await stream.abort().catch(() => undefined);
-    throw error;
-  }
 }
 
 function storedVault(scope: string) {
@@ -272,9 +239,22 @@ async function update(
   if (!canSyncFile()) return "paused";
   if (previous) {
     current(scope);
-    const problem = await checkFile(previous, operation === "resume");
+    const problem = await checkFile(
+      previous.handle,
+      previous.digest,
+      operation === "resume",
+    );
     if (problem) return problem;
   }
+  return syncSelection(scope, key, handle, previous);
+}
+
+async function syncSelection(
+  scope: string,
+  key: string,
+  handle: BackupHandle,
+  previous: Binding | undefined,
+): Promise<State> {
   const { file, revision, mark } = await capture(scope);
   if (previous && previous.revision > revision) return "paused";
   if (previous?.mark === mark) return "synced";
@@ -284,7 +264,7 @@ async function update(
     return "changed";
   current(scope);
   if (!canSyncFile()) return "paused";
-  await write(handle, text);
+  await writeBackup(handle, text);
   // A lock during close cannot undo a committed write. Reconcile an existing
   // binding before checking the active vault, but never enroll after lock.
   if (!previous) current(scope);
@@ -354,22 +334,8 @@ export const backupFile = {
   },
   async choose(scope: string) {
     try {
-      const handle: BackupHandle | undefined =
-        await globalThis.showSaveFilePicker?.({
-          suggestedName: "opensesame-vault.backup.json",
-          types: [
-            {
-              description: "Encrypted vault",
-              accept: { "application/json": [".json"] },
-            },
-          ],
-        });
+      const handle = await chooseBackup();
       if (!handle) return "cancelled" as const;
-      if (
-        handle.requestPermission &&
-        (await handle.requestPermission({ mode: "readwrite" })) !== "granted"
-      )
-        return "cancelled" as const;
       return backupFile.run(scope, handle);
     } catch (error) {
       if (
@@ -423,21 +389,4 @@ export function observeBackupFile(scope: string) {
     stop();
     active = null;
   };
-}
-
-async function checkFile(previous: Binding, resume: boolean) {
-  const { handle } = previous;
-  if (handle.queryPermission) {
-    const access = { mode: "readwrite" } as const;
-    let permission = await handle.queryPermission(access);
-    if (permission === "prompt" && handle.requestPermission) {
-      if (!resume) return "permission";
-      permission = await handle.requestPermission(access);
-    }
-    if (permission !== "granted") return "paused";
-  }
-  const file = await handle.getFile();
-  if ((await fingerprint(await file.text())) !== previous.digest)
-    return "changed";
-  return null;
 }
