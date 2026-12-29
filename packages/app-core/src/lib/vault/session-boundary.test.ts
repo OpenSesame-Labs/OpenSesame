@@ -7,28 +7,16 @@ import {
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RESIDENT_ID } from "../item-kinds.test-support.js";
-import { kvDelete } from "../kv.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { vfsFlush } from "../vfs.js";
 import { sealTestVault } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 describe("vault session boundary", () => {
   beforeEach(async () => {
     syncInstalledTypes(undefined);
     await vfsFlush();
-    kvDelete(ATTEMPTS_KEY);
-    kvDelete(tombFileKey(PERSONAL_TOMB, HEADER_PATH));
-    kvDelete(tombFileKey(PERSONAL_TOMB, BODY_PATH));
-    kvDelete(tombFileKey(PERSONAL_TOMB, MIGRATION_MARKER_PATH));
-    kvDelete(tombFileKey(PERSONAL_TOMB, INDEX_PATH));
+    clearVault();
   });
 
   it("installs item types only after the second step, and clears them on lock", async () => {

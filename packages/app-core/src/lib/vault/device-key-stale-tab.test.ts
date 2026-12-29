@@ -18,38 +18,19 @@ import {
   writeStoredDeviceIdentityKey,
 } from "../device-identity-key.js";
 import { kvDelete } from "../kv.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { PERSONAL_TOMB, tombFileKey, vfsFlush } from "../vfs.js";
 import { sealTestVault } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 const carrier = { ...deviceKeyCarrier };
 
-function wipe(): void {
-  for (const path of [
-    BODY_PATH,
-    HEADER_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-    "config/device-identity-key",
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-  kvDelete(ATTEMPTS_KEY);
-  forgetDeviceIdentityKeyInFlightForTests();
-}
-
 beforeEach(async () => {
   await vfsFlush();
-  wipe();
+  clearVault();
+  kvDelete(tombFileKey(PERSONAL_TOMB, "config/device-identity-key"));
+  forgetDeviceIdentityKeyInFlightForTests();
   vi.stubGlobal("navigator", { locks: webLocksDouble() });
 });
 

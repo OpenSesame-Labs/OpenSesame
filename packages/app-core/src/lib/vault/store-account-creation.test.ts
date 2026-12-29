@@ -10,34 +10,18 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { typePassword } from "../account.test-support.js";
-import { kvDelete, kvSeams } from "../kv.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  readSealedFile,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { kvSeams } from "../kv.js";
+import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
 import { newItemDraft } from "./new-draft.js";
 import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 const stores: VaultStore[] = [];
 
 beforeEach(async () => {
   await vfsFlush();
-  kvDelete(ATTEMPTS_KEY);
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
+  clearVault();
 });
 
 afterEach(async () => {

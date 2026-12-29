@@ -24,31 +24,14 @@ import {
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { kvDelete } from "../kv.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  readSealedFile,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
 import { sealTestVault } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 beforeEach(async () => {
   await vfsFlush();
-  kvDelete(ATTEMPTS_KEY);
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
+  clearVault();
 });
 
 async function openStore(): Promise<VaultStore> {
