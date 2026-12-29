@@ -51,9 +51,8 @@ function NodeFields({ model }: { model: BrowserNodeEditor }) {
         disabled={disabled}
       />
       <p>
-        The official Tailscale client runs inside this PWA. Sign in to join this
-        browser node, or supply a provider-issued auth key. Private node state
-        is encrypted in this vault.
+        Sign in or use a Tailscale auth key. Your vault encrypts this browser’s
+        Tailscale settings.
       </p>
     </>
   );
@@ -155,7 +154,7 @@ export function TailscaleBrowserNode({
     <section className="panel" aria-label="Tailscale browser node">
       <div className="panel__head">
         <h2>
-          <span className="cx-step">1</span> Connect this PWA to Tailscale
+          <span className="cx-step">1</span> Connect this browser to Tailscale
         </h2>
       </div>
       <form

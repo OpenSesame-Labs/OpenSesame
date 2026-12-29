@@ -10,6 +10,31 @@ export const entryChunkWarningKb = Math.ceil(
   ).profiles.builds["minimal-local-hardened"].budgets.largestAsset * 1.024,
 );
 
+// These sheets already load together. Keep the first document's rules
+// ahead of the gate's, and keep both groups out of OAuth return documents.
+const startupSheets = new Map([
+  ...[
+    "components/command-bar",
+    "components/connections-tree",
+    "components/statusline",
+    "components/wordmark",
+    "sections/vault",
+    "sections/vault/path-field",
+    "styles",
+  ].map((file) => [file, "startup-styles"]),
+  ...[
+    "components/status-mark",
+    "screens/door",
+    "components/vault-shell-skeleton",
+    "tutorial/gate-seat",
+    "components/context-menu/context-menu",
+    "components/inline-recommendations",
+    "components/glyph",
+    "screens/capabilities/capabilities",
+    "screens/unlock",
+  ].map((file) => [file, "gate-styles"]),
+]);
+
 /**
  * Keep the client renderer out of the entry chunk. A hardened profile's
  * largest asset is `main`, and react-dom is what puts it over the 693 KiB
@@ -79,6 +104,19 @@ export function bundleChunk(id) {
     /\/node_modules\/(?:reflect-metadata|tsyringe|@peculiar\/x509)\//.test(path)
   ) {
     return "reflect-metadata";
+  }
+  return startupChunk(path);
+}
+
+function startupChunk(path) {
+  const sheet = path.match(/\/apps\/pages\/src\/(.+)\.css$/);
+  if (sheet) return startupSheets.get(sheet[1]);
+  // The backup factory needs this adapter at unlock. When bundled with the
+  // Connections route its static import pulls every provider form into boot.
+  if (
+    path.endsWith("/packages/app-core/src/lib/native-azure-secrets-backup.ts")
+  ) {
+    return "azure-backup-adapter";
   }
   return undefined;
 }

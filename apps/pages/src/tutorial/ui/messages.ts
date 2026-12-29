@@ -18,39 +18,35 @@ import type {
 /** Why nothing can answer — said plainly, including when the answer is "we can't". */
 export const UNAVAILABLE_TEXT = {
   no_local_model:
-    "No on-device model and no support endpoint on this deployment.",
-  model_not_downloaded:
-    "The on-device model has not been downloaded on this device yet.",
+    "AI help isn’t available here. Search the written help instead.",
+  model_not_downloaded: "Download the model to get AI help on this device.",
   no_remote_endpoint:
-    "This deployment has no support endpoint configured, and this browser has no on-device model.",
+    "AI help isn’t set up here. Search the written help instead.",
   offline: "This device is offline, so nothing can be asked right now.",
   vault_locked: "The vault is locked.",
   platform_unsupported:
-    "This browser cannot run a model on the device, and this deployment has no support endpoint configured.",
+    "AI help isn’t available in this browser. Search the written help instead.",
 } satisfies Record<SupportUnavailableReason, string>;
 
 export const SUPPORT_ERROR_TEXT = {
   AGENT_UNAVAILABLE: "Nothing is available to answer that right now.",
   AGENT_ABORTED: "Stopped.",
   AGENT_PROTOCOL_ERROR:
-    "The answer did not arrive in one piece. Ask again, or use the written help below.",
-  AGENT_OUTPUT_INVALID:
-    "That answer came back in a form this app will not run, so none of it ran.",
+    "The answer was incomplete. Try again or search the written help.",
+  AGENT_OUTPUT_INVALID: "We couldn’t use this answer. Nothing ran.",
   EGRESS_REFUSED: "That question was not allowed to leave this device.",
   VAULT_LOCKED: "The vault locked, so the conversation was dropped.",
 } satisfies Record<SupportErrorCode, string>;
 
 export const GUIDE_ERROR_TEXT = {
   TARGET_NOT_MOUNTED:
-    "The walkthrough pointed at a control that is not on this screen, so it stopped here.",
-  UNKNOWN_TARGET: "The walkthrough named a control this app does not have.",
-  UNKNOWN_ROUTE: "The walkthrough named a screen this app does not have.",
+    "This step isn’t available on this screen. The walkthrough stopped.",
+  UNKNOWN_TARGET: "This step is unavailable. Try another walkthrough.",
+  UNKNOWN_ROUTE: "This screen is unavailable. Try another walkthrough.",
   UNKNOWN_PREDICATE:
-    "The walkthrough waited on something this app does not report.",
-  GUIDE_VALIDATION_ERROR:
-    "That walkthrough was not written in a form this app will run, so none of it ran.",
-  GUIDE_TIMEOUT:
-    "The walkthrough waited as long as it is allowed to and stopped. Nothing was changed.",
+    "We couldn’t check your progress. The walkthrough stopped.",
+  GUIDE_VALIDATION_ERROR: "This walkthrough couldn’t start. Nothing ran.",
+  GUIDE_TIMEOUT: "The walkthrough timed out. Try again when you’re ready.",
   GUIDE_SUPERSEDED: "A newer walkthrough took over.",
   VAULT_LOCKED: "The vault locked, so the walkthrough stopped.",
 } satisfies Record<GuideRuntimeErrorCode, string>;
@@ -60,7 +56,7 @@ export const GUIDE_ERROR_TEXT = {
  * developer's fact; the person is told only that nothing ran.
  */
 export const GUIDE_REFUSED_TEXT =
-  "The walkthrough that came with that answer was refused before anything ran. The answer above still stands.";
+  "The walkthrough couldn’t start. Nothing ran.";
 
 /**
  * Where an answer's procedure came from. The written help is the source of
@@ -75,14 +71,14 @@ export function citedHelpText(titles: readonly string[]): string {
 }
 
 export function writtenHelpSaysText(title: string, answer: string): string {
-  return `That reply cited nothing from the written help, so here is what it says — “${title}”: ${answer}`;
+  return `Check this reply against the written help. “${title}” — ${answer}`;
 }
 
 export const NOTHING_WRITTEN_TEXT =
-  "Nothing written covers that yet, and the reply says so. Treat it as a starting point, not a procedure.";
+  "The written help doesn’t cover this. Check the answer before following it.";
 
 export const UNVERIFIED_TEXT =
-  "That reply did not cite the written help and nothing written matches the question, so it is unverified: a control it names may not exist.";
+  "The written help couldn’t confirm this answer. Some controls may be unavailable.";
 
 /**
  * What this page has told the browser's model context, in one line a
@@ -109,4 +105,4 @@ export function webmcpStatusText(snapshot: WebMcpRegistrationSnapshot): string {
 
 /** The one sentence for a failure with no code at all. */
 export const UNEXPECTED_TEXT =
-  "Something went wrong on the way to an answer. The written help below does not need a model.";
+  "We couldn’t get an answer. Search the written help instead.";

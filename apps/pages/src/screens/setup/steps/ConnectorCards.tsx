@@ -76,8 +76,8 @@ function useConnectFlow(
           text:
             outcome.result === "failed"
               ? (outcome.connection.statusDetail ??
-                "The provider refused authorization.")
-              : "Consent was not finished — the tab closed first. Connect again when ready.",
+                "The service denied access.")
+              : "The tab closed before approval. Try connecting again.",
         });
       }
     } catch (error) {
@@ -87,7 +87,7 @@ function useConnectFlow(
         text:
           error instanceof Error
             ? error.message
-            : "Could not authorize this connector.",
+            : "Couldn’t connect. Try again.",
       });
     }
   };

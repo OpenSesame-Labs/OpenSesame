@@ -7,8 +7,9 @@ header:
   last-reviewed: '2026-10-29'
   url: https://raw.githubusercontent.com/OpenSesame-Labs/OpenSesame/main/security-insights.yml
   comment: |
-    OpenSesame is an authorization fabric for the agentic era: agents hold
-    scoped, revocable ConnectionRef handles and state intents; the Host
+    A secure vault for you and your agents
+
+    Agents hold scoped, revocable ConnectionRef handles and state intents. The Host
     authorizes, invokes, and returns receipts. The file describes the single
     repository that holds all three planes (Rust authority plane, TypeScript
     identity plane, client plane).

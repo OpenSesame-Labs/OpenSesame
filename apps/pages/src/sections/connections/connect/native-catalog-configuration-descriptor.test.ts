@@ -22,9 +22,9 @@ it("formats configuration-only catalog fields separately from provider verificat
     ["service_account_email", false, true],
     ["service_account_key", true, true],
   ]);
-  expect(method?.instructions).toContain("makes no provider request");
-  expect(method?.instructions).toContain("does not verify provider access");
-  expect(descriptor?.disconnectExplanation).toContain("no provider request");
+  expect(method?.instructions).toContain("without contacting");
+  expect(method?.instructions).toContain("or confirming account access");
+  expect(descriptor?.disconnectExplanation).toContain("on this device only");
 });
 
 it("offers CUA runtime configuration without claiming provider access", () => {
@@ -38,8 +38,8 @@ it("offers CUA runtime configuration without claiming provider access", () => {
       available: true,
       fields: [],
     });
-    expect(method?.instructions).toContain("makes no provider request");
-    expect(method?.instructions).toContain("does not verify provider access");
+    expect(method?.instructions).toContain("without contacting");
+    expect(method?.instructions).toContain("or confirming account access");
     expect(
       nativeDeviceProviderDescriptor(id, { has: () => true })?.methods[0]?.id,
     ).toBe("native-local");

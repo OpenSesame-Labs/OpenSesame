@@ -18,6 +18,7 @@ import {
   loadModelProvider,
   resolveModelPlane,
 } from "@opensesame/app-core/lib/model-provider.js";
+import type { MailFetch } from "@opensesame/app-core/lib/password-reset/jmap.js";
 import { evaluatePasswordResetReadiness } from "@opensesame/app-core/lib/password-reset/readiness.js";
 import {
   VAULT_RESET_RUNS_KEY,
@@ -25,7 +26,9 @@ import {
 } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createElement } from "react";
+import { installDeviceReader } from "../../sections/vault/DeviceReset.js";
 import { createActivation } from "../activation.js";
+import { ConnectedReview } from "./MailReview.js";
 import { PasswordResetMailPanel } from "./panel.js";
 import {
   createHostResetRunNoticeBridge,
@@ -46,11 +49,16 @@ export const capabilityRuntime: CapabilityRuntime = {
     const activation = createActivation(ctx, CAPABILITY);
     await ctx.hydrate([VAULT_RESET_RUNS_KEY]);
     if (activation.disposed()) return activation.handle();
+    const fetchMail: MailFetch = (url, init) =>
+      ctx.egress.fetch(url, init, {
+        capability: CAPABILITY,
+        purpose: PASSWORD_RESET_MAIL_PURPOSE,
+      });
     activation.register("settings-panel", {
       id: "password-reset-mail",
       label: "Password reset",
       category: PASSWORD_RESET_PANEL_CATEGORY,
-      Panel: PasswordResetMailPanel,
+      Panel: () => createElement(PasswordResetMailPanel, { fetchMail }),
       order: 10,
     });
     const checkMail = async (job: string) => {
@@ -64,7 +72,8 @@ export const capabilityRuntime: CapabilityRuntime = {
         );
       const id = tracked()?.itemId;
       const login = state.items.find((item) => item.id === id);
-      if (login?.kind !== "account" || !login.resetEmailId) return;
+      if (login?.kind !== "account" || !login.resetEmailId)
+        throw new Error("No linked mailbox. Open your inbox.");
       const active = () =>
         !activation.disposed() &&
         vaultStore.getSnapshot().status === "unlocked" &&
@@ -86,6 +95,11 @@ export const capabilityRuntime: CapabilityRuntime = {
         },
       }).scan();
     };
+    activation.onDispose(
+      installDeviceReader((device) =>
+        createElement(ConnectedReview, { device, fetchMail }),
+      ),
+    );
     activation.register("background-job", {
       id: "password-reset-run-notices",
       start: createHostResetRunNoticeBridge().start,

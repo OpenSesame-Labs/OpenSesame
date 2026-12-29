@@ -73,3 +73,19 @@ describe("ensureRingAtlas", () => {
     expect(q.atlasInk).toBe("240,240,240");
   });
 });
+
+it("packs repeated characters once and rebakes at the new pixel ratio", () => {
+  const q = stubRing();
+  q.cipher = ["A", "B", "A"];
+  const create = vi.spyOn(document, "createElement");
+  ensureRingAtlas(q, [15, 15, 15], 1);
+  expect(create).toHaveBeenCalledExactlyOnceWith("canvas");
+  const first = q.atlas;
+  expect(first?.offsets.size).toBe(2);
+  expect(first?.offsets.get("A")).toBe(1);
+  expect(first?.offsets.get("B")).toBe(19);
+  expect(first?.sheet.width).toBe(36);
+  ensureRingAtlas(q, [15, 15, 15], 1.5);
+  expect(q.atlas).not.toBe(first);
+  expect(q.atlas?.cell).toBe(24);
+});

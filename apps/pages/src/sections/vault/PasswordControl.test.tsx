@@ -109,13 +109,13 @@ describe("PasswordControl generate key", () => {
     await userEvent.click(generate);
     expect(onEdit).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("img", { name: /Set the pepper position to end/ }),
+      screen.getByRole("img", { name: /Set the position to end/ }),
     ).toBeTruthy();
     view.rerender(control({ ...empty, pepperAt: "end" }));
     await userEvent.click(generate);
     expect(onEdit).toHaveBeenCalledOnce();
     expect(
-      screen.queryByRole("img", { name: /Set the pepper position to end/ }),
+      screen.queryByRole("img", { name: /Set the position to end/ }),
     ).toBeNull();
   });
 

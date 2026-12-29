@@ -23,13 +23,13 @@ const DAEMON_EGRESS = {
 } as const;
 
 const OFFLINE =
-  "The plugin's state is read from the paired daemon; offline it is not shown and cannot be switched.";
+  "Connect to your paired computer to check or change this setting.";
 
 export const PLUGIN_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "agents.surrogate-credentials",
     "Surrogate credentials",
-    "Show whether the surrogate proxy plugin is installed on the paired daemon, switch it on or off there, and list its recent tripwires. The proxy is a separate binary installed at a terminal; nothing of it runs in this page.",
+    "Turn the proxy on or off and review recent alerts. Install it separately on your paired computer.",
     {
       // The daemon is reached on this machine or over the tailnet, paired
       // with `opensesame plugins pair` (ADR 0150 §7).
@@ -46,7 +46,7 @@ export const PLUGIN_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "vault.browser-autofill",
     "Browser autofill",
-    "Show whether the paired daemon has the companion autofill extension recorded as installed, and switch it on or off there. The extension is installed separately; nothing of it runs in this page.",
+    "Check or change autofill on your paired computer. Install the browser extension separately.",
     {
       dependencies: ["networking.tailnet"],
       operationIds: ["plugins.browser_autofill.switch"],

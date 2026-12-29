@@ -142,6 +142,9 @@ export function mountSupport(options: SupportHarnessOptions): SupportHarness {
     resolveElement: resolveGuideTargetElement,
   });
   const targets = createFakeTargets(guideTargetIds(), vocabulary.targets);
+  for (const id of options.targets ?? []) {
+    fixtures.element(id).addEventListener("click", () => targets.activate(id));
+  }
   const routes = createFakeRoutes(vocabulary.routes, route);
   const clock = createTestClock();
   const runtime = createGuideRuntime({

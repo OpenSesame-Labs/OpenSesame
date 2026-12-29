@@ -237,7 +237,7 @@ export async function endSession(panel) {
 /**
  * The joiner opens the link and asks. `routes` keeps (true) or declines
  * (false) the servers the link names; null when it names none. `peerTrust`,
- * when set, is pasted into Peer trust signal before the ask. The carrier road
+ * when set, is pasted into Verification code from owner before the ask. The carrier road
  * returns null: its request travels automatically, with no manual copy needed.
  */
 export async function joinerAsks(
@@ -251,18 +251,21 @@ export async function joinerAsks(
   const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) await apply.click();
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
-  if (code) await page.getByLabel("Code").fill(code.toLowerCase());
+  if (code)
+    await page.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await page.getByLabel("Your name").fill(name);
   await equipPasskey(page);
   if (peerTrust || routes !== null) {
     const advanced = page.locator("details.live-advanced").filter({
-      has: page.getByLabel("Peer trust signal", { exact: true }),
+      has: page.getByLabel("Verification code from owner", { exact: true }),
     });
     if ((await advanced.getAttribute("open")) === null)
       await advanced.locator("summary").click();
   }
   if (peerTrust) {
-    await page.getByLabel("Peer trust signal", { exact: true }).fill(peerTrust);
+    await page
+      .getByLabel("Verification code from owner", { exact: true })
+      .fill(peerTrust);
   }
   const choice = page.getByRole("checkbox", { name: /^Pair through / });
   if (routes !== null) await choice.setChecked(routes);
@@ -293,9 +296,11 @@ export async function joinerAsks(
 
 const SAS_TEXT = /^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/;
 
-/** The owner's export is behind its own Peer trust signal disclosure. */
+/** The owner's export is behind its own Verification code from owner disclosure. */
 export async function openPeerTrustSignal(panel) {
-  const summary = panel.getByText("Peer trust signal", { exact: true });
+  const summary = panel.getByText("Verification code from owner", {
+    exact: true,
+  });
   const disclosure = summary.locator("..");
   await summary.waitFor();
   if ((await disclosure.getAttribute("open")) === null) await summary.click();

@@ -18,6 +18,7 @@ import { useSupportRoute } from "../tutorial/support-context.js";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { CreateVaultForm } from "./door/CreateVaultForm.js";
 import { JoinRoadButton } from "./join/JoinRoad.js";
+import { turnsOnUsualFeatures } from "./setup/apply-configuration.js";
 import {
   GUEST_NOTICE_ID,
   GuestSkip,
@@ -80,6 +81,11 @@ function GuestFailureAction({
   ) : null;
 }
 
+function startGuestFromDoor(): void {
+  clearAuthOutcome();
+  void startGuest();
+}
+
 export function FrontDoor({
   onOpenSetup,
   onOpenJoin,
@@ -98,11 +104,6 @@ export function FrontDoor({
     landFocus(buttonRef.current);
   }, []);
 
-  function onGuest(): void {
-    clearAuthOutcome();
-    void startGuest();
-  }
-
   return (
     <div className="unlock unlock--lock-v5 door" ref={paneRef}>
       {dial}
@@ -111,7 +112,7 @@ export function FrontDoor({
         <GateNoticeSeat />
         <GuestFailureAction
           message={guestFailed}
-          onRetry={onGuest}
+          onRetry={startGuestFromDoor}
           onClear={clearGuestFailure}
         />
         <header className="door__hero">
@@ -120,8 +121,9 @@ export function FrontDoor({
             Create your vault
           </h1>
           <p className="door__lede">
-            Create a passkey to protect your vault. You don’t need an account or
-            an email.
+            Use a passkey. No account or email needed.
+            {turnsOnUsualFeatures() &&
+              " Recommended features turn on automatically."}
           </p>
         </header>
 
@@ -142,7 +144,7 @@ export function FrontDoor({
           aria-label="Other ways to start"
           disabled={creating}
         >
-          <GuestSkip busy={guestBusy} onGuest={onGuest} />
+          <GuestSkip busy={guestBusy} onGuest={startGuestFromDoor} />
           <ImportRoadButton />
           <JoinRoadButton variant="foot" onOpen={onOpenJoin} />
           <button

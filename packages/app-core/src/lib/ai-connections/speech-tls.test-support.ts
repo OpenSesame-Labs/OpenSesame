@@ -1,8 +1,12 @@
-/** Independently owned TLS Scribe verifier; no production request/response builder reused. */
+/** Owned speech TLS transport and standalone Scribe verifier. */
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type {
+  IncomingMessage,
+  RequestListener,
+  ServerResponse,
+} from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,8 +16,8 @@ import { tlsFetch } from "../native-s3-backup.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 export const SCRIBE_TOKEN = "owned-scribe-primary-token";
 export const SCRIBE_TEXT = "search actual recorded command";
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "scribe-primary-tls-"));
+function certificate(service: string) {
+  const directory = mkdtempSync(join(tmpdir(), `${service}-primary-tls-`));
   for (let ancestor = directory; ; ancestor = dirname(ancestor)) {
     const st = lstatSync(ancestor);
     if (!st.isDirectory() || st.isSymbolicLink())
@@ -73,14 +77,16 @@ export function ownedSpeechAudio() {
     );
   return { mimeType: "audio/wav", bytes };
 }
-type Exchange = {
+export type SpeechExchange = {
   path: string;
   method: string;
-  key: string;
   body: Buffer;
   authenticated: boolean;
   ended: boolean;
   closed: boolean;
+};
+type Exchange = SpeechExchange & {
+  key: string;
   model: string;
   audio: Buffer | null;
 };
@@ -130,7 +136,11 @@ function parseMultipart(body: Buffer, contentType: string) {
   validateOwnedAudio(audio, file.headers);
   return { model: fields.get("model_id")?.body.toString() ?? "", audio };
 }
-async function exchange(request: IncomingMessage, response: ServerResponse) {
+export async function speechExchange<Fields extends object>(
+  request: IncomingMessage,
+  response: ServerResponse,
+  fields: Fields,
+): Promise<SpeechExchange & Fields> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
@@ -138,16 +148,14 @@ async function exchange(request: IncomingMessage, response: ServerResponse) {
     if (size > 1024 * 1024) throw new Error("Native request bound");
     chunks.push(Buffer.from(chunk));
   }
-  const row: Exchange = {
+  const row: SpeechExchange & Fields = {
+    ...fields,
     path: request.url ?? "",
     method: request.method ?? "",
-    key: String(request.headers["xi-api-key"] ?? ""),
     body: Buffer.concat(chunks),
     authenticated: false,
     ended: false,
     closed: false,
-    model: "",
-    audio: null,
   };
   response.on("finish", () => {
     row.ended = true;
@@ -164,16 +172,20 @@ function transcriptText(mode: string): string {
   if (mode === "echo") return SCRIBE_TOKEN;
   return SCRIBE_TEXT;
 }
-type ScribeState = { mode: string; heldResponse?: ServerResponse };
+export type SpeechState = { mode: string; heldResponse?: ServerResponse };
 function scribeService(
   prefix: string,
   records: Exchange[],
-  state: ScribeState,
+  state: SpeechState,
   resolveHeld: () => void,
 ) {
   return async (request: IncomingMessage, response: ServerResponse) => {
     try {
-      const row = await exchange(request, response);
+      const row: Exchange = await speechExchange(request, response, {
+        key: String(request.headers["xi-api-key"] ?? ""),
+        model: "",
+        audio: null,
+      });
       records.push(row);
       response.setHeader(
         "content-type",
@@ -226,12 +238,32 @@ function scribeService(
 export async function speechTlsFixture(
   baseUrl = "https://api.elevenlabs.io/v1",
 ) {
-  const tls = certificate();
+  return serveSpeech<Exchange>(
+    baseUrl,
+    "speech-to-text",
+    scribeService,
+    SCRIBE_TEXT,
+  );
+}
+export async function serveSpeech<Row>(
+  baseUrl: string,
+  endpoint: "speech-to-text" | "listen",
+  service: (
+    prefix: string,
+    records: Row[],
+    state: SpeechState,
+    held: () => void,
+  ) => RequestListener,
+  transcript:
+    | string
+    | { channels: { alternatives: { transcript: string }[] }[] },
+) {
+  const tls = certificate(endpoint === "listen" ? "deepgram" : "scribe");
   const base = new URL(baseUrl);
   const prefix = base.pathname.replace(/\/$/, "");
-  const records: Exchange[] = [];
+  const records: Row[] = [];
   const sockets = new Set<Duplex>();
-  const state: ScribeState = {
+  const state: SpeechState = {
     mode: "complete",
   };
   let resolveHeld = () => {};
@@ -240,7 +272,7 @@ export async function speechTlsFixture(
   });
   const server = createServer(
     tls,
-    scribeService(prefix, records, state, resolveHeld),
+    service(prefix, records, state, resolveHeld),
   );
   server.on("connection", (socket) => {
     sockets.add(socket);
@@ -258,7 +290,7 @@ export async function speechTlsFixture(
       const url = new URL(input);
       if (
         url.origin !== base.origin ||
-        url.pathname !== `${prefix}/speech-to-text`
+        url.pathname !== `${prefix}/${endpoint}`
       )
         throw new Error("Unowned transcription target");
       return fetcher(new URL(url.pathname + url.search, origin), init);
@@ -272,7 +304,7 @@ export async function speechTlsFixture(
     state,
     held,
     release() {
-      state.heldResponse?.end(`${JSON.stringify(SCRIBE_TEXT)}}`);
+      state.heldResponse?.end(`${JSON.stringify(transcript)}}`);
     },
     async close() {
       abort.abort();

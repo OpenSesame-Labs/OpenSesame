@@ -27,7 +27,10 @@ export function TailscaleStatus({ model }: { model: TailscaleEditor }) {
 function AppFields({
   model,
   callback,
-}: { model: TailscaleEditor; callback: string }) {
+}: {
+  model: TailscaleEditor;
+  callback: string;
+}) {
   const disabled = model.busy || !!model.saved;
   return (
     <>
@@ -81,24 +84,21 @@ export function TailscaleSetupGuide() {
     <details className="conn-client-alt">
       <summary>Setup guide</summary>
       <p>
-        Download this deployment's registration request and register it through
-        Tailscale's documented admin API. Tailscale generates the vendor client
-        ID and secret. Paste its returned app response to seal that secret in
-        this vault.
+        Download the registration request and submit it through the Tailscale
+        admin API. Paste the response here to save the app secret in your vault.
       </p>
       <p>
-        The hosted API currently restricts direct browser CORS access. This PWA
-        uses no application backend or extension. Direct API controls execute
-        the documented HTTP flow only when the provider endpoint admits this
-        browser origin.
+        Direct registration only works if the API allows requests from this
+        site. Tailscale’s hosted API currently blocks them.
       </p>
       <p>
-        The OAuth app requests only auth_keys:create:once. Same-tailnet users
-        consent separately for each device. Optional node attributes must use
-        the custom: prefix and apply only to devices provisioned through this
-        OAuth app; ordinary browser sign-in does not assert them. Its token
-        response is already a single-use auth key valid for one hour. Device
-        enrollment is completed by the target device's Tailscale client.
+        Each device needs separate approval. The app requests only
+        auth_keys:create:once. Use the single-use key in Tailscale on that
+        device within one hour.
+      </p>
+      <p>
+        Use the prefix <code>custom:</code> for optional attributes. They apply
+        only to devices added through this app.
       </p>
       <a
         href="https://tailscale.com/docs/features/oauth-apps/device-provisioning"
@@ -114,7 +114,11 @@ export function TailscaleConfiguration({
   model,
   callback,
   online,
-}: { model: TailscaleEditor; callback: string; online: boolean }) {
+}: {
+  model: TailscaleEditor;
+  callback: string;
+  online: boolean;
+}) {
   return (
     <section className="panel" aria-label="Tailscale OAuth app configuration">
       <FailureNotice
@@ -228,7 +232,10 @@ function RemoveAppKey({ model }: { model: TailscaleEditor }) {
 export function TailscaleAppImport({
   model,
   online,
-}: { model: TailscaleEditor; online: boolean }) {
+}: {
+  model: TailscaleEditor;
+  online: boolean;
+}) {
   return (
     <section
       className="panel"
@@ -250,8 +257,7 @@ export function TailscaleAppImport({
           <details className="conn-client-alt">
             <summary>Direct API device authorization</summary>
             <p>
-              Fresh user consent exchanges a code through the configured API.
-              Pasted app credentials are unverified until that API accepts them.
+              Approve access again to verify the app details with Tailscale.
             </p>
             <FormCommit
               label="Authorize a device with Tailscale"

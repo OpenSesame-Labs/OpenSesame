@@ -9,8 +9,7 @@ export const pwaManifest = {
   id: "./",
   name: "OpenSesame",
   short_name: "OpenSesame",
-  description:
-    "End-to-end-encrypted vault for passwords, passkeys, and agent secrets",
+  description: "A secure vault for you and your agents",
   lang: "en",
   dir: "ltr",
   categories: ["productivity", "security", "utilities"],

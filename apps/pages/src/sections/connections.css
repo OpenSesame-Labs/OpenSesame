@@ -1,3 +1,5 @@
+@import "@opensesame/integration-ui/providers.css";
+
 /* Connections section — brokered service authorizations. Classes prefixed .conn-. */
 
 .conn-pad {
@@ -354,22 +356,6 @@
   margin: 0 0 0.625rem;
   font-size: 0.75rem;
   color: var(--ink-2);
-}
-
-.conn-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.625rem;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-}
-
-.conn-tile {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  overflow: hidden;
 }
 
 /* An expanded tile owns the row rather than squeezing a form into one column. */

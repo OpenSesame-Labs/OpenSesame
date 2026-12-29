@@ -6,7 +6,7 @@ export function nativeAcmeUi(): NativeKeyUi {
     name: "Let's Encrypt",
     methodLabel: "ACME account",
     instructions:
-      "Creates an ACME account with a key made in this browser and sealed on this device; no key is asked for. Open an order for your DNS names to get the TXT records to publish, then finish it once they resolve: the certificate chain and a new private key come back once and are not kept. Only DNS validation is offered, because a page cannot answer an HTTP request. Use staging while you test; it has far higher limits and issues untrusted certificates.",
+      "Your account key stays here. Publish the requested DNS TXT records, then finish the order. Save the certificate and private key when shown. Test certificates aren’t trusted.",
     fields: [
       {
         id: "environment",

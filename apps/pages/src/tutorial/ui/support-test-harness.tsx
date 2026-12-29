@@ -103,6 +103,12 @@ export async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   return { affordance, panel };
 }
 
+export function waitForPanelToClose() {
+  return waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
+  );
+}
+
 /**
  * The composer field, typed so `disabled` can be read without a cast.
  *

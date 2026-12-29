@@ -33,30 +33,42 @@ describe("account editor: pepper (ADR 0174)", () => {
     expect(resolveGuideTargetElement("editor.pepper-options")).toBeNull();
     await showOptions(password);
     const target = resolveGuideTargetElement("editor.pepper-options");
-    expect(target?.contains(password.getByLabelText("Include pepper"))).toBe(
-      true,
-    );
-    expect(target?.contains(password.getByLabelText("Pepper goes"))).toBe(true);
+    expect(
+      target?.contains(
+        password.getByLabelText("Type part of the password yourself"),
+      ),
+    ).toBe(true);
+    expect(
+      target?.contains(password.getByLabelText("Where to type your part")),
+    ).toBe(true);
     await userEvent.click(options);
     expect(resolveGuideTargetElement("editor.pepper-options")).toBeNull();
   });
 
-  it("has Include pepper on at the end by default, never asks for one, and draws where it goes only while it is on", async () => {
+  it("has Type part of the password yourself on at the end by default, never asks for one, and draws where it goes only while it is on", async () => {
     open("/vault/new/account");
     const password = block("Password");
     await showOptions(password);
     expect(
-      password.getByLabelText<HTMLInputElement>("Include pepper").checked,
+      password.getByLabelText<HTMLInputElement>(
+        "Type part of the password yourself",
+      ).checked,
     ).toBe(true);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByLabelText("Pepper")).toBeNull();
-    const at = password.getByLabelText<HTMLInputElement>("Pepper goes");
+    const at = password.getByLabelText<HTMLInputElement>(
+      "Where to type your part",
+    );
     expect(at.getAttribute("placeholder")).toBe("end");
     expect(at.value).toBe("");
-    await userEvent.click(password.getByLabelText("Include pepper"));
-    expect(password.queryByLabelText("Pepper goes")).toBeNull();
-    await userEvent.click(password.getByLabelText("Include pepper"));
-    expect(password.getByLabelText("Pepper goes")).toBeTruthy();
+    await userEvent.click(
+      password.getByLabelText("Type part of the password yourself"),
+    );
+    expect(password.queryByLabelText("Where to type your part")).toBeNull();
+    await userEvent.click(
+      password.getByLabelText("Type part of the password yourself"),
+    );
+    expect(password.getByLabelText("Where to type your part")).toBeTruthy();
   });
 
   it("keeps the options behind a key on the password's line, closed, with the generator and the pepper inside", async () => {
@@ -66,7 +78,9 @@ describe("account editor: pepper (ADR 0174)", () => {
     expect(key.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector("details")).toBeNull();
     expect(password.queryByLabelText("Password generator")).toBeNull();
-    expect(password.queryByLabelText("Include pepper")).toBeNull();
+    expect(
+      password.queryByLabelText("Type part of the password yourself"),
+    ).toBeNull();
     // One line: the password, its keys and the remove ×, in one row.
     const line = key.closest(".editor__uri");
     expect(line?.contains(input("Password"))).toBe(true);
@@ -76,7 +90,9 @@ describe("account editor: pepper (ADR 0174)", () => {
     await userEvent.click(key);
     expect(key.getAttribute("aria-expanded")).toBe("true");
     expect(password.getByLabelText("Password generator")).toBeTruthy();
-    expect(password.getByLabelText("Include pepper")).toBeTruthy();
+    expect(
+      password.getByLabelText("Type part of the password yourself"),
+    ).toBeTruthy();
     await userEvent.click(key);
     expect(password.queryByLabelText("Password generator")).toBeNull();
   });
@@ -90,7 +106,10 @@ describe("account editor: pepper (ADR 0174)", () => {
     );
     const shown = input("Password").value;
     expect(shown.length).toBeGreaterThan(8);
-    await userEvent.type(password.getByLabelText("Pepper goes"), "-3");
+    await userEvent.type(
+      password.getByLabelText("Where to type your part"),
+      "-3",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const method = passwordOf(saved());
@@ -106,7 +125,10 @@ describe("account editor: pepper (ADR 0174)", () => {
     open("/vault/new/account");
     const password = block("Password");
     await showOptions(password);
-    await userEvent.type(password.getByLabelText("Pepper goes"), "0:");
+    await userEvent.type(
+      password.getByLabelText("Where to type your part"),
+      "0:",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(passwordOf(saved()).pepperAt).toBe("0:");
@@ -116,7 +138,7 @@ describe("account editor: pepper (ADR 0174)", () => {
     open("/vault/new/account");
     const password = block("Password");
     await showOptions(password);
-    const at = password.getByLabelText("Pepper goes");
+    const at = password.getByLabelText("Where to type your part");
     await userEvent.type(at, "2:5");
     expect(password.queryByRole("img")).toBeNull();
     await userEvent.clear(at);
@@ -147,10 +169,13 @@ describe("account editor: pepper (ADR 0174)", () => {
     open("/vault/itm_1/edit");
     const password = block("Password");
     await showOptions(password);
-    expect(password.getByLabelText<HTMLInputElement>("Pepper goes").value).toBe(
-      "4",
+    expect(
+      password.getByLabelText<HTMLInputElement>("Where to type your part")
+        .value,
+    ).toBe("4");
+    await userEvent.click(
+      password.getByLabelText("Type part of the password yourself"),
     );
-    await userEvent.click(password.getByLabelText("Include pepper"));
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const next = passwordOf(saved());
@@ -185,18 +210,22 @@ describe("account editor: pepper (ADR 0174)", () => {
     };
     open("/vault/itm_1/edit");
     const password = block("Password");
-    expect(password.queryByLabelText("Include pepper")).toBeNull();
+    expect(
+      password.queryByLabelText("Type part of the password yourself"),
+    ).toBeNull();
     await userEvent.click(
       password.getByRole("button", { name: "Convert password" }),
     );
     await userEvent.type(
-      await screen.findByLabelText("Earlier pepper"),
+      await screen.findByLabelText("Original secret part"),
       "right{Enter}",
     );
     // Converted, it is an ordinary password line, with its options behind its key.
     await password.findByRole("button", { name: "Password options" });
     await showOptions(password);
-    expect(await password.findByLabelText("Include pepper")).toBeTruthy();
+    expect(
+      await password.findByLabelText("Type part of the password yourself"),
+    ).toBeTruthy();
     expect(input("Password").value).toBe("old-password");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());

@@ -21,7 +21,7 @@ export function nativeGithubDescriptor(
         available,
         unavailableReason: available
           ? undefined
-          : "GitHub personal-token access is unavailable in this browser runtime.",
+          : "GitHub personal-token access is unavailable in this browser.",
         fields: [
           {
             id: "api_key",

@@ -110,6 +110,34 @@ export function connectedPageItems(
     );
 }
 
+const ATTENTION = {
+  id: "attention",
+  label: "Needs attention",
+  href: "/connections#attention",
+};
+const CONNECTED = {
+  id: "connected",
+  label: "Connected",
+  href: "/connections#connected",
+  keepEmpty: true,
+};
+const CATALOG = {
+  id: "catalog",
+  label: "Add a connection",
+  href: "/connections#catalog",
+  keepEmpty: true,
+};
+
+/** The page index only needs panel anchors. Leave the provider and record
+ * lists to the desktop tree, even when the catalog contains hundreds of rows. */
+export function connectionsPageIndex(
+  connections: readonly Connection[] | null,
+): PageTreeLeaf[] {
+  return unfinishedConnections(connections ?? []).length
+    ? [ATTENTION, CONNECTED, CATALOG]
+    : [CONNECTED, CATALOG];
+}
+
 /** Connections page: Needs attention, Connected, then catalog subheaders. */
 export function connectionsPageSources(
   providers: readonly Provider[] | null,
@@ -123,9 +151,7 @@ export function connectionsPageSources(
     ...(unfinished.length
       ? [
           {
-            id: "attention",
-            label: "Needs attention",
-            href: "/connections#attention",
+            ...ATTENTION,
             items: unfinished.map((connection) =>
               leaf(
                 connection.connectionId,
@@ -138,17 +164,11 @@ export function connectionsPageSources(
         ]
       : []),
     {
-      id: "connected",
-      label: "Connected",
-      href: "/connections#connected",
-      keepEmpty: true,
+      ...CONNECTED,
       items: connectedPageItems(list, records),
     },
     {
-      id: "catalog",
-      label: "Add a connection",
-      href: "/connections#catalog",
-      keepEmpty: true,
+      ...CATALOG,
       items: catalogPageItems(list, catalogQuery),
     },
   ];

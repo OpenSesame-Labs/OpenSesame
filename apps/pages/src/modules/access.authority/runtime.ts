@@ -114,7 +114,7 @@ export const capabilityRuntime: CapabilityRuntime = {
       icon: "authority",
       order: 30,
       explain:
-        "Where you decide what an agent or an application may do for you: grants, requests and active sessions.",
+        "Review requests and control what agents and apps can do for you.",
       Tree: AccessRailTree,
     });
     activation.register("route", {

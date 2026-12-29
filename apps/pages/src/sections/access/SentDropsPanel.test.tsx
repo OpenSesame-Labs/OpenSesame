@@ -28,14 +28,26 @@ import {
 import { unlockTomb } from "@opensesame/app-core/lib/vfs.js";
 import { createTestHost } from "@opensesame/app-core/test-host.js";
 import { mintVaultKey } from "@opensesame/vault-core";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useOnlineSeams } from "../../lib/use-online.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import { AccessSection } from "../AccessSection.js";
 import { SentDropsPanel } from "./SentDropsPanel.js";
 import { renderAccess } from "./workspace-test-support.js";
 
-const realUseVault = vaultHooksSeams.useVault;
+const route = "/access?view=sessions#sent-drops";
+const panel = () => renderAccess(<SentDropsPanel />, route);
+const button = (name: string) => screen.findByRole("button", { name });
+const confirm = async () => userEvent.click(await button("Confirm"));
+const pending = () => expect(listOutboundDrops(tomb)[0]?.state).toBe("pending");
 
 installDoublePorts();
 
@@ -59,87 +71,107 @@ function snapshotWithDrops(): CompositionSnapshot {
   };
 }
 
+// A new tomb each test: re-unlocking one name seals over the last key,
+// and the next read fails the authentication tag.
+let tomb = "";
+let claimId = "";
+
+beforeEach(async () => {
+  tomb = `tomb.sent-panel.${crypto.randomUUID()}`;
+  configureHost(createTestHost());
+  const dropsSnapshot = snapshotWithDrops();
+  resetLocalDropClaimsForTests();
+  resetOutboundDropsForTests();
+  vi.spyOn(localDropClaimSeams, "claimBase").mockReturnValue(
+    "http://localhost:5180/OpenSesame",
+  );
+  unlockTomb(tomb, (await mintVaultKey()).vaultKey);
+  vi.spyOn(activitySeams, "activeTomb").mockReturnValue(tomb);
+  const realUseVault = vaultHooksSeams.useVault;
+  vi.spyOn(vaultHooksSeams, "useVault").mockImplementation(() => ({
+    ...realUseVault(),
+    tomb,
+  }));
+  Object.assign(capabilityPorts, {
+    compositionStore: {
+      ...double,
+      getSnapshot: () => dropsSnapshot,
+    },
+  });
+  const { manifest } = await sealDrop({
+    kind: "text",
+    name: "API token",
+    text: "secret",
+  });
+  const session = await createLocalDropClaim(manifest, 600_000);
+  claimId = session.claimId;
+  recordOutboundDrop({
+    claimId: session.claimId,
+    bearerToken: session.bearerToken,
+    name: "API token",
+    expiresAt: session.expiresAt,
+    sourceItemId: "item_1",
+    tomb,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  resetSharingReceiptsForTest();
+  resetLocalDropClaimsForTests();
+  resetOutboundDropsForTests();
+  clearNotices();
+});
+
+describe("AccessSection sent drops", () => {
+  it("opens the Sent panel from sessions#sent-drops", async () => {
+    vi.spyOn(useOnlineSeams, "useOnline").mockReturnValue(true);
+    renderAccess(<AccessSection />, route);
+    expect(await screen.findByRole("heading", { name: "Sent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeTruthy();
+  });
+});
+
 describe("SentDropsPanel revoke", () => {
-  // A new tomb each test: re-unlocking one name seals over the last key,
-  // and the next read fails the authentication tag.
-  let tomb = "";
-  let claimId = "";
-  let dropsSnapshot: CompositionSnapshot;
-
-  beforeEach(async () => {
-    tomb = `tomb.sent-panel.${crypto.randomUUID()}`;
-    configureHost(createTestHost());
-    dropsSnapshot = snapshotWithDrops();
-    resetLocalDropClaimsForTests();
-    resetOutboundDropsForTests();
-    localDropClaimSeams.claimBase = () => "http://localhost:5180/OpenSesame";
-    unlockTomb(tomb, (await mintVaultKey()).vaultKey);
-    activitySeams.activeTomb = () => tomb;
-    vaultHooksSeams.useVault = () => ({ ...realUseVault(), tomb });
-    Object.assign(capabilityPorts, {
-      compositionStore: {
-        ...double,
-        getSnapshot: () => dropsSnapshot,
-      },
-    });
-    const { manifest } = await sealDrop({
-      kind: "text",
-      name: "API token",
-      text: "secret",
-    });
-    const session = await createLocalDropClaim(manifest, 600_000);
-    claimId = session.claimId;
-    recordOutboundDrop({
-      claimId: session.claimId,
-      bearerToken: session.bearerToken,
-      name: "API token",
-      expiresAt: session.expiresAt,
-      sourceItemId: "item_1",
-      tomb,
-    });
-  });
-
-  afterEach(() => {
-    cleanup();
-    vaultHooksSeams.useVault = realUseVault;
-    resetSharingReceiptsForTest();
-    resetLocalDropClaimsForTests();
-    resetOutboundDropsForTests();
-    clearNotices();
-  });
-
-  it("arms revoke on first press and revokes on the second", async () => {
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
-    const key = await screen.findByRole("button", { name: "Revoke" });
+  async function arm() {
+    panel();
+    const key = await button("Revoke");
     await userEvent.click(key);
     expect(key.className).toContain("is-armed");
-    expect(listOutboundDrops(tomb)[0]?.state).toBe("pending");
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Confirm" }),
-    );
+    return key;
+  }
+
+  it("arms revoke on first press and revokes on the second", async () => {
+    await arm();
+    pending();
+    await confirm();
     await waitFor(() =>
       expect(listOutboundDrops(tomb)[0]?.state).toBe("revoked"),
     );
   });
 
   it("disarms revoke on blur", async () => {
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
-    const key = await screen.findByRole("button", { name: "Revoke" });
-    await userEvent.click(key);
-    expect(key.className).toContain("is-armed");
+    const key = await arm();
     fireEvent.blur(key);
     await waitFor(() => expect(key.className).not.toContain("is-armed"));
   });
 
   it("disarms revoke after four seconds like grant revoke", async () => {
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
-    const key = await screen.findByRole("button", { name: "Revoke" });
+    panel();
+    const key = await button("Revoke");
+    vi.useFakeTimers();
     fireEvent.click(key);
-    expect(key.className).toContain("is-armed");
-    await waitFor(() => expect(key.className).not.toContain("is-armed"), {
-      timeout: 4500,
+    act(() => {
+      vi.advanceTimersByTime(3999);
     });
-    expect(listOutboundDrops(tomb)[0]?.state).toBe("pending");
+    expect(key.className).toContain("is-armed");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(key.className).not.toContain("is-armed");
+    pending();
     expect(claimId).toBeTruthy();
   });
 
@@ -148,7 +180,7 @@ describe("SentDropsPanel revoke", () => {
     noteDropRefused(claimId, 1);
     noteDropRefused(claimId, 2);
     await flushSharingReceipts();
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
+    panel();
     expect(await screen.findByText("Refused · 2 wrong codes")).toBeTruthy();
     expect(screen.getAllByText("Refused · 2 wrong codes")).toHaveLength(1);
   });
@@ -162,21 +194,15 @@ describe("SentDropsPanel revoke", () => {
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       tomb,
     });
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Revoke" }),
-    );
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Confirm" }),
-    );
+    panel();
+    await userEvent.click(await button("Revoke"));
+    await confirm();
     await waitFor(() =>
-      expect(listNotices()).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ body: "Revoke unavailable." }),
-        ]),
+      expect(listNotices()).toContainEqual(
+        expect.objectContaining({ body: "Revoke unavailable." }),
       ),
     );
-    expect(listOutboundDrops(tomb)[0]?.state).toBe("pending");
+    pending();
     expect(screen.queryByRole("img", { name: "Revoked" })).toBeNull();
   });
 
@@ -193,7 +219,7 @@ describe("SentDropsPanel revoke", () => {
       sourceItemId: null,
       tomb,
     });
-    renderAccess(<SentDropsPanel />, "/access?view=sessions#sent-drops");
+    panel();
     expect(
       await screen.findByRole("img", { name: "Copy shared" }),
     ).toBeTruthy();

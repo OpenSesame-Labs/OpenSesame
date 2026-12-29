@@ -36,6 +36,8 @@ export function dialInk() {
       0,
     ),
     ringLayerOpacity: rings ? Number(getComputedStyle(rings).opacity) : null,
+    expectedScale:
+      innerWidth < 1100 ? Math.min(1.5, devicePixelRatio) : devicePixelRatio,
     deviceScale: devicePixelRatio,
     overlayOpacity: overlay ? Number(getComputedStyle(overlay).opacity) : null,
   };
@@ -112,8 +114,8 @@ export async function measureDialInk(page, geometry) {
 
 export function checkDialInk(ink, check) {
   check(
-    ink.fixed && Math.abs(ink.fixed.transformScale - ink.deviceScale) < 0.01,
-    "fixed bezel uses the actual device pixel ratio",
+    ink.fixed && Math.abs(ink.fixed.transformScale - ink.expectedScale) < 0.01,
+    "fixed bezel uses the expected backing resolution",
   );
   check(
     ink.overlay && ink.overlay.inkPixels === 0,

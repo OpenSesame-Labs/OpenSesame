@@ -89,7 +89,7 @@ export async function enrollPersonPasskey(page, personRow) {
     .click();
   await expect(
     personRow.getByRole("status", { name: "Passkey status" }),
-  ).toContainText("Passkey enrolled.");
+  ).toContainText("Passkey added.");
 }
 
 export async function registerApplication(page, appRow, organizationName) {

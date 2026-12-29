@@ -145,7 +145,7 @@ export const FEATURES: readonly Feature[] = [
     "notifications.web-push",
     "notifications.routing",
   ]),
-  section("telemetry", "Telemetry", ["telemetry.external"]),
+  section("telemetry", "Usage reports", ["telemetry.external"]),
 ];
 
 /** Whether a section carries a switch: it has a surface capability that is active or available to activate. */

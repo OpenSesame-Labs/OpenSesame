@@ -48,7 +48,7 @@ function Switch({ session, home }: { session: PluginSession; home: Home }) {
   // a switch is in flight the key stays, busy, so focus stays on it; the
   // session ignores a press made meanwhile.
   if (!state.installed || state.forcedOff) return null;
-  const label = `${session.plugin.title} on the paired daemon`;
+  const label = `${session.plugin.title} on the paired app`;
   return (
     <button
       ref={handoff}
@@ -65,7 +65,7 @@ function Switch({ session, home }: { session: PluginSession; home: Home }) {
   );
 }
 
-const FORGET = "Forget the paired daemon";
+const FORGET = "Forget the paired app";
 
 function Forget({ session, home }: { session: PluginSession; home: Home }) {
   const view = useSyncExternalStore(session.subscribe, session.view);
@@ -154,7 +154,7 @@ export function PluginPanel({
     enabled: session.plugin.id === "surrogate-proxy" && view.daemon !== null,
     fallbackMs: view.state?.installed ? 15_000 : undefined,
   });
-  // No daemon paired and no way to pair one here (no open vault to keep the
+  // No app paired and no way to pair one here (no open vault to keep the
   // key in, or an origin that may not hold local authority): the tile would be
   // a name and a mark nobody can act on, so it is not drawn (ADR 0158).
   const hidden = panelHidden(view, session);

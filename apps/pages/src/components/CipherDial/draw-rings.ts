@@ -5,6 +5,12 @@ import { drawOverlay } from "./draw-overlay-index.js";
 import { drawTickRingGlyphs } from "./draw-tick-ring.js";
 import type { DialLayout, RingSpec } from "./layout-types.js";
 
+/** Limit the combined backing stores of the dial's overlapping phone layers. */
+export function dialPixelRatio(narrow: boolean): number {
+  const ratio = window.devicePixelRatio || 1;
+  return narrow ? Math.min(1.5, ratio) : ratio;
+}
+
 export function paintRingLayer(
   g: CanvasRenderingContext2D,
   layout: DialLayout,
@@ -42,10 +48,14 @@ export function paintDialStaticFrame(input: {
   ink: [number, number, number];
   ringCanvasRefs: Map<number, HTMLCanvasElement>;
   overlay: HTMLCanvasElement | null;
+  /** Only the animation hook may reuse pixels. Layout resets the bitmaps. */
+  reuseRings?: boolean;
 }): void {
   const { layout, rings, lit, ink, ringCanvasRefs, overlay } = input;
-  const d = window.devicePixelRatio || 1;
+  const d = dialPixelRatio(layout.narrow);
   for (const q of rings) {
+    // Illumination belongs to the overlay. Keep the phone's static glyphs.
+    if (input.reuseRings && q.lastK === q.to) continue;
     const cv = ringCanvasRefs.get(q.i);
     const g = cv?.getContext("2d");
     if (g) paintRingLayer(g, layout, q, q.to, ink, d);

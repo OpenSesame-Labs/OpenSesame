@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useClientAtRestKeys } from "@opensesame/browser-at-rest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recoveryAccess } from "../entrypoints/options/recovery";
+import { routeKey } from "./public-navigation";
 import { createRunnerService } from "./service";
 import { RunnerSettings } from "./settings";
 import { SealedKv } from "./store";
@@ -125,10 +127,10 @@ describe("the options page", () => {
       "Save a credential first",
     );
     expect(ready).toEqual([
-      { text: "Host session", ok: "false" },
+      { text: "Server connection", ok: "false" },
       { text: "Private window allowed (to prove a login)", ok: "true" },
-      { text: "Recovery key pinned (to back a candidate up)", ok: "false" },
-      { text: "Credentials held: 0", ok: "false" },
+      { text: "Recovery key for backups", ok: "false" },
+      { text: "Saved logins: 0", ok: "false" },
     ]);
   });
 
@@ -164,7 +166,9 @@ describe("the options page", () => {
       .querySelector("#credential")
       ?.dispatchEvent(new Event("submit", { cancelable: true }));
     await settle();
-    expect(document.querySelector("#hint")?.textContent).toContain("origin");
+    expect(document.querySelector("#hint")?.textContent).toContain(
+      "site address",
+    );
     expect(document.activeElement).toBe(input);
     expect(wired.store.rows.size).toBe(0);
   });
@@ -300,4 +304,71 @@ describe("the options page", () => {
       );
     });
   });
+});
+
+describe("recovery site access", () => {
+  it.each([true, false])(
+    "rechecks previously granted access at confirmation (still allowed: %s)",
+    async (allowed) => {
+      const contains = vi
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(allowed);
+      vi.stubGlobal("browser", { permissions: { contains } });
+      const request = vi.fn();
+      const confirm = await recoveryAccess(RP, request);
+      expect(contains).toHaveBeenCalledOnce();
+      expect(await confirm()).toBe(allowed);
+      expect(contains).toHaveBeenCalledTimes(2);
+      expect(contains).toHaveBeenLastCalledWith({
+        permissions: ["scripting"],
+        origins: [`${RP}/*`],
+      });
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+  it("requests missing access only on confirmation and respects refusal", async () => {
+    vi.stubGlobal("browser", { permissions: { contains: async () => false } });
+    const request = vi.fn().mockResolvedValue(false);
+    const confirm = await recoveryAccess(RP, request);
+    expect(request).not.toHaveBeenCalled();
+    const result = confirm();
+    expect(request).toHaveBeenCalledExactlyOnceWith(RP);
+    expect(await result).toBe(false);
+  });
+});
+
+describe("forgetting a route", () => {
+  it.each([
+    ["/login", "Forgot routes between these pages.", true],
+    ["/", "Enter a permanent HTTPS address", false],
+    ["/login?query=1", "Enter a permanent HTTPS address", false],
+  ] as const)(
+    "validates %s before changing local history",
+    async (path, notice, removed) => {
+      const { store, requested } = await openPage();
+      const kv = new SealedKv(store);
+      const start = `${RP}/`;
+      const goal = `${RP}${path}`;
+      const key = await routeKey(start, goal);
+      await kv.set(key, "selected");
+      await kv.set(await routeKey(start, ""), "other");
+      const from = field("start");
+      const to = field("goal");
+      if (!from || !to) throw new Error("Missing navigation fields");
+      from.value = start;
+      to.value = goal;
+      document
+        .querySelector<HTMLButtonElement>('button[name="forget"]')
+        ?.click();
+      await eventually(() =>
+        expect(document.querySelector("#route-review")?.textContent).toContain(
+          notice,
+        ),
+      );
+      expect(await kv.names("navigation.")).toHaveLength(removed ? 1 : 2);
+      expect(await kv.get(await routeKey(start, ""))).toBe("other");
+      expect(requested).toEqual([]);
+    },
+  );
 });

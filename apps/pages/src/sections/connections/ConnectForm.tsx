@@ -23,13 +23,13 @@ import { type FormEvent, useId, useState } from "react";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { ApiKeyForm } from "./ApiKeyForm.js";
 import { ConfigurationForm } from "./ConfigurationForm.js";
+import { defaultsFor } from "./connect-defaults.js";
 import { GitConnectForm } from "./GitConnectForm.js";
 import { OauthConnectBody } from "./OauthConnectBody.js";
-import { defaultsFor } from "./connect-defaults.js";
 import { useConnectSave } from "./useConnectSave.js";
 
 /**
- * A connector's own form. A git remote is sealed on this device and GitHub's
+ * A connector's own form. A git remote is encrypted on this device and GitHub's
  * App is registered from the browser; a key or a configuration seals on this
  * device; authorizing runs on Connect. A form whose road is not open
  * (`formRoad`) is not drawn — a key that could only fail is not offered
@@ -119,7 +119,7 @@ export function ConnectForm({
       } else {
         onFlash({
           tone: "warn",
-          text: `Consent for ${provider.displayName} was not completed. The connection is waiting, and you can authorize it above.`,
+          text: `Finish authorizing ${provider.displayName} to connect.`,
         });
         onConnected();
       }

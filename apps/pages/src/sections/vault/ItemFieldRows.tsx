@@ -76,7 +76,7 @@ export function PasskeyFields({
         ) : null}
         <FieldRow label="Unlocks this vault">
           <span className="frow__value">
-            {item.unlocksVault ? "Yes, via WebAuthn PRF" : "No"}
+            {item.unlocksVault ? "Yes" : "No"}
           </span>
         </FieldRow>
       </section>

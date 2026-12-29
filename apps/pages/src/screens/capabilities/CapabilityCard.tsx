@@ -46,7 +46,7 @@ export function CapabilityFacts({
     ["service", descriptor.requiresService ? "required" : "not required"],
     ["offline", descriptor.offlineLimits || "works the same offline"],
     [
-      "in this distribution",
+      "included in this version",
       state ? (state.distributed ? "yes" : "no") : "unknown",
     ],
   ];
@@ -133,7 +133,7 @@ export function CapabilityCard({
         </div>
       ) : null}
       {on && descriptor.alternatives.length > 0 && onChooseAlternative ? (
-        <div
+        <fieldset
           className="capcard__alts"
           aria-label={`Choices for ${descriptor.title}`}
         >
@@ -154,7 +154,7 @@ export function CapabilityCard({
               );
             }),
           )}
-        </div>
+        </fieldset>
       ) : null}
     </li>
   );

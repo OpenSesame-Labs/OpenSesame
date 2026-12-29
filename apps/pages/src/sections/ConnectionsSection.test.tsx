@@ -1,8 +1,21 @@
+/** @vitest-environment jsdom */
+
+import {
+  ConnectionsError,
+  type Provider,
+  connectionSeams,
+} from "@opensesame/app-core/lib/connections.js";
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
+import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
+import * as githubInstallation from "@opensesame/app-core/lib/github-installation-access.js";
+import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
+import { setVercelConnectAuth } from "@opensesame/app-core/lib/vercel-connect.js";
+import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import type { SecretItem } from "@opensesame/vault-core";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-/** @vitest-environment jsdom */
 import {
   afterAll,
   afterEach,
@@ -13,42 +26,54 @@ import {
   vi,
 } from "vitest";
 import { identityHookSeams } from "../bindings/identity.js";
+import { passkeyCeremonyNoteSeams } from "../components/PasskeyCeremonyNote.js";
+import { expectInTray } from "../components/tray.test-support.js";
+import { standInPrompt } from "../lib/command-bar/search.test-support.js";
+import { useOnlineSeams } from "../lib/use-online.js";
+import { vaultHooksSeams } from "../lib/vault/hooks.js";
+import {
+  connectorIntegration,
+  installConnectorIntegration,
+} from "./connections/connect/native-connector-integration.test-support.js";
+import { installEmbeddedCatalogFixture } from "./connections/embedded-catalog.test-support.js";
+import {
+  CONNECTIONS_CATALOG as catalog,
+  makeConnection,
+  renderAt,
+} from "./connections/section-fixtures.test-support.js";
+import { declareConnectionsTutorial } from "./connections/tutorial.test-support.js";
+
 const online = vi.hoisted(() => ({ value: true }));
 const session: { current: { principalId: string } | null } = vi.hoisted(() => ({
   current: { principalId: "prn_op" },
 }));
 const connect = vi.hoisted(() => vi.fn());
-const connectState: { connecting: boolean; error: string | null } = vi.hoisted(
-  () => ({ connecting: false, error: null }),
-);
-import { setVercelConnectAuth } from "@opensesame/app-core/lib/vercel-connect.js";
 Object.assign(identityHookSeams, {
   useConnect: () => ({
     connect,
-    connecting: connectState.connecting,
-    error: connectState.error,
+    connecting: false,
+    error: null,
   }),
   useIdentitySession: () => session.current,
 });
-import { standInPrompt } from "../lib/command-bar/search.test-support.js";
-import { useOnlineSeams } from "../lib/use-online.js";
+
 Object.assign(useOnlineSeams, { useOnline: () => online.value });
 const shouldAutoConnect = vi.hoisted(() => vi.fn(() => true));
-import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
+
 Object.assign(settingsSeams, { shouldAutoConnect });
 const vault: { items: SecretItem[]; tomb: string; status: string } = vi.hoisted(
   () => ({ items: [], tomb: "personal", status: "unlocked" }),
 );
 const addItems = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const saveItem = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-import { vaultHooksSeams } from "../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault,
   useVaultStore: () => ({ addItems, saveItem }),
 });
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
-import * as githubInstallation from "@opensesame/app-core/lib/github-installation-access.js";
+
 vi.spyOn(
   githubInstallation,
   "loadGithubInstallationSnapshot",
@@ -68,24 +93,7 @@ const listIntegrations = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const openConsentPopup = vi.hoisted(() => vi.fn(() => null));
 const startGithubAppRegistration = vi.hoisted(() => vi.fn());
 const submitGithubAppManifest = vi.hoisted(() => vi.fn());
-import {
-  ConnectionsError,
-  type Provider,
-  connectionSeams,
-} from "@opensesame/app-core/lib/connections.js";
-import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
-import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
-import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import {
-  connectorIntegration,
-  installConnectorIntegration,
-} from "./connections/connect/native-connector-integration.test-support.js";
-import {
-  CONNECTIONS_CATALOG as catalog,
-  makeConnection,
-  renderAt,
-} from "./connections/section-fixtures.test-support.js";
-import { declareConnectionsTutorial } from "./connections/tutorial.test-support.js";
+
 const originalConnectionSeams = { ...connectionSeams };
 Object.assign(connectionSeams, {
   listConnections,
@@ -101,27 +109,18 @@ Object.assign(connectionSeams, {
   submitGithubAppManifest,
 });
 afterAll(() => Object.assign(connectionSeams, originalConnectionSeams));
-const bundledRef = { current: new Array<Provider>() };
-vercelCatalogSeams.providers = () =>
-  bundledRef.current.length > 0 ? bundledRef.current : catalog;
+let bundled: Provider[] = [];
+vercelCatalogSeams.providers = () => (bundled.length > 0 ? bundled : catalog);
 
-import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
-import { installEmbeddedCatalogFixture } from "./connections/embedded-catalog.test-support.js";
 const originalEmbeddedCatalogSeams = installEmbeddedCatalogFixture();
 
-import { passkeyCeremonyNoteSeams } from "../components/PasskeyCeremonyNote.js";
-import { expectInTray } from "../components/tray.test-support.js";
 const originalPasskeyCeremonyNoteSeams = { ...passkeyCeremonyNoteSeams };
 Object.assign(passkeyCeremonyNoteSeams, { PasskeyCeremonyNote: () => null });
 afterAll(() =>
   Object.assign(passkeyCeremonyNoteSeams, originalPasskeyCeremonyNoteSeams),
 );
 
-// Every screen here mounts guide targets `connectors.external` contributes
-// (`connections.reload`, `.connected`, `.catalog`, `.provider-picker`,
-// `.custom`, `.back`). These cases describe a deployment that approved that
-// capability, so they declare the same descriptors the module registers at
-// activation.
+// These screens require the connectors.external tutorial targets.
 declareConnectionsTutorial();
 installConnectorIntegration();
 
@@ -131,10 +130,8 @@ describe("ConnectionsSection gallery", () => {
     prompt = standInPrompt();
     online.value = true;
     session.current = { principalId: "prn_op" };
-    connectState.connecting = false;
-    connectState.error = null;
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];
@@ -211,10 +208,12 @@ describe("ConnectionsSection gallery", () => {
     const keyed = [
       { ...catalog[1], missingConfig: ["OPENSESAME_CONNECTION_KEY"] },
     ];
-    bundledRef.current = keyed;
+    bundled = keyed;
     embeddedCatalogSeams.bundledProviders = keyed;
     renderAt("/connections");
-    await expectInTray("Connection sealing is not available yet");
+    await expectInTray(
+      "Ask your administrator to finish setup before saving a connection.",
+    );
   });
 
   it("lists unfinished connections under Needs attention", async () => {
@@ -253,7 +252,7 @@ describe("ConnectionsSection connector page", () => {
     online.value = true;
     session.current = { principalId: "prn_op" };
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];
@@ -363,10 +362,8 @@ describe("ConnectionsSection remaining branches", () => {
   beforeEach(() => {
     online.value = true;
     session.current = { principalId: "prn_op" };
-    connectState.connecting = false;
-    connectState.error = null;
     shouldAutoConnect.mockReturnValue(true);
-    bundledRef.current = catalog;
+    bundled = catalog;
     embeddedCatalogSeams.bundledProviders = catalog;
     listConnections.mockResolvedValue([]);
     vault.items = [];

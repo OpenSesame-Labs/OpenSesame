@@ -158,8 +158,8 @@ async function passkeyPrfJourney({
     "the passkey tab leads the first-run seal",
   );
   check(
-    sealed.includes("Next, you can save a recovery key."),
-    "the seal copy says what to do about a lost passkey",
+    sealed.includes("We can’t reset it for you."),
+    "the passkey warning explains the reset limit before creation",
   );
   await page.getByRole("button", { name: "Create vault with passkey" }).click();
   const inside = await page

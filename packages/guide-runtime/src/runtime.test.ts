@@ -99,6 +99,7 @@ function createLatchedTargets(): LatchedTargets {
     isKnown: () => true,
     isMounted: () => true,
     isVisible: () => true,
+    isReady: () => false,
     observe: () =>
       new Promise<void>((resolve) => {
         releases.push(resolve);
@@ -156,11 +157,10 @@ describe("createGuideRuntime", () => {
     expect(outcome).toEqual({ kind: "completed", goal: GOAL });
   });
 
-  it("fails closed on a target the registry does not declare", async () => {
-    const { renderer, runtime } = createHarness();
-
-    const outcome = await runtime.start(
-      guide([
+  const unknownEntries = [
+    {
+      subject: "target",
+      instructions: [
         {
           kind: "focus",
           target: "nav.connections",
@@ -173,38 +173,19 @@ describe("createGuideRuntime", () => {
           message: "Nor does this.",
           side: null,
         },
-      ]),
-    );
-
-    expect(outcome).toEqual({
-      kind: "failed",
-      goal: GOAL,
-      error: { code: "UNKNOWN_TARGET", detail: "nav.ghost" },
-    });
-    expect(renderer.calls).toEqual([]);
-  });
-
-  it("fails closed on a route the registry does not declare", async () => {
-    const { renderer, routes, runtime } = createHarness();
-
-    const outcome = await runtime.start(
-      guide([{ kind: "navigate", route: "/admin" }]),
-    );
-
-    expect(outcome).toEqual({
-      kind: "failed",
-      goal: GOAL,
-      error: { code: "UNKNOWN_ROUTE", detail: "/admin" },
-    });
-    expect(routes.navigations()).toEqual([]);
-    expect(renderer.calls).toEqual([]);
-  });
-
-  it("fails closed on a predicate the registry does not declare", async () => {
-    const { renderer, runtime } = createHarness();
-
-    const outcome = await runtime.start(
-      guide([
+      ],
+      code: "UNKNOWN_TARGET",
+      detail: "nav.ghost",
+    },
+    {
+      subject: "route",
+      instructions: [{ kind: "navigate", route: "/admin" }],
+      code: "UNKNOWN_ROUTE",
+      detail: "/admin",
+    },
+    {
+      subject: "predicate",
+      instructions: [
         {
           kind: "wait",
           subject: "state",
@@ -212,16 +193,29 @@ describe("createGuideRuntime", () => {
           expected: true,
           timeoutMs: 30_000,
         },
-      ]),
-    );
-
-    expect(outcome).toEqual({
-      kind: "failed",
-      goal: GOAL,
-      error: { code: "UNKNOWN_PREDICATE", detail: "vault.exported" },
-    });
-    expect(renderer.calls).toEqual([]);
-  });
+      ],
+      code: "UNKNOWN_PREDICATE",
+      detail: "vault.exported",
+    },
+  ] satisfies {
+    subject: string;
+    instructions: GuideInstruction[];
+    code: string;
+    detail: string;
+  }[];
+  it.each(unknownEntries)(
+    "fails closed on a $subject the registry does not declare",
+    async ({ instructions, code, detail }) => {
+      const { renderer, routes, runtime } = createHarness();
+      expect(await runtime.start(guide(instructions))).toEqual({
+        kind: "failed",
+        goal: GOAL,
+        error: { code, detail },
+      });
+      expect(routes.navigations()).toEqual([]);
+      expect(renderer.calls).toEqual([]);
+    },
+  );
 
   /**
    * The parser and the runtime both enforce `maxMessageChars`, so they have to
@@ -918,6 +912,7 @@ describe("createGuideRuntime", () => {
       isKnown: () => true,
       isMounted: () => true,
       isVisible: () => true,
+      isReady: () => false,
       observe: () => Promise.reject(new Error("adapter detached")),
     };
     const runtime = createGuideRuntime({

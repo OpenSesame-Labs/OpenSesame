@@ -137,7 +137,7 @@ async function nativeSheetContract(page, row, sheet, { check, phone }) {
     `${row.id}: the Add sheet has no arbitrary endpoint or client-secret control`,
   );
   check(
-    (await dialog.innerText()).includes("sealed on this device"),
+    (await dialog.innerText()).includes("encrypted on this device"),
     `${row.id}: the Add sheet says where the key is kept`,
   );
   const layout = await nativeSheetLayout(page);

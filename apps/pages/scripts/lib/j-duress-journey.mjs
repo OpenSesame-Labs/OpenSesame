@@ -162,7 +162,7 @@ async function comeBack({ page, check, snap }) {
   await openSettingsCategory(page, "Security");
   await page.locator("#duress-profiles").waitFor({ timeout: 15000 });
   check(
-    /guest's powers/.test(await rowText(page)),
+    /guest access/.test(await rowText(page)),
     "the owner sees the code was used, and what that holds",
   );
   await snap(page, "J-DURESS-used");
@@ -171,7 +171,7 @@ async function comeBack({ page, check, snap }) {
     timeout: 15000,
   });
   check(
-    !/guest's powers/.test(await rowText(page)),
+    !/guest access/.test(await rowText(page)),
     "clearing lifts what the code set off",
   );
   await page.getByRole("button", { name: "Change" }).last().click();
