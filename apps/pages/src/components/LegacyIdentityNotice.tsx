@@ -42,6 +42,7 @@ function announceLegacyIdentity(notice: LegacyIdentityNoticeDecision): void {
     open: notice.open,
     act: {
       label: "Turn off",
+      icon: "power" as const,
       run: () => {
         void import("../sections/settings/legacy-identity-turn-off.js")
           .then((mod) => mod.turnOffLegacyIdentity(notice.enabled))
