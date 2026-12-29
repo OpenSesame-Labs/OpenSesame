@@ -1,4 +1,4 @@
-//! Genuine OS locks and independent child processes; authored, not executed here.
+//! Shared Unix and Windows file-lock contract using independent child processes.
 use super::*;
 use std::{
     fs,
