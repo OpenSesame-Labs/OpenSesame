@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
 import {
   PHONES,
   TABLETS,
-} from "../../apps/pages/scripts/lib/mobile-contract.mjs";
+} from "@opensesame/pages/scripts/lib/mobile-contract.mjs";
+import { sizesToWalk } from "@opensesame/pages/scripts/lib/mobile-sizes.mjs";
+import { describe, expect, it } from "vitest";
 import { repoRootFromHere } from "./ci-changed-areas.mjs";
 import { DRIVER_GATES, bundleMatrix, loadShards } from "./ci-gates.mjs";
 
@@ -16,9 +17,8 @@ const ci = readFileSync(
 const bundle = ci.split("  bundle:")[1]?.split("  device-inbox:")[0] ?? "";
 
 /** The matrix legs, in order: `{ shard, sizes? }`. */
-function legs() {
-  return loadShards(root);
-}
+const legs = loadShards(root);
+const shards = legs.map((leg) => leg.shard);
 
 /** The job's steps with the `if:` each carries. */
 function steps() {
@@ -98,7 +98,7 @@ function shardsOf(when, shards) {
   return shards.filter((name) => picked.has(name));
 }
 
-function assertGateCoverage(shards) {
+function assertGateCoverage() {
   const all = steps();
   for (const gate of GATES) {
     const running = all.filter((step) => step.text.includes(gate));
@@ -129,8 +129,6 @@ function assertGateCoverage(shards) {
 }
 
 describe("the bundle job's shards", () => {
-  const shards = legs().map((leg) => leg.shard);
-
   it("is a matrix of parallel shards that the required check reads across", () => {
     expect(shards.length).toBeGreaterThan(1);
     expect(new Set(shards).size).toBe(shards.length);
@@ -168,7 +166,7 @@ describe("the bundle job's shards", () => {
   });
 
   it("runs every gate in exactly one shard (verify:mobile in its viewport shards), and gives every shard something to run", () => {
-    assertGateCoverage(shards);
+    assertGateCoverage();
   });
 
   it("builds Pages once in every shard, and in `budgets` inside the measuring step", () => {
@@ -187,21 +185,27 @@ describe("the bundle job's shards", () => {
   });
 
   it("splits verify:mobile across disjoint shards that between them walk every size", () => {
-    const named = legs().filter((leg) => leg.sizes !== undefined);
+    const named = legs.filter((leg) => leg.sizes !== undefined);
     expect(named.length).toBeGreaterThan(1);
     const walked = named.flatMap((leg) => leg.sizes.split(","));
     const every = [...PHONES, ...TABLETS].map((size) => size.name);
+    for (const { sizes } of named) {
+      const { phones, tablets } = sizesToWalk(sizes);
+      expect([...phones, ...tablets].map((size) => size.name).sort()).toEqual(
+        sizes.split(",").sort(),
+      );
+    }
     expect(new Set(walked).size).toBe(walked.length);
     expect([...walked].sort()).toEqual([...every].sort());
     // Every `mobile-` shard names its sizes, and nothing else does.
-    for (const leg of legs()) {
+    for (const leg of legs) {
       expect(leg.shard.startsWith("mobile-")).toBe(leg.sizes !== undefined);
     }
     expect(bundle).toContain("MOBILE_SIZES: ${{ matrix.sizes }}");
   });
 
   it("splits the experience journeys into legs that between them run every walk once", () => {
-    const named = legs().filter((leg) => leg.journeys !== undefined);
+    const named = legs.filter((leg) => leg.journeys !== undefined);
     const counts = named.map((leg) => Number(leg.journeys.split("/")[1]));
     expect(named.length).toBeGreaterThan(1);
     expect(new Set(counts).size).toBe(1);
@@ -213,39 +217,37 @@ describe("the bundle job's shards", () => {
   });
 });
 
+function onlyStep(command) {
+  const matching = steps().filter((step) => step.text.includes(command));
+  expect(matching, command).toHaveLength(1);
+  return matching[0];
+}
+
+function inShard(command, shard) {
+  const step = onlyStep(command);
+  expect(shardsOf(step.when, shards), command).toEqual([shard]);
+  return step;
+}
+
+function expectPages(step) {
+  expect(step.text).toContain("PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome");
+  expect(step.text).toContain("VITE_BASE: /OpenSesame/");
+}
+
+const selected = (driver) =>
+  bundleMatrix(DRIVER_GATES[driver], legs).map((leg) => leg.shard);
+
 it("qualifies vault password-reset prompts in the second journey shard", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("verify:vault-password-reset"),
-  );
-  expect(matching).toHaveLength(1);
-  expect(matching[0].when).toBe("matrix.shard == 'journeys-2'");
-  expect(matching[0].text).toContain(
-    "PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome",
-  );
-  expect(matching[0].text).toContain("VITE_BASE: /OpenSesame/");
-  expect(DRIVER_GATES["verify-vault-password-reset.mjs"]).toEqual(["journeys"]);
-  expect(
-    bundleMatrix(DRIVER_GATES["verify-vault-password-reset.mjs"], legs()).map(
-      (leg) => leg.shard,
-    ),
-  ).toContain("journeys-2");
+  const step = onlyStep("verify:vault-password-reset");
+  expect(step.when).toBe("matrix.shard == 'journeys-2'");
+  expectPages(step);
+  const driver = "verify-vault-password-reset.mjs";
+  expect(DRIVER_GATES[driver]).toEqual(["journeys"]);
+  expect(selected(driver)).toContain("journeys-2");
 });
 
 it("runs the self-hosted connector contract in budgets with the static build and Chromium", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("verify:self-hosted-connectors"),
-  );
-  expect(matching).toHaveLength(1);
-  expect(
-    shardsOf(
-      matching[0].when,
-      legs().map((leg) => leg.shard),
-    ),
-  ).toEqual(["budgets"]);
-  expect(matching[0].text).toContain(
-    "PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome",
-  );
-  expect(matching[0].text).toContain("VITE_BASE: /OpenSesame/");
+  expectPages(inShard("verify:self-hosted-connectors", "budgets"));
 });
 
 it("selects both native protocol legs for secret backend and public protocol changes", () => {
@@ -253,31 +255,19 @@ it("selects both native protocol legs for secret backend and public protocol cha
     "verify-secret-backends.mjs",
     "verify-native-public-protocol.mjs",
   ])
-    expect(
-      bundleMatrix(DRIVER_GATES[driver], legs()).map((leg) => leg.shard),
-    ).toEqual(["native-public-protocol", "native-secret-backends"]);
+    expect(selected(driver)).toEqual([
+      "native-public-protocol",
+      "native-secret-backends",
+    ]);
 });
 
 it("runs the unchanged whole secret backend profile and driver in an independent leg", () => {
-  const all = steps();
-  for (const command of [
-    "build:secret-backends-verify",
-    "verify:secret-backends",
-  ])
-    expect(
-      shardsOf(
-        all.find((step) => step.text.includes(command)).when,
-        legs().map((leg) => leg.shard),
-      ),
-    ).toEqual(["native-secret-backends"]);
-  const secret = all.find((step) =>
-    step.text.includes("verify:secret-backends"),
-  );
+  inShard("build:secret-backends-verify", "native-secret-backends");
+  const secret = inShard("verify:secret-backends", "native-secret-backends");
   expect(secret.text).toContain(
     "npm run build:secret-backends-verify -w @opensesame/pages\n          npm run verify:secret-backends -w @opensesame/pages",
   );
-  expect(secret.text).toContain("PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome");
-  expect(secret.text).toContain("VITE_BASE: /OpenSesame/");
+  expectPages(secret);
   for (const command of [
     "verify:native-public-protocol",
     "test:mcp-cross-realm",
@@ -285,60 +275,25 @@ it("runs the unchanged whole secret backend profile and driver in an independent
     "build:identity-verify",
     "verify:identity-connections",
   ])
-    expect(
-      shardsOf(
-        all.find((step) => step.text.includes(command)).when,
-        legs().map((leg) => leg.shard),
-      ),
-    ).toEqual(["native-public-protocol"]);
+    inShard(command, "native-public-protocol");
 });
 
 it("runs MCP cross-realm recovery on the pinned browser", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("test:mcp-cross-realm"),
-  );
-  expect(matching).toHaveLength(1);
-  expect(
-    shardsOf(
-      matching[0].when,
-      legs().map((leg) => leg.shard),
-    ),
-  ).toEqual(["native-public-protocol"]);
-  expect(matching[0].text).toContain(
-    "PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome",
-  );
+  const step = inShard("test:mcp-cross-realm", "native-public-protocol");
+  expect(step.text).toContain("PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome");
 });
 
 it("runs trusted-contact unlock in the auth shard and selects it for driver edits", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("verify:trusted-unlock"),
-  );
-  expect(matching).toHaveLength(1);
-  expect(
-    shardsOf(
-      matching[0].when,
-      legs().map((leg) => leg.shard),
-    ),
-  ).toEqual(["auth"]);
-  expect(matching[0].text).toContain(
-    "PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome",
-  );
-  expect(matching[0].text).toContain("VITE_BASE: /OpenSesame/");
-  expect(DRIVER_GATES["verify-trusted-unlock.mjs"]).toEqual(["auth"]);
-  expect(
-    bundleMatrix(DRIVER_GATES["verify-trusted-unlock.mjs"], legs()).map(
-      (leg) => leg.shard,
-    ),
-  ).toEqual(["auth"]);
+  expectPages(inShard("verify:trusted-unlock", "auth"));
+  const driver = "verify-trusted-unlock.mjs";
+  expect(DRIVER_GATES[driver]).toEqual(["auth"]);
+  expect(selected(driver)).toEqual(["auth"]);
 });
 
 it("gives only the GitHub App walk a fresh command-local evidence directory", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("verify:github-app-browser"),
-  );
-  expect(matching).toHaveLength(1);
-  expect(matching[0].when).toBe("matrix.shard == 'native-secret-backends'");
-  const [environment, commands] = matching[0].text.split("        run: |\n");
+  const step = onlyStep("verify:github-app-browser");
+  expect(step.when).toBe("matrix.shard == 'native-secret-backends'");
+  const [environment, commands] = step.text.split("        run: |\n");
   expect(environment).not.toContain("PAGES_VERIFY_OUT:");
   expect(
     commands
@@ -353,11 +308,7 @@ it("gives only the GitHub App walk a fresh command-local evidence directory", ()
 });
 
 it("preserves only reviewed GitHub evidence after success or failure, excluding encrypted downloads", () => {
-  const matching = steps().filter((step) =>
-    step.text.includes("Preserve GitHub App browser evidence"),
-  );
-  expect(matching).toHaveLength(1);
-  const upload = matching[0];
+  const upload = onlyStep("Preserve GitHub App browser evidence");
   expect(upload.when).toBe(
     "always() && matrix.shard == 'native-secret-backends'",
   );
@@ -385,4 +336,27 @@ it("preserves only reviewed GitHub evidence after success or failure, excluding 
   ]);
   expect(upload.text).toContain("if-no-files-found: warn");
   expect(upload.text).toContain("retention-days: 14");
+});
+
+describe("which sizes verify:mobile walks", () => {
+  it("walks every size when nothing is named", () => {
+    for (const unset of [undefined, "", " , "]) {
+      expect(sizesToWalk(unset)).toEqual({ phones: PHONES, tablets: TABLETS });
+    }
+  });
+
+  it("walks only the named sizes, phones and tablets alike", () => {
+    const walked = sizesToWalk("390, landscape,tablet-portrait");
+    expect(walked.phones.map((size) => size.name)).toEqual([
+      "390",
+      "landscape",
+    ]);
+    expect(walked.tablets.map((size) => size.name)).toEqual([
+      "tablet-portrait",
+    ]);
+  });
+
+  it("refuses a name that is no size, so a shard cannot walk nothing and pass", () => {
+    expect(() => sizesToWalk("320,360")).toThrow(/no size called 360/);
+  });
 });
