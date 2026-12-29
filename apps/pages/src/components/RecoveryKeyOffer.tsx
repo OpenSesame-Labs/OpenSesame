@@ -1,4 +1,3 @@
-import { IconClock } from "./Icons.js";
 /**
  * "Save your recovery key", once, right after a vault is made (ADR 0232).
  *
@@ -25,7 +24,8 @@ import {
 } from "../tutorial/gate-presence.js";
 import { BackupSetup } from "./BackupFile.js";
 import { FailureNotice } from "./FailureNotice.js";
-import { IconShield } from "./Icons.js";
+import { IconKey } from "./IconKey.js";
+import { IconClock, IconDownload, IconPrint, IconShield } from "./Icons.js";
 import "../screens/door.css";
 
 export const recoveryKeyOfferDependencies = {
@@ -140,25 +140,19 @@ function KeepWays({ secret }: { secret: string | null }) {
   return (
     <div className="recovery-offer__ways">
       {canPrint() ? (
-        <button
-          type="button"
-          className="btn choice"
-          disabled={secret === null}
-          onClick={print}
-        >
-          Print
-        </button>
+        <IconKey label="Print" disabled={secret === null} onClick={print}>
+          <IconPrint size={18} />
+        </IconKey>
       ) : null}
-      <button
-        type="button"
-        className="btn choice"
+      <IconKey
+        label="Download"
         disabled={secret === null}
         onClick={() => {
           if (secret) void saveFile(recoveryKeyFile(secret));
         }}
       >
-        Download
-      </button>
+        <IconDownload size={18} />
+      </IconKey>
     </div>
   );
 }

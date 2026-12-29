@@ -85,7 +85,10 @@ describe("/invoke/:kind before unlock", () => {
       vault.status = status;
       arrive("/invoke/mfa?user_code=abcd-1234");
       const key = await openKey();
-      expect(key.textContent).toContain("Open OpenSesame");
+      expect(key.textContent).toBe("");
+      expect(key.querySelector("svg")).toBeTruthy();
+      expect(key.title).toBe("Open OpenSesame");
+      expect(key.nextElementSibling?.textContent).toBe("Open OpenSesame");
       expect(key.getAttribute("href")).toBe(
         "opensesame://invoke/mfa?user_code=ABCD-1234",
       );

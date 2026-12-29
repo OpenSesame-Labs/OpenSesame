@@ -73,8 +73,10 @@ function HandOff({ invocation }: { invocation: Handoff }) {
             title={INVOCATION_LABELS.open}
           >
             <IconExternal size={18} />
-            <span className="go-verb">{INVOCATION_LABELS.open}</span>
           </a>
+          <span className="go-verb" aria-hidden="true">
+            {INVOCATION_LABELS.open}
+          </span>
           {invocation.browserFallback ? (
             <Link
               className="icon-btn"

@@ -59,12 +59,11 @@ const STYLE = `
   button {
     align-items: center; border: 1px solid #1f5eff; border-radius: 6px;
     background: #1f5eff; color: #fff; cursor: pointer; display: inline-flex;
-    gap: 8px; padding: 10px 14px; font: inherit;
+    justify-content: center; width: 44px; height: 44px; padding: 0; vertical-align: middle;
   }
   button:hover { filter: brightness(1.06); }
   button:disabled { cursor: not-allowed; opacity: .6; }
   button[data-theme="dark"] { background: #0b1220; border-color: #0b1220; }
-  .mark { font-size: 15px; line-height: 1; }
   .status { color: #5c6370; font-weight: 400; margin-left: 8px; }
 `;
 
@@ -90,6 +89,19 @@ export class OpenSesameSaveButton extends HTMLElement {
     style.textContent = STYLE;
     this.#button = document.createElement("button");
     this.#button.type = "button";
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("width", "20");
+    icon.setAttribute("height", "20");
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("d", "M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8");
+    icon.append(path);
+    this.#button.append(icon);
     this.#status = document.createElement("span");
     this.#status.className = "status";
     this.#status.setAttribute("role", "status");
@@ -111,7 +123,8 @@ export class OpenSesameSaveButton extends HTMLElement {
 
   #render() {
     const label = this.getAttribute("label") || "Save in OpenSesame";
-    this.#button.textContent = label;
+    this.#button.title = label;
+    this.#button.setAttribute("aria-label", label);
     this.#button.dataset.theme = this.getAttribute("data-theme") || "light";
     this.#button.disabled = !this.#ready();
     if (!this.#ready() && !this.#status.textContent) {
@@ -190,7 +203,6 @@ export class OpenSesameSaveButton extends HTMLElement {
     }
     if (data.type === SAVED) {
       this.#status.textContent = "Saved";
-      this.#button.textContent = "Saved in OpenSesame";
       this.dispatchEvent(
         new CustomEvent("opensesame-saved", {
           bubbles: true,
