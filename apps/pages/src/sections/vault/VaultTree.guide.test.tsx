@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Folder, VaultItem } from "@opensesame/vault-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
@@ -119,5 +125,33 @@ describe("vault tree guide", () => {
     const guide = css.match(/\.vtree__kids::before\s*\{([^}]*)\}/);
     expect(guide?.[1]).toMatch(/top:\s*0\.35rem/);
     expect(guide?.[1]).toMatch(/bottom:/);
+  });
+});
+
+describe("the keyboard once the saved folders load", () => {
+  async function loadBeside(held: HTMLElement | null) {
+    const saved = Promise.withResolvers<string[]>();
+    const load = vi
+      .spyOn(vaultTreeSeams, "loadCollapsed")
+      .mockReturnValue(saved.promise);
+    if (held) document.body.append(held);
+    draw([makeNote({ id: "d", name: "Rooted" })], []);
+    held?.focus();
+    await act(async () => saved.resolve([]));
+    const holder = document.activeElement;
+    load.mockRestore();
+    held?.remove();
+    return holder;
+  }
+
+  it("stays where it is when something already holds it", async () => {
+    const field = document.createElement("input");
+    expect(await loadBeside(field)).toBe(field);
+  });
+
+  it("lands on the list when nothing holds it", async () => {
+    expect(await loadBeside(null)).toBe(
+      screen.getByRole("tree", { name: "Vault items" }),
+    );
   });
 });
