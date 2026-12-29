@@ -7,10 +7,9 @@ import { linearApiSeams } from "@opensesame/app-core/lib/linear-http.js";
 /** @vitest-environment jsdom */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installConnectorIntegration } from "./connect/native-connector-integration.test-support.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 afterEach(() => {
@@ -43,25 +42,7 @@ function gitProvider(): Provider {
 
 describe("ConnectorSettingsPage git", () => {
   it("shows the git connect ceremony when the provider is unconfigured", () => {
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/git"]}>
-        <ConnectorSettingsPage
-          provider={gitProvider()}
-          providerId="git"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
+    render(settingsPage(gitProvider()));
 
     expect(screen.getByRole("heading", { name: "Connect" })).toBeTruthy();
     expect(screen.getByLabelText(/Remote URL/i)).toBeTruthy();
@@ -80,25 +61,7 @@ describe("ConnectorSettingsPage git", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/git"]}>
-        <ConnectorSettingsPage
-          provider={gitProvider()}
-          providerId="git"
-          connection={connection}
-          connections={[connection]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
+    render(settingsPage(gitProvider(), { connection }));
 
     expect(screen.getByText("Add another authorization")).toBeTruthy();
   });
@@ -141,25 +104,7 @@ describe("ConnectorSettingsPage linear", () => {
       async () => new Response(JSON.stringify(account), { status: 200 }),
     );
     const onChanged = vi.fn();
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/linear"]}>
-        <ConnectorSettingsPage
-          provider={linear()}
-          providerId="linear"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={onChanged}
-        />
-      </MemoryRouter>,
-    );
+    render(settingsPage(linear(), { onChanged }));
     await userEvent.click(
       screen.getByText("Advanced: existing OAuth app or API key"),
     );
