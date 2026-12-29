@@ -1,16 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
-/** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { expectInTray, inTray } from "../../components/tray.test-support.js";
-
+import { itemManifest } from "@opensesame/app-core/lib/item-kinds.test-support.js";
 import type { MarketplaceListing } from "@opensesame/app-core/lib/item-type-marketplace/load.js";
 import { parseMarketplacesFile } from "@opensesame/app-core/lib/item-type-marketplace/marketplaces-file.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
@@ -31,10 +19,21 @@ import {
   uninstallItemType,
 } from "@opensesame/vault-core";
 import { parseDefinition } from "@opensesame/vault-item-types";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectInTray, inTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-import { ItemTypesPanel } from "./ItemTypesPanel.js";
 import { SettingsFileContext } from "./files/context.js";
 import { useItemTypeFiles } from "./files/providers.js";
+import { ItemTypesPanel } from "./ItemTypesPanel.js";
 import {
   forgetMarketplaceListings,
   marketplaceDependencies,
@@ -44,31 +43,19 @@ let tombs = 0;
 let TOMB = "itype-panel-0";
 
 function manifest(id: string, title: string, version = "1.0.0") {
-  return JSON.stringify({
-    apiVersion: "opensesame.dev/v1alpha1",
-    kind: "VaultItemType",
-    metadata: { id, version, publisher: "https://opensesame.dev" },
-    spec: {
-      title,
-      plural: `${title}s`,
-      extension: `.${id.replaceAll("-", "").slice(0, 10)}`,
-      summary: `${title} for the panel test.`,
-      categories: [],
-      sections: [
-        {
-          id: "s",
-          title: "S",
-          fields: [
-            { id: "name", type: "string", label: "Name" },
-            { id: "code", type: "concealed", label: "Booking reference" },
-          ],
-        },
-      ],
-      native: { secret: "code", trailer: [{ key: "name", field: "name" }] },
-      cxf: { credential: "custom-fields" },
-      subtitle: ["name"],
-      search: ["name"],
-    },
+  return itemManifest({
+    id,
+    title,
+    version,
+    publisher: "https://opensesame.dev",
+    extension: `.${id.replaceAll("-", "").slice(0, 10)}`,
+    summary: `${title} for the panel test.`,
+    fields: [
+      { id: "name", type: "string", label: "Name" },
+      { id: "code", type: "concealed", label: "Booking reference" },
+    ],
+    native: { secret: "code", trailer: [{ key: "name", field: "name" }] },
+    subtitle: ["name"],
   });
 }
 
@@ -334,7 +321,9 @@ describe("ItemTypesPanel", () => {
     fireEvent.change(screen.getByLabelText("Add a marketplace"), {
       target: { value: "octo/types" },
     });
-    const add = screen.getByRole("button", { name: "Add marketplace" });
-    expect((add as HTMLButtonElement).disabled).toBe(true);
+    const add = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add marketplace",
+    });
+    expect(add.disabled).toBe(true);
   });
 });
