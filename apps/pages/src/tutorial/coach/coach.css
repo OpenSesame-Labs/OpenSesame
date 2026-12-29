@@ -383,7 +383,7 @@
   height: 0.4rem;
   border-radius: 0;
   background: var(--accent);
-  animation: coach-breathe 1.6s ease-in-out infinite;
+  animation: coach-breathe 1.6s ease-in-out 2;
 }
 
 @keyframes coach-breathe {
