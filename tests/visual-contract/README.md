@@ -307,6 +307,14 @@ runner had the file. Each old fixture and new capture was opened and reviewed,
 and two normal runs then passed all six. No application UI, threshold, viewport
 or comparison logic changed.
 
+**2026-12-29.** Five fixtures were deliberately refreshed; the phone vault list
+still matched exactly and was kept. The front door and the passkey form now say
+the same in fewer words (`43ea9608e`, #3514), a phone draws the wordmark once as
+a still vector mark (`97ccf335e`, #3503), and the empty vault's hint is one
+sentence. Each old fixture and new capture was opened and reviewed, and a normal
+run then passed all six. No application UI, threshold, font, viewport or
+comparison logic changed.
+
 ## What the orchestrator should do next
 
 If `apps/pages` changes in a way that's expected to alter its rendering,
