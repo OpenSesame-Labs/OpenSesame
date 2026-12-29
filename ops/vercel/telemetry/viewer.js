@@ -9,10 +9,18 @@ const play = get("play"),
   restart = get("restart"),
   events = get("events"),
   sessions = get("sessions");
+function playbackKey(playing) {
+  const label = playing ? "Pause" : "Play";
+  play.title = label;
+  play.setAttribute("aria-label", label);
+  play
+    .querySelector("path")
+    .setAttribute("d", playing ? "M8 4v16M16 4v16" : "M6 4l13 8-13 8z");
+}
 function pause() {
   clearTimeout(timer);
   timer = null;
-  play.textContent = "Play";
+  playbackKey(false);
 }
 function reset() {
   pause();
@@ -49,7 +57,7 @@ function step() {
 play.onclick = () => {
   if (timer !== null) return pause();
   if (index === rows.length) index = 0;
-  play.textContent = "Pause";
+  playbackKey(true);
   step();
 };
 restart.onclick = () => {
