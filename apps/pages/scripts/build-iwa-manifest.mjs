@@ -30,8 +30,7 @@ if (update !== undefined) {
 const manifest = {
   name: "OpenSesame",
   short_name: "OpenSesame",
-  description:
-    "End-to-end-encrypted vault for passwords, passkeys, and agent secrets",
+  description: "A secure vault for you and your agents",
   version,
   id: "/",
   start_url: "/",

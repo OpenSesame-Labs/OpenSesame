@@ -137,7 +137,13 @@ function DeviceNotifications({ tomb }: { tomb: string }) {
   const [permission, setPermission] = useState<SystemPermission>(
     () => readEnvironment().system,
   );
-  const guide = useGuideTarget<HTMLElement>("settings.local-notifications");
+  const guide = useGuideTarget<HTMLElement>("settings.local-notifications", {
+    ready:
+      permission === "granted" &&
+      Boolean(preference?.destinations.includes("system")) &&
+      !busy &&
+      !asking,
+  });
   const failure = (
     <FailureNotice
       id="settings:local-notifications"

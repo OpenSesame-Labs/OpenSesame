@@ -147,8 +147,9 @@ export const FIXTURE_CATALOG: CapabilityCatalog = {
     }),
     descriptor({
       id: "telemetry.external",
-      title: "External telemetry",
-      summary: "Send anonymous usage counts to an operator's collector.",
+      title: "Usage reports",
+      summary:
+        "Share screen types, clicks, errors and timing for replay. The recipient sees your IP address.",
       egress: [
         {
           class: "external-service",

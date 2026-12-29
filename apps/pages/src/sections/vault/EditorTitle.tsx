@@ -75,7 +75,9 @@ export function EditorTitle({
   const nameField = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
   // A walkthrough may point at the name; it never types into it.
-  const nameGuide = useGuideTarget<HTMLInputElement>("item.editor.name");
+  const nameGuide = useGuideTarget<HTMLInputElement>("item.editor.name", {
+    ready: Boolean(value.name.trim()),
+  });
   const bindName = useCallback(
     (el: HTMLInputElement | null) => {
       nameField.current = el;

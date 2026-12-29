@@ -1,15 +1,17 @@
 # OpenSesame
 
-An encrypted vault for people, agents, and websites.
+A secure vault for you and your agents
 
-OpenSesame is a local-first, end-to-end-encrypted vault. Your master password derives the key that opens it; the server never sees that key. Keep passwords, passkeys, cards, notes, and agent secrets in one place, then let a website or an approved agent ask for a narrow, time-boxed grant instead of your password.
+Keep your passwords on this device. Choose what apps and agents can do without sharing your password.
 
-## What it does
+## What you can do
 
-- Stores passwords, passkeys, TOTP secrets, cards, and secure notes.
-- Acts as an auth broker for static sites with scoped share grants.
-- Gives agents explicit, auditable, and revocable access.
-- Runs in the browser with no server-side vault key and no password recovery.
+- Open your vault with a passkey.
+- Save passwords, cards, notes and one-time codes.
+- Sign in to websites that offer OpenSesame.
+- Review access and take it back when you need to.
+
+Save your recovery key separately. If you lose every way to unlock your vault, we can’t recover it.
 
 ## Start
 

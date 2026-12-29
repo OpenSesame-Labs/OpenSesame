@@ -35,6 +35,7 @@ export function CodeRows({
   return (
     <>
       <CodeRow
+        codeInUse={codeInUse}
         channel="email"
         label="Email code"
         on={secondSteps.includes("email")}
@@ -101,6 +102,7 @@ export function CodeRows({
 }
 
 function CodeRow({
+  codeInUse,
   channel,
   label,
   on,
@@ -108,6 +110,7 @@ function CodeRow({
   busy,
   open,
 }: {
+  codeInUse?: boolean;
   channel: CodeChannel;
   label: string;
   on: boolean;
@@ -120,6 +123,7 @@ function CodeRow({
   // attaches (the registry would hold a target with no element).
   const emailRef = useOptionalGuideTarget<HTMLButtonElement>(
     channel === "email" ? "settings.second-step.email" : undefined,
+    { ready: codeInUse },
   );
   return (
     <MethodRow

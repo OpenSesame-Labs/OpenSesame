@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+
+import { setTimeout as delay } from "node:timers/promises";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -14,27 +16,42 @@ import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-s
 import { tailscaleBrowserNode } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { isJsonObject } from "@opensesame/os-domain";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
+import { dataWorkspaceContracts } from "./native-api-data-workspace.test-support.js";
 import {
   catalogResources,
+  expectSummary,
+  fill,
   messagingInventories,
   remountedResources,
   serviceInventories,
 } from "./native-api-inventory-cases.test-support.js";
 import {
+  invalidNumbers,
+  plivoContracts,
+  plivoSubaccount,
+} from "./native-api-plivo.test-support.js";
+import {
   type PrimaryContract,
+  primaryContracts,
   primaryKey,
   primaryOracle,
+  savedResource as saved,
 } from "./native-api-primary.test-support.js";
 
 const inventories = [...messagingInventories, ...serviceInventories];
 const catalogContracts = catalogResources.concat(
   remountedResources,
   inventories,
+  plivoContracts,
+  primaryContracts,
+  ciCloudContracts,
+  dataWorkspaceContracts,
 );
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
@@ -47,33 +64,12 @@ async function oracle(contract: PrimaryContract) {
   fixtures.push(result);
   return result;
 }
-async function fill(contract: PrimaryContract) {
-  const method = screen.queryByRole("radio", { name: "API Key" });
-  if (method) await userEvent.click(method);
-  await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
-  const connect = screen.getByRole("button", { name: /^Verify and connect / });
-  expect(connect).toHaveProperty("disabled", false);
-  await userEvent.click(connect);
-  return screen.findByRole("button", { name: contract.action });
-}
-async function saved(contract: PrimaryContract) {
-  const view = await configureNativeApiConnector({
-    providerId: contract.id,
-    displayName: "Owned product resources",
-    parameters: contract.parameters,
-    credentials: { api_key: primaryKey },
-  });
-  const driver = nativeConnectorDriver("api-key", contract.id);
-  return {
-    view,
-    read: (signal?: AbortSignal) =>
-      driver.invoke(view.connectionId, contract.operation, {}, signal),
-  };
-}
-async function closedWithin(pending: Promise<void>) {
-  const closed = vi.fn();
-  void pending.then(closed);
-  await waitFor(() => expect(closed).toHaveBeenCalledOnce(), { timeout: 2000 });
+async function closedWithin(closed: Promise<void>) {
+  const state = await Promise.race([
+    closed.then(() => "closed"),
+    delay(2000, "timeout", { ref: false }),
+  ]);
+  expect(state).toBe("closed");
 }
 it.each(catalogContracts)(
   "$id reaches real common configuration, native TLS resource action and sealed cold reload",
@@ -97,31 +93,7 @@ it.each(catalogContracts)(
     const region = await screen.findByRole("region", {
       name: contract.resultLabel,
     });
-    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-    expect(region.querySelector("img, a")).toBeNull();
-    for (const hidden of [
-      primaryKey,
-      "private-contact",
-      "private-webhook",
-      "private-sdk-key",
-      "private-body",
-      "private-phone",
-      "private-person",
-      "private-deleted",
-      "private.example",
-      "untrusted.example",
-      "private-password",
-      "private-env",
-      "private@example.test",
-      "private-cursor",
-      "private-description",
-      "private-ci",
-      "1234567890",
-      "private-street",
-      "private-balance",
-      "professional_llc",
-    ])
-      expect(region.textContent).not.toContain(hidden);
+    expectSummary(region, contract);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
     expect(JSON.stringify(readDeviceRows())).not.toContain(primaryKey);
     await kvFlush();
@@ -133,7 +105,10 @@ it.each(catalogContracts)(
     if (!row) throw new Error("Missing sealed provider connection");
     const driver = nativeConnectorDriver("api-key", contract.id);
     await driver.verify(row.connectionId);
-    if (remountedResources.includes(contract)) {
+    if (
+      remountedResources.includes(contract) ||
+      plivoContracts.includes(contract)
+    ) {
       cleanup();
       mount(contract, row.connectionId);
       expect(screen.getByLabelText(/API key$/)).toHaveProperty("value", "");
@@ -199,6 +174,24 @@ it.each(catalogContracts)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
+async function expectInvalidResult(
+  contract: PrimaryContract,
+  connectionId: string,
+) {
+  const page = mount(contract, connectionId);
+  await userEvent.click(
+    await screen.findByRole("button", { name: contract.action }),
+  );
+  await screen.findByRole("img", {
+    name: /Provider did not return the expected response/,
+  });
+  expect(
+    screen.queryByRole("region", { name: contract.resultLabel }),
+  ).toBeNull();
+  expect(readNativeConnector(connectionId)?.status).toBe("connected");
+  expect(document.body.textContent).not.toContain(primaryKey);
+  expect(JSON.stringify(page.onFlash.mock.calls)).not.toContain(primaryKey);
+}
 it.each([
   ...catalogContracts.map((contract) => ({ contract, kind: "malformed" })),
   ...messagingInventories.map((contract) => ({
@@ -216,18 +209,7 @@ it.each([
         throw new Error("Expected collection object");
       o.reply({ ...contract.reply, error: { message: primaryKey } });
     }
-    mount(contract, s.view.connectionId);
-    await userEvent.click(
-      await screen.findByRole("button", { name: contract.action }),
-    );
-    await screen.findByRole("img", {
-      name: /Provider did not return the expected response/,
-    });
-    expect(
-      screen.queryByRole("region", { name: contract.resultLabel }),
-    ).toBeNull();
-    expect(readNativeConnector(s.view.connectionId)?.status).toBe("connected");
-    expect(document.body.textContent).not.toContain(primaryKey);
+    await expectInvalidResult(contract, s.view.connectionId);
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
@@ -251,6 +233,17 @@ it.each(catalogContracts)(
     );
   },
 );
+async function expectStillOpen(
+  contract: PrimaryContract,
+  closed: Promise<void>,
+) {
+  if (!plivoContracts.includes(contract)) return;
+  const state = await Promise.race([
+    closed.then(() => "closed"),
+    delay(250, "open"),
+  ]);
+  expect(state).toBe("open");
+}
 const withdrawals = catalogContracts.flatMap((contract) =>
   ["lease", "node", "vault", "caller"].map((kind) => ({ contract, kind })),
 );
@@ -269,6 +262,7 @@ it.each(withdrawals)(
       }),
     ]);
     const rejected = expect(pending).rejects.toThrow();
+    await expectStillOpen(contract, held.closed);
     if (kind === "lease") o.context.abort();
     if (kind === "node") o.lifetime.abort();
     if (kind === "vault") vaultStore.lock({ recordLastVault: false });
@@ -300,7 +294,9 @@ it.each(catalogContracts)(
       await screen.findByRole("button", { name: contract.action }),
     );
     await held.arrived;
+    await expectStillOpen(contract, held.closed);
     page.unmount();
+    expect(page.onChanged).not.toHaveBeenCalled();
     await closedWithin(held.closed);
     expect(page.onFlash).not.toHaveBeenCalled();
     expect(
@@ -329,6 +325,75 @@ it.each(inventories)(
     await refused;
     expect(capture).toHaveBeenCalledOnce();
     expect(o.requests).toHaveLength(1);
+    expect(o.browser).not.toHaveBeenCalled();
+  },
+);
+
+it("retains blank credentials only for the same saved account and rejects target/SQL overrides", async () => {
+  const c = plivoContracts[0];
+  const o = await oracle(c);
+  const s = await saved(c);
+  const row = readNativeConnector(s.view.connectionId);
+  if (!row) throw new Error("Missing saved Plivo account");
+  const draft = {
+    providerId: c.id,
+    connectionId: row.connectionId,
+    revision: row.revision,
+    parameters: c.parameters,
+    credentials: { api_key: "" },
+  };
+  const renamed = await configureNativeApiConnector({
+    ...draft,
+    displayName: "Renamed",
+  });
+  expect(renamed.connectionId).toBe(row.connectionId);
+  const count = o.requests.length;
+  await expect(
+    configureNativeApiConnector({
+      ...draft,
+      revision: renamed.revision,
+      displayName: "Other",
+      parameters: { auth_id: "SAOTHER" },
+    }),
+  ).rejects.toThrow(/credentials/);
+  await expect(
+    s.driver.invoke(row.connectionId, c.operation, { auth_id: "SAOTHER" }),
+  ).rejects.toThrow(/overrides/);
+  await expect(
+    configureNativeApiConnector({
+      ...draft,
+      displayName: "Stale",
+      credentials: { api_key: primaryKey },
+    }),
+  ).rejects.toThrow();
+  expect(o.requests).toHaveLength(count);
+  expect(await s.read()).toMatchObject({ label: c.resultLabel });
+});
+it("preserves subaccount Basic username and read path instead of substituting a main account", async () => {
+  const c = plivoSubaccount;
+  const o = await oracle(c);
+  const s = await saved(c);
+  expect(await s.read()).toMatchObject({ label: c.resultLabel });
+  expect(
+    o.requests.every((request) => request.authorized && request.emptyBody),
+  ).toBe(true);
+  expect(o.requests.map((request) => request.path)).toEqual([
+    c.verifyPath,
+    c.readPath,
+  ]);
+  expect(o.browser).not.toHaveBeenCalled();
+});
+
+it.each(["credential", "response-limit"])(
+  "rejects real TLS %s data without rendering a success",
+  async (kind) => {
+    const c = plivoContracts[0];
+    const o = await oracle(c);
+    const s = await saved(c);
+    o.reply(
+      invalidNumbers(kind === "credential" ? primaryKey : "x".repeat(270000)),
+    );
+    await expectInvalidResult(c, s.view.connectionId);
     expect(o.browser).not.toHaveBeenCalled();
   },
 );

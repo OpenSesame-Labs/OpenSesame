@@ -11,11 +11,11 @@ export const catalogPins = Object.freeze({
   "catalog-optional-identity.ts":
     "ffc64484d56453b4042d45683b199aef9d51f7a7a5fc455b4ec0ee3de2cd9c3f",
   "catalog-optional-services.ts":
-    "5c05bfabdd2924d5b689678d7a972f6502a0c4b2f8926377b3bfe2842ab6a486",
+    "7eebde26ad9062f75b015258c772441da9231c4f14f6f2e55a333af55547bdcd",
   "catalog-optional-plugins.ts":
     "7ce183851256614f5dffdf8b066772e4c6a0003ce2d282e5c4c51de3b11eeb48",
   catalogValue:
-    "ee86668ec1b714fe5c229fbca68a357ff18f72ef5a891bf671cf7e8ab1d3deeb",
+    "6977c12d4c4ed0531d3db891a62bab841a0ea1d9e2d1b0777f689a650e7bbd15",
   fieldGuidance:
     "1fbe13b599ba7a3a05dca6dfc3e7798baaa79f71b80da908ef4114048f25d7ad",
 });

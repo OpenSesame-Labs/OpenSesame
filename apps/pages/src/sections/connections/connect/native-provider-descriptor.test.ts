@@ -1,7 +1,10 @@
 import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import { nativeBrowserOAuthProfile } from "@opensesame/app-core/lib/native-browser-oauth-profile.js";
-import { bindNativeBrowserPolicyOrigin } from "@opensesame/app-core/lib/native-browser-policy.js";
+import {
+  bindNativeBrowserPolicyOrigin,
+  nativeBrowserApiPolicy,
+} from "@opensesame/app-core/lib/native-browser-policy.js";
 import { describe, expect, it } from "vitest";
 import { nativeInitialMethod } from "./native-connector-edit-values.js";
 import type { NativeConnectorDescriptor } from "./native-connector-ui.js";
@@ -31,7 +34,9 @@ describe("compiled provider credential variants", () => {
       });
       const api = descriptor.methods.find((entry) => entry.id === "api-key");
       expect(api?.available).toBe(available);
-      expect(api?.instructions).toContain("browser access");
+      const advice = nativeBrowserApiPolicy("railway").advice;
+      expect(advice).toBeTruthy();
+      expect(api?.instructions).toContain(advice);
       expect(
         api?.fields
           .find((field) => field.id === "credential_variant")

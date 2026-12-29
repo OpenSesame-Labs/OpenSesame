@@ -1,10 +1,10 @@
+import { describeAccount } from "@opensesame/app-core/lib/account.js";
 import {
   type AccountFactor,
   type AccountFactorKind,
   type AccountFactorList,
   listAccountFactors,
 } from "@opensesame/app-core/lib/account-factors.js";
-import { describeAccount } from "@opensesame/app-core/lib/account.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { FailureNotice } from "../../../components/FailureNotice.js";
 import { IconKey } from "../../../components/IconKey.js";
@@ -13,9 +13,9 @@ import { StatusMark } from "../../../components/StatusMark.js";
 import { firstControl, landFocus } from "../../../lib/focus.js";
 import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { ACCOUNT_TITLE } from "./AccountFactorCeremony.js";
+import { useAccountFactorsOffered as useOffered } from "./account-offered.js";
 import { MethodRow } from "./MethodRow.js";
 import type { SheetRequest } from "./MethodSheet.js";
-import { useAccountFactorsOffered as useOffered } from "./account-offered.js";
 
 function added(factor: AccountFactor): string {
   const tail = factor.id.slice(-4);
@@ -47,8 +47,13 @@ export function AccountFactorsPanel({
   onOpen: (request: SheetRequest) => void;
 }) {
   const offered = useOffered();
-  const guideRef = useGuideTarget<HTMLElement>("settings.account-factors");
   const { list, refusal } = useFactorList(offered, closed);
+  const guideRef = useGuideTarget<HTMLElement>("settings.account-factors", {
+    ready:
+      list?.factors.some(
+        (factor) => factor.kind === "passkey" || factor.kind === "totp",
+      ) ?? false,
+  });
   const body = useRef<HTMLDivElement>(null);
   useRefocusAfterRemoval(body, list, closed);
   const account = offered ? describeAccount() : null;
@@ -113,18 +118,19 @@ function useFactorList(offered: boolean, closed: number) {
     if (!offered) return;
     void closed;
     let live = true;
-    listAccountFactors().then(
-      (next) => {
+    async function refresh() {
+      try {
+        const next = await listAccountFactors();
         if (!live) return;
         setList(next);
         setRefusal(null);
-      },
-      (error: unknown) => {
+      } catch (error) {
         if (!live) return;
         setList(null);
         setRefusal(error instanceof Error ? error.message : String(error));
-      },
-    );
+      }
+    }
+    void refresh();
     return () => {
       live = false;
     };

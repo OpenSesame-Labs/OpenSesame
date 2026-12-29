@@ -129,18 +129,17 @@ export function UnlockScreen() {
     (road === "create" || (road === "signin" && startsFromFile));
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
-  if (join.screen && status !== "unlocked") return join.screen;
-  if (ceremony && status !== "unlocked") {
+  const atGate = status !== "unlocked";
+  if (join.screen && atGate) return join.screen;
+  if (ceremony && atGate)
     return <SetupScreen {...ceremony} onDone={() => setCeremony(null)} />;
-  }
-  if (vaultsOpen && status !== "unlocked") {
+  if (vaultsOpen && atGate)
     return (
       <VaultsScreen
         providers={providers}
         onPicked={() => setVaultsOpen(false)}
       />
     );
-  }
   if (frontDoor) {
     return (
       <FrontDoor
@@ -182,14 +181,6 @@ function UnlockForm({
   /** Back to the create page. */
   onCreate: () => void;
 }) {
-  const {
-    submitRef,
-    secretRef,
-    passkeyRef,
-    setupRef,
-    methodsRef,
-    sealActionsRef,
-  } = useUnlockTargets();
   const {
     status,
     tomb,
@@ -424,6 +415,14 @@ function UnlockForm({
 
   const disabled =
     busy || lockedFor > 0 || (firstRun ? createBlocked : unlockBlocked);
+  const {
+    submitRef,
+    secretRef,
+    passkeyRef,
+    setupRef,
+    methodsRef,
+    sealActionsRef,
+  } = useUnlockTargets(!disabled);
   const goVerb = unlockGoVerb({
     busy,
     firstRun,

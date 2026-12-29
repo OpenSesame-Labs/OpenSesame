@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { narrowNow } from "./use-narrow.js";
 
 // A reload already has a brand mark. Give the interactive screen a paint
 // before rebuilding the decorative glyph atlases and full-size dial masks.
@@ -15,7 +16,9 @@ function reloading(): boolean {
 }
 
 export function useArtworkReady(): boolean {
-  const [ready, setReady] = useState(() => artworkStarted || !reloading());
+  const [ready, setReady] = useState(
+    () => artworkStarted || (!reloading() && !narrowNow()),
+  );
   useEffect(() => {
     if (ready) return;
     // An idle callback alone can run before the first keystroke. Leave a

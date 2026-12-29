@@ -66,7 +66,7 @@ describe("integration compiles only the impacted graph", () => {
     }
   });
 
-  it("limits trunk qualification to workflow inventory, PR admission, passkey sealing and Pages network budgets", () => {
+  it("limits trunk qualification to workflow inventory, PR admission, passkey sealing, brand voice and Pages network budgets", () => {
     const scope = "node scripts/quality/pr-scope-gate.mjs --pr";
     const sealing =
       "node --test apps/pages/server/test/passkey-sealing.test.mjs";
@@ -76,6 +76,14 @@ describe("integration compiles only the impacted graph", () => {
     expect(sealSteps).toHaveLength(1);
     expect(sealSteps[0].split("\n")).toContain(`        run: ${sealing}`);
     expect(sealSteps[0]).not.toMatch(/^ {8}(if|continue-on-error):/m);
+    const brand =
+      "|\n          node --test scripts/quality/brand.test.mjs\n          node scripts/quality/brand.mjs --ci";
+    const brandSteps = jobs(source)
+      ["typescript-build"].split(/\n {6}- /)
+      .filter((step) => step.includes("quality/brand"));
+    expect(brandSteps).toHaveLength(1);
+    expect(brandSteps[0].endsWith(`\n        run: ${brand}`)).toBe(true);
+    expect(brandSteps[0]).not.toMatch(/^ {8}(if|continue-on-error):/m);
     const admission = source
       .split(/\n {6}- /)
       .filter((step) => step.includes(scope));
@@ -96,6 +104,7 @@ describe("integration compiles only the impacted graph", () => {
       .replaceAll(trunkInventoryCommand, "")
       .replace(scope, "")
       .replace(sealing, "")
+      .replace(brand, "")
       .replace("npm run verify:network:ci", "");
     expect(source).toContain(trunkInventoryCommand);
     expect(commands).not.toMatch(

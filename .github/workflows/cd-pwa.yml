@@ -220,6 +220,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts
+            /apps/pages/package.json
             apps/pages/scripts
             apps/pages/capability-profiles
             /package.json

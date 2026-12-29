@@ -81,6 +81,11 @@ function GuestFailureAction({
   ) : null;
 }
 
+function startGuestFromDoor(): void {
+  clearAuthOutcome();
+  void startGuest();
+}
+
 export function FrontDoor({
   onOpenSetup,
   onOpenJoin,
@@ -99,11 +104,6 @@ export function FrontDoor({
     landFocus(buttonRef.current);
   }, []);
 
-  function onGuest(): void {
-    clearAuthOutcome();
-    void startGuest();
-  }
-
   return (
     <div className="unlock unlock--lock-v5 door" ref={paneRef}>
       {dial}
@@ -112,7 +112,7 @@ export function FrontDoor({
         <GateNoticeSeat />
         <GuestFailureAction
           message={guestFailed}
-          onRetry={onGuest}
+          onRetry={startGuestFromDoor}
           onClear={clearGuestFailure}
         />
         <header className="door__hero">
@@ -144,7 +144,7 @@ export function FrontDoor({
           aria-label="Other ways to start"
           disabled={creating}
         >
-          <GuestSkip busy={guestBusy} onGuest={onGuest} />
+          <GuestSkip busy={guestBusy} onGuest={startGuestFromDoor} />
           <ImportRoadButton />
           <JoinRoadButton variant="foot" onOpen={onOpenJoin} />
           <button

@@ -172,7 +172,7 @@ it("a wrong actual credential never creates a proved saved connection", async ()
   expect(o.requests[0]?.authorized).toBe(false);
   expect(JSON.stringify(ui.onFlash.mock.calls)).not.toContain(snowflakeToken);
 });
-it("a200 query failure cannot render metadata or reflect the token in the common action error", async () => {
+it("an HTTP 200 query failure cannot render metadata or reflect the token in the common action error", async () => {
   const o = await oracle();
   const ui = mount();
   await connect();
@@ -186,7 +186,10 @@ it("a200 query failure cannot render metadata or reflect the token in the common
     ),
   );
   await userEvent.click(screen.getByRole("button", { name: "List databases" }));
-  await waitFor(() => expect(ui.onFlash).toHaveBeenCalled());
+  await screen.findByRole("img", {
+    name: /Provider did not return the expected response/,
+  });
+  expect(ui.onFlash).toHaveBeenCalled();
   expect(
     screen.queryByRole("region", { name: /Showing.*databases/ }),
   ).toBeNull();

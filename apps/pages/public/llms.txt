@@ -1,12 +1,14 @@
 # OpenSesame
 
-OpenSesame is a local-first, end-to-end-encrypted vault for passwords, passkeys, cards, notes, and agent secrets, with an auth broker for static websites.
+A secure vault for you and your agents
+
+Keep your passwords on this device. Choose what apps and agents can do without sharing your password.
 
 ## When to use OpenSesame
 
-Use OpenSesame when a person or an agent needs a credential, a passkey, or a scoped secret and the credential must stay on the device that owns it. Use it to unlock a personal vault, to approve a narrow share grant for another person, application, or agent, or to authenticate a static site without handing that site a password.
+Use OpenSesame to sign in, unlock a vault with a passkey or approve a specific action. Ask for only the access you need.
 
-Do not use OpenSesame as a hosted password database. There is no server-side vault key and no password recovery. The vault is encrypted in the browser; losing every enrolled unlock method loses the vault.
+The public site has no copy of your vault key. If you lose every way to unlock your vault, the site can’t recover it.
 
 ## Main pages
 
