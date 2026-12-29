@@ -39,6 +39,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -66,7 +67,10 @@ import { useHold } from "./use-hold.js";
 /** A name the app made up for a person who has not given one. */
 const madeUp = (name: string) => name === "Owner" || isGuestDisplayName(name);
 
-export type AccountSwitcherProps = { glyphHost?: HTMLElement | null };
+export type AccountSwitcherProps = {
+  onLabel?: (label: string) => void;
+  glyphHost?: HTMLElement | null;
+};
 
 function useUserSettingsAction(onClose: () => void) {
   const navigate = useNavigate();
@@ -85,7 +89,10 @@ function UserSettingsEntry({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
+function AccountSwitcherDefault({
+  glyphHost,
+  onLabel,
+}: AccountSwitcherProps = {}) {
   const session = useIdentitySession();
   const account = useAccount();
   const vault = useVault();
@@ -156,6 +163,9 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
     (ownVault ? "you" : (account?.name ?? guestVaultLabel()));
   // The prompt's first segment: the org profile when one is active.
   const label = activeOrg?.displayName ?? person;
+  useLayoutEffect(() => {
+    onLabel?.(label);
+  }, [label, onLabel]);
   // What the prompt wears in place of the name on a phone: the organization's
   // face while one is active, else the person's.
   const personId = personGlyphId(session);
