@@ -33,7 +33,32 @@ function gate() {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  return { entered, held, announce, release };
+  async function pause<T>(value: T) {
+    announce();
+    await held;
+    return value;
+  }
+
+  // Observe rejection before releasing the held completion, including on assertion failure.
+  async function stale<T, Result>(
+    operation: Promise<Result>,
+    change: () => Promise<T>,
+  ) {
+    const refusal = expect(operation).rejects.toMatchObject({
+      code: "stale_operation",
+    });
+    try {
+      await entered;
+      const result = await change();
+      release();
+      await refusal;
+      return result;
+    } finally {
+      release();
+      await refusal.catch(() => undefined);
+    }
+  }
+  return { pause, stale };
 }
 
 async function owner() {
@@ -46,6 +71,17 @@ async function owner() {
   await store.saveItem(item);
   await vfsFlush();
   return { store, item };
+}
+
+async function reopen(store: VaultStore) {
+  store.lock();
+  await store.unlockWithPasskey();
+}
+
+function expectItem({ store, item }: Awaited<ReturnType<typeof owner>>) {
+  expect(
+    store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
+  ).toBe(item.notes);
 }
 
 async function snapshot(store: VaultStore) {
@@ -106,45 +142,18 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
   const before = await snapshot(store);
   const delivery = gate();
   const actualSeal = manifestAuth.sealAuthenticatedManifest;
-  let once = true;
-  const observe = vi
-    .spyOn(manifestAuth, "sealAuthenticatedManifest")
-    .mockImplementation(async (...args) => {
-      const pause = once;
-      once = false;
-      const sealed = await actualSeal(...args);
-      if (pause) {
-        delivery.announce();
-        await delivery.held;
-      }
-      return sealed;
-    });
+  vi.spyOn(manifestAuth, "sealAuthenticatedManifest").mockImplementationOnce(
+    async (...args) => delivery.pause(await actualSeal(...args)),
+  );
   const pending = store.protection.setPreferred(record.protectorId);
-  const refusal = expect(pending).rejects.toMatchObject({
-    code: "stale_operation",
-  });
-  try {
-    await delivery.entered;
-    store.lock();
-    await store.unlockWithPasskey();
-    delivery.release();
-    await refusal;
-    await assertUnchanged(store, before);
-    await store.protection.setPreferred(record.protectorId);
-    expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
-      record.protectorId,
-    );
-    store.lock();
-    await store.unlockWithPasskey();
-    expect(
-      store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
-    ).toBe(item.notes);
-  } finally {
-    delivery.release();
-    await refusal.catch(() => undefined);
-    observe.mockRestore();
-    before.root.fill(0);
-  }
+  await delivery.stale(pending, () => reopen(store));
+  await assertUnchanged(store, before);
+  await store.protection.setPreferred(record.protectorId);
+  expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
+    record.protectorId,
+  );
+  await reopen(store);
+  expectItem({ store, item });
 });
 
 it("refuses an old rotation after its genuine passkey wrap completes in a fresh owner generation", async () => {
@@ -152,46 +161,17 @@ it("refuses an old rotation after its genuine passkey wrap completes in a fresh 
   const before = await snapshot(store);
   const delivery = gate();
   const actualWrap = passkeys.wrapVaultKeyWithCeremony;
-  let once = true;
-  const observe = vi
-    .spyOn(passkeys, "wrapVaultKeyWithCeremony")
-    .mockImplementation(async (...args) => {
-      const pause = once;
-      once = false;
-      const wrapped = await actualWrap(...args);
-      if (pause) {
-        delivery.announce();
-        await delivery.held;
-      }
-      return wrapped;
-    });
-  const pending = store.protection.rotateCompromisedRoot({
-    passkey: true,
-  });
-  const refusal = expect(pending).rejects.toMatchObject({
-    code: "stale_operation",
-  });
-  try {
-    await delivery.entered;
-    store.lock();
-    await store.unlockWithPasskey();
-    delivery.release();
-    await refusal;
-    await assertUnchanged(store, before);
-    const epoch = store.getSnapshot().header?.protection?.rootEpoch;
-    if (epoch === undefined)
-      throw new Error("The genuine owner has no root epoch.");
-    await store.protection.rotateCompromisedRoot({ passkey: true });
-    expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
-    store.lock();
-    await store.unlockWithPasskey();
-    expect(
-      store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
-    ).toBe(item.notes);
-  } finally {
-    delivery.release();
-    await refusal.catch(() => undefined);
-    observe.mockRestore();
-    before.root.fill(0);
-  }
+  vi.spyOn(passkeys, "wrapVaultKeyWithCeremony").mockImplementationOnce(
+    async (...args) => delivery.pause(await actualWrap(...args)),
+  );
+  const pending = store.protection.rotateCompromisedRoot({ passkey: true });
+  await delivery.stale(pending, () => reopen(store));
+  await assertUnchanged(store, before);
+  const epoch = store.getSnapshot().header?.protection?.rootEpoch;
+  if (epoch === undefined)
+    throw new Error("The genuine owner has no root epoch.");
+  await store.protection.rotateCompromisedRoot({ passkey: true });
+  expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
+  await reopen(store);
+  expectItem({ store, item });
 });
