@@ -22,7 +22,10 @@ export { CATALOG_REVISION };
 
 /** A provider view as the Host API serves it, mapped to the app's shape. */
 export function providerFromView(value: BoundaryValue): Provider {
-  const raw = ProviderSchema.parse(value);
+  return toProvider(ProviderSchema.parse(value));
+}
+
+function toProvider(raw: ReturnType<typeof ProviderSchema.parse>): Provider {
   const provider: Provider = {
     id: raw.id,
     displayName: raw.display_name,
@@ -56,24 +59,53 @@ export function providerFromView(value: BoundaryValue): Provider {
   return provider;
 }
 
-let rows: readonly Provider[] | null = null;
+function buildCatalog() {
+  const byId = new Map<string, { provider: Provider; provenance: string }>();
+  const rows = CATALOG_ROW_JSON.map((json) => {
+    const raw = ProviderSchema.parse(JSON.parse(json));
+    const provider = toProvider(raw);
+    byId.set(provider.id, { provider, provenance: raw.provenance_url });
+    return provider;
+  });
+  return { rows, byId };
+}
+
+let catalog: ReturnType<typeof buildCatalog> | undefined;
+function index() {
+  catalog ??= buildCatalog();
+  return catalog;
+}
 
 /** Every catalog row, in catalog order. */
 export function catalogProviders(): readonly Provider[] {
-  rows ??= CATALOG_ROW_JSON.map((json) => providerFromView(JSON.parse(json)));
-  return rows;
+  return index().rows;
 }
 
 function isAlias(name: string): name is keyof typeof CATALOG_ALIASES {
   return Object.hasOwn(CATALOG_ALIASES, name);
 }
 
+function lookup(idOrAlias: string) {
+  const id = isAlias(idOrAlias) ? CATALOG_ALIASES[idOrAlias] : idOrAlias;
+  return index().byId.get(id);
+}
+
 /** The catalog id an id or alias names, or `undefined` for neither. */
 export function canonicalProviderId(idOrAlias: string): string | undefined {
-  const id = isAlias(idOrAlias) ? CATALOG_ALIASES[idOrAlias] : idOrAlias;
-  return catalogProviders().some((provider) => provider.id === id)
-    ? id
-    : undefined;
+  return lookup(idOrAlias)?.provider.id;
+}
+
+/** Read only scalar fields so callers cannot mutate shared catalog data. */
+export function catalogField<K extends "displayName" | "authKind" | "category">(
+  idOrAlias: string,
+  field: K,
+): Provider[K] | undefined {
+  return lookup(idOrAlias)?.provider[field];
+}
+
+export function catalogModelApi(idOrAlias: string): ModelApi | null {
+  const api = lookup(idOrAlias)?.provider.modelApi;
+  return api ? { ...api } : null;
 }
 
 /**
@@ -81,11 +113,7 @@ export function canonicalProviderId(idOrAlias: string): string | undefined {
  * the rows it listed). `undefined` for an id the catalog does not list.
  */
 export function catalogProvenanceUrl(idOrAlias: string): string | undefined {
-  const id = canonicalProviderId(idOrAlias);
-  const json = CATALOG_ROW_JSON.find((row) => JSON.parse(row).id === id);
-  return json
-    ? ProviderSchema.parse(JSON.parse(json)).provenance_url
-    : undefined;
+  return lookup(idOrAlias)?.provenance;
 }
 
 /**
@@ -94,7 +122,6 @@ export function catalogProvenanceUrl(idOrAlias: string): string | undefined {
  * catalog.
  */
 export function catalogProvider(idOrAlias: string): Provider | undefined {
-  const id = canonicalProviderId(idOrAlias);
-  const row = catalogProviders().find((provider) => provider.id === id);
+  const row = lookup(idOrAlias)?.provider;
   return row ? structuredClone(row) : undefined;
 }
