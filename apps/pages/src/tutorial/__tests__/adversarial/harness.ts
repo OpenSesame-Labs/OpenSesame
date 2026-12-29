@@ -12,6 +12,7 @@ import {
   guideTargetIds,
   isKnownGuideTarget,
   isMountedGuideTarget,
+  isReadyGuideTarget,
   observeGuideTarget,
   resolveGuideTargetElement,
 } from "@opensesame/app-core/tutorial/registry/targets.js";
@@ -111,6 +112,7 @@ export function createDomEngine(
     targets: {
       isKnown: isKnownGuideTarget,
       isMounted: isMountedGuideTarget,
+      isReady: isReadyGuideTarget,
       isVisible: isMountedGuideTarget,
       observe: observeGuideTarget,
     },

@@ -51,7 +51,7 @@ function checkWebauthnHostDefault(
       ok: true,
       hostname: host,
       fixUrl: null,
-      reason: "Origin uses a DNS hostname suitable for WebAuthn.",
+      reason: "This address supports passkeys.",
     };
   }
   let fixUrl: string | null = null;
@@ -68,10 +68,7 @@ function checkWebauthnHostDefault(
     ok: false,
     hostname: host,
     fixUrl,
-    reason:
-      host === "127.0.0.1" || host === "::1"
-        ? "This tab is on a loopback IP. Browsers reject passkeys on IP origins — use localhost instead."
-        : `This tab is on IP ${host}. Passkeys require a DNS hostname (not a raw IP).`,
+    reason: "Passkeys won’t work at this address.",
   };
 }
 
@@ -96,9 +93,9 @@ export class WebauthnHostError extends Error {
 
 export function formatWebauthnHostError(check: WebauthnHostCheck): string {
   if (check.fixUrl) {
-    return `${check.reason} Open ${check.fixUrl} (same vault), then enroll again.`;
+    return `${check.reason} Open ${check.fixUrl} and try again.`;
   }
-  return `${check.reason} Open this app via a hostname (for example a Tailscale MagicDNS name or localhost), then enroll again.`;
+  return `${check.reason} Open the app using its site name instead of the numeric address.`;
 }
 
 export const webauthnHostSeams = {
@@ -121,7 +118,7 @@ export function describeWebauthnError<Thrown>(error: Thrown): string {
 function describeWebauthnErrorDefault<Thrown>(error: Thrown): string {
   if (error instanceof WebauthnHostError) return error.message;
   if (error instanceof PrfCeremonyError) return error.message;
-  if (!(error instanceof Error)) return "Passkey ceremony failed.";
+  if (!(error instanceof Error)) return "Couldn’t use your passkey. Try again.";
   const name = error.name;
   const message = error.message.trim();
   if (
@@ -131,21 +128,21 @@ function describeWebauthnErrorDefault<Thrown>(error: Thrown): string {
   ) {
     const check = checkWebauthnHost();
     if (!check.ok) return formatWebauthnHostError(check);
-    return "The browser rejected this origin for passkeys. Use a DNS hostname (localhost for local dev), not a raw IP address.";
+    return "Your browser blocked passkeys at this address. Open the app using its site name.";
   }
   if (name === "NotAllowedError") {
     return "Passkey was cancelled or timed out. Try again or choose another method.";
   }
   if (name === "InvalidStateError") {
-    return "A passkey for this site may already exist on this authenticator. Remove it from the OS password manager, or enroll on another device.";
+    return "A passkey may already exist on this device. Try another device.";
   }
   if (name === "NotSupportedError") {
-    return "This browser or authenticator does not support the passkey features OpenSesame needs (WebAuthn PRF). Try another browser or a security key that supports PRF.";
+    return "This browser or device does not support the passkey you need. Try another browser or security key.";
   }
   if (/receiving end does not exist/i.test(message)) {
     return "Your browser's passkey extension disconnected. Reload this page after reconnecting or unlocking it, then try again.";
   }
-  return message || "Passkey ceremony failed.";
+  return message || "Couldn’t use your passkey. Try again.";
 }
 
 export function assertWebauthnHost(): WebauthnHostCheck {

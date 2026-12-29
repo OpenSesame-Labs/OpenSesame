@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   awsKmsOn,
+  gcpKmsOn,
   headerWithRecords,
 } from "../settings/vault-protection-fixtures.test-support.js";
 import { emptyAwsKmsForm } from "./AwsKmsConnectFields.js";
@@ -22,8 +23,14 @@ import {
   awsKmsConnectDependencies as aws,
 } from "./AwsKmsConnectPanel.js";
 import { mountConnectorSettings } from "./connect/connector-mount.test-support.js";
+import { emptyGcpKmsForm } from "./GcpKmsConnectFields.js";
+import {
+  GcpKmsConnectPanel,
+  gcpKmsConnectDependencies as gcp,
+} from "./GcpKmsConnectPanel.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 import { useAwsKmsConnect } from "./useAwsKmsConnect.js";
+import { useGcpKmsConnect } from "./useGcpKmsConnect.js";
 
 declareConnectionsTutorial();
 afterEach(() => {
@@ -89,10 +96,62 @@ const amazon = {
   rotation: "credentials",
   rotate: (user: User) =>
     user.type(field(/^Secret access key \(/), "rotated-secret"),
+  entered: { keyArn, secretAccessKey: "super-secret-value" },
   rotated: { keyArn, secretAccessKey: "rotated-secret" },
 };
 
-describe.each([amazon])("$title connector", (provider) => {
+const keyName =
+  "projects/demo-project/locations/us-central1/keyRings/ring/cryptoKeys/vault-root";
+const serviceAccountJson = JSON.stringify({
+  type: "service_account",
+  client_email: "wrap@demo-project.iam.gserviceaccount.com",
+});
+const gcpConfig = {
+  keyName,
+  projectId: "demo-project",
+  serviceAccountJson,
+  label: null,
+  configVersion: "1",
+};
+async function pasteCredential(user: User) {
+  await user.click(field(/Service account JSON/));
+  await user.paste(serviceAccountJson);
+}
+const google = {
+  id: "gcp-kms",
+  title: "Google Cloud KMS",
+  short: "GCP KMS",
+  fields: ["crypto_key_name", "project_id", "service_account_json"],
+  Panel: GcpKmsConnectPanel,
+  keyLabel: /Crypto key/,
+  scopeLabel: /Project ID/,
+  protector: () => gcpKmsOn(keyName),
+  setup(saved: boolean) {
+    vi.spyOn(gcp, "readGcpKmsConfig").mockResolvedValue(
+      saved
+        ? gcpConfig
+        : { ...emptyGcpKmsForm(), label: null, configVersion: "0" },
+    );
+    vi.spyOn(gcp, "clearGcpKmsConfig").mockResolvedValue(undefined);
+    return vi.spyOn(gcp, "writeGcpKmsConfig").mockResolvedValue(gcpConfig);
+  },
+  async fill(user: User) {
+    await user.type(field(this.keyLabel), keyName);
+    await user.type(field(this.scopeLabel), gcpConfig.projectId);
+    await pasteCredential(user);
+  },
+  useModel(onFlash: Parameters<typeof useGcpKmsConnect>[0]) {
+    const model = useGcpKmsConnect(onFlash);
+    const other = keyName.replace("vault-root", "other");
+    return { ...model, replace: () => model.setField("keyName", other) };
+  },
+  rotation: "the service account",
+  rotate: pasteCredential,
+  entered: { keyName, serviceAccountJson },
+  rotated: { keyName, serviceAccountJson },
+};
+
+describe.each([amazon, google])("$title connector", (provider) => {
   const { Panel, title, short, keyLabel, scopeLabel } = provider;
   const save = { name: `Save ${title}` };
   const remove = { name: `Remove ${title} configuration` };
@@ -140,7 +199,10 @@ describe.each([amazon])("$title connector", (provider) => {
     const { write, onFlash } = mount("new");
     await provider.fill(user);
     await user.click(screen.getByRole("button", save));
-    expect(write).toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith(
+      "personal",
+      expect.objectContaining(provider.entered),
+    );
     expect(onFlash).toHaveBeenCalledWith(ok);
   });
   describe("with a saved configuration", () => {

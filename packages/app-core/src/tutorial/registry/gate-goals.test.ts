@@ -138,7 +138,7 @@ describe("the gate tutorials", () => {
       read.mockReturnValue(false);
       expect(goal?.guide).toContain('focus "unlock.seal-actions"');
       expect(goal?.guide).toContain(
-        "Use a device or security key that supports PRF.",
+        "Select Create vault with passkey, then approve the prompt.",
       );
       expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
       read.mockReturnValue(true);

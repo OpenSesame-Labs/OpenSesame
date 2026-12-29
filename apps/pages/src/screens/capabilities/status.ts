@@ -1,7 +1,7 @@
 /**
  * One status per capability, as a glyph tone and a short label (P-TRUTH).
  *
- * Each claim is its own: deselected, prohibited by operator, unavailable in
+ * Each claim is its own: deselected, blocked by your administrator, unavailable in
  * this distribution, unsupported by this browser, consent required, active,
  * restart required, reload to start, saved offline. None implies another,
  * and a preview never reads as applied. The ladder is read in three passes — what this installation can
@@ -24,19 +24,20 @@ const RELOAD: CapabilityStatus = { tone: "warn", label: "reload to start" };
 function availability(state: CapabilityState): CapabilityStatus | null {
   if (state.tier === "core") {
     // Always on is the default; an operator may still withdraw it (ADR 0142).
-    if (!state.approved) return { tone: "err", label: "withdrawn by operator" };
+    if (!state.approved)
+      return { tone: "err", label: "turned off by your administrator" };
     return state.reasons.includes("RELOAD_REQUIRED")
       ? RELOAD
       : { tone: "ok", label: "always on" };
   }
   if (!state.distributed) {
-    return { tone: "idle", label: "unavailable in this distribution" };
+    return { tone: "idle", label: "unavailable in this version" };
   }
   if (state.reasons.includes("PROHIBITED_BY_INSTANCE")) {
-    return { tone: "err", label: "prohibited by operator" };
+    return { tone: "err", label: "blocked by your administrator" };
   }
   if (state.reasons.includes("NOT_PERMITTED_BY_INSTANCE")) {
-    return { tone: "idle", label: "not permitted by operator" };
+    return { tone: "idle", label: "not approved by your administrator" };
   }
   if (!state.runtimeSupported) {
     return { tone: "warn", label: "unsupported by this browser" };

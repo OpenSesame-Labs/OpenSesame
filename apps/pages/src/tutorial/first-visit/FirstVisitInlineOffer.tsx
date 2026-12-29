@@ -61,7 +61,7 @@ export function FirstVisitInlineOffer({
     >
       <div className="panel__body">
         <p>
-          <strong>Walkthrough: {offer.title}.</strong> {body}
+          <strong>{offer.title}</strong> · {body}
         </p>
         <FormCommit
           label="Start tutorial"

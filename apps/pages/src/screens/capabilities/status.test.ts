@@ -27,10 +27,10 @@ describe("capabilityStatus of an always-on capability (ADR 0142)", () => {
     });
   });
 
-  it("reads withdrawn by operator once a policy prohibits it", () => {
+  it("reads turned off by your administrator once a policy prohibits it", () => {
     expect(capabilityStatus(core(false), undefined)).toEqual({
       tone: "err",
-      label: "withdrawn by operator",
+      label: "turned off by your administrator",
     });
   });
 });

@@ -14,19 +14,18 @@
   <body>
     <main class="shell">
       <p class="brand">OpenSesame</p>
-      <h1>Extension</h1>
-      <p class="lede">Host API health and sealed sync cursor. No secrets.</p>
+      <h1>Connection status</h1>
       <ul id="status" class="status" aria-live="polite">
         <li>Checking…</li>
       </ul>
       <p id="hint" class="hint" role="status" hidden></p>
       <form id="host-form" novalidate>
         <label class="field">
-          Host API base
+          Local server address
           <input id="host" type="url" aria-describedby="save-hint" disabled placeholder="http://127.0.0.1:8787" />
         </label>
         <div class="actions">
-          <button id="save" type="submit" disabled>Save host</button>
+          <button id="save" type="submit" disabled>Save address</button>
           <button id="retry" type="button" class="secondary">Retry</button>
         </div>
         <p id="save-hint" class="hint" role="status"></p>

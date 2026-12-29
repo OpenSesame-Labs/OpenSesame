@@ -18,7 +18,6 @@ import { makeConnection } from "../../../sections/connections/section-fixtures.t
 import { firstVisitSeams } from "../../first-visit/FirstVisitOffer.js";
 import { GuideCommitScope } from "../../registry/react.jsx";
 import {
-  finishTutorial,
   nextStep,
   renderJourney,
   resetJourney,
@@ -114,16 +113,15 @@ it.each(["/settings/connections/github", "/connections/github"])(
         "connections.connect.commit",
       ]),
     );
+    // The setup form is available, but no provider has accepted it.
+    const next = screen.getByRole("button", { name: /^Next/ });
+    expect(next.getAttribute("aria-disabled")).toBe("true");
     await nextStep(journey.user);
-    await waitFor(() =>
-      expect(journey.focused()).toEqual([
-        "connections.github.method",
-        "connections.connect.commit",
-        "connections.github.backup",
-      ]),
-    );
-    await nextStep(journey.user);
-    await finishTutorial(journey.user);
+    expect(journey.focused()).toEqual([
+      "connections.github.method",
+      "connections.connect.commit",
+    ]);
+    expect(journey.outcomes()).toEqual([]);
     expect(journey.navigations()).toEqual([]);
     expect(screen.getByTestId("route").textContent).toBe(route);
     expect(
@@ -132,7 +130,7 @@ it.each(["/settings/connections/github", "/connections/github"])(
     expect(
       screen.getByRole("switch", { name: "GitHub backup" }),
     ).toHaveProperty("disabled", true);
-    expect(loadGuidance().tours).toContain("connection.github.setup");
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   },
 );
 

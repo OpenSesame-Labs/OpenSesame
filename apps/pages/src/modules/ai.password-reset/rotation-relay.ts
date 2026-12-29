@@ -1,7 +1,8 @@
-import { hostFetch } from "@opensesame/app-core/lib/identity.js";
 import type { PasswordResetReadiness } from "@opensesame/app-core/lib/password-reset/readiness.js";
-import { dispatchPasswordResetRotation } from "@opensesame/app-core/lib/password-reset/rotation-handoff.js";
-import { passwordResetHandOffSeams } from "@opensesame/app-core/lib/password-reset/rotation-handoff.js";
+import {
+  dispatchPasswordResetRotation,
+  passwordResetHandOffSeams,
+} from "@opensesame/app-core/lib/password-reset/rotation-handoff.js";
 import { startResetRunNoticeBridge } from "@opensesame/app-core/lib/password-reset/run-notice-bridge.js";
 import {
   type RotationEvent,
@@ -15,9 +16,11 @@ import {
   hostRotationJobSchema,
   hostRotationReceiptSchema,
 } from "./host-run-schemas.js";
+import { resetHostFetch } from "./reset-host.js";
+
 async function postRotation(origin: string) {
   try {
-    const response = await hostFetch("/api/v1/rotations", {
+    const response = await resetHostFetch("/api/v1/rotations", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -71,7 +74,7 @@ export function createHostResetRunNoticeBridge() {
     start(signal: AbortSignal): void {
       const stop = startResetRunNoticeBridge({
         listAgentRuns: async () => {
-          const response = await hostFetch("/api/v1/agent/runs");
+          const response = await resetHostFetch("/api/v1/agent/runs");
           if (!response.ok) throw new Error("agent runs unavailable");
           const body = hostAgentRunListSchema.safeParse(await response.json());
           return body.success
@@ -82,7 +85,7 @@ export function createHostResetRunNoticeBridge() {
             : [];
         },
         getRotationJob: async (jobId: string) => {
-          const response = await hostFetch(
+          const response = await resetHostFetch(
             `/api/v1/rotations/${encodeURIComponent(jobId)}`,
           );
           if (!response.ok) return null;

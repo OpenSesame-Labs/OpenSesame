@@ -31,6 +31,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.guest"',
       'focus "unlock.guest" "Select Try it without saving to practice. Use sample details. Locking a guest vault deletes its items unless you add a key first." side=top',
+      'wait target "unlock.guest" event=activate timeout=60000',
       'success "To keep items between sessions, add a vault key in Settings."',
       "end",
     ].join("\n"),
@@ -43,6 +44,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.features"',
       'focus "unlock.setup" "Select Choose features first to pick what this app turns on. You can skip this and change it later in Settings." side=top',
+      'wait target "unlock.setup" event=activate timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -55,6 +57,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       'goal "gate.join"',
       'say "Get the session link from its owner. You may also need a separate code."',
       'focus "setup.join" "Select Join a session, then follow the prompts. Exchange codes with the owner if asked." side=top',
+      'wait target "setup.join" event=activate timeout=60000',
       'say "Enable Live sessions if prompted. Keep this tab open during the session."',
       "end",
     ].join("\n"),
@@ -67,6 +70,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.sign-in"',
       'focus "unlock.signin" "Choose your sign-in method. Complete any code, approval or human check yourself on the sign-in page." side=top',
+      'wait target "unlock.signin" event=disappear timeout=60000',
       'success "When you return, select Create my vault and approve the passkey prompt. If you cancelled, try signing in again."',
       "end",
     ].join("\n"),
@@ -80,6 +84,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.local-only"',
       'focus "unlock.local-only" "Select Use without an account to keep your vault on this device." side=top',
+      'wait target "unlock.local-only" event=activate timeout=60000',
       'success "Follow the prompts to protect your vault. Keep a backup in case you lose this device."',
       "end",
     ].join("\n"),
@@ -99,13 +104,16 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
           ? 'say "A passkey protects your vault."'
           : 'say "Use an enrolled key to unlock your vault."',
         creating
-          ? 'focus "unlock.methods" "Select Passkey, then select Next." side=bottom'
+          ? 'focus "unlock.methods" "Select Passkey." side=bottom'
           : 'focus "unlock.methods" "Keep the selected method for this walkthrough." side=bottom',
+        ...(creating ? ['wait route "/unlock/passkey" timeout=60000'] : []),
         ...(creating
           ? FIRST_VAULT_PASSKEY_STEPS
           : [
               'focus "unlock.secret" "Enter the password, PIN or recovery key for the selected option." side=bottom',
+              'wait target "unlock.secret" event=ready timeout=60000',
               'focus "unlock.submit" "Select Unlock. If you set up a second step, enter its code when asked." side=top',
+              'wait state "vault.unlocked" is=true timeout=60000',
             ]),
         'success "Once your vault opens, choose a saved login to use it."',
         "end",
@@ -126,9 +134,13 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         'goal "gate.unlock.passkey"',
         'say "A passkey lets you use your fingerprint, face, screen lock or security key."',
         'focus "unlock.passkey" "Select the Passkey tab." side=bottom',
-        creating
-          ? FIRST_VAULT_PASSKEY_STEPS.join("\n")
-          : 'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
+        'wait route "/unlock/passkey" timeout=60000',
+        ...(creating
+          ? FIRST_VAULT_PASSKEY_STEPS
+          : [
+              'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
+              'wait state "vault.unlocked" is=true timeout=60000',
+            ]),
         'success "If asked, enter your verification code."',
         "end",
       ].join("\n");
@@ -144,6 +156,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       'goal "gate.unlock.account"',
       'say "Your account and your vault key are separate. Signing in does not unlock the vault."',
       'focus "unlock.account" "Open this menu to see the current account, switch vaults, or sign in or out." side=bottom',
+      'wait target "unlock.account" event=activate timeout=60000',
       'success "Signing in attaches an account. Use your vault key to unlock the vault."',
       "end",
     ].join("\n"),
@@ -155,7 +168,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.setup.choose"',
-      'focus "setup.default" "Select Default to turn on passwords and finish setup." side=bottom',
+      'say "Select Default to turn on passwords and finish setup."',
+      'wait target "setup.default" event=activate timeout=60000',
       'success "You can change what your vault holds later in Settings → Features."',
       "end",
     ].join("\n"),
@@ -185,6 +199,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       'say "You can skip these tabs and start using your vault."',
       'focus "setup.tabs" "Use these tabs to configure features, connections and sign-in." side=bottom',
       'focus "setup.finish" "Select Finish setup to save your choices. You can change them later." side=top',
+      'wait target "setup.finish" event=activate timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -210,6 +225,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       'goal "gate.setup.connectors"',
       'say "Skip this step for passwords. Use it only if you already have connections in a Nango directory."',
       'focus "setup.connectors" "Enter the directory address and key, then select Sync." side=bottom',
+      'wait target "setup.connectors" event=ready timeout=60000',
       "end",
     ].join("\n"),
   },

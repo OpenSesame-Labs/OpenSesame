@@ -176,6 +176,9 @@ describe("ProviderTiles backup toggles", () => {
     );
     const github = screen.getByRole("switch", { name: "GitHub backup" });
     expect(github.getAttribute("aria-checked")).toBe("false");
+    expect(github.getAttribute("data-guide-targets") ?? "").not.toContain(
+      "connections.github.backup",
+    );
     expect(github).toHaveProperty("disabled", true);
     expect(screen.getByText("Turn on Connections and configure")).toBeTruthy();
     fireEvent.click(github);

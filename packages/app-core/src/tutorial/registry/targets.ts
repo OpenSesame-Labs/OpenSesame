@@ -1,14 +1,6 @@
 /**
- * The semantic target registry.
- *
- * A support model names controls the way a person does — `nav.connections`,
- * `shell.lock` — and this registry is the only thing that knows what those
- * names point at. The model never sees a selector, never sees an element, and
- * cannot invent an identifier: an id that is not declared in `catalog.ts` is
- * rejected before the runtime reaches the DOM.
- *
- * Mount bindings come from React refs, so a target survives a visual
- * refactor that would break any selector written against the same control.
+ * Semantic targets resolve only through registered refs. Models see the
+ * authored description and presence, never the element or form readiness.
  */
 
 import type { GuideTargetId, GuideWaitEvent } from "@opensesame/guide-lang";
@@ -42,6 +34,7 @@ export type GuideTargetDescriptor = {
 };
 
 type MountedTarget = {
+  readonly ready: boolean;
   readonly descriptor: GuideTargetDescriptor;
   readonly element: HTMLElement;
   readonly detach: () => void;
@@ -96,17 +89,8 @@ function declared(): ReadonlyMap<GuideTargetId, GuideTargetDescriptor> {
 }
 
 /**
- * Candidates per target, in mount order.
- *
- * A responsive shell renders the same destination twice — Connections is a rail
- * row on a desktop and a tab-bar link on a phone — and exactly one of them is
- * visible at any width. Binding a target to a single element would therefore
- * make every navigation guide fail closed on whichever form factor lost the
- * race, so a target may hold several candidates and resolution picks the first
- * one that can actually be pointed at.
- *
- * A duplicate is now the thing it always should have been: the *same* element
- * registered twice.
+ * Responsive layouts can mount a desktop and phone control for one id.
+ * Only binding the same element twice counts as a duplicate.
  */
 const mounted = new Map<GuideTargetId, MountedTarget[]>();
 const mountListeners = new Set<() => void>();
@@ -153,11 +137,13 @@ export function subscribeGuideActivation(
 
 export type MountOptions = Readonly<{
   /**
-   * How the element is activated. `click` (the default) is a click or Enter /
-   * Space on it. With `manual`, the control reports a completed action through
+   * The default listens for a change on a select and a click elsewhere.
+   * With `manual`, the control reports a completed action through
    * `reportGuideActivation`, including actions that can fail or use a drag.
    */
   activation?: "click" | "manual";
+  /** A control may expose completion to the local coach without exposing values. */
+  ready?: boolean;
 }>;
 
 /**
@@ -176,16 +162,8 @@ export function mountGuideTarget(
 ): () => void {
   const descriptor = declared().get(id);
   if (!descriptor) {
-    // Fail closed, not loudly. A guide may never point at a target nobody
-    // declared, so nothing is bound and nothing is observed — but throwing
-    // here runs inside a React ref and takes the document with it, and the
-    // id is not always the author's mistake: a capability declares its
-    // targets when its module activates, so a control from one capability
-    // can render before the capability that declares its id has landed.
-    // Approving `backup.git-remote` did exactly that and white-screened the
-    // app, because its settings category names `settings.backup`, which
-    // `connectors.external` declares. Development still throws, which is
-    // where an id genuinely nobody declares gets caught.
+    // A capability can render before its catalog contribution arrives.
+    // Record the missing declaration without taking down the page.
     undeclaredMounts.add(id);
     if (inDevelopment()) {
       throw new Error(`guide_target_undeclared:${id}`);
@@ -204,16 +182,20 @@ export function mountGuideTarget(
   // Native buttons dispatch click for keyboard activation too. Enter can
   // move focus before keyup, so its release can land on the next step.
   const onActivate = () => fireActivation(id);
+  const activationEvent = element.tagName === "SELECT" ? "change" : "click";
   const observed = options.activation !== "manual";
   if (observed)
-    element.addEventListener("click", onActivate, { capture: true });
+    element.addEventListener(activationEvent, onActivate, { capture: true });
 
   const entry: MountedTarget = {
+    ready: options.ready === true,
     descriptor,
     element,
     detach: () => {
       if (!observed) return;
-      element.removeEventListener("click", onActivate, { capture: true });
+      element.removeEventListener(activationEvent, onActivate, {
+        capture: true,
+      });
     },
   };
   mounted.set(id, [...candidates, entry]);
@@ -239,6 +221,15 @@ export function isKnownGuideTarget(id: GuideTargetId): boolean {
 
 export function isMountedGuideTarget(id: GuideTargetId): boolean {
   return resolveGuideTargetElement(id) !== null;
+}
+
+export function isReadyGuideTarget(id: GuideTargetId): boolean {
+  const control = resolveGuideTargetElement(id);
+  return (
+    mounted
+      .get(id)
+      ?.some(({ element, ready }) => element === control && ready) ?? false
+  );
 }
 
 export function isVisibleGuideTarget(id: GuideTargetId): boolean {
@@ -316,7 +307,10 @@ export function observeGuideTarget(
   id: GuideTargetId,
   event: GuideWaitEvent,
   signal: AbortSignal,
-  options?: { readonly allowOffscreen?: boolean },
+  options?: {
+    readonly allowOffscreen?: boolean;
+    readonly expectedReady?: boolean;
+  },
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal.aborted) {
@@ -329,13 +323,15 @@ export function observeGuideTarget(
     const elements = () =>
       (mounted.get(id) ?? []).map(({ element }) => element);
     const satisfied = () =>
-      event === "appear"
-        ? options?.allowOffscreen
-          ? revealVisibleTarget(elements(), attempted)
-          : hasVisibleTarget(elements())
-        : event === "disappear"
-          ? !isMountedGuideTarget(id)
-          : false;
+      event === "ready"
+        ? isReadyGuideTarget(id) === (options?.expectedReady ?? true)
+        : event === "appear"
+          ? options?.allowOffscreen
+            ? revealVisibleTarget(elements(), attempted)
+            : hasVisibleTarget(elements())
+          : event === "disappear"
+            ? !isMountedGuideTarget(id)
+            : false;
 
     let stop = () => {};
     const finish = () => {

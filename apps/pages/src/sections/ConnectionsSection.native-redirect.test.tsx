@@ -4,8 +4,8 @@ import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-record
 import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { clearNotices } from "@opensesame/app-core/lib/notices.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
-import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { setVercelConnectAuth } from "@opensesame/app-core/lib/vercel-connect.js";
+import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -95,7 +95,14 @@ describe("ConnectionsSection deeper branches", () => {
   it("renders the offline note and disables reload", async () => {
     online.value = false;
     renderAt("/connections");
-    await expectInTray("This browser is offline");
+    await expectInTray(
+      "Reconnect to the internet to view or change connections.",
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Reload connections" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it("shows sentences for reauth and expired connections", async () => {

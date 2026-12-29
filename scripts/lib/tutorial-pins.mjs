@@ -9,33 +9,33 @@ export const tutorialPins = Object.freeze({
   "capability-tutorials":
     "714555a12f22bfeeb12e59ef27d0356a6a336e157fdb85cf1c957d24d9a290c3",
   "connections-goals":
-    "ef8d7d52815816b750900ed4c9229ba49f0da760dc743fe2976e504a35136ebd",
+    "c5827a7dcbc08d35430ebeefa8978fdd3c954e2c776cf7aad82c9b5329216b32",
   "duress-goals":
     "18a04785c8dde1c3cfac5f8f668f669a45b7ae91cbdcec7f8147994d0ad33ab9",
   "environments-goal":
     "851a6a9f6a39c6065af69759a245f5dd49e5de59bc1708124ed470d7a07cd115",
   "feature-catalog":
-    "d21ec9fffef3f7c2c7e28015c95a2c288eb057dea717aea741457c5b73809a2a",
+    "8c64d108f44acb9b91219a455ac1d66872d624e70083c881692a11be8186d381",
   "feature-goals":
-    "f06fde983cec987f95d7b12644b156d60dfc5e604543f487ba5f88f1ef743fc6",
+    "123dca6dd680ad9c5b02602559c3a36f89d341a3f7a9c69363f2ed4139f46b18",
   "health-goal":
     "cda23804bac56ca84c7cb5761355a62fa1471df9d2c140e8c89254003ca0fae7",
   "identity-goals":
-    "a57a48a5b1928c0b843474e1d00f65b45f285da0786fd00da3aa8cffd6f13a60",
+    "ce27cddd3ed50fc234f2f9aefd7174562f741b3a6707a276efe5e051a74da02c",
   "integration-catalog":
     "5fcf73f4a41454724d933db1ef0a0add81c6c47718d9e9bcdd63554ecc743b37",
   "integration-goals":
-    "0d723af7cf94cce642a3eba81d44ce2b909fa66bbf85c921b37c92f3efc34445",
+    "78b7a2c54620fb93acd990b4e3b591c5adedb0f317ae2a61d91938a7939517a7",
   "item-reference-help":
-    "8160b85723a61aa53135a5ef1e6b73529f64c45e60ac72018100549864980652",
+    "074e31f8b65ef89ccc1f5f306e51f72299bcebbc64d529f62e2f1dccbf0cba01",
   "keyboard-goals":
     "42b534b264e67fd2bead9d095101444c7f99b982f53cad53067941f8e722f90c",
   "section-nav-goals":
-    "73e84986d1f05a616c29f979ea741d2876b73caf39abaa64f847faccd6414b9b",
+    "52c5ce79b6c6865bfcf2353f2058a0dcf5220d58e26fb41738b855c0f35860d4",
   "settings-goals":
-    "ab7f9d92185e72ea42cc9b2d90b93d2046ae247db6023b89990f48694f1fa172",
+    "d790965db4df52c47428e620d42b075e78ca178cf5b88c6b77bbc839896884ab",
   "shell-catalog":
     "5cd00570720724e4150977a2ae437fe1da40bf665d68c8df52276b42bdb543b7",
   "vault-catalog":
-    "b6fe3420df46f14901d1dc22b5c34f9de20f3289251ba948c3a266b34061efa3",
+    "551b4ad4e8dcb4e544f14471e482bfed2b6b6e1a758733beaa9f72861bde1218",
 });

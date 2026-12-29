@@ -90,17 +90,17 @@ export function GithubAppConfigSummary({
       ) : null}
       <BackupSyncControls kind="github_app" />
       <GithubAppPermissionBlock
-        label="Granted"
+        label="App permissions"
         testId="github-app-granted"
         rows={view.grantedPermissions}
       />
       <GithubAppPermissionBlock
-        label="OAuth asked"
+        label="Account access requested"
         testId="github-app-oauth-requested"
         rows={view.oauthRequested}
       />
       <GithubAppPermissionBlock
-        label="OAuth granted"
+        label="Account access granted"
         testId="github-app-oauth-granted"
         rows={view.oauthGranted}
       />

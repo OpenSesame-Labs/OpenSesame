@@ -90,11 +90,11 @@ async function addItem(page, name) {
 /** Seal a named vault with the open vault's key, then return to personal. */
 async function sealNamed(page, name) {
   await openSettingsCategory(page, "Vaults");
-  await page.getByRole("button", { name: "Seal a new vault" }).click();
-  const dialog = page.getByRole("dialog", { name: "Seal a new vault" });
+  await page.getByRole("button", { name: "Create a new vault" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a new vault" });
   await dialog.waitFor({ timeout: 15000 });
   await dialog.locator("#vaults-new-name").fill(name);
-  await dialog.getByRole("button", { name: "Seal vault" }).click();
+  await dialog.getByRole("button", { name: "Create vault" }).click();
   await dialog.waitFor({ state: "hidden", timeout: 20000 });
   await page
     .locator(".vault-row__body[aria-current=true]")
@@ -316,7 +316,7 @@ async function recover({ page, check, snap }) {
   await openSettingsCategory(page, "Security");
   await page.locator("#duress-profiles").waitFor({ timeout: 15000 });
   check(
-    /guest's powers/.test(await rowText(page)),
+    /guest access/.test(await rowText(page)),
     "the Duress row says the code was used, on the device the wipe left",
   );
   await snap(page, "J-DURESS-WIPE-used");
@@ -325,7 +325,7 @@ async function recover({ page, check, snap }) {
     timeout: 15000,
   });
   check(
-    !/guest's powers/.test(await rowText(page)),
+    !/guest access/.test(await rowText(page)),
     "Clear lifts what the code set off, with no vault but the new one",
   );
   await page.getByRole("button", { name: "Change" }).last().click();

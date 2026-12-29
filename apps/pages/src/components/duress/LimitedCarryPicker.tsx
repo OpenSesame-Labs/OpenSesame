@@ -105,7 +105,7 @@ export function LimitedCarryPicker(props: {
     createElement(
       "p",
       null,
-      "Select items to keep under a separate independently keyed compartment. Prior offline copies may remain decryptable.",
+      "Choose items to protect with a separate key. Older offline copies may still open.",
     ),
     createElement(
       "ul",
@@ -128,7 +128,7 @@ export function LimitedCarryPicker(props: {
         onChange: (e: { currentTarget: { checked: boolean } }) =>
           setRemoveFromSource(e.currentTarget.checked),
       }),
-      " Remove selected from source after carry",
+      " Remove the originals after copying",
     ),
     preview ? createElement(LimitedCarryExposurePreview, { preview }) : null,
     createElement(

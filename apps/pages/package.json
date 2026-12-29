@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "description": "GitHub Pages installable PWA — offline client shell for OpenSesame",
+  "exports": {
+    "./server/json-boundary.mjs": "./server/json-boundary.mjs",
+    "./scripts/lib/always-on.mjs": "./scripts/lib/always-on.mjs",
+    "./scripts/lib/pages-journey.mjs": "./scripts/lib/pages-journey.mjs",
+    "./scripts/lib/verification-checklist-setup.mjs": "./scripts/lib/verification-checklist-setup.mjs",
+    "./scripts/lib/verification-checklist-shot.mjs": "./scripts/lib/verification-checklist-shot.mjs"
+  },
   "scripts": {
     "dev": "bash ../../scripts/dev/pages-dev.sh",
     "dev:web": "vite --port 5180 --strictPort --host localhost",
@@ -68,7 +75,7 @@
     "verify:capability-graph": "node scripts/verify-capability-graph.mjs",
     "verify:mutations": "node scripts/verify-mutations.mjs",
     "verify:tailnet-sync": "node scripts/verify-tailnet-sync.mjs",
-    "verify:tailnet-devices": "node scripts/verify-tailnet-devices.mjs",
+    "verify:tailnet-devices": "npm exec -w @opensesame/control-plane -- tsx ../../apps/pages/scripts/verify-tailnet-devices.mjs",
     "verify:password-agent": "node scripts/verify-password-agent.mjs",
     "verify:vault-password-reset": "node scripts/verify-vault-password-reset.mjs",
     "verify:encrypted-search": "node scripts/verify-encrypted-search.mjs",

@@ -2,6 +2,7 @@ import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-record
 /** @vitest-environment jsdom */
 import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
+import { nativeBrowserApiPolicy } from "@opensesame/app-core/lib/native-browser-policy.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -209,11 +210,9 @@ it("allows Datadog setup with advice but refuses an actual denied fetch without 
       />
     </MemoryRouter>,
   );
-  expect(
-    screen.getByText(
-      /Test the connection using the configured native Tailscale HTTP transport/,
-    ),
-  ).toBeTruthy();
+  const advice = nativeBrowserApiPolicy("datadog").advice;
+  if (!advice) throw new Error("Missing datadog browser advice");
+  expect(screen.getByText(advice, { exact: false })).toBeTruthy();
   await userEvent.selectOptions(
     screen.getByLabelText("Datadog site"),
     "datadoghq.com",

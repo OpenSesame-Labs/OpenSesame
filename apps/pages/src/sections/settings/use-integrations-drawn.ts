@@ -4,7 +4,10 @@ import {
 } from "@opensesame/app-core/lib/capabilities/integrations.js";
 import { useMemo } from "react";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
-import { integrationDraws } from "./provider-tile-items.js";
+import {
+  integrationCandidates,
+  integrationDraws,
+} from "./provider-tile-items.js";
 
 export type DrawnIntegration = Readonly<{
   integration: Integration;
@@ -17,14 +20,17 @@ export type DrawnIntegration = Readonly<{
  */
 export function useIntegrationsDrawn(): readonly DrawnIntegration[] {
   const roads = useConnectorRoads();
-  const visibleIds = INTEGRATIONS.filter(
-    (integration) =>
-      integration.id === "ai" ||
-      integration.id === "backups" ||
-      integrationDraws(integration, roads.tile),
-  )
-    .map((integration) => integration.id)
-    .join("|");
+  const visibleIds = useMemo(() => {
+    const candidates = integrationCandidates();
+    return INTEGRATIONS.filter(
+      (integration) =>
+        integration.id === "ai" ||
+        integration.id === "backups" ||
+        integrationDraws(integration, roads.tile, candidates),
+    )
+      .map((integration) => integration.id)
+      .join("|");
+  }, [roads]);
   return useMemo(() => {
     const visible = new Set(visibleIds.split("|"));
     return INTEGRATIONS.filter((integration) =>

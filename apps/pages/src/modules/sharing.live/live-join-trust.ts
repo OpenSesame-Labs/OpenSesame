@@ -88,7 +88,7 @@ export function liveTrustRefusal(error: Error): string | null {
   if (!error.message.startsWith("peer_trust_refused:")) return null;
   if (error.message.endsWith(":changed-key")) return "This peer's key changed";
   if (error.message.endsWith(":missing-signal")) {
-    return "Peer trust signal is required";
+    return "Verification code from owner is required";
   }
-  return "Peer trust could not be verified";
+  return "Couldn’t verify the owner’s code";
 }

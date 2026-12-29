@@ -16,9 +16,10 @@ import {
   dropCachedCiphertextSnapshot,
   listOfflineMutations,
 } from "../vault/offline-backup.js";
+import { LOCAL_COPY_PATH } from "../vault/offline-backup-file.js";
 import { forgetRetiredPasswords } from "../vault/password-history.js";
 import { vaultStore } from "../vault/store.js";
-import { VfsError, readFile } from "../vfs.js";
+import { VfsError, readFile, tombFileKey, vfsSeams } from "../vfs.js";
 import { duressActive } from "./duress-gate.js";
 import type { ItemsCopy, ItemsDeps } from "./items-depart.js";
 import { originTravelStorage } from "./storage.js";
@@ -134,7 +135,25 @@ export const travelItemSeams: TravelItemSeams = {
     purge: {
       activity: forgetActivityAbout,
       passwords: forgetRetiredPasswords,
-      offlineCache: (tomb) => dropCachedCiphertextSnapshot(projectIdOf(tomb)),
+      offlineCache: async (tomb) => {
+        // The guarded delete reports storage refusals. Never withdraw items
+        // while a previous importable snapshot remains on the device.
+        if (!vfsSeams.deleteRawGuarded)
+          throw new Error("Guarded removal unavailable");
+        await vfsSeams.deleteRawGuarded(
+          tombFileKey(tomb, LOCAL_COPY_PATH),
+          () => {
+            const current = vaultStore.getSnapshot();
+            if (
+              current.status !== "unlocked" ||
+              current.tomb !== tomb ||
+              !vaultStore.isGenuineSession()
+            )
+              throw new Error("Vault changed during travel preparation");
+          },
+        );
+        await dropCachedCiphertextSnapshot(projectIdOf(tomb));
+      },
     },
   },
 };

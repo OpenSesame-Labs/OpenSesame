@@ -74,7 +74,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "encryption",
     title: "Encryption key vault",
     summary:
-      "Where vault and sealed-store keys are wrapped. Password wraps use WebCrypto on this device; passkeys protect via WebAuthn PRF under Unlock methods or Keys to this vault — not as a connector. age recipients, AWS KMS and Google Cloud KMS are optional external protectors enrolled under Keys to this vault.",
+      "Choose how to protect your vault in Unlock methods or Keys to this vault.",
     connectorIds: ["webcrypto", "sealed-local", "age", "aws-kms", "gcp-kms"],
     requiresAuth: (providerId) =>
       providerId !== "webcrypto" &&
@@ -122,7 +122,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "cloud_secrets",
     title: "Cloud secret storage",
     summary:
-      "Where brokered credentials live upstream. Agents only ever hold ConnectionRefs, never the credential itself.",
+      "Choose where to keep secrets. Agents can use approved connections without seeing the secrets.",
     connectorIds: [
       "doppler",
       "vault",
@@ -138,15 +138,14 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "password_managers",
     title: "Password managers",
     summary:
-      "Human-plane bridges to an existing password manager. Reveal stays human-gated on this device (ADR 0052); agents never get a reveal path.",
+      "Connect a password manager. Only you can reveal passwords on this device.",
     connectorIds: ["1password", "bitwarden", "vaultwarden", "proton-pass"],
     requiresAuth: () => true,
   },
   {
     id: "identity",
     title: "Identity providers",
-    summary:
-      "Upstream IdPs brokered for sign-in. Providers are descriptors the sign-in service validates; token exchange stays platform-owned (ADR 0055).",
+    summary: "Choose a service to sign in with.",
     connectorIds: ["auth0", "workos", "clerk", "better-auth"],
     requiresAuth: () => true,
   },
@@ -154,15 +153,14 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "certificates",
     title: "Certificates",
     summary:
-      "Certificate authorities OpenSesame can issue from. Trust class per issuer is platform-assigned and never falls back without consent (ADR 0052/0061).",
+      "Choose who issues your certificates. Changing the trust level requires your approval.",
     connectorIds: ["letsencrypt", "zerossl", "cloudflare-origin-ca"],
     requiresAuth: (providerId) => providerId === "cloudflare-origin-ca",
   },
   {
     id: "mfa_authenticator",
     title: "Authenticator app",
-    summary:
-      "Where the TOTP second step lives. This vault can hold its own entry and supply the code (ADR 0113); a password-manager bridge keeps the seed in a manager you already run.",
+    summary: "Get sign-in codes from this vault or another password manager.",
     connectorIds: [
       "vault-self",
       "bitwarden",
@@ -176,7 +174,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "mfa_email",
     title: "Email code",
     summary:
-      "Who delivers a one-time email code when a sign-in service is connected. Connect an email provider; enrollment still happens from Settings › Security once a vault exists.",
+      "Choose who sends your email codes. Finish setup in Settings › Security.",
     connectorIds: ["resend", "sendgrid", "postmark", "brevo"],
     requiresAuth: () => true,
   },
@@ -184,7 +182,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
     id: "mfa_sms",
     title: "Text message",
     summary:
-      "Who delivers a one-time SMS code when a sign-in service is connected. A number can move SIMs — a fallback, never the first second step (ADR 0091).",
+      "Choose who sends backup codes by text. Use a stronger method first because someone can take over your number.",
     connectorIds: ["twilio", "messagebird", "vonage", "plivo"],
     requiresAuth: () => true,
   },

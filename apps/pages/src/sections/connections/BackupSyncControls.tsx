@@ -178,9 +178,8 @@ function InitialGithubBackup({
   return (
     <section className="cx-block cx-form" aria-label="Choose backup direction">
       <p>
-        Recovering this vault? Read and restore its encrypted backup first.
-        Backing up this vault replaces the repository's backup. Automatic
-        updates start after a successful manual backup.
+        Restore any backup you need first. A successful backup replaces the
+        existing copy and starts automatic updates.
       </p>
       <FormCommit
         label="Back up this vault and enable automatic backups"

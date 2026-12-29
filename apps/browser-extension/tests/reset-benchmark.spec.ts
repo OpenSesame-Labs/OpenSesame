@@ -4,7 +4,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESET_MODEL } from "@opensesame/cua-password-reset/control-decision";
-import { chromium, expect, test } from "@playwright/test";
+import { type Page, chromium, expect, test } from "@playwright/test";
 import { recoverySite, variants } from "./recovery-site";
 import { resetFixture } from "./reset-fixture";
 import { count } from "./reset-site";
@@ -58,10 +58,58 @@ function credentialFor(fixture: Fixture) {
     rejectedSelector: "#denied",
   };
 }
+async function configureCredential(
+  page: Page,
+  fixture: Fixture,
+  idCase: number,
+) {
+  const profile = credentialFor(fixture);
+  await page
+    .getByText(
+      fixture.standard
+        ? "Detect standard forms on this site"
+        : "Advanced field selectors",
+      { exact: true },
+    )
+    .click();
+  const combined = !!fixture.recover && idCase % 4 >= 2;
+  const fields = Object.entries(profile).filter(
+    ([key]) => !combined || key !== "origin",
+  );
+  for (const [name, value] of fields)
+    await page.locator(`#credential [name="${name}"]`).fill(value);
+  if (combined) {
+    await expect(page.locator('#credential [name="origin"]')).toHaveValue(
+      fixture.origin,
+    );
+  } else {
+    await page.getByRole("button", { name: "Save credential" }).click();
+    await expect(page.locator("#credentials")).toContainText(fixture.origin);
+  }
+  return { profile, combined };
+}
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
-function expectReset(fixture: Fixture, idCase: number) {
+function expectReset(
+  fixture: Fixture,
+  idCase: number,
+  tokenInvalid: boolean | undefined,
+) {
+  if (fixture.recover) {
+    expect(tokenInvalid).toBe(true);
+    expect(fixture.status()).toMatchObject({
+      automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
+    });
+    expect(fixture.times.attempts).toBeGreaterThanOrEqual(
+      fixture.times.changed ?? Number.POSITIVE_INFINITY,
+    );
+    expect(fixture.status()).toMatchObject({
+      emails: 1,
+      executor: "rotation-web",
+    });
+  }
+
   const status = fixture.status();
   if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
   if (recovery) expect(status).toMatchObject({ requests: 1, redemptions: 1 });
@@ -145,17 +193,20 @@ for (let idCase = first; idCase < last; idCase++)
           const settings = await context.newPage();
           settings.setDefaultTimeout(7000);
           await settings.goto(`chrome://extensions/?id=${id}`);
-          await settings
-            .getByRole("button", { name: "Developer mode", exact: true })
-            .click();
+          // Chromium exposes these controls as switches in newer builds.
+          const toggle = (name: string) => {
+            const options = { name, exact: true };
+            return settings
+              .getByRole("button", options)
+              .or(settings.getByRole("switch", options));
+          };
+          await toggle("Developer mode").click();
           await settings.locator("#allow-incognito").click();
           await expect(settings.locator("#allow-incognito")).toHaveJSProperty(
             "checked",
             true,
           );
-          await expect(
-            settings.getByRole("button", { name: "On, extension enabled" }),
-          ).toBeVisible();
+          await expect(toggle("On, extension enabled")).toBeVisible();
           const page = await context.newPage();
           page.setDefaultTimeout(7000);
           await expect(async () => {
@@ -163,7 +214,11 @@ for (let idCase = first; idCase < last; idCase++)
           }).toPass({ timeout: 5000 });
           await page.locator("#host").fill(fixture.base);
           await page.locator("#save").click();
-          await expect(page.locator("#status")).toContainText(fixture.base);
+          await expect(page.locator("#save-hint")).toHaveText("Address saved.");
+          await expect(page.locator("#host")).toHaveValue(fixture.base);
+          await expect(page.locator("#status")).toContainText(
+            "Local server: connected",
+          );
           await page.goto(`chrome-extension://${id}/options.html`);
           await page.locator("#token").fill("loopback-fixture");
           await page.locator("#token-save").click();
@@ -172,31 +227,11 @@ for (let idCase = first; idCase < last; idCase++)
           await expect(page.locator("#hint")).toContainText(
             "Recovery key pinned",
           );
-          const profile = credentialFor(fixture);
-          await page
-            .getByText(
-              fixture.standard
-                ? "Detect standard forms on this site"
-                : "Advanced field selectors",
-              { exact: true },
-            )
-            .click();
-          const combined = !!fixture.recover && idCase % 4 >= 2;
-          const fields = Object.entries(profile).filter(
-            ([key]) => !combined || key !== "origin",
+          const { profile, combined } = await configureCredential(
+            page,
+            fixture,
+            idCase,
           );
-          for (const [name, value] of fields)
-            await page.locator(`#credential [name="${name}"]`).fill(value);
-          if (combined) {
-            await expect(
-              page.locator('#credential [name="origin"]'),
-            ).toHaveValue(fixture.origin);
-          } else {
-            await page.getByRole("button", { name: "Save credential" }).click();
-            await expect(page.locator("#credentials")).toContainText(
-              fixture.origin,
-            );
-          }
           let invalidated: (() => Promise<boolean>) | undefined;
           const start = performance.now();
           if (recovery) {
@@ -274,20 +309,7 @@ for (let idCase = first; idCase < last; idCase++)
             });
             return;
           }
-          if (fixture.recover) {
-            expect(tokenInvalid).toBe(true);
-            expect(fixture.status()).toMatchObject({
-              automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
-            });
-            expect(fixture.times.attempts).toBeGreaterThanOrEqual(
-              fixture.times.changed ?? Number.POSITIVE_INFINITY,
-            );
-            expect(fixture.status()).toMatchObject({
-              emails: 1,
-              executor: "rotation-web",
-            });
-          }
-          expectReset(fixture, idCase);
+          expectReset(fixture, idCase, tokenInvalid);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");

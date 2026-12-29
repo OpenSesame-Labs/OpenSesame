@@ -1,6 +1,6 @@
 import { injectedNowMs as dialNowMs } from "../../lib/injected-clock.js";
 import { drawOrnament } from "./draw-ornament.js";
-import { paintDialStaticFrame } from "./draw-rings.js";
+import { dialPixelRatio, paintDialStaticFrame } from "./draw-rings.js";
 import { readInkRgb } from "./ink.js";
 import { computeDialLayout, rectRelative } from "./layout.js";
 import type { DialLayout, QuietRect, RingSpec } from "./layout-types.js";
@@ -78,7 +78,7 @@ function sizePaneCanvas(
   w: number,
   h: number,
 ): CanvasRenderingContext2D | null {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = dialPixelRatio(w < 1100);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.style.width = `${w}px`;
@@ -166,7 +166,7 @@ export function syncRingCanvasElements(
     cv.style.top = `${q.by0}px`;
     cv.style.width = `${bw}px`;
     cv.style.height = `${bh}px`;
-    cv.width = Math.round(bw * (window.devicePixelRatio || 1));
-    cv.height = Math.round(bh * (window.devicePixelRatio || 1));
+    cv.width = Math.round(bw * dialPixelRatio(layout.narrow));
+    cv.height = Math.round(bh * dialPixelRatio(layout.narrow));
   });
 }

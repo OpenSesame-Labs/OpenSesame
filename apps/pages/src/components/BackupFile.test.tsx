@@ -219,7 +219,7 @@ it("offers a download and explicit opt-out when file access is unavailable", asy
   fireEvent.click(downloadButton());
   await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(done).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Continue without a backup"));
+  fireEvent.click(screen.getByText("Skip external backup"));
   expect(done).toHaveBeenCalledOnce();
 });
 

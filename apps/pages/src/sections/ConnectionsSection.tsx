@@ -48,7 +48,7 @@ import {
   useImportedDirectory,
 } from "./connections/ImportedConnectors.js";
 import { NeedsAttention } from "./connections/NeedsAttention.js";
-import { connectionsPageSources } from "./connections/page-tree.js";
+import { connectionsPageIndex } from "./connections/page-tree.js";
 import { ConnectorSettingsPage } from "./connections/SettingsPage.js";
 import { ConnectionsFlash } from "./connections/SettingsPageHeader.js";
 import {
@@ -266,7 +266,7 @@ export function ConnectionsSection() {
         configureHint={
           connectConfigured
             ? "Authorize this connector to use it from this device."
-            : "This deployment has no Connect relay — set VITE_CONNECT_CALLBACK_BASE to enable OAuth."
+            : "Sign-in for this service isn’t set up here. Ask your administrator for help."
         }
         flash={flash}
         rememberOffer={rememberOffer}
@@ -295,14 +295,7 @@ export function ConnectionsSection() {
           </button>
         </div>
       </header>
-      <PageIndex
-        entries={connectionsPageSources(providers, connections).flatMap(
-          (source) =>
-            source.id === "catalog"
-              ? [source, ...(source.sections ?? [])]
-              : [source],
-        )}
-      />
+      <PageIndex entries={connectionsPageIndex(connections)} />
 
       <ConnectionsFlash flash={flash} />
 
@@ -313,7 +306,7 @@ export function ConnectionsSection() {
         message={
           online
             ? null
-            : "This browser is offline. Nothing on this page can be read or changed until it reconnects."
+            : "Reconnect to the internet to view or change connections."
         }
       />
 

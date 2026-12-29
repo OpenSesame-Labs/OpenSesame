@@ -23,6 +23,7 @@ export const SETUP_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
       'focus "settings.account-factors" "Select Add beside Account passkey or Account authenticator app. Select Remove to remove a method." side=bottom',
+      'wait target "settings.account-factors" event=ready timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -92,6 +93,7 @@ export const SETUP_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
       'focus "settings.second-step.email" "Choose email or text. Enter the code you receive to confirm your choice." side=bottom',
+      'wait target "settings.second-step.email" event=ready timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -106,7 +108,7 @@ export const SETUP_HELP: readonly HelpTopic[] = [
     id: "help.unlock",
     title: "How do I unlock the vault?",
     answer:
-      "Type the password you chose for this vault, or use the passkey or PIN you added. If you forgot it, choose Recovery key and type the key you saved. Signing in to an account does not open the vault.",
+      "Use your password, passkey or PIN. If you’re locked out, select Recovery key and enter your saved key. Signing in alone won’t open your vault.",
     routes: ["/unlock"],
     goal: "gate.unlock",
     keywords: [

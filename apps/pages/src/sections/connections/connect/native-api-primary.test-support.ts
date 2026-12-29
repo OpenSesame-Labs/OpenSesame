@@ -5,6 +5,8 @@ import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
+import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { localVaultSessionGuard } from "@opensesame/app-core/lib/secret-backends/local-vault-port.js";
 import {
@@ -320,5 +322,21 @@ export async function primaryOracle(contract: PrimaryContract) {
       rmSync(tls.directory, { recursive: true, force: true });
       await storage.close();
     },
+  };
+}
+
+export async function savedResource(contract: PrimaryContract) {
+  const view = await configureNativeApiConnector({
+    providerId: contract.id,
+    displayName: "Owned product resources",
+    parameters: contract.parameters,
+    credentials: { api_key: primaryKey },
+  });
+  const driver = nativeConnectorDriver("api-key", contract.id);
+  return {
+    view,
+    driver,
+    read: (signal?: AbortSignal) =>
+      driver.invoke(view.connectionId, contract.operation, {}, signal),
   };
 }

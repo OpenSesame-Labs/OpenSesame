@@ -36,7 +36,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "setup.custom",
-    description: "Opens the tabbed setup ceremony to pick capabilities.",
+    description: "Choose features during setup.",
     role: "action",
     routes: ["/setup/choose"],
     capabilityId: null,
@@ -50,7 +50,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "unlock.seal-actions",
-    description: "The action that seals a new vault with a passkey.",
+    description: "Create a vault using a passkey.",
     role: "surface",
     routes: ["/unlock"],
     capabilityId: null,
@@ -89,7 +89,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.guest",
     description:
-      "Select Try it without saving on the create screen or Skip to the guest vault on the unlock screen. A guest vault is sealed on this device, apart from every other vault, which it never reads. A new guest vault holds no key, so locking erases its items; protect it with a passkey and the vault survives lock, reopening with that key.",
+      "Select Try it without saving or Skip to the guest vault. Locking erases guest items unless you protect them with a passkey first.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,

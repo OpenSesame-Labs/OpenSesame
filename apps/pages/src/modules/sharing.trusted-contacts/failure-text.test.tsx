@@ -6,6 +6,7 @@ import {
   PacketError,
   RecoveryError,
 } from "@opensesame/app-core/lib/quorum/index.js";
+import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -53,6 +54,17 @@ describe("failureText", () => {
     );
     refused.name = "NotAllowedError";
     expect(failureText(refused)).toBe(KEY_NOT_USED);
+  });
+
+  it("explains a passkey failure without exposing browser diagnostics", () => {
+    expect(
+      failureText(
+        new PrfCeremonyError("prf_missing_output", "WebAuthn PRF missing"),
+      ),
+    ).toBe("Couldn’t verify your passkey. Try another device or security key.");
+    expect(
+      failureText(new PrfCeremonyError("canceled", "NotAllowedError")),
+    ).toBe(KEY_NOT_USED);
   });
 
   it("never lets an internal message reach a notice", () => {

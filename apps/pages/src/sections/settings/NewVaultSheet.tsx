@@ -35,12 +35,12 @@ export function NewVaultSheet({
 
   return (
     <CeremonySheet
-      title="Seal a new vault"
+      title="Create a new vault"
       mark={<IconVault size={20} />}
       onClose={onClose}
     >
       <form
-        aria-label="Seal a new vault"
+        aria-label="Create a new vault"
         onSubmit={(event) => {
           event.preventDefault();
           seal();
@@ -58,11 +58,13 @@ export function NewVaultSheet({
             },
             {
               key: "Name",
-              value: shared ? "listed with your vaults" : "sealed inside it",
+              value: shared
+                ? "listed with your vaults"
+                : "visible only after unlocking",
             },
           ]}
           primary={{
-            label: "Seal vault",
+            label: "Create vault",
             submit: true,
             busy,
             disabled: !ready,

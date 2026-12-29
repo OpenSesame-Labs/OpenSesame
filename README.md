@@ -3,10 +3,9 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/OpenSesame-Labs/OpenSesame/badge)](https://scorecard.dev/viewer/?uri=github.com/OpenSesame-Labs/OpenSesame)
 [![Security Insights](https://img.shields.io/badge/OpenSSF-Security_Insights-blue)](security-insights.yml)
 
-**An authorization fabric for the agentic era.** Agents get scoped,
-revocable authority to act — never the secrets behind it. People keep their
-own credentials on their own devices. Websites get "Sign in with OpenSesame"
-without running a backend.
+**A secure vault for you and your agents**
+
+Keep your passwords on this device. Choose what apps and agents can do without sharing your password. You can withdraw access at any time. Websites can offer “Sign in with OpenSesame” without running their own server.
 
 [Live app](https://opensesame-labs.github.io/OpenSesame/) ·
 [Documentation](docs/README.md) ·

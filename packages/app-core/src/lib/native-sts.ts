@@ -240,7 +240,7 @@ export function nativeStsUi(): NativeKeyUi {
     name: NAME,
     methodLabel: "AWS access key",
     instructions:
-      "Use an IAM access key. The request is signed in this browser with Signature Version 4 and sent only to the STS endpoint AWS publishes for the region. Verification calls GetCallerIdentity, which needs no permission and shows which account and identity the key belongs to.",
+      "Use an IAM access key. OpenSesame asks AWS in your region which account and identity the key belongs to.",
     fields: FIELDS,
     links: [
       {

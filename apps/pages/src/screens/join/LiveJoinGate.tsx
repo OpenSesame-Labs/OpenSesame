@@ -45,7 +45,7 @@ import "../unlock.css";
 export const LIVE = "sharing.live";
 export const LIVE_PATH = "/live";
 
-const NOT_ALLOWED = "Live sessions are not allowed on this installation";
+const NOT_ALLOWED = "Live sessions are turned off here";
 
 /**
  * What the gate reads and calls beside the capability store: the composition
@@ -76,31 +76,6 @@ export const liveJoinGateSeams = {
   commitProposal,
   Review: CapabilityReview,
 };
-
-/** The commit that did not land, and an installation that refuses: each its own notice. */
-function CommitFailure({
-  notice,
-  notAllowed,
-}: {
-  notice: string | null;
-  notAllowed: boolean;
-}) {
-  return (
-    <>
-      {notice ? <p className="unlock__said">{notice}</p> : null}
-      <FailureNotice
-        id="join:live-not-allowed"
-        title="Live sessions"
-        message={notAllowed ? NOT_ALLOWED : null}
-      />
-      <FailureNotice
-        id="join:live-commit"
-        title="Live sessions"
-        message={notice}
-      />
-    </>
-  );
-}
 
 /** The page both of these stand on: a name, a way out, and what is said. */
 function JoinFrame({
@@ -209,8 +184,8 @@ export function LiveJoinGate({
       {review ? (
         <>
           <p>
-            Joining lets you see what somebody shares with you, while their page
-            stays open. This feature is off until you turn it on.
+            Turn on live sessions to see what someone shares while their page is
+            open.
           </p>
           <liveJoinGateSeams.Review
             review={review}
@@ -223,11 +198,18 @@ export function LiveJoinGate({
           />
         </>
       ) : notAllowed ? (
-        <p className="unlock__said">{NOT_ALLOWED}</p>
+        <p className="unlock__said" role="status">
+          {NOT_ALLOWED}
+        </p>
       ) : (
         <StatusMark tone="idle" label="Opening…" />
       )}
-      <CommitFailure notice={notice} notAllowed={notAllowed} />
+      {notice ? <p className="unlock__said">{notice}</p> : null}
+      <FailureNotice
+        id="join:live-commit"
+        title="Live sessions"
+        message={notice}
+      />
     </JoinFrame>
   );
 }

@@ -10,14 +10,16 @@ import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import { usesConnect } from "@opensesame/app-core/lib/vercel-connect.js";
 import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import {
+  act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AI_LABS } from "./AiLabs.js";
 import { IntegrationsPanel } from "./IntegrationsPanel.js";
 import { settingsPageSources } from "./page-tree.js";
@@ -26,6 +28,7 @@ import {
   panelVault,
   renderIntegrationsPanel,
 } from "./settings-panels.test-support.js";
+import { useIntegrationsDrawn } from "./use-integrations-drawn.js";
 
 installDoublePorts();
 
@@ -294,4 +297,24 @@ describe("the rail and the page index list what the page draws", () => {
     expect(listed).not.toContain("Local storage");
     expect(listed).toContain("Backups");
   });
+});
+
+it("reuses integration visibility until the road revision or vault changes", () => {
+  installConnections();
+  unlockedVault();
+  const route = vi.fn(() => false);
+  connectRoadSeams.hasConnectRoute = route;
+  const { rerender, result } = renderHook(() => useIntegrationsDrawn());
+  const before = result.current;
+  expect(route).toHaveBeenCalled();
+  route.mockClear();
+  rerender();
+  expect(route).not.toHaveBeenCalled();
+  expect(result.current).toBe(before);
+  act(() => notifyConnectRoads());
+  expect(route).toHaveBeenCalled();
+  route.mockClear();
+  panelVault.current = { ...panelVault.current, guest: true };
+  rerender();
+  expect(route).toHaveBeenCalled();
 });
