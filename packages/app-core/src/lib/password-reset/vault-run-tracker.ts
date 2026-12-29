@@ -13,8 +13,15 @@ import { kvGet, kvSet } from "../kv.js";
 
 export const VAULT_RESET_RUNS_KEY = "password-reset.vault-runs.v1";
 
-export type VaultResetRunPhase =
-  "queued" | "in-progress" | "needs-you" | "done" | "failed";
+const PHASES = [
+  "queued",
+  "in-progress",
+  "needs-you",
+  "done",
+  "failed",
+] as const;
+
+export type VaultResetRunPhase = (typeof PHASES)[number];
 
 export type VaultResetRunRecord = {
   scope: string;
@@ -62,29 +69,15 @@ function parseRecord(value: BoundaryValue): VaultResetRunRecord | null {
     !Number.isFinite(Date.parse(value.startedAt))
   )
     return null;
-  const phase = value.phase;
-  if (
-    phase !== "queued" &&
-    phase !== "in-progress" &&
-    phase !== "needs-you" &&
-    phase !== "done" &&
-    phase !== "failed"
-  ) {
-    return null;
-  }
-  const detail =
-    value.detail === null || value.detail === undefined
-      ? null
-      : isString(value.detail)
-        ? value.detail
-        : null;
+  const phase = PHASES.find((known) => known === value.phase);
+  if (phase === undefined) return null;
   return {
     scope: value.scope,
     itemId: value.itemId,
     phase,
     updatedAt: value.updatedAt,
     startedAt: value.startedAt,
-    detail,
+    detail: isString(value.detail) ? value.detail : null,
     runId: isString(value.runId) ? value.runId : null,
   };
 }
