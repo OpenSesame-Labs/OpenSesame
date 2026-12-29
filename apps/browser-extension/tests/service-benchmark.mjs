@@ -92,7 +92,7 @@ try {
     "django-allauth==65.23.4",
     "django-rest-passwordreset==1.6.0",
     "djangorestframework==3.18.3",
-    "fastapi-users[sqlalchemy]==15.0.5",
+    "fastapi-users==15.0.5",
     "fastapi==0.169.1",
     "aiosqlite==0.22.1",
     "uvicorn==0.58.0",
