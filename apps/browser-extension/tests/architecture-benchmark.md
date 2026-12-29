@@ -126,7 +126,8 @@ It removes temporary mailboxes, profiles, databases and diagnostic logs.
 The JSON retains timings and case outcomes. PREBUILT_ROTATION=1 reuses an
 already built debug example. See tests/service-benchmark.mjs for versions.
 
-The harness saves the profile separately and skips the combined save-and-allow action. It uses a test copy with scripting pre-granted and
+The harness saves the profile separately and skips the combined
+save-and-allow action. It uses a test copy with scripting pre-granted and
 private browsing allowed. It configures the profile, vault app address
 and request page. It clicks **Request reset email**, grants site access and
 confirms the account in extension options after the fixture redeems the link.
@@ -139,8 +140,9 @@ settings route in another tab and waits for confirmation in options. In these
 runs the test vault app confirms the single new message on behalf of a test
 user and opens it. Its adapter reads Mailpit's message API or plain-text
 view. No production extension code accesses an inbox directly. The adapter
-does not test a live provider or the real approval UI. The fixture verifies
-a read receipt and rejects a replay after a changed hash. Times include
+does not test a live provider or the real approval UI. The fixture records when the adapter
+reads the message and checks that this happens between the request and
+redemption. It also checks that the link cannot be reused. Times include
 mail and the simulated confirmation but exclude browser installation, setup
 and the post-run audit. They cannot predict how long a person will take.
 
