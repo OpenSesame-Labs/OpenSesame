@@ -1,10 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import {
   configureNativeApiConnector,
@@ -12,6 +9,7 @@ import {
 } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -55,33 +53,11 @@ type Collection = {
   invalid: BoundaryValue[];
 };
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-collection-"));
-  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
-
 /** Keep protocol expectations independent of the production provider catalog. */
 async function oracle(c: Collection) {
-  const tls = certificate();
+  const tls = loopbackCertificate("native-collection-", (directory) => {
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  });
   const fixture = connectorIntegration();
   const requests: { path: string; authorized: boolean; emptyBody: boolean }[] =
     [];

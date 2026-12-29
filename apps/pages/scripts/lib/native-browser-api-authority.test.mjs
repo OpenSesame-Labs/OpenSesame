@@ -1,16 +1,14 @@
 /** @vitest-environment node */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeApiResourceActions } from "@opensesame/app-core/lib/native-api-resources.js";
 import { projectNativeStripeBalance } from "@opensesame/app-core/lib/native-api-stripe.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -31,29 +29,6 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
   vi.unstubAllGlobals();
 });
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "native-resource-ci-"));
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 /** Real HTTPS wraps the actual browser authority handler; unchanged synthetic authority routing. */
 async function authority(providerId = "postmark") {
   const handlers = [];
@@ -78,7 +53,7 @@ async function authority(providerId = "postmark") {
   vi.stubGlobal("document", dom.window.document);
   cleanup.push(async () => dom.window.close());
   const fixture = connectorIntegration();
-  const tls = certificate();
+  const tls = loopbackCertificate("native-resource-ci-");
   const requests = [];
   const settlements = [];
   const server = createServer(tls, async (incoming, response) => {
