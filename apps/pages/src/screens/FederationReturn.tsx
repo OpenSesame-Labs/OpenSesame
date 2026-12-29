@@ -2,6 +2,7 @@ import { describeFederationError } from "@opensesame/app-core/lib/federation-cop
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { FailureNotice } from "../components/FailureNotice.js";
+import { IconChevronLeft } from "../components/Icons.js";
 import { GateHelpSeat } from "../tutorial/gate-seat.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { useSupportRoute } from "../tutorial/session.js";
@@ -44,10 +45,12 @@ export function FederationReturn() {
           <div ref={statusRef} className="broker__card">
             <button
               type="button"
-              className="broker__btn"
+              className="icon-btn"
               onClick={() => navigate("/", { replace: true })}
+              aria-label="Back to sign-in"
+              title="Back to sign-in"
             >
-              Back to sign-in
+              <IconChevronLeft size={17} />
             </button>
           </div>
         </main>

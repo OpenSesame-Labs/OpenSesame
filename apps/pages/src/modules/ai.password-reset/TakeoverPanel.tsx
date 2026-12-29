@@ -279,6 +279,7 @@ function RefreshStatus(props: { busy: boolean; refresh(): void }) {
         disabled={props.busy}
         aria-label="Refresh status"
         onClick={props.refresh}
+        title="Refresh status"
       >
         <IconRefresh size={18} />
       </button>
@@ -364,6 +365,7 @@ function RunPanel({
                 return live;
               })
             }
+            title="Check reset email"
           >
             <IconRefresh size={18} />
           </button>
