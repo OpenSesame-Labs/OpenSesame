@@ -92,6 +92,30 @@ async function create(page, walk) {
     0,
   );
   await equipPasskey(page);
+  if (walk.name === "desktop" || walk.name === "small-phone") {
+    // Model a passkey manager that saves the credential but drops the
+    // PRF request. Chrome handles both registrations and the later unlock.
+    await page.evaluate(() => {
+      const credentials = navigator.credentials;
+      const create = credentials.create.bind(credentials);
+      credentials.create = (options) => {
+        credentials.create = create;
+        return create({
+          ...options,
+          publicKey: { ...options.publicKey, extensions: {} },
+        });
+      };
+    });
+    await press();
+    await page
+      .locator(".door__problem")
+      .filter({
+        hasText: "Use your device or hardware key",
+      })
+      .waitFor(PATIENCE);
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    await shot(page, walk, "2-retry");
+  }
   await press();
 }
 
