@@ -1,15 +1,8 @@
-//! Exact-origin matching for fill by reference (ADR 0150 §6.4).
+//! Site matching for fill by reference (ADR 0150 §6.4).
 //!
-//! A stored entry declares where it belongs with `url:` lines in its trailer,
-//! the `pass` convention browserpass and gopass already read. A page is
-//! offered an entry only when one of those lines has exactly the page's
-//! origin: the same scheme, the same host and the same port. There is no
-//! suffix, subdomain, "registrable domain" or substring rule, because each of
-//! those is a way for `example.com.evil.test` or `evil.example.com` to be
-//! handed `example.com`'s password. An entry whose `url:` names no scheme
-//! names no origin and matches nothing.
-//!
-//! Everything here is pure: no store, no I/O, no clock.
+//! Plain url: lines and stored URLs require the exact scheme, host and port.
+//! Unscoped records and explicit wildcard rules match across origins. The separate
+//! approval for a specific origin, entry and field still applies.
 
 use url::Url;
 
@@ -72,7 +65,7 @@ fn trailer_values<'a>(trailer: &'a str, keys: &'a [&str]) -> impl Iterator<Item 
 /// The metadata object an `OpenSesame` account entry's trailer carries (the
 /// vault writes its sites and username there, ADR 0172), if it carries one: the
 /// first non-`otpauth://` text, when it is a JSON object.
-fn account_meta(trailer: &str) -> Option<serde_json::Value> {
+pub(super) fn account_meta(trailer: &str) -> Option<serde_json::Value> {
     let kept: Vec<&str> = trailer
         .lines()
         .filter(|line| {
@@ -89,22 +82,105 @@ fn account_meta(trailer: &str) -> Option<serde_json::Value> {
         .flatten()
 }
 
-/// Whether any site an entry declares has exactly `origin`: a `url:` line, or
-/// one of the `uris` of an account the vault wrote. Both are compared as
-/// origins, never as suffixes.
+/// Match the editor's whole-host wildcards with bounded work and no backtracking.
+fn wildcard_matches(pattern: &str, origin: &WebOrigin) -> bool {
+    let pattern = pattern.trim();
+    if pattern == "*" {
+        return true;
+    }
+    if pattern.is_empty()
+        || pattern.len() > 256
+        || !pattern
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".*?-".contains(&b))
+    {
+        return false;
+    }
+    let Ok(url) = Url::parse(&origin.0) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.strip_suffix('.').unwrap_or(host).as_bytes();
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    // matched[i] tracks whether the pattern so far covers the first i bytes.
+    let mut matched = [false; 254];
+    matched[0] = true;
+    for token in pattern.bytes() {
+        if token == b'*' {
+            for i in 1..=host.len() {
+                matched[i] |= matched[i - 1];
+            }
+        } else {
+            for i in (0..host.len()).rev() {
+                matched[i + 1] =
+                    matched[i] && (token == b'?' || token.eq_ignore_ascii_case(&host[i]));
+            }
+            matched[0] = false;
+        }
+    }
+    matched[host.len()]
+}
+
+/// Both discovery and an approved fill use the same site rules.
 pub(crate) fn entry_matches(trailer: &str, origin: &WebOrigin) -> bool {
-    let from_lines = trailer_values(trailer, &["url"]).filter_map(WebOrigin::from_declared);
-    let sites: Vec<String> = account_meta(trailer)
-        .and_then(|meta| meta.get("uris").cloned())
-        .and_then(|uris| serde_json::from_value::<Vec<String>>(uris).ok())
-        .unwrap_or_default();
-    from_lines
-        .chain(
-            sites
-                .iter()
-                .filter_map(|site| WebOrigin::from_declared(site)),
-        )
-        .any(|declared| declared == *origin)
+    let exact = |site: &str| WebOrigin::from_declared(site).as_ref() == Some(origin);
+    let Some(meta) = account_meta(trailer) else {
+        return trailer_values(trailer, &["url"]).any(exact);
+    };
+    is_login(&meta) && matches_sites(&meta, origin)
+}
+
+pub(super) fn is_login(meta: &serde_json::Value) -> bool {
+    matches!(meta["kind"].as_str(), Some("account" | "login"))
+        || (meta.get("kind").is_none() && meta["username"].is_string())
+}
+
+pub(super) fn matches_sites(meta: &serde_json::Value, origin: &WebOrigin) -> bool {
+    let sites = match meta.get("uris") {
+        None => &[][..],
+        Some(serde_json::Value::Array(list)) => list.as_slice(),
+        _ => return false,
+    };
+    let rules = match meta.get("uriMatches") {
+        None => None,
+        Some(serde_json::Value::Array(list))
+            if list.len() == sites.len()
+                && list.iter().all(|rule| {
+                    matches!(
+                        rule.as_str(),
+                        Some("domain" | "host" | "exact" | "never" | "wildcard" | "regex")
+                    )
+                }) =>
+        {
+            Some(list)
+        }
+        _ => return false,
+    };
+    if !sites.iter().all(serde_json::Value::is_string) {
+        return false;
+    }
+    if sites
+        .iter()
+        .all(|site| site.as_str().is_some_and(|text| text.trim().is_empty()))
+    {
+        return !rules
+            .is_some_and(|list| list.iter().any(|rule| rule == "never" || rule == "regex"));
+    }
+    let exact = |site: &str| WebOrigin::from_declared(site).as_ref() == Some(origin);
+    sites.iter().enumerate().any(|(index, site)| {
+        let Some(site) = site.as_str() else {
+            return false;
+        };
+        match rules.and_then(|list| list[index].as_str()) {
+            Some("wildcard") => wildcard_matches(site, origin),
+            Some("never" | "regex") => false,
+            _ => exact(site),
+        }
+    })
 }
 
 /// The account name for an entry: an explicit `login:`/`username:`/`user:`
