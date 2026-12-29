@@ -1,4 +1,11 @@
 import type { ComponentProps, ReactNode } from "react";
+import {
+  IconDownload,
+  IconNote,
+  IconPlay,
+  IconPlus,
+  IconPower,
+} from "../../components/Icons.js";
 import type { VaultPane } from "../../lib/vault-list-path.js";
 /**
  * A truly empty vault's first-run offer: the one moment the empty state
@@ -42,11 +49,13 @@ function GuidedImportOffer() {
     <>
       <button
         type="button"
-        className="btn btn--ghost choice empty__first-key"
+        className="icon-btn empty__first-key"
         aria-haspopup="dialog"
         onClick={guided.open}
+        aria-label="Import passwords instead"
+        title="Import passwords instead"
       >
-        Import passwords instead
+        <IconDownload size={17} />
       </button>
       {guided.element}
     </>
@@ -136,15 +145,22 @@ function PasswordTypesRoad({ createPath }: { createPath: string }) {
       </p>
       <button
         type="button"
-        className="btn btn--primary choice empty__first-key"
+        className="icon-btn empty__first-key"
         disabled={busy}
         aria-busy={busy}
         onClick={turnOn}
+        aria-label="Turn on passwords, cards and notes"
+        title="Turn on passwords, cards and notes"
       >
-        Turn on passwords, cards and notes
+        <IconPower size={17} />
       </button>
-      <Link className="btn btn--ghost choice empty__first-key" to={createPath}>
-        Save private text
+      <Link
+        className="icon-btn empty__first-key"
+        to={createPath}
+        aria-label="Save private text"
+        title="Save private text"
+      >
+        <IconNote size={17} />
       </Link>
       <FailureNotice
         id="vault:first-run-password-types"
@@ -213,10 +229,12 @@ export function FirstItemOffer({
         ) : (
           // No switch here could give this vault passwords.
           <Link
-            className="btn btn--primary choice empty__first-key"
+            className="icon-btn empty__first-key"
             to={createPath}
+            aria-label="Save private text"
+            title="Save private text"
           >
-            Save private text
+            <IconNote size={17} />
           </Link>
         )}
         {canImport ? <GuidedImportOffer /> : null}
@@ -230,18 +248,22 @@ export function FirstItemOffer({
       data-offers-tour={support && first ? first.id : undefined}
     >
       <Link
-        className="btn btn--primary choice empty__first-key"
+        className="icon-btn empty__first-key"
         to={createPath}
+        aria-label="Add your first password"
+        title="Add your first password"
       >
-        Add your first password
+        <IconPlus size={17} />
       </Link>
       {support && first ? (
         <button
           type="button"
-          className="btn btn--ghost choice empty__first-key"
+          className="icon-btn empty__first-key"
           onClick={() => void support.startGuide(first.guide, "authored")}
+          aria-label="Walk me through it"
+          title="Walk me through it"
         >
-          Walk me through it
+          <IconPlay size={17} />
         </button>
       ) : null}
       {canImport ? <GuidedImportOffer /> : null}

@@ -72,8 +72,12 @@ describe("FirstItemOffer", () => {
           />
         </MemoryRouter>,
       );
-      expect(screen.getByText(/Add your first password/)).toBeTruthy();
-      expect(screen.queryByText(/Import passwords instead/)).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Add your first password" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /Import passwords instead/ }),
+      ).toBeNull();
     });
 
     it("stands only where New item makes an account", () => {
@@ -91,11 +95,17 @@ describe("FirstItemOffer", () => {
       // A list narrowed to secrets opens a secret editor: no password
       // walkthrough, and no password import, is offered over it.
       const secrets = offer("/vault/new/secret");
-      expect(screen.queryByText(/Add your first password/)).toBeNull();
-      expect(screen.queryByText(/Import passwords instead/)).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Add your first password" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /Import passwords instead/ }),
+      ).toBeNull();
       secrets.unmount();
       offer("/vault/new/account?folder=work");
-      expect(screen.getByText(/Add your first password/)).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Add your first password" }),
+      ).toBeTruthy();
     });
 
     it("hands its file to the Import key, whose sheet outlives the offer", async () => {
@@ -120,7 +130,9 @@ describe("FirstItemOffer", () => {
 
       // The import seals its first item: the offer is gone, the sheet is not.
       view.rerender(vault(1));
-      expect(screen.queryByText(/Import passwords instead/)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /Import passwords instead/ }),
+      ).toBeNull();
       expect(screen.getByRole("dialog", { name: "Import items" })).toBeTruthy();
     });
   });
@@ -169,9 +181,12 @@ describe("passwords", () => {
       const turnOn = screen.getByRole("button", {
         name: "Turn on passwords, cards and notes",
       });
-      expect(turnOn.className).toContain("btn--primary");
+      expect(turnOn.textContent).toBe("");
+      expect(turnOn.querySelector("svg")).toBeTruthy();
       // The guided first password describes fields this vault does not have yet.
-      expect(screen.queryByText(/Add your first password/)).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Add your first password" }),
+      ).toBeNull();
       expect(
         screen
           .getByRole("link", { name: "Save private text" })
@@ -201,7 +216,9 @@ describe("passwords", () => {
     it("offers the guided first password once the types are on", () => {
       types = { ...OFF, approved: true };
       offer();
-      expect(screen.getByText(/Add your first password/)).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Add your first password" }),
+      ).toBeTruthy();
       expect(
         screen.queryByRole("button", {
           name: "Turn on passwords, cards and notes",
@@ -215,10 +232,15 @@ describe("passwords", () => {
         types = { ...OFF, [fact]: false };
         offer();
         const save = screen.getByRole("link", { name: "Save private text" });
-        expect(save.className).toContain("btn--primary");
+        expect(save.textContent).toBe("");
+        expect(save.querySelector("svg")).toBeTruthy();
         expect(save.getAttribute("href")).toBe("/vault/new");
-        expect(screen.queryByText(/Add your first password/)).toBeNull();
-        expect(screen.queryByText(/Turn on passwords/)).toBeNull();
+        expect(
+          screen.queryByRole("link", { name: "Add your first password" }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: /Turn on passwords/ }),
+        ).toBeNull();
       },
     );
 
@@ -226,7 +248,9 @@ describe("passwords", () => {
       // Item types as a whole are off, but Account was switched on by itself.
       firstItemOfferSeams.accountCreatable = () => true;
       offer();
-      expect(screen.getByText(/Add your first password/)).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Add your first password" }),
+      ).toBeTruthy();
       expect(
         screen.queryByText(/You can save private text and files now/),
       ).toBeNull();
@@ -250,7 +274,7 @@ describe("passwords", () => {
         </MemoryRouter>,
       );
       expect(document.activeElement).toBe(
-        screen.getByText(/Add your first password/),
+        screen.getByRole("link", { name: "Add your first password" }),
       );
     });
 
