@@ -5,15 +5,11 @@ import {
   resetIdentityViewsForTests,
 } from "../../sections/identity/identity-views.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 const KINDS = [
   "command-path",
@@ -29,16 +25,14 @@ describe("identity.federation runtime", () => {
     resetIdentityViewsForTests();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("identity.federation");
-  });
+  const getRuntime = testRuntimeImport(
+    "identity.federation",
+    () => import("./runtime.js"),
+  );
 
   it("registers the federation contributions and disposes them (LOAD-09)", async () => {
-    const { targets, goals } = runtime.TUTORIAL;
-    await expectLifecycle(runtimeOf(runtime), {
+    const { targets, goals } = getRuntime().TUTORIAL;
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "identity.federation",
       kinds: KINDS,
       // 1 tab command + 2 setup panels + 1 webmcp tool + tutorial descriptors
@@ -48,7 +42,7 @@ describe("identity.federation runtime", () => {
 
   it("names the setup tabs, the tool and the authored entries exactly", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.entries("setup-panel").map((p) => [p.id, p.tab, p.rail, p.order]),
     ).toEqual([
@@ -64,9 +58,10 @@ describe("identity.federation runtime", () => {
       "opensesame_identity_read",
     ]);
     // SURFACE-05: the core filters contributions by approved operations.
-    expect(
-      (tools[0] as { operationIds?: readonly string[] }).operationIds,
-    ).toEqual(["identity.whoami", "identity.admin"]);
+    expect(tools[0]).toHaveProperty("operationIds", [
+      "identity.whoami",
+      "identity.admin",
+    ]);
     expect(t.entries("tutorial-target").map((d) => d.id)).toEqual([
       "identity.providers",
       "identity.register-idp",
@@ -81,7 +76,7 @@ describe("identity.federation runtime", () => {
   it("puts only the Providers tab on the page, and takes it back", async () => {
     expect(enabledIdentityViews()).toEqual([]);
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(enabledIdentityViews()).toEqual(["providers"]);
     await handle.dispose();
     expect(enabledIdentityViews()).toEqual([]);
