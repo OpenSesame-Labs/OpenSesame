@@ -3,6 +3,8 @@ import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, expect, it, vi } from "vitest";
 import { measureAndPaintDial } from "./apply-dial-layout.js";
 
+import { paintDialStaticFrame } from "./draw-rings.js";
+
 function recordingContext() {
   return {
     setTransform: vi.fn(),
@@ -106,4 +108,28 @@ it("bounds high-density phone layers and keeps desktop resolution", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("updates illumination without repainting unchanged static glyphs", () => {
+  const { refs, ring, overlay } = fixture();
+  const result = measureAndPaintDial(refs);
+  if (!result) throw new Error("Expected dial layout");
+  const { layout, ink } = result;
+  const frame = {
+    layout,
+    ink,
+    rings: layout.rings,
+    lit: 1,
+    overlay,
+    ringCanvasRefs: refs.ringCanvasRefs,
+    reuseRings: true,
+  };
+  contextFor(ring).drawImage.mockClear();
+  contextFor(overlay).fillText.mockClear();
+  paintDialStaticFrame(frame);
+  expect(contextFor(ring).drawImage).not.toHaveBeenCalled();
+  expect(contextFor(overlay).fillText).toHaveBeenCalled();
+  layout.rings[0].to++;
+  paintDialStaticFrame(frame);
+  expect(contextFor(ring).drawImage).toHaveBeenCalled();
 });

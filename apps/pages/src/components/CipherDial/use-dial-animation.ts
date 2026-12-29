@@ -33,6 +33,7 @@ export function useDialAnimation(input: {
     if (reduce) {
       if (!layout) return;
       paintDialStaticFrame({
+        reuseRings: true,
         layout,
         rings: layout.rings,
         lit,

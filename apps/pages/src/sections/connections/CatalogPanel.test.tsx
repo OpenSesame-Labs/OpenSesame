@@ -18,9 +18,10 @@ import { mergeVercelCatalog } from "@opensesame/app-core/lib/vercel-connect-cata
 import { connectionRouteProvider } from "@opensesame/app-core/sections/connections/provider-route.js";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commitToConsumer } from "../../lib/command-bar/search.js";
 import { standInPrompt } from "../../lib/command-bar/search.test-support.js";
+import { stubScreen } from "../../lib/use-narrow.test-support.js";
 import {
   CatalogPanel,
   authKindLabel,
@@ -41,6 +42,37 @@ describe("CatalogPanel", () => {
   // which `connectors.external` declares when it activates (ADR 0130).
   declareConnectionsTutorial();
   afterEach(cleanup);
+
+  it("limits the phone catalog and mounts a distant hash target directly", () => {
+    stubScreen({ narrow: true, coarse: true });
+    try {
+      const providers = mergeVercelCatalog(getBundledProviders());
+      const panel = <CatalogPanel providers={providers} />;
+      const first = render(<MemoryRouter>{panel}</MemoryRouter>);
+      const tiles = () => first.container.querySelectorAll(".conn-tile");
+      expect(tiles()).toHaveLength(12);
+      act(() => screen.getByRole("button", { name: "Load 12 more" }).click());
+      expect(tiles()).toHaveLength(24);
+      const target = tiles()[23].id;
+      const more = () =>
+        first.container.querySelector<HTMLButtonElement>(".conn-grid + button");
+      for (let button = more(); button; button = more()) {
+        const start = tiles().length;
+        button.focus();
+        act(() => button?.click());
+        expect(tiles()[start]?.contains(document.activeElement)).toBe(true);
+      }
+      first.unmount();
+      render(
+        <MemoryRouter initialEntries={[`/connections#${target}`]}>
+          {panel}
+        </MemoryRouter>,
+      );
+      expect(document.getElementById(target)).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("keeps browse-catalog tiles out of sequential Tab order", () => {
     const { container } = render(
