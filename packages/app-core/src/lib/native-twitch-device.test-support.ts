@@ -1,11 +1,16 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import * as kv from "./kv.js";
 import { nativeBrowserOAuthCleanup } from "./native-browser-oauth-cleanup.js";
 import { configureNativeBrowserOAuthConnector } from "./native-browser-oauth-config.js";
 import { registerNativeProviderCleanup } from "./native-connector-lifecycle.js";
+import {
+  loadNativeConnectorRecord,
+  readNativeConnector,
+} from "./native-connector-store.js";
 import { bindNativeProviderTransport } from "./native-connector-transport.js";
 import type { NativeOAuthDeviceConsentRequest } from "./native-oauth-browser-port.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
+import { beginNativeTwitchDeviceAuthorization } from "./native-twitch-device.js";
 
 export const deviceCode = "private-device-code-01234567890123456789";
 export const access = "test-issued-twitch-access-token";
@@ -141,4 +146,40 @@ export async function configured() {
     requestedScopes: { user: [] },
     targetIds: {},
   });
+}
+
+export async function device(...responses: Response[]) {
+  const reload = backend();
+  const session = runtime();
+  const { connectionId: id } = await configured();
+  const { fetcher } = session;
+  for (const response of responses) fetcher.mockResolvedValueOnce(response);
+  return {
+    ...session,
+    id,
+    reload,
+    authorize: (wait = session.wait) =>
+      beginNativeTwitchDeviceAuthorization(id, "user", wait),
+    view: () => readNativeConnector(id),
+    state: () => loadNativeConnectorRecord(id)?.privateState,
+    revokes: () =>
+      fetcher.mock.calls.filter(([url]) => String(url).endsWith("/revoke")),
+  };
+}
+
+export function form(call: [RequestInfo | URL, RequestInit?]) {
+  return new URLSearchParams(String(call[1]?.body));
+}
+
+export async function interruptReply(
+  interrupt: (s: Awaited<ReturnType<typeof device>>) => void,
+  reason: string,
+) {
+  const flow = await device(Response.json(challenge));
+  flow.fetcher.mockImplementationOnce(async () => {
+    interrupt(flow);
+    return Response.json(token);
+  });
+  await expect(flow.authorize()).rejects.toThrow(reason);
+  return flow;
 }

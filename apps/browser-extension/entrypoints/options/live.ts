@@ -89,7 +89,8 @@ export function bindLive(kv: SealedKv) {
           const tab = await browser.tabs.get(id);
           if (tab.status === "loading") continue;
           const next = await page.inject(liveMenu, [origin], 0);
-          if (next === "stop" || next === "form") return next;
+          if (next === "stop" || next === "form" || next === "request")
+            return next;
           const current = JSON.stringify([tab.url, next]);
           if (Array.isArray(next) && tab.url && current === previous) {
             pageUrl = tab.url;
@@ -109,6 +110,54 @@ export function bindLive(kv: SealedKv) {
             "Guide paused. Continue on the site yourself. Nothing was saved.",
           );
           await show();
+          return;
+        }
+        if (labels === "request") {
+          const url = (await browser.tabs.get(id)).url;
+          const selected =
+            document.querySelector<HTMLSelectElement>("#drive-origin");
+          const field = document.querySelector<HTMLInputElement>("#forgot-url");
+          const section =
+            document.querySelector<HTMLDetailsElement>("#email-recovery");
+          if (
+            !url ||
+            !publicPage(url, origin) ||
+            !selected ||
+            selected.value !== origin ||
+            !field ||
+            !section
+          ) {
+            say(
+              "Use the request form on the site. No matching saved login is selected.",
+            );
+            await show();
+            return;
+          }
+          const answer = await choose(
+            `Found the request form at ${url}. Check the address before using it. `,
+            ["Use page and remember steps", "Use page once", "Discard"],
+          );
+          if (answer === 2) return say("No route saved.");
+          if (
+            selected.value !== origin ||
+            (await browser.tabs.get(id)).url !== url ||
+            (await page.inject(liveMenu, [origin], 0)) !== "request"
+          )
+            throw Error("stale");
+          signal.throwIfAborted();
+          if (answer === 0 && path.length)
+            await kv.setJson(
+              key,
+              [...new Set([...path, ...saved])].slice(0, 64),
+            );
+          signal.throwIfAborted();
+          if (selected.value !== origin) throw Error("changed");
+          field.value = url;
+          section.open = true;
+          field.focus();
+          say(
+            "Review the request page below. Choose Request reset email when ready.",
+          );
           return;
         }
         if (labels === "form") {
