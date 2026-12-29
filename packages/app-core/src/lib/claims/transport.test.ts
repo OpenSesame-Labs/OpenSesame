@@ -5,6 +5,7 @@
  */
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "../__tests__/identity-session-support.js";
 import { identitySeams } from "../identity.js";
 import {
   type ClaimTransport,
@@ -23,13 +24,6 @@ const CLAIM = {
   version: 1,
   items: [{ id: "item-1" }, { id: "item-2" }],
 };
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 function transportAnswering(...answers: Array<Response | Error>) {
   const fetch = vi.fn(async (_path: string, _init: RequestInit) => {

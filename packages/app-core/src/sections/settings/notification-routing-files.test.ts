@@ -3,8 +3,8 @@
  * file the Form and the viewer both write through one road, and the file can
  * no more widen a preference than the Form can (ADR 0084).
  */
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "../../lib/__tests__/identity-session-support.js";
 import {
   type RoutingState,
   createNotificationRouting,
@@ -16,13 +16,6 @@ import {
   ROUTING_FILE,
   notificationRoutingFiles,
 } from "./notification-routing-files.js";
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 const ROUTE = {
   steps: [{ kind: "in_app", mode: "interactive", confidentiality: "full" }],

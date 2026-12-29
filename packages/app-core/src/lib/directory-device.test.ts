@@ -1,9 +1,12 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse } from "./__tests__/identity-session-support.js";
 import { DirectoryError, approveDevice } from "./directory.js";
+
 const identityFetch = vi.hoisted(() => vi.fn());
 
 import { identitySeams } from "./identity.js";
+
 Object.assign(identitySeams, {
   identityFetch,
   identityBase: () => "http://127.0.0.1:8788",
@@ -14,13 +17,6 @@ Object.assign(identitySeams, {
 // `identityFetch` with this client's transport wording as the fallback.
 
 type LastCall = { url: string; init: RequestInit };
-
-function jsonResponse(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 function lastCall(): LastCall {
   const call = identityFetch.mock.calls.at(-1);
