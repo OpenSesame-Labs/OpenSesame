@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   expectLifecycle,
+  expectObserverJob,
   runtimeOf,
   testRuntimeImport,
+  testStaleJob,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
 
@@ -49,40 +51,14 @@ describe("networking.tailnet runtime", () => {
     const observer = await import(
       "@opensesame/app-core/lib/tailnet-sync/observer.js"
     );
-    const interval = vi.spyOn(globalThis, "setInterval");
-    const clear = vi.spyOn(globalThis, "clearInterval");
-    const fetcher = vi.spyOn(globalThis, "fetch");
-    const t = createTestContext();
-    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
-
-    const [job] = t.entries("background-job");
-    expect(job?.id).toBe("tailnet-vault-sync");
-    expect(interval).not.toHaveBeenCalled();
-
-    const jobs = new AbortController();
-    job?.start(jobs.signal);
-    expect(interval).toHaveBeenCalledTimes(1);
-    // No vault is paired, so the job has nobody to talk to.
-    expect(fetcher).not.toHaveBeenCalled();
-
-    jobs.abort("plan change");
-    expect(clear).toHaveBeenCalledTimes(1);
-    expect(observer.tailnetSyncState().phase).toBe("off");
-
-    await handle.dispose();
-    await handle.dispose();
-    expect(interval).toHaveBeenCalledTimes(1);
+    await expectObserverJob(
+      runtimeOf(getRuntime()),
+      "tailnet-vault-sync",
+      () => {
+        expect(observer.tailnetSyncState().phase).toBe("off");
+      },
+    );
   });
 
-  it("starts nothing when the job signal is already aborted", async () => {
-    const interval = vi.spyOn(globalThis, "setInterval");
-    const t = createTestContext();
-    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
-    const [job] = t.entries("background-job");
-    const stale = new AbortController();
-    stale.abort("superseded");
-    job?.start(stale.signal);
-    expect(interval).not.toHaveBeenCalled();
-    await handle.dispose();
-  });
+  testStaleJob(getRuntime);
 });

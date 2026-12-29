@@ -1,30 +1,24 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("vault.interop-formats runtime", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("vault.interop-formats");
-  });
+  const getRuntime = testRuntimeImport(
+    "vault.interop-formats",
+    () => import("./runtime.js"),
+  );
 
   it("registers its Import and type Export keys and disposes them (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "vault.interop-formats",
       kinds: ["vault-command"],
       count: 2,
@@ -33,20 +27,23 @@ describe("vault.interop-formats runtime", () => {
 
   it("puts Import beside the vault's name and a type's Import and Export in its list, and revokes them on dispose", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const records = t.registered.filter(
       (entry) => entry.kind === "vault-command",
     );
     expect(records.map((record) => record.entry)).toEqual([
-      runtime.IMPORT_COMMAND,
-      runtime.TYPE_EXPORT_COMMAND,
+      getRuntime().IMPORT_COMMAND,
+      getRuntime().TYPE_EXPORT_COMMAND,
     ]);
-    expect(runtime.IMPORT_COMMAND).toMatchObject({ id: "import", order: 10 });
-    expect(runtime.IMPORT_COMMAND.Command).toBeDefined();
-    expect(runtime.IMPORT_COMMAND.TypeCommand).toBeDefined();
+    expect(getRuntime().IMPORT_COMMAND).toMatchObject({
+      id: "import",
+      order: 10,
+    });
+    expect(getRuntime().IMPORT_COMMAND.Command).toBeDefined();
+    expect(getRuntime().IMPORT_COMMAND.TypeCommand).toBeDefined();
     // The whole vault's Export is the encrypted backup, never this one.
-    expect(runtime.TYPE_EXPORT_COMMAND.Command).toBeUndefined();
-    expect(runtime.TYPE_EXPORT_COMMAND.TypeCommand).toBeDefined();
+    expect(getRuntime().TYPE_EXPORT_COMMAND.Command).toBeUndefined();
+    expect(getRuntime().TYPE_EXPORT_COMMAND.TypeCommand).toBeDefined();
     // The keys read nothing until a file is picked: activating fetched none.
     expect(t.egressCalls).toEqual([]);
     await handle.dispose();
@@ -56,7 +53,7 @@ describe("vault.interop-formats runtime", () => {
 
   it("draws no Settings panel: the Formats and Sealed store rows are gone", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.registered.filter((entry) => entry.kind === "settings-panel"),
     ).toEqual([]);

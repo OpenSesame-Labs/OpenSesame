@@ -11,6 +11,7 @@ import { bindNativeProviderTransport } from "./native-connector-transport.js";
 import type { NativeOAuthDeviceConsentRequest } from "./native-oauth-browser-port.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { beginNativeTwitchDeviceAuthorization } from "./native-twitch-device.js";
+import { refreshNativeTwitchAuthorization } from "./native-twitch-device-refresh.js";
 
 export const deviceCode = "private-device-code-01234567890123456789";
 export const access = "test-issued-twitch-access-token";
@@ -182,4 +183,18 @@ export async function interruptReply(
   });
   await expect(flow.authorize()).rejects.toThrow(reason);
   return flow;
+}
+
+export async function signedIn() {
+  const flow = await device();
+  await flow.authorize();
+  const record = loadNativeConnectorRecord(flow.id);
+  if (!record) throw new Error("Missing Twitch connection");
+  return {
+    ...flow,
+    rotate: () => refreshNativeTwitchAuthorization(record, flow.transport),
+    retained: () =>
+      flow.state()?.recovery.map((entry) => entry.grant?.accessToken),
+    revoked: () => flow.revokes().map((call) => form(call).get("token")),
+  };
 }

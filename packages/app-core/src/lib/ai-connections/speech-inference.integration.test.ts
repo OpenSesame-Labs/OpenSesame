@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { inferDeepgramAi } from "./deepgram-inference.js";
+import {
+  DEEPGRAM_TEXT,
+  DEEPGRAM_TOKEN,
+  deepgramTlsFixture,
+} from "./deepgram-tls.test-support.js";
 import { MAX_AI_AUDIO_INPUT_BYTES as limit } from "./media.js";
 import { aiConnectionFamilies, aiConnectionPreset } from "./presets.js";
 import { inferSpeechAi } from "./speech-inference.js";
@@ -17,7 +23,14 @@ const scribe: AiSpeechTarget = {
   apiKey: SCRIBE_TOKEN,
   authentication: "api-key",
 };
-
+const deepgram: AiSpeechTarget = {
+  providerId: "deepgram",
+  baseUrl: "https://api.deepgram.com/v1",
+  model: "nova-3",
+  apiKey: DEEPGRAM_TOKEN,
+  authentication: "api-key",
+};
+const custom = "https://speech.example/custom/runtime";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -28,16 +41,19 @@ async function fixture(
   baseUrl = provider.baseUrl,
   model = provider.model,
 ) {
-  const infer = inferSpeechAi;
+  const raw = provider === deepgram;
+  const infer = raw ? inferDeepgramAi : inferSpeechAi;
   const providerId =
     baseUrl === provider.baseUrl ? provider.providerId : "byo-ai";
   const target = { ...provider, providerId, baseUrl, model };
-  const local = await speechTlsFixture(baseUrl);
+  const local = await (raw
+    ? deepgramTlsFixture(baseUrl, model)
+    : speechTlsFixture(baseUrl));
   onTestFinished(() => local.close());
   const audio = ownedSpeechAudio();
   const run = (draft = target, owner = () => {}, port = local.port) =>
     infer(draft, audio, port, owner);
-  const answer = SCRIBE_TEXT;
+  const answer = raw ? DEEPGRAM_TEXT : SCRIBE_TEXT;
   const closed = () =>
     vi.waitFor(() => expect(local.records[0]?.closed).toBe(true), {
       timeout: 5000,
@@ -61,7 +77,7 @@ async function success(
   port.capture = capture;
   const bytes = Buffer.from(audio.bytes);
   const result = run();
-
+  if (provider === deepgram) audio.bytes.fill(0);
   const transcript = await result;
   expect(transcript).toEqual({ providerId: target.providerId, model, answer });
   expect(JSON.stringify(transcript)).not.toContain(provider.apiKey);
@@ -72,7 +88,16 @@ async function success(
   expect(row).toMatchObject({ method: "POST", authenticated: true });
   expect(row?.body.toString()).not.toContain(provider.apiKey);
   const prefix = new URL(baseUrl).pathname;
-
+  if (provider === deepgram) {
+    expect(row).toMatchObject({
+      authorization: `Token ${provider.apiKey}`,
+      mime: "audio/wav",
+      accept: "application/json",
+      path: `${prefix}/listen?model=${encodeURIComponent(model)}&smart_format=true&language=en&multichannel=false`,
+    });
+    expect(row?.body).toEqual(bytes);
+    return;
+  }
   expect(row).toMatchObject({
     model,
     key: provider.apiKey,
@@ -89,7 +114,9 @@ async function largest(provider: AiSpeechTarget) {
   await expect(run()).resolves.toMatchObject({ answer });
   const row = records[0];
   expect(row?.body.byteLength).toBeLessThanOrEqual(1024 * 1024);
-  expect(row?.audio?.byteLength).toBe(limit);
+  expect(
+    row && "audio" in row ? row.audio?.byteLength : row?.body.byteLength,
+  ).toBe(limit);
 }
 
 const failures = [
@@ -136,6 +163,78 @@ async function invalidTarget(
   expect(records).toEqual([]);
 }
 
+async function withdraw(provider: AiSpeechTarget, reason = "transport") {
+  const local = await fixture(provider);
+  local.state.mode = "held";
+  const caller = new AbortController();
+  const owner = new AbortController();
+  const port = { ...local.port };
+  if (provider === deepgram)
+    port.signal = AbortSignal.any([port.signal, caller.signal, owner.signal]);
+  const run = () =>
+    local.run(local.target, () => owner.signal.throwIfAborted(), port);
+  const rejection = expect(run()).rejects.toThrow();
+  await local.held;
+  expect(local.records[0]).toMatchObject({
+    authenticated: true,
+    ended: false,
+    closed: false,
+  });
+  if (reason === "caller") caller.abort();
+  else if (reason === "owner") owner.abort();
+  else local.abort.abort();
+  await rejection;
+  await local.closed();
+  expect(local.records[0]?.ended).toBe(false);
+  await expect(run()).rejects.toThrow();
+  expect(local.records).toHaveLength(1);
+}
+
+const replacements = ["signal", "fetch", "assertCurrent", "owner"];
+async function replace(provider: AiSpeechTarget, change: string) {
+  const { abort, port, run, target, records, held, state, release, closed } =
+    await fixture(provider);
+  const owner = new AbortController();
+  function mutate() {
+    if (change === "abort") abort.abort();
+    if (change === "signal") port.signal = new AbortController().signal;
+    if (change === "fetch") port.fetch = vi.fn();
+    if (change === "assertCurrent") port.assertCurrent = () => {};
+    if (change === "owner") owner.abort();
+  }
+  const check = () => owner.signal.throwIfAborted();
+  if (provider === deepgram) {
+    state.mode = "held";
+    const rejection = expect(run(target, check)).rejects.toThrow();
+    await held;
+    mutate();
+    release();
+    await rejection;
+    await closed();
+    expect(records).toHaveLength(1);
+    return;
+  }
+  const serialize = Request.prototype.arrayBuffer;
+  vi.spyOn(Request.prototype, "arrayBuffer").mockImplementationOnce(
+    async function (this: Request) {
+      const body = await serialize.call(this);
+      mutate();
+      return body;
+    },
+  );
+  await expect(run(target, check)).rejects.toThrow();
+  expect(records).toHaveLength(0);
+}
+
+async function reentrant(provider: AiSpeechTarget) {
+  const { port, target, run, records } = await fixture(provider);
+  await expect(
+    run(target, () => {
+      port.signal = new AbortController().signal;
+    }),
+  ).rejects.toMatchObject({ code: "stale" });
+  expect(records).toEqual([]);
+}
 describe("finite Scribe transcription over independently owned verified TLS", () => {
   it.each([scribe.baseUrl, "https://speech.example/custom/v1"])(
     "consumes actual multipart local audio at %s without ambient fetch",
@@ -172,4 +271,30 @@ describe("finite Scribe transcription over independently owned verified TLS", ()
       "elevenlabs_scribe",
     );
   });
+  it("physically closes a held TLS stream on original owner withdrawal without a late answer", () =>
+    withdraw(scribe));
+  it.each(["abort", ...replacements])(
+    "retains the original transport across multipart serialization: %s",
+    (change) => replace(scribe, change),
+  );
+  it("rejects withdrawal inside an owner callback before HTTP", () =>
+    reentrant(scribe));
+});
+describe("finite Deepgram raw audio over independently owned verified TLS", () => {
+  it.each([deepgram.baseUrl, custom])(
+    "consumes the exact owned raw bytes and fixed query under %s",
+    (base) => success(deepgram, base),
+  );
+  it("accepts the existing maximum local audio bound without request expansion", () =>
+    largest(deepgram));
+  it.each([
+    ...failures,
+    ..."payment limited whitespace category-error accepted".split(" "),
+    ..."missing-results missing-transcript extra-channel empty-alternatives".split(
+      " ",
+    ),
+  ])(
+    "rejects %s without accepting a key check or exposing upstream output",
+    (mode) => rejectOutput(deepgram, mode),
+  );
 });
