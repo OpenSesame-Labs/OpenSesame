@@ -15,6 +15,7 @@ import {
   onBrowserResetting,
 } from "@opensesame/app-core/lib/storage-halt.js";
 import { BACKUP_FILE_DATABASE } from "@opensesame/app-core/lib/storage-ownership.js";
+import { MAX_OFFLINE_BACKUP_BYTES } from "@opensesame/app-core/lib/vault/offline-backup.js";
 import {
   type BackupSource,
   exportRefusal,
@@ -29,8 +30,8 @@ import {
   maybeIndexedDatabases,
   openOwnedDatabase,
 } from "@opensesame/app-core/ports.js";
-import { isFunction } from "@opensesame/os-domain";
 import { z } from "zod";
+import { canSyncFile, onBackupReturn, waitForPicker } from "./backup-access.js";
 import { downloadBlob } from "./file-system.js";
 import { protectVaultFiles } from "./install.js";
 
@@ -163,10 +164,6 @@ export const fileBindings = {
   },
 };
 
-export function canSyncFile() {
-  return isFunction(globalThis.showSaveFilePicker) && !!navigator.locks;
-}
-
 export function fileScope(vault: BackupSource) {
   return exportRefusal(vault) === null
     ? JSON.stringify([vault.tomb, vault.header?.createdAt])
@@ -224,6 +221,36 @@ function capture(scope: string) {
   });
 }
 
+// Stop discards access. Only retain a receipt in this tab so an explicit
+// re-selection can catch up edits made since stopping.
+const stopped = new Map<string, Pick<Binding, "revision" | "digest">>();
+onBrowserResetting(() => stopped.clear());
+
+async function matchesSelection(
+  handle: FileSystemFileHandle,
+  key: string,
+  revision: number,
+  text: string,
+) {
+  const file = await handle.getFile();
+  if (file.size === 0) return true;
+  if (file.size > MAX_OFFLINE_BACKUP_BYTES || !file.text) return false;
+  const existing = await file.text();
+  if (!existing) return true;
+  const receipt = stopped.get(key);
+  if (
+    receipt &&
+    receipt.revision <= revision &&
+    (await fingerprint(existing)) === receipt.digest
+  )
+    return true;
+  // Shared origins forget the handle on reload. Compare every byte except
+  // the envelope timestamp, which changes on each export.
+  const stamp =
+    /^ {2}"exportedAt": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z",$/m;
+  return existing.replace(stamp, "") === text.replace(stamp, "");
+}
+
 /** Re-read the binding inside the cross-tab lock, including after Stop. */
 async function update(
   scope: string,
@@ -232,13 +259,17 @@ async function update(
 ): Promise<State> {
   current(scope);
   if (operation === "stop") {
+    const binding = await fileBindings.read(key).catch(() => undefined);
     await fileBindings.remove(key);
+    if (binding && !browserResetting())
+      stopped.set(key, { revision: binding.revision, digest: binding.digest });
     return "off";
   }
   const saved = operation === "refresh" || operation === "resume";
   const previous = saved ? await fileBindings.read(key) : undefined;
   const handle = saved ? previous?.handle : operation;
   if (!handle) return "off";
+  if (!canSyncFile()) return "paused";
   if (previous) {
     current(scope);
     const problem = await checkFile(previous, operation === "resume");
@@ -249,12 +280,16 @@ async function update(
   if (previous?.mark === mark) return "synced";
   const { text } = file;
   const digest = await fingerprint(text);
+  if (!previous && !(await matchesSelection(handle, key, revision, text)))
+    return "changed";
   current(scope);
+  if (!canSyncFile()) return "paused";
   await write(handle, text);
   // A lock during close cannot undo a committed write. Reconcile an existing
   // binding before checking the active vault, but never enroll after lock.
   if (!previous) current(scope);
   await fileBindings.save(key, { handle, mark, revision, digest });
+  stopped.delete(key);
   current(scope);
   return "synced";
 }
@@ -306,7 +341,10 @@ export const backupFile = {
       const key = await fingerprint(scope);
       return await navigator.locks.request("vault-backup-file", async () => {
         const result = await update(scope, key, operation);
-        if (scope === active) publish(result);
+        if (scope === active) {
+          if (result === "synced" || operation === "stop") waitForPicker(false);
+          publish(result);
+        }
         return result;
       });
     } catch {
@@ -355,7 +393,7 @@ export const backupFile = {
 /** Local writes work offline, independently of remote backup egress. */
 export function observeBackupFile(scope: string) {
   active = scope;
-  publish(canSyncFile() ? "checking" : "off");
+  publish("checking");
   let last = "";
   function refresh() {
     const vault = vaultStore.getSnapshot();
@@ -364,7 +402,13 @@ export function observeBackupFile(scope: string) {
     if (last === next) return;
     last = next;
     refreshLocal(scope);
-    if (canSyncFile()) void backupFile.run(scope, "refresh");
+    if (!canSyncFile()) {
+      waitForPicker(true);
+      publish(state === "checking" || state === "off" ? "off" : "paused");
+      return;
+    }
+    if (state === "off") publish("checking");
+    void backupFile.run(scope, "refresh");
   }
   refresh();
   const stop = vaultStore.subscribe(refresh);
@@ -373,9 +417,9 @@ export function observeBackupFile(scope: string) {
     last = "";
     refresh();
   };
-  window.addEventListener("focus", recheck);
+  const stopChecking = onBackupReturn(recheck);
   return () => {
-    window.removeEventListener("focus", recheck);
+    stopChecking();
     stop();
     active = null;
   };
