@@ -23,34 +23,20 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { connectionRecord } from "../connections/section-fixtures.test-support.js";
 import { ConnectorsPanel } from "./ConnectorsPanel.js";
 
 /** A connector configured on the Connections page (here, on Vercel Connect). */
-const slack: Connection = {
+const slack: Connection = connectionRecord({
   connectionId: "scn_slack",
   connectionRef: "connect://scn_slack",
   logicalName: "slack",
   displayName: "Slack",
   providerId: "slack",
-  integrationId: null,
-  status: "active",
-  statusDetail: null,
   organizationId: "org_1",
-  projectId: null,
-  ownerKind: "user",
-  shareability: "private",
-  requestedScopes: [],
-  grantedScopes: [],
-  accountLabel: null,
-  expiresAt: null,
-  refreshable: false,
-  lastRefreshedAt: null,
   maxInvokeLevel: 1,
-  egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-  bindings: [],
   createdAt: "2026-09-26T00:00:00Z",
-  updatedAt: "2026-09-26T00:00:00Z",
-};
+});
 
 const originalList = connectionSeams.listConnections;
 

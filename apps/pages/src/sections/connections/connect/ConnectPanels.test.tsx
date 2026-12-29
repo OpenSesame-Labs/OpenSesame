@@ -30,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { identityHookSeams } from "../../../bindings/identity.js";
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
 import { isIdentityConnectionProvider } from "../identity/IdentityConnectionPanels.js";
+import { connectionRecord } from "../section-fixtures.test-support.js";
 import { ConnectPanels } from "./ConnectPanels.js";
 import {
   activateNativePanelRuntime,
@@ -57,31 +58,17 @@ function provider(id: string): Provider {
 }
 
 function connectConnection(id: string): Connection {
-  return {
+  return connectionRecord({
     connectionId: "scl_1",
     connectionRef: "connect://resend/wedding",
     logicalName: "resend/wedding",
     displayName: "wedding-resend",
     providerId: id,
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
-    organizationId: "",
-    projectId: null,
     ownerKind: "organization",
     shareability: "delegable",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
     refreshable: true,
-    lastRefreshedAt: null,
     maxInvokeLevel: 2,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
-    createdAt: "",
-    updatedAt: "",
-  };
+  });
 }
 
 function draw(id: string, connection: Connection | null = null) {

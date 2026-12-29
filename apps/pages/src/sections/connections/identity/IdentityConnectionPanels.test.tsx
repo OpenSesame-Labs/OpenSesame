@@ -8,6 +8,7 @@ import type { IdentityConnectionDraft } from "@opensesame/app-core/lib/identity-
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectionRecord } from "../section-fixtures.test-support.js";
 import {
   IdentityConnectionPanels,
   identityConnectionDependencies as dependencies,
@@ -32,31 +33,14 @@ function provider(id = "better-auth"): Provider {
 }
 
 function connection(id = "better-auth"): Connection {
-  return {
+  return connectionRecord({
     connectionId: `idc_${id}`,
     connectionRef: `identity://${id}/test`,
     logicalName: `${id}/test`,
     displayName: id,
     providerId: id,
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
-    organizationId: "",
-    projectId: null,
     ownerKind: "person",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
-    createdAt: "",
-    updatedAt: "",
-  };
+  });
 }
 
 let stored: IdentityConnectionDraft | null;

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeldIdentityPanels, HeldSecretBackendPanels } from "./HeldPanels.js";
 import { identityConnectionDependencies as identity } from "./identity/identity-connection-dependencies.js";
 import { secretBackendDependencies as backends } from "./secret-backends/secret-backend-dependencies.js";
+import { connectionRecord } from "./section-fixtures.test-support.js";
 
 const IDENTITY = {
   name: "identity",
@@ -40,31 +41,14 @@ function bundled(id: string): Provider {
   return provider;
 }
 function connection(providerId: string, connectionId: string): Connection {
-  return {
+  return connectionRecord({
     connectionId,
     connectionRef: `local://${connectionId}`,
-    logicalName: connectionId,
     displayName: "Work",
     providerId,
-    integrationId: null,
-    status: "active",
-    statusDetail: null,
-    organizationId: "",
-    projectId: null,
     ownerKind: "person",
-    shareability: "private",
-    requestedScopes: [],
-    grantedScopes: [],
-    accountLabel: null,
-    expiresAt: null,
-    refreshable: false,
-    lastRefreshedAt: null,
-    maxInvokeLevel: 0,
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    bindings: [],
     createdAt: "2026-12-22T00:00:00.000Z",
-    updatedAt: "2026-12-22T00:00:00.000Z",
-  };
+  });
 }
 beforeEach(() => {
   vi.spyOn(vaultStore, "onLock").mockImplementation(() => () => {});

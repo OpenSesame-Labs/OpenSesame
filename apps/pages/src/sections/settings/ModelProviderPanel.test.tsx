@@ -23,6 +23,7 @@ import { MemoryRouter } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
+import { connectionRecord } from "../connections/section-fixtures.test-support.js";
 import {
   EmbeddedModelProviderPanel,
   ModelProviderPanel,
@@ -194,31 +195,14 @@ describe("ModelProviderPanel", () => {
   it("offers hosted harness slugs only after that provider is connected", async () => {
     barrenBrowser();
     modelSlugSeams.listConnections = async () => [
-      {
+      connectionRecord({
         connectionId: "c_openai",
         connectionRef: "ref",
         logicalName: "openai",
         displayName: "OpenAI",
         providerId: "openai",
-        integrationId: null,
-        status: "active",
-        statusDetail: null,
         organizationId: "org",
-        projectId: null,
-        ownerKind: "user",
-        shareability: "private",
-        requestedScopes: [],
-        grantedScopes: [],
-        accountLabel: null,
-        expiresAt: null,
-        refreshable: false,
-        lastRefreshedAt: null,
-        maxInvokeLevel: 0,
-        egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-        bindings: [],
-        createdAt: "",
-        updatedAt: "",
-      },
+      }),
     ];
     render(<ModelProviderPanel />);
 
