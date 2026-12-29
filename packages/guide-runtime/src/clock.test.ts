@@ -1,101 +1,79 @@
-import { describe, expect, it, vi } from "vitest";
-
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createTestClock, systemGuideClock } from "./clock.js";
+import type { GuideClock } from "./ports.js";
+
+function deadline(
+  clock: GuideClock,
+  ms: number,
+  controller = new AbortController(),
+) {
+  const elapsed = vi.fn();
+  void clock.after(ms, controller.signal).then(elapsed);
+  return { controller, elapsed };
+}
+
+function system() {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  return systemGuideClock();
+}
 
 describe("systemGuideClock", () => {
   it("resolves on the deadline and clears the timer when the wait is abandoned", async () => {
-    vi.useFakeTimers();
-    try {
-      const clock = systemGuideClock();
-      const kept = new AbortController();
-      let elapsed = false;
-      void clock.after(250, kept.signal).then(() => {
-        elapsed = true;
-      });
+    const clock = system();
+    const kept = deadline(clock, 250);
+    await vi.advanceTimersByTimeAsync(249);
+    expect(kept.elapsed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kept.elapsed).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
 
-      await vi.advanceTimersByTimeAsync(249);
-      expect(elapsed).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(elapsed).toBe(true);
-      expect(vi.getTimerCount()).toBe(0);
-
-      const abandoned = new AbortController();
-      let abandonedElapsed = false;
-      void clock.after(250, abandoned.signal).then(() => {
-        abandonedElapsed = true;
-      });
-      expect(vi.getTimerCount()).toBe(1);
-
-      abandoned.abort();
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(abandonedElapsed).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    const abandoned = deadline(clock, 250);
+    expect(vi.getTimerCount()).toBe(1);
+    abandoned.controller.abort();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(abandoned.elapsed).not.toHaveBeenCalled();
   });
 
   it("never settles for a signal that was already aborted", async () => {
-    const clock = systemGuideClock();
     const controller = new AbortController();
     controller.abort();
-
-    const winner = await Promise.race([
-      clock.after(0, controller.signal).then(() => "deadline"),
-      Promise.resolve("still pending"),
-    ]);
-
-    expect(winner).toBe("still pending");
+    const { elapsed } = deadline(system(), 0, controller);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(elapsed).not.toHaveBeenCalled();
   });
 });
 
 describe("createTestClock", () => {
   it("settles a deadline only once the clock has passed it", async () => {
     const clock = createTestClock();
-    const controller = new AbortController();
-    let elapsed = false;
-    void clock.after(30_000, controller.signal).then(() => {
-      elapsed = true;
-    });
-
+    const { elapsed } = deadline(clock, 30_000);
     expect(clock.pending()).toBe(1);
     await clock.advance(29_999);
-    expect(elapsed).toBe(false);
+    expect(elapsed).not.toHaveBeenCalled();
     expect(clock.now()).toBe(29_999);
-
     await clock.advance(1);
-    expect(elapsed).toBe(true);
+    expect(elapsed).toHaveBeenCalledOnce();
     expect(clock.pending()).toBe(0);
   });
 
-  it("disarms a deadline on abort and never settles it", async () => {
-    const clock = createTestClock();
-    const controller = new AbortController();
-    let elapsed = false;
-    void clock.after(30_000, controller.signal).then(() => {
-      elapsed = true;
+  for (const [name, alreadyAborted, delay] of [
+    ["disarms a deadline on abort and never settles it", false, 30_000],
+    ["never settles for a signal that was already aborted", true, 250],
+  ] as const) {
+    it(name, async () => {
+      const clock = createTestClock();
+      const controller = new AbortController();
+      if (alreadyAborted) controller.abort();
+      const { elapsed } = deadline(clock, delay, controller);
+      if (!alreadyAborted) controller.abort();
+      expect(clock.pending()).toBe(0);
+      await clock.advance(60_000);
+      expect(elapsed).not.toHaveBeenCalled();
     });
-
-    controller.abort();
-    expect(clock.pending()).toBe(0);
-
-    await clock.advance(60_000);
-    expect(elapsed).toBe(false);
-  });
-
-  it("never settles for a signal that was already aborted", async () => {
-    const clock = createTestClock();
-    const controller = new AbortController();
-    controller.abort();
-
-    const deadline = clock.after(250, controller.signal).then(() => "deadline");
-    expect(clock.pending()).toBe(0);
-
-    await clock.advance(60_000);
-    const winner = await Promise.race([
-      deadline,
-      Promise.resolve("still pending"),
-    ]);
-    expect(winner).toBe("still pending");
-  });
+  }
 });
