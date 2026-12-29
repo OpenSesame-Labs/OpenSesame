@@ -130,14 +130,16 @@ describe("vault tree guide", () => {
 
 describe("the keyboard once the saved folders load", () => {
   async function loadBeside(held: HTMLElement | null) {
-    const saved = Promise.withResolvers<string[]>();
-    const load = vi
-      .spyOn(vaultTreeSeams, "loadCollapsed")
-      .mockReturnValue(saved.promise);
+    let finish: (folders: string[]) => void = () => undefined;
+    const load = vi.spyOn(vaultTreeSeams, "loadCollapsed").mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     if (held) document.body.append(held);
     draw([makeNote({ id: "d", name: "Rooted" })], []);
     held?.focus();
-    await act(async () => saved.resolve([]));
+    await act(async () => finish([]));
     const holder = document.activeElement;
     load.mockRestore();
     held?.remove();
