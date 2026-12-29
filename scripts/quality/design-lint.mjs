@@ -18,6 +18,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkActions } from "./design-lint-actions.mjs";
 import { checkCopy } from "./design-lint-copy.mjs";
 import { checkCorners } from "./design-lint-corners.mjs";
 import { checkFailureCss, checkInPageErrors } from "./design-lint-failures.mjs";
@@ -46,24 +47,15 @@ const fileArgs =
 /** Where the shared control is defined — the one file allowed to define it. */
 const CONTROL_HOME = "apps/pages/src/styles.css";
 
-/**
- * The one file per app that may define `.go`. An app is its own bundle and
- * cannot load another's stylesheet, so each has exactly one home — and a
- * second copy inside an app is still how two screens drift apart.
- */
+/** Each bundle owns one shared .go definition. */
 const GO_HOMES = [CONTROL_HOME];
 
 /** UI trees this lint owns. */
-const ROOTS = ["apps/pages/src"];
+const ROOTS = ["apps/pages/src", "apps/pages/auth"];
 
 const DOC = "docs/design/controls.md";
 
-/**
- * A spec is not UI: its fixtures deliberately break the rules the
- * lint enforces, so a sweep that read them would fail on its own
- * tests. The contract test pins the lint by writing broken copies
- * to a throwaway tree; the real tree's specs stay out of it.
- */
+/** The negative cases in specs deliberately break these rules. */
 function isSpec(path) {
   return /\.test\.(tsx|ts|css)$/.test(path);
 }
@@ -79,7 +71,7 @@ function walk(dir, out) {
     if (entry === "node_modules" || entry.startsWith(".")) continue;
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) walk(full, out);
-    else if (/\.(tsx|ts|css)$/.test(full) && !isSpec(full)) out.push(full);
+    else if (/\.(tsx|ts|css|html)$/.test(full) && !isSpec(full)) out.push(full);
   }
   return out;
 }
@@ -93,7 +85,7 @@ function targets(argv) {
   return argv
     .map((file) => resolve(root, file))
     .filter((file) => {
-      if (!/\.(tsx|ts|css)$/.test(file) || isSpec(file)) return false;
+      if (!/\.(tsx|ts|css|html)$/.test(file) || isSpec(file)) return false;
       const rel = relative(root, file);
       return ROOTS.some((dir) => rel.startsWith(dir));
     });
@@ -183,6 +175,7 @@ function checkTsx(file, source) {
   checkCommitKeys(file, source, report, lineOf);
   checkSheets(file, source, report, lineOf);
   checkWordVerbs(file, source);
+  checkActions(file, source, report, lineOf);
   checkCorners(root, file, source, report, lineOf);
 }
 
@@ -375,6 +368,8 @@ for (const file of files) {
   const source = readFileSync(file, "utf8");
   if (file.endsWith(".css")) {
     checkCss(file, source);
+  } else if (file.endsWith(".html")) {
+    checkWordVerbs(file, source);
   } else if (file.endsWith(".tsx")) {
     checkTsx(file, source);
     checkProse(file, source, report);

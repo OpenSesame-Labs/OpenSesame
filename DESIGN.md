@@ -645,9 +645,10 @@ an ask has not failed — and no caption under the title or in a foot
 (`docs/design/controls.md` rules 10–13). A button
 whose words are its choice says so by its role (tab, radio, switch, menu
 entry, pressed toggle) or its class (`road`, `unlock__switch`, `choice`).
-`npm run lint:design` rejects a word-verb `<button>` that is not an icon key —
-reading string literals in its face as well as its text — and the debt
-ledger in `tools/quality/design-button-baseline.json` is empty.
+`npm run lint:design` checks buttons and links styled as buttons for visible
+action verbs, including string literals. Choose the symbol for what happens
+when pressed. Omit edit-only groups from detail cards, including headings
+and shortcuts to the editor. See [detail card actions](docs/design/controls.md#detail-card-actions).
 
 ### Status is a symbol
 A status — connected, needs you, broken, revoked, saved, locked, authorized,
