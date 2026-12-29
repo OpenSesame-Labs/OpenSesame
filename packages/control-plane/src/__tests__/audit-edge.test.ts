@@ -1,17 +1,10 @@
 import { type AuditEvent, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-type Ctx = ReturnType<typeof createControlPlane>["ctx"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import {
+  type App,
+  type Ctx,
+  createTestControlPlane,
+} from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -35,7 +28,7 @@ async function listEvents(app: App, token: string, query = "") {
 
 describe("audit events filtering", () => {
   it("filters by projectId and eventType", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     const created = await app.request("/v1/projects/temporary", {
@@ -75,7 +68,7 @@ describe("audit events filtering", () => {
   });
 
   it("serves only changelog events in changelog scope", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     // Personal-project provisioning writes a changelog event.
@@ -117,7 +110,7 @@ describe("audit events filtering", () => {
   });
 
   it("clamps the limit parameter into range", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     await app.request("/v1/projects/personal/ensure", {
       method: "POST",
@@ -148,7 +141,7 @@ describe("audit chain verification", () => {
   }
 
   it("confirms an intact trail", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/audit/events/verify", {
       headers: auth(owner.accessToken),
@@ -160,7 +153,7 @@ describe("audit chain verification", () => {
   });
 
   it("reports an altered event and names it when it is the caller's own", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
 
     const stored = await ctx.repos.auditEvents.list({ limit: 200 });
@@ -186,7 +179,7 @@ describe("audit chain verification", () => {
   });
 
   it("reports a deletion as broken and withholds another principal's event id", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const victim = await provisional(app);
     const caller = await provisional(app);
     // A third event after the caller's mint, owned by the victim: dropping the
@@ -227,7 +220,7 @@ describe("audit chain verification", () => {
   });
 
   it("withholds the event id when the tampered event is not the caller's", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const other = await provisional(app);
     const caller = await provisional(app);
 

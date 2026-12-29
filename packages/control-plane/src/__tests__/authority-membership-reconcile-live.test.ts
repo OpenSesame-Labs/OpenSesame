@@ -1,21 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
 import {
   cohortIdForProject,
   reconcileProjectAuthorityMembership,
 } from "../services/project-membership-reconcile.js";
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { createTestControlPlane } from "./control-plane-fixture.js";
 
 describe("GA-I-02 live membership reconcile", () => {
   it("applies upserts and emits authority.membership.reconciled", async () => {
-    const { ctx } = createControlPlane({ config: testConfig() });
+    const { ctx } = createTestControlPlane();
     const orgId = "org_live_reconcile";
     const ownerId = "prn_owner_live";
     const memberId = "prn_member_live";

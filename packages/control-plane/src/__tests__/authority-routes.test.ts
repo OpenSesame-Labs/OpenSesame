@@ -1,16 +1,6 @@
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -26,7 +16,7 @@ function auth(token: string) {
 
 describe("GA-I authority routes", () => {
   it("spawns a wasmtime workload identity and audits it", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/authority/workloads/spawn", {
       method: "POST",
@@ -59,7 +49,7 @@ describe("GA-I authority routes", () => {
   });
 
   it("refuses unsupported native runtime without inventing a grant", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/authority/workloads/spawn", {
       method: "POST",
@@ -84,7 +74,7 @@ describe("GA-I authority routes", () => {
   });
 
   it("refuses spawn when orchestratorPrincipalId is not the caller", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/authority/workloads/spawn", {
       method: "POST",
@@ -108,7 +98,7 @@ describe("GA-I authority routes", () => {
   });
 
   it("binds PoP enrollment when the caller is a realm admin", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
     const realmId = "org_pop_realm";
     const now = ctx.clock();
@@ -153,7 +143,7 @@ describe("GA-I authority routes", () => {
   });
 
   it("refuses PoP enrollment without realm admin membership", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await app.request("/v1/authority/enrollment/pop", {
       method: "POST",
