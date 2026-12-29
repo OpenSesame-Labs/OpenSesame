@@ -27,6 +27,18 @@ describe("item field checks", () => {
       itemFieldError({ ...createItem("certificate"), ttlHours: "-1" }),
     ).toMatch(/hours/);
   });
+  it("accepts imported card separators without rewriting the stored number", () => {
+    const card = createItem("card");
+    const number = "4111 1111-1111 1111";
+    const imported = { ...card, number };
+    expect(itemFieldError(imported)).toBeNull();
+    expect(imported.number).toBe(number);
+    for (const invalid of [number + "x", number + "1234"]) {
+      expect(itemFieldError({ ...card, number: invalid })).toMatch(
+        /card number/,
+      );
+    }
+  });
   it("requires the relying party declared by the passkey definition", () => {
     const key = createItem("passkey");
     expect(itemFieldError(key)).toMatch(/relying party/);

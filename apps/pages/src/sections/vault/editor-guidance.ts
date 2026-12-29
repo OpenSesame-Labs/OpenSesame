@@ -125,7 +125,7 @@ export function itemFieldError(item: VaultItem): string | null {
     case "credential":
       return methodError(item.method);
     case "card":
-      if (item.number && !/^\d{12,19}$/.test(item.number))
+      if (item.number && !/^\d{12,19}$/.test(item.number.replace(/[\s-]/g, "")))
         return "Enter a card number with 12 to 19 digits.";
       if (item.expMonth && !/^(0?[1-9]|1[0-2])$/.test(item.expMonth))
         return "Enter an expiry month from 1 to 12.";
