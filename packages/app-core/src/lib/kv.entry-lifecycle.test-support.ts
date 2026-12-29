@@ -10,7 +10,7 @@ export function deferred() {
   });
   return { promise, resolve };
 }
-function fixtureRoot() {
+export function fixtureRoot() {
   const files = new Map<string, string>();
   const events: string[] = [];
   const hooks = {

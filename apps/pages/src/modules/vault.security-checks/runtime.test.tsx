@@ -29,15 +29,11 @@ import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 /** SHA-1 of "password": 5BAA6 1E4C9B93F3F0682250B6CF8331B7EE68FD8. */
 const RANGE = "1E4C9B93F3F0682250B6CF8331B7EE68FD8:42\r\n0000:0";
@@ -83,51 +79,50 @@ afterEach(() => {
   clearSecurityWatch();
 });
 
-async function mountedPanel() {
-  const t = createTestContext({
-    egressResponse: () => new Response(null, { status: 500 }),
-  });
-  // Answer each declared purpose as its service would.
-  const egress = t.ctx.egress;
-  const ctx = {
-    ...t.ctx,
-    egress: {
-      ...egress,
-      async fetch(
-        input: URL | string,
-        init: RequestInit | undefined,
-        meta: { capability: string; purpose: string },
-      ) {
-        await egress.fetch(input, init, meta);
-        return String(input).startsWith(PWNED_RANGE_URL)
-          ? new Response(RANGE)
-          : Response.json(LIST);
-      },
-    },
-  };
-  const handle = await runtime.capabilityRuntime.activate(ctx);
-  const [entry] = t.entries("settings-panel");
-  if (!entry) throw new Error("no panel registered");
-  const Panel: ComponentType = entry.Panel;
-  const view = render(<Panel />);
-  return { t, handle, Panel, view };
-}
-
 describe("vault.security-checks runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "vault.security-checks",
+    () => import("./runtime.js"),
+  );
+
+  async function mountedPanel() {
+    const t = createTestContext({
+      egressResponse: () => new Response(null, { status: 500 }),
+    });
+    // Answer each declared purpose as its service would.
+    const egress = t.ctx.egress;
+    const ctx = {
+      ...t.ctx,
+      egress: {
+        ...egress,
+        async fetch(
+          input: URL | string,
+          init: RequestInit | undefined,
+          meta: { capability: string; purpose: string },
+        ) {
+          await egress.fetch(input, init, meta);
+          return String(input).startsWith(PWNED_RANGE_URL)
+            ? new Response(RANGE)
+            : Response.json(LIST);
+        },
+      },
+    };
+    const handle = await getRuntime().capabilityRuntime.activate(ctx);
+    const [entry] = t.entries("settings-panel");
+    if (!entry) throw new Error("no panel registered");
+    const Panel: ComponentType = entry.Panel;
+    const view = render(<Panel />);
+    return { t, handle, Panel, view };
+  }
 
   it("registers the check only in its Capabilities section", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "vault.security-checks",
       kinds: ["settings-panel"],
       count: 1,
     });
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(breachWatchSnapshot()).toMatchObject({
       phase: "idle",
       label: SECURITY_CHECKS_IDLE,

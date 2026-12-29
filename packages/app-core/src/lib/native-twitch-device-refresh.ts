@@ -1,4 +1,5 @@
 /** Twitch refresh codes are single-use; preserve both the old access token and the rotated pair. */
+import { canonicalize } from "@opensesame/os-domain";
 import { randomString } from "@opensesame/sdk-browser";
 import {
   browserOAuthClassification,
@@ -30,6 +31,13 @@ import {
 import { cleanupNativeTwitchDevice } from "./native-twitch-device-cleanup.js";
 import { requireNativeTwitchDevice } from "./native-twitch-device-state.js";
 
+function oldAccessObligation(intent: NativeRecovery): NativeRecovery {
+  return {
+    ...intent,
+    id: `old-access:${intent.id}`,
+    credentials: { phase: "old-access", device_parent: intent.id },
+  };
+}
 async function prepareTwitchRefresh(
   initial: NativeConnectorRecord,
   old: NativeGrant,
@@ -57,11 +65,7 @@ async function prepareTwitchRefresh(
     (record) => {
       transport.assertCurrent();
       record.privateState.verification = null;
-      record.privateState.recovery.push(intent, {
-        ...intent,
-        id: `old-access:${intent.id}`,
-        credentials: { phase: "old-access", device_parent: intent.id },
-      });
+      record.privateState.recovery.push(intent, oldAccessObligation(intent));
       return record;
     },
   );
@@ -139,6 +143,20 @@ async function sealTwitchRotation(
     },
   );
 }
+// Before a rotated pair is journaled, both entries still name the old
+// access token. Keep its parent obligation until revocation is confirmed.
+function settleOldTwitchAccess(
+  record: NativeConnectorRecord,
+  intent: NativeRecovery,
+) {
+  if (!intent.grant || intent.credentials?.phase !== "refresh") return;
+  const duplicate = oldAccessObligation(intent);
+  record.privateState.recovery = record.privateState.recovery.filter(
+    (child) =>
+      child.id !== duplicate.id ||
+      canonicalize(child) !== canonicalize(duplicate),
+  );
+}
 async function recordTwitchRefreshFailure(
   id: string,
   intentId: string,
@@ -153,7 +171,10 @@ async function recordTwitchRefreshFailure(
       const intent = record.privateState.recovery.find(
         (entry) => entry.id === intentId,
       );
-      if (intent) intent.credentials = { ...intent.credentials, deadline: "0" };
+      if (intent) {
+        settleOldTwitchAccess(record, intent);
+        intent.credentials = { ...intent.credentials, deadline: "0" };
+      }
       record.configuration.parameters.authorization_outcome = denied
         ? "refresh-denied"
         : "refresh-unobserved";
@@ -178,12 +199,14 @@ async function settleObservedTwitchRefreshFailure(
       const retained = current.privateState.recovery.find(
         (entry) => entry.id === intentId,
       );
-      if (retained)
+      if (retained) {
+        settleOldTwitchAccess(current, retained);
         retained.credentials = {
           ...retained.credentials,
           phase: "verify",
           deadline: "0",
         };
+      }
       return current;
     },
   );

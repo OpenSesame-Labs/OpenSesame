@@ -2,28 +2,23 @@
 import { localStore } from "@opensesame/app-core/ports.js";
 import { describe, expect, it } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("wallet.spending runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "wallet.spending",
+    () => import("./runtime.js"),
+  );
 
   it("registers the wallet section, route, jump, tutorial and tools (LOAD-09)", async () => {
     const { WALLET_TOOLS } = await import(
       "@opensesame/app-core/webmcp/wallet-tools.js"
     );
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "wallet.spending",
       kinds: [
         "command-path",
@@ -41,7 +36,7 @@ describe("wallet.spending runtime", () => {
 
   it("names the entries exactly and leaves /wallet/activity to activity.log", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.entries("section").map((s) => [s.id, s.to, s.jump, s.icon, s.order]),
     ).toEqual([["wallet", "/wallet", "w", "card", 50]]);
@@ -76,7 +71,7 @@ describe("wallet.spending runtime", () => {
     scope.setWalletStorageTomb("personal");
     const first = ledger.getSpendingLedger();
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     scope.setWalletStorageTomb("project-a");
     expect(ledger.getSpendingLedger()).not.toBe(first);
     await handle.dispose();
@@ -108,7 +103,7 @@ describe("wallet.spending runtime", () => {
 
     // Active: the same reads answer from the tomb that is open now.
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     assignments.assignInstrumentBudget("item-2", "budget-2");
     scope.setWalletStorageTomb("personal");
     expect(assignments.budgetIdForInstrument("item-2")).toBeNull();

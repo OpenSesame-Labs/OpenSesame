@@ -12,15 +12,11 @@ import {
   supportAgentLoaders,
 } from "../../tutorial/agent-seams.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("support.local-ai runtime", () => {
   afterEach(() => {
@@ -30,15 +26,13 @@ describe("support.local-ai runtime", () => {
     resetSupportAgentLoadersForTest();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("support.local-ai");
-  });
+  const getRuntime = testRuntimeImport(
+    "support.local-ai",
+    () => import("./runtime.js"),
+  );
 
   it("registers the AI setup tab, the settings tool and its assists (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "support.local-ai",
       kinds: [
         "command-assist",
@@ -54,7 +48,7 @@ describe("support.local-ai runtime", () => {
   it("owns the command bar's model and voice, draft suggestions and the model picker", async () => {
     installFakeSpeech(true);
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [assist] = t.entries("command-assist");
     expect(assist?.interpret).toBeTypeOf("function");
     expect(assist?.Voice).toBeTypeOf("function");
@@ -69,7 +63,7 @@ describe("support.local-ai runtime", () => {
 
   it("keeps commands available without offering a dead microphone shortcut", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [assist] = t.entries("command-assist");
     expect(assist?.interpret).toBeTypeOf("function");
     expect(assist?.Voice).toBeUndefined();
@@ -78,7 +72,7 @@ describe("support.local-ai runtime", () => {
 
   it("names the setup tab and the tool exactly", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(
       t.entries("setup-panel").map((p) => [p.id, p.tab, p.rail, p.order]),
     ).toEqual([["ai", "ai", "AI", 20]]);
@@ -115,7 +109,7 @@ describe("support.local-ai runtime", () => {
         JSON.stringify({ ...inference, inference, voice }),
       );
     });
-    const activating = runtime.capabilityRuntime.activate({
+    const activating = getRuntime().capabilityRuntime.activate({
       ...t.ctx,
       hydrate,
     });
@@ -135,7 +129,7 @@ describe("support.local-ai runtime", () => {
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const activating = runtime.capabilityRuntime.activate({
+    const activating = getRuntime().capabilityRuntime.activate({
       ...t.ctx,
       hydrate: () => pending,
     });
@@ -149,7 +143,7 @@ describe("support.local-ai runtime", () => {
   it("installs the on-device loader only while active, and loads nothing", async () => {
     const absent = supportAgentLoaders.promptApi;
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(supportAgentLoaders.promptApi).not.toBe(absent);
     // Installing a loader is assigning a function: the adapter is fetched
     // when the panel asks, never on activation.

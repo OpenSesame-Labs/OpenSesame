@@ -2,28 +2,15 @@
 import { CarrierBlocked } from "@opensesame/app-core/lib/live/rendezvous.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
 import { CARRIER_PURPOSE } from "./carriers/allowed.js";
 import { carriersUnavailable } from "./carriers/index.js";
 import { liveUiSeams } from "./live-hooks.js";
 import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
-const owned: Awaited<
-  ReturnType<(typeof Runtime)["capabilityRuntime"]["activate"]>
->[] = [];
-async function activate(
-  ctx: Parameters<(typeof Runtime)["capabilityRuntime"]["activate"]>[0],
-) {
-  const handle = await runtime.capabilityRuntime.activate(ctx);
-  owned.push(handle);
-  return handle;
-}
 
 describe("sharing.live runtime", () => {
   afterEach(async () => {
@@ -35,15 +22,24 @@ describe("sharing.live runtime", () => {
     }
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("sharing.live");
-  });
+  const getRuntime = testRuntimeImport(
+    "sharing.live",
+    () => import("./runtime.js"),
+  );
+
+  const owned: Awaited<
+    ReturnType<(typeof Runtime)["capabilityRuntime"]["activate"]>
+  >[] = [];
+  async function activate(
+    ctx: Parameters<(typeof Runtime)["capabilityRuntime"]["activate"]>[0],
+  ) {
+    const handle = await getRuntime().capabilityRuntime.activate(ctx);
+    owned.push(handle);
+    return handle;
+  }
 
   it("registers the join route, the Share key's shell wrapper and its guide target — and no settings tab", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "sharing.live",
       kinds: ["route", "shell-wrapper", "tutorial-target", "tutorial-goal"],
       count: 4,

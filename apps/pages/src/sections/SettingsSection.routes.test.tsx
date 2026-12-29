@@ -58,16 +58,96 @@ function Where({ visited }: { visited: string[] }) {
   }, [key, visited]);
   return <output data-testid="where">{pathname}</output>;
 }
-function renderAt(route: string) {
+function renderAt(route: string, trackLocation = true) {
   const visited: string[] = [];
   render(
     <MemoryRouter initialEntries={[route]}>
       <SettingsSection />
-      <Where visited={visited} />
+      {trackLocation && <Where visited={visited} />}
     </MemoryRouter>,
   );
   return visited;
 }
+
+function renderDocument(route: string) {
+  Object.assign(settingsSeams, {
+    loadSettings: () => ({
+      ...endpoints,
+      capabilityConnectors: { encryption: { providerId: "webcrypto" } },
+    }),
+  });
+  renderAt(route, false);
+}
+const textEditor = () => document.querySelector(".set-raw__stage");
+function openFile(page: string, file = "config.yaml") {
+  const path =
+    file === "config.yaml"
+      ? file
+      : encodeURIComponent(`settings/${page}/${file}`);
+  renderDocument(`/settings${page ? `/${page}` : ""}?file=${path}`);
+}
+function expectPanel(panel: string) {
+  expect(screen.getByTestId(`${panel}-panel`)).toBeTruthy();
+  expect(textEditor()).toBeNull();
+}
+
+describe("a page's own files", () => {
+  it.each([
+    "config.yaml",
+    "installation-selection.yaml",
+    "instance-policy.yaml",
+    "effective-plan.yaml",
+  ])("draw the Features page, not the text of %s", (file) => {
+    openFile("features", file);
+    expectPanel("features");
+    expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull();
+  });
+  it("draw the Integrations page for its config.yaml", () => {
+    openFile("integrations");
+    expectPanel("integrations");
+  });
+  it("follow an old link to a capability document to where it moved", () => {
+    openFile("capabilities", "effective-plan.yaml");
+    expectPanel("features");
+  });
+  it("draw the page for any category's config.yaml", () => {
+    for (const [page, name] of [
+      ["item-types", "Item types"],
+      ["", "Locking"],
+    ] as const) {
+      openFile(page);
+      expect(screen.getByRole("heading", { name })).toBeTruthy();
+      expect(textEditor()).toBeNull();
+      cleanup();
+    }
+  });
+  it("leave the file viewer to the files a provider keeps for authoring", () => {
+    openFile("item-types", "builtin/secret.json");
+    expect(screen.getByRole("navigation", { name: "Files" })).toBeTruthy();
+    expect(textEditor()).not.toBeNull();
+  });
+  it("draw Features without an Endpoints panel", () => {
+    renderDocument("/settings/features");
+    expect(screen.queryByRole("heading", { name: "Endpoints" })).toBeNull();
+    expect(screen.queryByLabelText("Connections service")).toBeNull();
+    expect(screen.queryByLabelText("Local agent")).toBeNull();
+  });
+});
+
+describe("a link to the retired Capabilities page", () => {
+  it("opens Features, at the section the link named", () => {
+    renderDocument("/settings/capabilities#feature-identity");
+    expectPanel("features");
+    expect(document.getElementById("feature-identity")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Features" });
+    expect(link.getAttribute("aria-current")).toBe("page");
+  });
+  it("opens Integrations for a built-in function's section, under its new anchor", () => {
+    renderDocument("/settings/capabilities#feature-backups");
+    expectPanel("integrations");
+    expect(document.getElementById("integration-backups")).toBeTruthy();
+  });
+});
 
 const route = "/settings/keybindings";
 const path = () => screen.getByTestId("where").textContent;

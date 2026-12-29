@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 // Real Node Worker + verified HTTPS at the existing SDK boundary; not Go/WASM enrollment.
+import { on } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -7,15 +8,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tlsOracle } from "@opensesame/app-core/browser/oidc/tls.test-support.js";
 import {
-  TAILSCALE_BROWSER_NODE_PURPOSE,
-  TAILSCALE_IDENTITY_HTTP_PURPOSE,
-} from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
-import {
   CAPABILITY_CATALOG,
   describeCapability,
 } from "@opensesame/app-core/lib/capabilities/catalog.js";
+import {
+  TAILSCALE_BROWSER_NODE_PURPOSE,
+  TAILSCALE_IDENTITY_HTTP_PURPOSE,
+} from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
 import { createEgressPort } from "@opensesame/app-core/lib/capabilities/egress.js";
 import {
+  type IdentityBrowserNode,
   type IdentityBrowserNodeConfiguration,
   bindIdentityBrowserNodeFactory,
   captureIdentityBrowserNode,
@@ -121,6 +123,36 @@ function networkPolicy(origins: string[]) {
     },
   };
 }
+// The diagnostic and login notification travel over different message ports.
+async function memoryReady(thread: ReturnType<typeof threadWorker>) {
+  const seen = () =>
+    thread.diagnostics.some((event) => event.fixture === "memory");
+  if (seen()) return;
+  for await (const _message of on(thread.raw, "message", { close: ["exit"] })) {
+    if (seen()) return;
+  }
+  throw new Error("Worker exited before reporting its memory state");
+}
+
+// Worker startup can outlast the default polling window on a busy runner.
+const reached = (node: IdentityBrowserNode, expected: "login" | "connected") =>
+  new Promise<void>((resolve, reject) => {
+    const check = () => {
+      const { status } = node.snapshot();
+      if (status === expected) {
+        stop();
+        resolve();
+      } else if (status === "error" || status === "stopped") {
+        stop();
+        reject(
+          new Error(`Worker reached ${status} while awaiting ${expected}`),
+        );
+      }
+    };
+    const stop = node.subscribe(check);
+    check();
+  });
+
 export async function identityNodeFixture() {
   const idp = await tlsOracle("client_secret_basic", "both");
   const origins = [
@@ -185,7 +217,8 @@ export async function identityNodeFixture() {
     selected: IdentityBrowserNodeConfiguration = configuration,
   ) => {
     node.start(selected);
-    await vi.waitFor(() => expect(node.snapshot().status).toBe("login"));
+    await reached(node, "login");
+    await memoryReady(thread);
     expect(thread.diagnostics).toContainEqual({
       fixture: "memory",
       noAuthKey: true,
@@ -196,7 +229,7 @@ export async function identityNodeFixture() {
       thread.diagnostics.some((entry) => entry.fixture === "explicit-login"),
     ).toBe(false);
     node.login();
-    await vi.waitFor(() => expect(node.snapshot().status).toBe("connected"));
+    await reached(node, "connected");
   };
   return {
     idp,
