@@ -1,11 +1,20 @@
 /** @vitest-environment node */
-import { expect, it } from "vitest";
-import { catalogProvider } from "../../../../packages/app-core/src/lib/connector-catalog.ts";
-import { getBundledProviders } from "../../../../packages/app-core/src/lib/embedded-catalog.ts";
+
+import { isConnectionCatalogProvider } from "@opensesame/app-core/lib/catalog-provider.js";
+import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
+import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
+import { mergeVercelCatalog } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
+import { describe, expect, it, vi } from "vitest";
 import { API_FAMILIES } from "../../src/sections/connections/catalog-families.ts";
+import { curatedCatalogProviders } from "../../src/sections/connections/catalog-selection.ts";
+import { catalogPageItems } from "../../src/sections/connections/page-tree.ts";
 import { nativeAuthFieldViolations } from "./native-browser-auth-field-contract.mjs";
-import { nativeCatalogRouteRow } from "./native-browser-catalog-journey.mjs";
 import {
+  nativeCatalogRouteRow,
+  waitForModelProviderSheetKeyField,
+} from "./native-browser-catalog-journey.mjs";
+import {
+  NATIVE_CANONICAL_CATALOG_IDS,
   nativeAuthFieldMethods,
   nativeCanonicalRouteProvider,
 } from "./native-browser-catalog-projection.mjs";
@@ -13,6 +22,25 @@ import {
 const families = API_FAMILIES.flatMap((family) => {
   const provider = nativeCanonicalRouteProvider(family.id);
   return provider ? [{ family, provider }] : [];
+});
+
+it("requires every actual featured and family Add card in the native inventory", () => {
+  const providers = mergeVercelCatalog(getBundledProviders()).filter(
+    isConnectionCatalogProvider,
+  );
+  const rendered = curatedCatalogProviders(providers, {
+    includeFeatured: true,
+    includeFamilies: true,
+  }).map((provider) => provider.id);
+  const rail = catalogPageItems(providers).map((row) => row.id);
+  // Family aliases resolve to their real canonical catalog rows in both views.
+  // Researched presets also have catalog rows: no browse tile is render-only.
+  expect(rendered.filter((id) => !rail.includes(id)).sort()).toEqual([]);
+  expect(NATIVE_CANONICAL_CATALOG_IDS).toEqual(rendered);
+  expect(new Set(NATIVE_CANONICAL_CATALOG_IDS).size).toBe(rendered.length);
+  expect(rail.every((id) => NATIVE_CANONICAL_CATALOG_IDS.includes(id))).toBe(
+    true,
+  );
 });
 
 it("resolves the actual AWS family route through its bundled Secrets Manager alias", () => {
@@ -31,23 +59,15 @@ it("resolves the actual AWS family route through its bundled Secrets Manager ali
   expect(methods).toMatchObject([
     {
       id: "api-key",
-      fields: expect.arrayContaining([
-        expect.objectContaining({
-          id: "region",
-          secret: false,
-          required: true,
-        }),
-        expect.objectContaining({
-          id: "access_key_id",
-          secret: false,
-          required: true,
-        }),
-        expect.objectContaining({
-          id: "secret_access_key",
-          secret: true,
-          required: true,
-        }),
-      ]),
+      fields: expect.arrayContaining(
+        ["region", "access_key_id", "secret_access_key"].map((id) =>
+          expect.objectContaining({
+            id,
+            secret: id === "secret_access_key",
+            required: true,
+          }),
+        ),
+      ),
     },
   ]);
   const unexpected = [
@@ -88,4 +108,19 @@ it("preserves an unprojected tile without inventing another provider", () => {
   const row = { id: "unprojected-fixture-only", name: "Unprojected fixture" };
   expect(nativeCanonicalRouteProvider(row.id)).toBeNull();
   expect(nativeCatalogRouteRow(row)).toBe(row);
+});
+
+describe("waitForModelProviderSheetKeyField", () => {
+  it("waits for a password input to attach inside the live dialog", async () => {
+    const waitFor = vi.fn(async () => {});
+    const first = vi.fn(() => ({ waitFor }));
+    const locator = vi.fn(() => ({ first }));
+    await waitForModelProviderSheetKeyField({ locator });
+    expect(locator).toHaveBeenCalledExactlyOnceWith('input[type="password"]');
+    expect(first).toHaveBeenCalledExactlyOnceWith();
+    expect(waitFor).toHaveBeenCalledExactlyOnceWith({
+      state: "attached",
+      timeout: 15_000,
+    });
+  });
 });
