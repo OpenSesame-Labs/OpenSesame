@@ -6,11 +6,16 @@ import {
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import type { InstallationCapabilitySelection } from "@opensesame/capability-composition";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  setTimelineSharing,
+  sharingTimelines,
+} from "../../host/capability-artifacts.js";
 import {
   PERSONAL_SELECTION,
   installPanelFixture,
+  renderFeatureConfig,
   renderPanel,
   withReceipt,
 } from "./settings-panels.test-support.js";
@@ -23,6 +28,7 @@ if (!usageTitle) throw new Error("Missing usage report label");
 
 afterEach(cleanup);
 afterEach(() => {
+  setTimelineSharing(false);
   vi.unstubAllEnvs();
 });
 
@@ -59,6 +65,20 @@ describe("a switch that could not take is not drawn (ADR 0158)", () => {
     });
     expect(telemetry.getAttribute("aria-checked")).toBe("true");
     expect(document.getElementById("feature-telemetry")).not.toBeNull();
+  });
+
+  it("requires fresh consent on the direct telemetry capability page", async () => {
+    vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    selecting(["telemetry.external"]);
+    renderFeatureConfig("telemetry", "telemetry.external");
+    const toggle = screen.getByRole("switch", { name: usageTitle });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(sharingTimelines()).toBe(true));
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(sharingTimelines()).toBe(false));
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 
   it("draws no switch for it once nothing selects it", () => {

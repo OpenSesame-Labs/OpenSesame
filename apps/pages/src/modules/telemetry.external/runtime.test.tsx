@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setTimelineSharing } from "../../host/capability-artifacts.js";
 import {
   NO_SIDE_EFFECTS,
   expectLifecycle,
@@ -13,6 +15,7 @@ let runtime: typeof Runtime;
 
 describe("telemetry.external runtime", () => {
   afterEach(() => {
+    setTimelineSharing(false);
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -40,8 +43,27 @@ describe("telemetry.external runtime", () => {
     await handle.dispose();
     await handle.dispose();
   });
+  it("requires fresh approval even for an existing active lease", async () => {
+    vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    const t = createTestContext();
+    const send = vi.spyOn(t.ctx.egress, "fetch");
+    await runtime.capabilityRuntime.activate(t.ctx);
+    t.entries("background-job")[0].start(new AbortController().signal);
+    window.dispatchEvent(new Event("click"));
+    expect(send).not.toHaveBeenCalled();
+    setTimelineSharing(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    setTimelineSharing(false);
+    expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    window.dispatchEvent(new Event("error"));
+    expect(send).toHaveBeenCalledTimes(1);
+    t.abort();
+    setTimelineSharing(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it("drops text, URLs and error details and stops on lease abort", async () => {
     vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    setTimelineSharing(true);
     const t = createTestContext();
     const send = vi.spyOn(t.ctx.egress, "fetch");
     await runtime.capabilityRuntime.activate(t.ctx);
@@ -83,6 +105,7 @@ describe("telemetry.external runtime", () => {
   });
   it("rotates the session after 30 minutes without recycling the previous identifier", async () => {
     vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    setTimelineSharing(true);
     const t = createTestContext();
     const send = vi.spyOn(t.ctx.egress, "fetch");
     const clock = vi.spyOn(performance, "now").mockReturnValue(100);
