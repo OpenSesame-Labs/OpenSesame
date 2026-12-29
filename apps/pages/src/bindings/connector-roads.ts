@@ -9,10 +9,11 @@ import {
   subscribeConnectRoads,
 } from "@opensesame/app-core/lib/connect-roads.js";
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useVault } from "../lib/vault/hooks.js";
 
 export type ConnectorRoads = {
+  readonly revision: number;
   /** The connector pages are routed, so a link into one goes somewhere. */
   pages: boolean;
   /** The page has something a person can do here (ADR 0158). */
@@ -30,17 +31,25 @@ export type ConnectorRoads = {
  * unlocked or locked.
  */
 export function useConnectorRoads(): ConnectorRoads {
-  useSyncExternalStore(
+  const revision = useSyncExternalStore(
     subscribeConnectRoads,
     connectRoadEpoch,
     connectRoadEpoch,
   );
   const { status, guest, tomb } = useVault();
   const sealedVault = status === "unlocked" && !guest && Boolean(tomb);
-  return {
-    pages: connectorPagesOpen(),
-    acts: (provider) => connectorActs(provider, sealedVault),
-    tile: (provider) => connectorTile(provider, sealedVault),
-    form: (provider) => formRoad(provider.id, provider.authKind),
-  };
+  const pages = connectorPagesOpen();
+  // Route changes alone do not change the device's connector options.
+  // A credential or module change can change tile answers even if pages
+  // stay enabled, so give consumers a new snapshot on every road revision.
+  return useMemo<ConnectorRoads>(
+    () => ({
+      pages,
+      revision,
+      acts: (provider) => connectorActs(provider, sealedVault),
+      tile: (provider) => connectorTile(provider, sealedVault),
+      form: (provider) => formRoad(provider.id, provider.authKind),
+    }),
+    [pages, revision, sealedVault],
+  );
 }
