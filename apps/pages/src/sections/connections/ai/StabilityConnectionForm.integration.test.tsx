@@ -123,8 +123,8 @@ it.each(["stability", "byo-ai"] as const)(
       8192,
     );
     expect(
-      screen.getByText(/Testing and saving generate an actual PNG/).textContent,
-    ).toContain("may incur service charges");
+      screen.getByText(/Testing and saving send this prompt/).textContent,
+    ).toContain("Charges may apply even if you cancel");
     expect(screen.queryByLabelText("Authentication")).toBeNull();
     expect(screen.queryByLabelText("Output token parameter")).toBeNull();
     expect(screen.getByLabelText("API key")).toHaveProperty("value", "");

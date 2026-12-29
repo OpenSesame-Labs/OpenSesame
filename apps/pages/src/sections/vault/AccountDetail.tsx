@@ -61,7 +61,9 @@ export function AccountDetail({
   copy,
 }: { item: AccountItem } & Ports) {
   const { tomb } = useVault();
-  const usernameRef = useGuideTarget<HTMLButtonElement>("item.copy-username");
+  const usernameRef = useGuideTarget<HTMLButtonElement>("item.copy-username", {
+    activation: "manual",
+  });
   const ports = { name: item.name, revealed, toggle, copied, failed, copy };
   const firstPassword = item.methods.find(
     (method): method is PasswordMethod => method.type === "password",
@@ -97,6 +99,7 @@ export function AccountDetail({
                 failed={failed}
                 onCopy={copy}
                 guideRef={usernameRef}
+                guideActivation="item.copy-username"
               />
             }
           >

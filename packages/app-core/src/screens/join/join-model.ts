@@ -102,12 +102,12 @@ const ERROR_TEXT = {
   unreachable: "The server did not answer. Check the address, then try again.",
   invite_unknown: "No invite by that link. Ask the sender for a fresh one.",
   invite_spent:
-    "That invite can no longer be used: it was opened somewhere else, cancelled, or had too many wrong codes. If you did not open it before, tell the sender — the link may have leaked.",
+    "This invite was used, canceled or blocked after too many wrong codes. If you didn’t open it, tell the sender. Someone else may have the link.",
   invite_expired: "That invite expired. Ask the sender for a fresh one.",
   invite_elsewhere:
     "This invite was already opened at another server on this device. Use that server, or ask the sender for a fresh invite.",
   invite_presented:
-    "This invite was already opened on this device — in another tab, or by a lookup that never answered. Opening it again would cancel it. Finish it there, or ask the sender for a fresh one.",
+    "This invite was opened here already. Reopening it would cancel it. Finish in the other tab or ask for a new invite.",
   code_format: "The code is eight letters, like BCDF-GHJK.",
   code_mismatch:
     "That code did not match. Every miss counts, and the fifth cancels the invite.",

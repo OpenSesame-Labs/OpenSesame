@@ -23,10 +23,9 @@ import {
 import { createActivation } from "../activation.js";
 import { bindNativeModelRuntime } from "../connectors.external/native-model-runtime.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
 import type * as Runtime from "./runtime.js";
@@ -36,8 +35,6 @@ import type * as Runtime from "./runtime.js";
 const loadRuntime = (): Promise<typeof Runtime> => import("./runtime.js");
 
 describe("runtime", () => {
-  let runtime: typeof Runtime;
-
   describe("support.remote-ai runtime", () => {
     afterEach(() => {
       vi.restoreAllMocks();
@@ -45,15 +42,13 @@ describe("runtime", () => {
       resetAgUiEndpointForTest();
     });
 
-    it("imports with no fetch, timer, DOM or storage side effect", async () => {
-      const loaded = await importUnderSpies(() => import("./runtime.js"));
-      runtime = loaded.module;
-      expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-      expect(runtime.capabilityRuntime.capability).toBe("support.remote-ai");
-    });
+    const getRuntime = testRuntimeImport(
+      "support.remote-ai",
+      () => import("./runtime.js"),
+    );
 
     it("registers the endpoint job and disposes it (LOAD-09)", async () => {
-      await expectLifecycle(runtimeOf(runtime), {
+      await expectLifecycle(runtimeOf(getRuntime()), {
         capability: "support.remote-ai",
         kinds: ["background-job", "command-assist"],
         count: 2,
@@ -63,18 +58,18 @@ describe("runtime", () => {
     it("reuses boot configuration when the endpoint job starts again", async () => {
       const fetch = vi.spyOn(globalThis, "fetch");
       const signal = new AbortController().signal;
-      await runtime.remoteSupportSeams.loadAgUiEndpoint(signal);
-      await runtime.remoteSupportSeams.loadAgUiEndpoint(signal);
+      await getRuntime().remoteSupportSeams.loadAgUiEndpoint(signal);
+      await getRuntime().remoteSupportSeams.loadAgUiEndpoint(signal);
       expect(fetch).not.toHaveBeenCalled();
     });
 
     it("reads no deploy config until the job is started", async () => {
       const load = vi.fn(async () => null);
-      const original = runtime.remoteSupportSeams.loadAgUiEndpoint;
-      runtime.remoteSupportSeams.loadAgUiEndpoint = load;
+      const original = getRuntime().remoteSupportSeams.loadAgUiEndpoint;
+      getRuntime().remoteSupportSeams.loadAgUiEndpoint = load;
       try {
         const t = createTestContext();
-        const handle = await runtime.capabilityRuntime.activate(t.ctx);
+        const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
         const [job] = t.entries("background-job");
         expect(job?.id).toBe("ag-ui-endpoint");
         expect(load).not.toHaveBeenCalled();
@@ -90,7 +85,7 @@ describe("runtime", () => {
         expect(load).not.toHaveBeenCalled();
         await handle.dispose();
       } finally {
-        runtime.remoteSupportSeams.loadAgUiEndpoint = original;
+        getRuntime().remoteSupportSeams.loadAgUiEndpoint = original;
       }
     });
 
@@ -98,7 +93,7 @@ describe("runtime", () => {
       const absentProvider = supportAgentLoaders.provider;
       const absentAgUi = supportAgentLoaders.agUi;
       const t = createTestContext();
-      const handle = await runtime.capabilityRuntime.activate(t.ctx);
+      const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
       expect(supportAgentLoaders.provider).not.toBe(absentProvider);
       expect(supportAgentLoaders.agUi).not.toBe(absentAgUi);
 

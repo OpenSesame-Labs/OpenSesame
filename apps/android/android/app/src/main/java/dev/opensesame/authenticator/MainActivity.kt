@@ -109,15 +109,15 @@ class MainActivity : FragmentActivity() {
         Column(Modifier.padding(24.dp)) {
             Text("OpenSesame wallet", style = MaterialTheme.typography.headlineSmall)
             when (state) {
-                ProvisioningModel.Idle -> Text("Ready for a credential offer.")
+                ProvisioningModel.Idle -> Text("Open the link from your issuer to add a document.")
                 ProvisioningModel.Initial,
                 ProvisioningModel.Connected,
                 ProvisioningModel.ProcessingAuthorization,
                 ProvisioningModel.Authorized,
-                ProvisioningModel.RequestingCredentials -> Text("Issuing credential…")
+                ProvisioningModel.RequestingCredentials -> Text("Adding to your wallet…")
                 is ProvisioningModel.CredentialsIssued ->
-                    Text("Credential saved after issuer proof verification.")
-                is ProvisioningModel.Error -> Text("Issuance failed: ${state.err.message}")
+                    Text("Verified and saved to your wallet.")
+                is ProvisioningModel.Error -> Text("Couldn’t add this document. Try the link again or contact the issuer.")
                 is ProvisioningModel.Authorizing -> Authorization(state.authorizationChallenges)
             }
         }
@@ -135,7 +135,7 @@ class MainActivity : FragmentActivity() {
         }
         if (secret != null) {
             var value by remember(secret.id) { mutableStateOf("") }
-            OutlinedTextField(value, { value = it }, label = { Text("Issuer code") })
+            OutlinedTextField(value, { value = it }, label = { Text("Code from the issuer") })
             Button(
                 enabled = value.isNotEmpty(),
                 onClick = {
@@ -145,7 +145,7 @@ class MainActivity : FragmentActivity() {
                         WalletRuntime.provisioningModel.provideAuthorizationResponse(response)
                     }
                 },
-            ) { Text("Submit") }
+            ) { Text("Confirm code") }
         }
     }
 }

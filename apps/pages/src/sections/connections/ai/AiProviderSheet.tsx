@@ -3,7 +3,7 @@ import { isAiConnectionProvider } from "@opensesame/app-core/lib/ai-connections/
  * Add a model provider (ADR 0192): a name, a key, a test that saves nothing,
  * and a save that proves the key first. It is the whole of connecting one — no
  * page, no method to choose, no scope to read — over the catalog the tile came
- * from. The key is sealed on this device and is sent only to the host its
+ * from. The key is encrypted on this device and is sent only to the host its
  * verify request names (`key-hosts.ts`).
  */
 import { modelProtocolLabel } from "@opensesame/app-core/lib/ai-model-provider.js";
@@ -89,7 +89,7 @@ function LegacyAiProviderSheet({
   const facts = [
     ...(host ? [{ key: "Sent to", value: host }] : []),
     ...(protocol ? [{ key: "Speaks", value: protocol }] : []),
-    { key: "Kept", value: "sealed on this device" },
+    { key: "Kept", value: "encrypted on this device" },
   ];
   return (
     <CeremonySheet

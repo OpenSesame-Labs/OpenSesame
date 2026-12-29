@@ -122,7 +122,7 @@ describe("HealthPanel", () => {
     renderPanel();
     expect(screen.queryByText(/No passwords|appeared in a breach/)).toBeNull();
     expect(screen.getByText("1 unchecked")).toBeTruthy();
-    expect(screen.getByText(/room for a pepper only you know/)).toBeTruthy();
+    expect(screen.getByText(/if you type part yourself/)).toBeTruthy();
   });
 
   it("flags weak, reused, old, and 2FA-less passwords", () => {

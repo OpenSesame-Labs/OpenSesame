@@ -56,11 +56,13 @@ describe("Higgsfield's API-key contract", () => {
     expect(request.validStatuses).toEqual([404]);
   });
 
-  it("is not called straight from this site: the transport the policy names carries it", () => {
+  it("offers Tailscale or provider approval when this site is blocked", () => {
     expect(nativeBrowserApiPolicy("higgsfield")).toMatchObject({
       available: true,
       reason: null,
-      advice: expect.stringContaining("native Tailscale HTTP transport"),
+      advice: expect.stringContaining(
+        "Try your Tailscale connection or ask the provider to allow requests from this site.",
+      ),
       evidenceUrls: ["https://docs.higgsfield.ai/docs/authentication.md"],
     });
   });

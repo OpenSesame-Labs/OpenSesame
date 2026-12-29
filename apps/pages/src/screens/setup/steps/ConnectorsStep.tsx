@@ -59,7 +59,7 @@ export function ConnectorsStep() {
   );
   return (
     <>
-      <GuideTarget id="setup.connectors">
+      <GuideTarget id="setup.connectors" ready={record !== null}>
         <ConnectorDirectoryForm tomb={tomb} onSynced={setRecord} />
       </GuideTarget>
 

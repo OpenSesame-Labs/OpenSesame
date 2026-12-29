@@ -46,6 +46,7 @@ function harness(
   const routes = createFakeRoutes(ROUTES, "/vault");
   const targets = createFakeTargets(TARGETS, mounted);
   const renderer = createRecordingRenderer();
+  const state = createFakeState([["vault.unlocked", true]]);
   const runtime = createGuideRuntime({
     renderer,
     targets: {
@@ -54,13 +55,13 @@ function harness(
         !offscreen.includes(target) && targets.isVisible(target),
     },
     routes,
-    state: createFakeState([["vault.unlocked", true]]),
+    state,
     clock,
   });
   const settle = async () => {
     await clock.advance(0);
   };
-  return { clock, renderer, routes, runtime, settle, targets };
+  return { clock, renderer, routes, runtime, settle, state, targets };
 }
 
 describe("tour mode edges", () => {
@@ -189,6 +190,94 @@ describe("tour mode edges", () => {
     expect(h.runtime.snapshot().tour?.kind).toBe("close");
   });
 
+  it("enables Next only while the field is ready, including on Back", async () => {
+    const h = harness(["vault.create"]);
+    void h.runtime.start(
+      program([
+        {
+          kind: "focus",
+          target: "vault.create",
+          message: "Enter a name.",
+          side: null,
+        },
+        {
+          kind: "wait",
+          subject: "target",
+          target: "vault.create",
+          event: "ready",
+          timeoutMs: 30000,
+        },
+        { kind: "say", message: "Continue." },
+        { kind: "end" },
+      ]),
+      { mode: "tour" },
+    );
+    await h.settle();
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({ step: 1, action: true });
+    h.targets.setReady("vault.create", true);
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({ step: 1, action: false });
+    h.targets.setReady("vault.create", false);
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({ step: 1, action: true });
+    h.targets.setReady("vault.create", true);
+    await h.settle();
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.step).toBe(2);
+    h.runtime.back();
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({ step: 1, action: false });
+    h.runtime.cancel("user");
+  });
+
+  it("tracks completion while the highlighted control is missing", async () => {
+    const h = harness();
+    void h.runtime.start(
+      program([
+        {
+          kind: "focus",
+          target: "vault.create",
+          message: "Unlock.",
+          side: null,
+        },
+        {
+          kind: "wait",
+          subject: "state",
+          predicate: "vault.unlocked",
+          expected: true,
+          timeoutMs: 30000,
+        },
+        { kind: "success", message: "Done." },
+      ]),
+      { mode: "tour" },
+    );
+    await h.settle();
+    h.runtime.next();
+    await h.settle();
+    h.targets.disappear("vault.create");
+    h.runtime.back();
+    await h.settle();
+    await h.clock.advance(TOUR_APPEAR_GRACE_MS);
+    expect(h.runtime.snapshot().tour).toMatchObject({
+      step: 1,
+      degraded: true,
+      action: false,
+    });
+    h.state.set("vault.unlocked", false);
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.action).toBe(true);
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.step).toBe(1);
+    h.state.set("vault.unlocked", true);
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.kind).toBe("close");
+  });
+
   it("relights a missing control and waits for its required action", async () => {
     const h = harness([]);
     void h.runtime.start(
@@ -240,9 +329,10 @@ describe("tour mode edges", () => {
     h.runtime.next();
     await h.settle();
     expect(h.runtime.snapshot().tour?.step).toBe(2);
-    // A second press inside the grace window only stops the waiting.
     h.runtime.next();
     await h.settle();
+    expect(h.runtime.snapshot().status).toBe("running");
+    await h.clock.advance(TOUR_APPEAR_GRACE_MS);
     expect(h.runtime.snapshot().tour).toMatchObject({
       step: 2,
       degraded: true,

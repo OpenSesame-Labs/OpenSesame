@@ -21,7 +21,7 @@ export function linearReconnectActionTitle(
   if (!plan.cleanupNeeded) return action;
   return `${action}. Remove the previous webhook in its original workspace.${
     plan.temporaryAdmin
-      ? " Linear requests temporary admin permission for cleanup, then authorization for selected app scopes."
+      ? " Allow temporary admin access for cleanup, then approve the permissions you chose."
       : " Original workspace authorization is required for webhook cleanup."
   }`;
 }
@@ -34,7 +34,7 @@ export function LinearReconnectHint({ connectorId }: { connectorId: string }) {
       tone="warn"
       label={
         plan.temporaryAdmin
-          ? "Webhook cleanup pending in the original workspace; temporary admin permission required before selected app scopes."
+          ? "Grant temporary admin permission to remove the webhook from the original workspace."
           : "Webhook cleanup pending; original workspace authorization required."
       }
     />

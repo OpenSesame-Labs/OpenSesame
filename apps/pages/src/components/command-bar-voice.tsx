@@ -82,8 +82,7 @@ function isBlocked(code: string | null): boolean {
 /** Why listening could not start, in the person's words. */
 function startErrorNotice(code: string): string {
   if (isBlocked(code)) return "Microphone permission is blocked for this site.";
-  if (code === "network")
-    return "Speech recognition needs a network path in this browser.";
+  if (code === "network") return "Voice input needs an internet connection.";
   return "Couldn’t start listening — try again.";
 }
 
@@ -98,8 +97,7 @@ type Silence = { message: string; failed: boolean };
 function silence(diag: SpeechDiagnostics): Silence {
   if (diag.lastError === "network")
     return {
-      message:
-        "Speech engine needs network access in this browser (try Chrome or Edge).",
+      message: "Voice input needs an internet connection.",
       failed: true,
     };
   if (isBlocked(diag.lastError))
@@ -109,13 +107,13 @@ function silence(diag: SpeechDiagnostics): Silence {
     };
   if (!diag.started)
     return {
-      message: "Speech engine never started — try Chrome or Edge on localhost.",
+      message: "Voice input didn’t start. Try another browser.",
       failed: true,
     };
   if (diag.results === 0)
     return {
       message:
-        "No speech heard. Allow the mic, speak while it is lit, then tap again.",
+        "No speech heard. Speak while the mic is lit, then tap it again.",
       failed: false,
     };
   return {

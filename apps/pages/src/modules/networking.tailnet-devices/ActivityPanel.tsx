@@ -59,7 +59,7 @@ export function ActivityPanel({ model }: { model: TailnetModel }) {
           <div className="actions">
             <StatusMark
               tone="idle"
-              label="Nothing changed through this daemon yet."
+              label="No changes from this device manager yet."
             />
           </div>
         ) : null}

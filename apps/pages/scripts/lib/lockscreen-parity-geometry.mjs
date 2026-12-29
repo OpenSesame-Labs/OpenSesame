@@ -2,7 +2,7 @@
 export function lockscreenGeometry() {
   const box = (selector) => {
     const node = document.querySelector(selector);
-    if (!node || !node.getClientRects().length) return null;
+    if (!node?.getClientRects().length) return null;
     const r = node.getBoundingClientRect();
     return {
       x: r.x,
@@ -30,7 +30,7 @@ export function lockscreenGeometry() {
     notes: box(".unlock__notes"),
     notesTitle: box(".unlock__notes-title"),
     summary: box(".unlock__notes-summary"),
-    input: box(".unlock__form input"),
+    passkey: box('button[aria-label="Unlock with passkey"]:enabled'),
     ringCenter: first
       ? {
           x:
@@ -86,8 +86,8 @@ function checkWide(geometry, check) {
     "dial vertical center follows the reference",
   );
   check(
-    card && card.width >= 320 && card.width <= 353,
-    "credential card keeps its readable 352px measure",
+    card && Math.abs(card.width - Math.min(v.width / 2 - 80, 480)) <= 1,
+    "credential card fits the half pane up to its 30rem cap",
   );
   if (v.width === 1663 && v.height === 946) checkReference(geometry, check);
 }
@@ -137,10 +137,12 @@ export function checkLockscreenGeometry(geometry, check) {
     "credential card remains within the viewport",
   );
   check(
-    geometry.input &&
-      geometry.input.width >= 180 &&
-      geometry.input.right <= v.width + 1,
-    "credential field stays usable and unclipped",
+    geometry.passkey &&
+      geometry.passkey.width >= 44 &&
+      geometry.passkey.height >= 44 &&
+      geometry.passkey.x >= 0 &&
+      geometry.passkey.right <= v.width + 1,
+    "passkey target stays usable and unclipped",
   );
   check(geometry.ringCount === 11, "all eleven cipher rings remain mounted");
   check(

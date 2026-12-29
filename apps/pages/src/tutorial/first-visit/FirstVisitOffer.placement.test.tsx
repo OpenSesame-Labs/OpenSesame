@@ -94,7 +94,7 @@ it("uses the shell seat, keeps focus, and returns it after a declined offer", ()
     const offer = within(seat).getByRole("complementary", {
       name: "Tour Settings: Danger walkthrough",
     });
-    expect(offer.textContent).toContain("Walkthrough:");
+    expect(offer.textContent).toContain("Tour Settings: Danger · ");
     const dismiss = within(offer).getByRole("button", { name: "Not now" });
     dismiss.focus();
     fireEvent.click(dismiss);

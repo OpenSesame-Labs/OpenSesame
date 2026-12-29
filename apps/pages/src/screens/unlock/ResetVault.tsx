@@ -58,8 +58,7 @@ export function ResetVault({
       {onUseRecovery ? (
         <>
           <p>
-            Did you save a recovery key? It is the long code you were offered
-            when you made this vault. It opens the vault, and then you can
+            Use the recovery key you saved when you created this vault. Then
             choose a new password in Settings.
           </p>
           <button

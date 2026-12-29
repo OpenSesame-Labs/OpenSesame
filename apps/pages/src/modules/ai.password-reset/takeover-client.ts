@@ -11,7 +11,7 @@ import {
   type ControlTransition,
   authorizeHost,
 } from "@opensesame/app-core/lib/host-authorization.js";
-import { hostBase, hostFetch } from "@opensesame/app-core/lib/identity.js";
+import { hostBase } from "@opensesame/app-core/lib/identity.js";
 import type { JsonValue } from "@opensesame/os-domain";
 import { z } from "zod";
 import {
@@ -21,6 +21,7 @@ import {
   hostHookRecordSchema,
   hostHookRecordsSchema,
 } from "./host-run-schemas.js";
+import { resetHostFetch } from "./reset-host.js";
 
 export type AgentRun = {
   id: string;
@@ -78,10 +79,15 @@ const PARKED = new Set(["awaiting_human", "suspended"]);
 export function takeoverActions(run: AgentRun): TakeoverAction[] {
   if (run.closed_at) return [];
   if (PARKED.has(run.control_state)) return ["take"];
-  if (run.control_state === "human_driving") return ["release", "claim"];
-  if (["handoff_requested", "resume_requested"].includes(run.control_state))
-    return [];
-  return ["handoff"];
+  if (run.control_state === "human_driving") {
+    if (
+      run.lease_expires_at &&
+      !(Date.parse(run.lease_expires_at) > Date.now())
+    )
+      return ["release"];
+    return ["release", "claim"];
+  }
+  return run.control_state === "agent_driving" ? ["handoff"] : [];
 }
 
 /** The outcome tag a step may be answered with (besides `failed`). */
@@ -118,9 +124,10 @@ export function createTakeoverClient(deps: TakeoverDeps) {
 
   async function expectRun(reply: Reply, runId: string): Promise<AgentRun> {
     if (reply.status < 200 || reply.status >= 300)
-      throw new Error("The run could not be reached on the Host.");
+      throw new Error("Can’t open this session. Check your connection.");
     const run = hostAgentRunSchema.parse(await reply.json());
-    if (run.id !== runId) throw new Error("The Host returned a different run.");
+    if (run.id !== runId)
+      throw new Error("A different session opened. Try again.");
     return run;
   }
 
@@ -146,7 +153,7 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       if (!elevation) throw new Error("Verification did not grant control.");
       const reply = await deps.post(`${base(runId)}/handoff`, { elevation });
       if (reply.status !== 202)
-        throw new Error("The handoff could not be requested on the Host.");
+        throw new Error("Couldn’t request control. Try again.");
       return hostHandoffReceiptSchema.parse(await reply.json());
     },
     takeControl: (runId: string) => transition(runId, "take", "control"),
@@ -155,10 +162,10 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       const reply = await deps.post(`${base(runId)}/steps/claim`);
       if (reply.status === 204) return null;
       if (reply.status < 200 || reply.status >= 300)
-        throw new Error("No step could be claimed.");
+        throw new Error("Couldn’t open this step. Try again.");
       const step = hostClaimedStepSchema.parse(await reply.json());
       if (step.run_id !== runId)
-        throw new Error("The Host returned a step from a different run.");
+        throw new Error("This step belongs to a different session. Try again.");
       return step;
     },
     settleStep: async (
@@ -167,24 +174,26 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       outcome: { outcome: string; error?: string },
     ): Promise<void> => {
       if (!REPORTABLE.has(outcome.outcome))
-        throw new Error(
-          "This panel cannot report that outcome; it never invents page payloads.",
-        );
+        throw new Error("The browser must complete this step.");
       const reply = await deps.post(`${base(runId)}/steps/${seq}/outcome`, {
         outcome,
       });
       if (reply.status < 200 || reply.status >= 300)
-        throw new Error("The Host refused that outcome.");
+        throw new Error("Couldn’t confirm the result. Try again.");
     },
-    listHookRecords: async (runId: string): Promise<HookRecord[]> => {
+    listHookRecords: async (
+      runId: string,
+      pages: 1 | 2 = 1,
+    ): Promise<HookRecord[]> => {
       const records: HookRecord[] = [];
       let after: number | null = null;
-      for (let page = 0; page < 100; page += 1) {
+      for (let page = 0; page < pages; page += 1) {
         const cursor = after === null ? "" : `&after=${after}`;
         const reply = await deps.get(
           `${base(runId)}/hook-records?limit=20${cursor}`,
         );
-        if (reply.status < 200 || reply.status >= 300) return records;
+        if (reply.status < 200 || reply.status >= 300)
+          throw new Error("Reopen reset history to try again.");
         const parsed = hostHookRecordsSchema.safeParse(await reply.json());
         if (!parsed.success || parsed.data.run_id !== runId) return records;
         const body = parsed.data;
@@ -196,7 +205,7 @@ export function createTakeoverClient(deps: TakeoverDeps) {
         if (body.has_more !== true || !next.success) return records;
         after = next.data;
       }
-      throw new Error("The run record exceeded the pagination bound.");
+      return records;
     },
   };
 }
@@ -212,7 +221,7 @@ export function createHostTakeoverClient(): TakeoverClient {
         options.headers = { "content-type": "application/json" };
         options.body = JSON.stringify(body);
       }
-      const response = await hostFetch(path, options);
+      const response = await resetHostFetch(path, options);
       return {
         status: response.status,
         json: async () => z.json().parse(await response.json()),
@@ -223,7 +232,7 @@ export function createHostTakeoverClient(): TakeoverClient {
     post: wrap("POST"),
     authenticate: async () => {
       const grant = currentBrowserGrant(hostBase());
-      if (!grant) throw new Error("This browser has no approved Host grant.");
+      if (!grant) throw new Error("Approve this browser before continuing.");
       await authorizeHost(
         {
           operation: "browser.authenticate",

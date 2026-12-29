@@ -106,33 +106,73 @@ async function alreadySaved(release: Cache, url: string): Promise<boolean> {
   }
 }
 
+/** Order only the approved files. Static shell imports precede lazy features. */
+export function offlineTiers(graph: CapabilityGraph, files: readonly string[]) {
+  const initial = new Set(graph.shellAssets);
+  const byFile = new Map(graph.chunks.map((chunk) => [chunk.file, chunk]));
+  for (const chunk of graph.chunks) {
+    if (chunk.isEntry && chunk.core) initial.add(chunk.file);
+  }
+  for (const file of initial) {
+    const chunk = byFile.get(file);
+    if (!chunk) continue;
+    for (const asset of [...chunk.imports, ...chunk.css, ...chunk.assets]) {
+      initial.add(asset);
+    }
+  }
+  return [
+    files.filter((file) => initial.has(file)),
+    files.filter((file) => !initial.has(file)),
+  ];
+}
+
+async function stageOne(
+  ctx: WorkerContext,
+  release: Cache,
+  staging: Cache,
+  file: string,
+) {
+  const url = new URL(file, ctx.scopeUrl).href;
+  if (await alreadySaved(release, url)) return;
+  const response = await ctx.fetch(
+    new Request(url, { redirect: "error", priority: "low" }),
+  );
+  if (!response.ok || !responseIsTheRequestedAsset(ctx, response, url))
+    return null;
+  await staging.put(url, response);
+  return url;
+}
+
+function* offlineBatches(tiers: string[][]) {
+  const width = 3;
+  for (const tier of tiers) {
+    for (let start = 0; start < tier.length; start += width) {
+      yield tier.slice(start, start + width);
+    }
+  }
+}
+
 async function stageFiles(
   ctx: WorkerContext,
-  files: readonly string[],
+  tiers: string[][],
 ): Promise<StageOutcome> {
   const release = await ctx.caches.open(ctx.releaseCacheName);
   const staging = await ctx.caches.open(ctx.stagingCacheName);
   let missing = 0;
   const staged: string[] = [];
-  for (const file of files) {
-    const url = new URL(file, ctx.scopeUrl).href;
-    if (await alreadySaved(release, url)) continue;
-    try {
-      const response = await ctx.fetch(new Request(url, { redirect: "error" }));
-      if (
-        !response.ok ||
-        response.type === "opaque" ||
-        !responseIsTheRequestedAsset(ctx, response, url)
-      ) {
-        missing += 1;
-        continue;
-      }
-      await staging.put(url, response);
-      staged.push(url);
-    } catch (error) {
-      if (isQuotaError(overlapCast(error)))
-        return { kind: "storage-unavailable" };
-      missing += 1;
+  // Bound memory and leave capacity for foreground requests. Join every
+  // in-flight write before reporting quota failure and deleting staging.
+  for (const batch of offlineBatches(tiers)) {
+    const results = await Promise.allSettled(
+      batch.map((file) => stageOne(ctx, release, staging, file)),
+    );
+    for (const result of results) {
+      if (result.status === "rejected") {
+        if (isQuotaError(overlapCast(result.reason)))
+          return { kind: "storage-unavailable" };
+        missing++;
+      } else if (result.value === null) missing++;
+      else if (result.value) staged.push(result.value);
     }
   }
   if (missing > 0) return { kind: "partial", missing };
@@ -163,7 +203,7 @@ async function runPlan(
     return post(client, { type: "PLAN_REJECTED", reason: "unknown-module" });
   let outcome: StageOutcome;
   try {
-    outcome = await stageFiles(ctx, resolved.files);
+    outcome = await stageFiles(ctx, offlineTiers(graph, resolved.files));
   } catch (error) {
     outcome = isQuotaError(overlapCast(error))
       ? { kind: "storage-unavailable" }

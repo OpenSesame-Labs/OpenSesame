@@ -47,7 +47,6 @@ const OWN_WORDS = [
   GuardianError,
   PacketError,
   PolicyError,
-  PrfCeremonyError,
   QuorumGrantError,
   RecoveryError,
   RequestError,
@@ -57,6 +56,11 @@ const OWN_WORDS = [
 export function failureText(error: Error): string {
   // The browser refuses a key prompt that is dismissed or times out this way.
   if (error.name === "NotAllowedError") return KEY_NOT_USED;
+  if (error instanceof PrfCeremonyError) {
+    return error.code === "canceled"
+      ? KEY_NOT_USED
+      : "Couldn’t verify your passkey. Try another device or security key.";
+  }
   if (OWN_WORDS.some((own) => error instanceof own)) {
     return sentence(error.message);
   }
@@ -65,8 +69,7 @@ export function failureText(error: Error): string {
 
 /** How a step ended: its value, or that it failed and said so. */
 export type Attempt<T> =
-  | Readonly<{ ok: true; value: T }>
-  | Readonly<{ ok: false }>;
+  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false }>;
 
 export type CeremonyFailure = Readonly<{
   /** The last failure's sentence; empty when the last step worked or none ran. */

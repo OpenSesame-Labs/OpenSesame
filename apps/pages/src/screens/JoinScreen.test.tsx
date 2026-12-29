@@ -12,6 +12,7 @@ import {
   returnCapturedInvite,
 } from "@opensesame/app-core/lib/join/invite.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { joinErrorText } from "@opensesame/app-core/screens/join/join-model.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectSaidOnForm, inTray } from "../components/tray.test-support.js";
@@ -215,9 +216,11 @@ describe("the invite road", () => {
     typeCode();
     await approveAndVerify();
     fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
-    await screen.findByRole("img", { name: /already opened on this device/ });
+    await screen.findByRole("img", {
+      name: joinErrorText("invite_presented"),
+    });
     // Guidance, not a failed call: the field mark only, nothing in the tray.
-    expect(inTray(/already opened on this device/)).toBe(false);
+    expect(inTray(joinErrorText("invite_presented"))).toBe(false);
     expect(fakes.presentInvite).not.toHaveBeenCalled();
   });
 
@@ -290,8 +293,10 @@ describe("the invite road", () => {
     await approveAndVerify();
     await lookUp();
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    await screen.findByRole("img", { name: /can no longer be used/ });
-    expect(inTray(/can no longer be used/)).toBe(false);
+    await screen.findByRole("img", {
+      name: joinErrorText("invite_spent"),
+    });
+    expect(inTray(joinErrorText("invite_spent"))).toBe(false);
     expect(store.stash).toBeNull();
   });
 
@@ -308,7 +313,7 @@ describe("the invite road", () => {
     );
     expect(
       screen.getByRole("img", {
-        name: "Not the server this page belongs to. Go on only if you trust it.",
+        name: "This is a different server. Continue only if you trust it.",
       }),
     ).toBeTruthy();
     expect(

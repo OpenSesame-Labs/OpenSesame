@@ -35,17 +35,17 @@ describe("personal-local PWA defaults on boot", () => {
     });
   });
 
-  it("defaults to telemetry with a relay and preserves an explicit opt-out", async () => {
+  it("leaves external telemetry off and preserves an explicit opt-out", async () => {
     await bootPersonalLocal();
-    await applyPersonalLocalPwaDefaults(compositionStore, true);
+    await applyPersonalLocalPwaDefaults(compositionStore);
     expect(
       compositionStore.getSnapshot().plan?.capabilities["telemetry.external"]
         ?.approved,
-    ).toBe(true);
+    ).toBe(false);
     const { draft, receipt } = draftFor(compositionStore, [], "off");
     await compositionStore.commit(draft, receipt);
     await bootPersonalLocal();
-    await applyPersonalLocalPwaDefaults(compositionStore, true);
+    await applyPersonalLocalPwaDefaults(compositionStore);
     expect(compositionStore.getSnapshot().selection?.selectedOptional).toEqual(
       [],
     );

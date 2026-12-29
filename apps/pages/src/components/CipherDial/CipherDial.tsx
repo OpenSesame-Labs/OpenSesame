@@ -55,7 +55,7 @@ function Dial({
     onSplitX,
   });
 
-  useDialResize(paneRef, cardRef, notesRef, relayout);
+  useDialResize(paneRef, cardRef, notesRef, relayout, !reducedMotion);
   useDialAlign(layoutRef, phase, alignStartMs);
   useDialAnimation({
     layoutRef,

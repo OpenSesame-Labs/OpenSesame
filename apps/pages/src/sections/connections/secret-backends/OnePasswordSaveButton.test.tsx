@@ -128,7 +128,7 @@ it("rejects a different-site login instead of silently changing its saved origin
     }),
   );
   await screen.findByRole("img", {
-    name: "The 1Password save button saves logins for this browser origin. Choose a login for this origin.",
+    name: "Choose a login for this site to save in 1Password.",
   });
   expect(document.querySelector("onepassword-save-button")).toBeNull();
 });

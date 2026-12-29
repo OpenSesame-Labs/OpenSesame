@@ -22,7 +22,9 @@ import {
   importRecipient,
 } from "./backup";
 import { sha256Hex } from "./bytes";
+import { FormMemory } from "./form-memory";
 import { generatePassword } from "./password";
+import type { StandardProfile } from "./standard-profile";
 
 import type { SealedKv } from "./store";
 
@@ -100,7 +102,16 @@ export class RunnerVault {
     await this.kv.setJson(await this.entryName(entry.origin), next);
   }
 
+  async formMemory(origin: string, profile: StandardProfile) {
+    return FormMemory.load(
+      this.kv,
+      `forms.${await this.entryName(origin)}`,
+      profile,
+    );
+  }
+
   async removeEntry(origin: string): Promise<void> {
+    await this.kv.remove(`forms.${await this.entryName(origin)}`);
     await this.kv.remove(await this.entryName(origin));
   }
 

@@ -126,6 +126,9 @@ describe("ConnectorSettingsPage backup switch", () => {
     );
     const toggle = screen.getByRole("switch", { name: "GitHub backup" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("data-guide-targets") ?? "").toContain(
+      "connections.github.backup",
+    );
     expect(toggle).toHaveProperty("disabled", true);
     expect(screen.getByText("Configure a repository first")).toBeTruthy();
     expect(

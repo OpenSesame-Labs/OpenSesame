@@ -49,12 +49,12 @@ afterEach(cleanup);
 describe("describeVaultRow — one line of truth", () => {
   it("says how a vault opens before the person presses it", () => {
     expect(describeVaultRow(work)).toMatch(/opens without a prompt$/);
-    expect(describeVaultRow(unnamed)).toMatch(/name is inside the vault$/);
+    expect(describeVaultRow(unnamed)).toMatch(/unlock to see the name$/);
     expect(
       describeVaultRow({ ...unnamed, sealedAt: null, state: "empty" }),
-    ).toBe("not sealed yet");
+    ).toBe("not set up yet");
     expect(describeVaultRow(guest)).toBe(
-      "no key · this tab only · nothing here is touched",
+      "temporary · your saved vaults stay unchanged",
     );
     expect(
       describeVaultRow({

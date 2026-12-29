@@ -23,7 +23,7 @@ export function nativeGitBackupFields(permission: string): NativeField[] {
       kind: "text",
       secret: false,
       required: false,
-      help: "Use an existing branch. Encrypted backup envelopes are limited to 512 KiB.",
+      help: "Use an existing branch. Encrypted backups can be up to 512 KiB.",
     },
   ];
 }

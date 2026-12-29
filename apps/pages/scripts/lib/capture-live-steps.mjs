@@ -109,7 +109,7 @@ export async function ask(page, { link, code, name }) {
   const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) await apply.click();
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
-  await page.getByLabel("Code").fill(code.toLowerCase());
+  await page.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await page.getByLabel("Your name").fill(name);
   await sealOwnJoinerVault(page);
   await page.getByRole("button", { name: "Ask to join" }).click();
@@ -143,7 +143,7 @@ function readingSteps() {
      */
     async liveAsk(page, { code, name }) {
       const form = page.locator(".live-join form");
-      const field = form.getByLabel("Code");
+      const field = form.getByLabel("Code", { exact: true });
       if (!(await field.count()))
         return console.log("  liveAsk: no form (the link was refused)");
       await field.fill(code.toLowerCase());

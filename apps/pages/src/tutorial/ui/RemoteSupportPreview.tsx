@@ -31,12 +31,17 @@ export function RemoteSupportPreview({ warning }: { warning: string | null }) {
     >
       <h3>Send this request?</h3>
       <p className="hint">To {preview.destination}.</p>
-      <pre
-        className="support__text"
-        title="Redaction cannot recognize every secret in prose."
-      >
-        {JSON.stringify(preview.payload, null, 2)}
-      </pre>
+      <p className="support__text">{preview.payload.question}</p>
+      <p>
+        Check for private details. Your question, current page and available
+        features will be shared.
+      </p>
+      <details>
+        <summary>See exactly what will be sent</summary>
+        <pre className="support__text">
+          {JSON.stringify(preview.payload, null, 2)}
+        </pre>
+      </details>
       <FormCommit
         label="Send once"
         icon={<IconUpload size={18} />}

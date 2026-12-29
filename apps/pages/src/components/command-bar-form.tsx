@@ -205,10 +205,7 @@ function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
   const setup = speech && plan && featureSetup(plan, "assist");
   if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false || !setup) {
     return (
-      <p>
-        In-app voice input is unavailable here. Use your device’s voice controls
-        to select buttons by name or dictate into the command bar.
-      </p>
+      <p>Voice input is unavailable here. Try your device’s voice controls.</p>
     );
   }
   return (
@@ -258,7 +255,7 @@ export function CommandGuide({
           <IconX size={16} />
         </button>
       </div>
-      <p>Pick an example, then press Enter or the arrow to run it.</p>
+      <p>Choose an example and press Enter or the arrow.</p>
       <div className="command-guide__examples">
         {["New item", "Open favorites", "Focus Support", "Shortcuts"].map(
           (phrase) => (

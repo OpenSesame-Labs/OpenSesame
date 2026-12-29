@@ -9,6 +9,7 @@ import {
   register,
   resetFixture,
 } from "./tailscale-ui.test-support.js";
+
 beforeEach(resetFixture);
 afterEach(closeFixture);
 it("renders shared configuration fields and a generated deployment app name without the old unsupported refusal", async () => {
@@ -50,9 +51,7 @@ it("performs consent and returns a concealed single-use key without claiming dev
   expect(key.getAttribute("value")).toBe("issued-one-use-device-key");
   expect(fixture.fetch).toHaveBeenCalledTimes(3);
   expect(
-    screen.getByText(
-      /Device enrollment is completed by that device's Tailscale client/,
-    ),
+    screen.getByText(/run tailscale up --auth-key with the copied key/),
   ).toBeTruthy();
   act(() => {
     for (const lock of fixture.locks) lock();
@@ -151,7 +150,7 @@ it("prepares a manual device key handoff entirely offline and never invents expi
   expect(key.getAttribute("type")).toBe("password");
   expect(fixture.fetch).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain(
-    "validity, expiry and reuse policy are unverified",
+    "This key is unverified. Check its expiration and reuse limits",
   );
   act(() => {
     for (const lock of fixture.locks) lock();

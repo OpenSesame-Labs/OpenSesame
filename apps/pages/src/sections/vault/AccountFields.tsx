@@ -18,6 +18,7 @@ export function AccountFields({
   // A walkthrough may point at the username; it never types into it.
   const usernameGuide = useGuideTarget<HTMLInputElement>(
     "item.editor.username",
+    { ready: Boolean(draft.username.trim()) },
   );
   return (
     <div className="editor__grid">

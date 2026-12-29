@@ -1,10 +1,5 @@
-/**
- * Test-only harness shared by the per-tool handler suites. The SDK's
- * registered handlers are not reachable outside a live client/server
- * exchange, so — like tools-handlers.test.ts — this registers the host tools
- * on a minimal fake that records the last-arg callback per tool name, then
- * lets suites invoke the handlers directly against a stubbed fetch.
- */
+/** Invoke registered handlers against an isolated in-memory host. */
+
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type BoundaryValue,
@@ -12,7 +7,11 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import { afterEach, assert, beforeEach, vi } from "vitest";
 import { z } from "zod";
+import { mockAgentHeaders } from "./agent-headers-fixture.js";
+import { resetFetchForTests, setFetchForTests } from "./host-api.js";
+import { setTaskContext } from "./task-context.js";
 import { registerHostTools } from "./tools.js";
 
 type ToolReturn = BoundaryValue | Promise<BoundaryValue>;
@@ -23,9 +22,7 @@ const toolResultSchema = z.object({
   isError: z.boolean().optional(),
 });
 
-export type ToolResult = z.infer<typeof toolResultSchema>;
-
-export function makeRegistrar(): Map<string, ToolHandler> {
+function makeRegistrar(): Map<string, ToolHandler> {
   const handlers = new Map<string, ToolHandler>();
   const server = {
     tool: (...args: BoundaryValue[]) => {
@@ -43,21 +40,48 @@ export function makeRegistrar(): Map<string, ToolHandler> {
   return handlers;
 }
 
-export async function callTool(
-  handlers: Map<string, ToolHandler>,
-  name: string,
-  args?: BoundaryValue,
-): Promise<ToolResult> {
-  const handler = handlers.get(name);
-  if (!handler) {
-    throw new Error(`tool ${name} is not registered`);
-  }
-  return toolResultSchema.parse(await handler(args));
+export function useHandlerFixture() {
+  let handlers: ReturnType<typeof makeRegistrar> | undefined;
+  beforeEach(() => {
+    setTaskContext(null);
+    vi.stubEnv("OPENSESAME_HOST_API", "http://127.0.0.1:8787");
+    for (const key of ["OPENSESAME_OPERATOR_TOKEN", "OPENSESAME_DAEMON_API"])
+      vi.stubEnv(key, process.env[key]);
+    mockAgentHeaders();
+  });
+  afterEach(() => {
+    handlers = undefined;
+    vi.restoreAllMocks();
+    resetFetchForTests();
+    setTaskContext(null);
+    vi.unstubAllEnvs();
+  });
+  return async (name: string, args?: BoundaryValue) => {
+    handlers ??= makeRegistrar();
+    const handler = handlers.get(name);
+    assert.isDefined(handler, `tool ${name} registered`);
+    return toolResultSchema.parse(await handler(args));
+  };
 }
 
-export function jsonResponse(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
+export function mockHost(body: BoundaryValue, status = 200) {
+  const calls: Array<{ url: string; body: string; headers: Headers }> = [];
+  setFetchForTests(async (input, init) => {
+    calls.push({
+      url: String(input),
+      body: String(init?.body),
+      headers: new Headers(init?.headers),
+    });
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  return calls;
+}
+
+export function rejectHost(message = "ECONNREFUSED") {
+  setFetchForTests(async () => {
+    throw new Error(message);
   });
 }

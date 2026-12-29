@@ -5,6 +5,7 @@ import {
   type MailboxServer,
 } from "@opensesame/app-core/lib/password-reset/mailbox-store.js";
 import { useId } from "react";
+import { MailAction } from "./MailAction.js";
 import type { InvalidField } from "./mailbox-copy.js";
 
 function TextField({
@@ -97,6 +98,26 @@ function ServerFields({
 }) {
   return (
     <>
+      <p>
+        Connect a JMAP mailbox over HTTPS. For Fastmail, use a mail access token
+        with the username blank. Other JMAP servers can use a username and app
+        password.
+      </p>
+      {!savedPassword ? (
+        <MailAction
+          label="Use Fastmail settings"
+          onClick={() =>
+            onChange({
+              host: "api.fastmail.com",
+              port: "443",
+              security: "tls",
+              protocol: "jmap",
+              username: "",
+              password: "",
+            })
+          }
+        />
+      ) : null}
       <TextField
         id={`${id}-host`}
         label="Mail server"

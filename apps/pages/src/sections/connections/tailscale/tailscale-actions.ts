@@ -10,11 +10,7 @@ import type { Flash } from "@opensesame/app-core/sections/connections/shared.js"
 import { tailscaleAppDependencies as deps } from "./tailscale-dependencies.js";
 import type { TailscaleState } from "./useTailscaleState.js";
 export type TailscaleAction =
-  | "register"
-  | "provision"
-  | "forget"
-  | "import"
-  | "handoff";
+  "register" | "provision" | "forget" | "import" | "handoff";
 function actionContext(
   model: TailscaleState,
   action: TailscaleAction,
@@ -118,7 +114,7 @@ async function execute(
   } else if (action === "handoff") {
     model.setKey(tailscaleKeyHandoff(model.deviceKey));
     model.setResult(
-      "Device key ready for handoff. Validity, expiry and device enrollment are unverified.",
+      "Key ready to copy. Check the key and device status in Tailscale.",
     );
   } else if (model.saved && action === "provision") {
     const issued = await ctx.api.provision(
@@ -129,7 +125,7 @@ async function execute(
     ctx.check();
     model.setKey(issued);
     model.setResult(
-      "Single-use device auth key issued by the configured API. Enroll the target device with its Tailscale client.",
+      "Use this key once in Tailscale on the device you’re adding.",
     );
   } else if (model.saved && action === "forget") {
     await deps.forgetTailscaleApp(model.saved, tomb, ctx.check);
@@ -156,8 +152,8 @@ async function executeGuarded(
 }
 function failureMessage(action: TailscaleAction): string {
   return action === "register"
-    ? "Tailscale registration or verification failed. Check API permissions and browser CORS access. Hosted Tailscale endpoints currently refuse this app origin. Use the registration artifact and returned credentials; no backend or extension is used. If creation reached Tailscale, inspect its OAuth apps before retrying."
-    : "Tailscale did not complete this operation. Check the owning vault, returned credentials, consent and direct API browser access. Imported credentials and device keys are unverified until the provider confirms them.";
+    ? "Registration failed. Check your Tailscale apps before retrying. If Tailscale blocks browser access, download the registration request and paste the response here."
+    : "Check your vault, Tailscale sign-in and browser permissions. Imported keys remain unverified until Tailscale confirms them.";
 }
 export function runTailscaleAction(
   model: TailscaleState,

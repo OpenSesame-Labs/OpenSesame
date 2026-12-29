@@ -21,6 +21,7 @@ import type {
 import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { HISTORY_BACKUP_GROUPS } from "@opensesame/app-core/lib/history-backups.js";
 import { connectorPath } from "@opensesame/app-core/sections/connections/path.js";
+import { groupProviders } from "@opensesame/integration-ui";
 
 const INTEGRATION_CATEGORIES: ReadonlySet<ProviderCategory> = new Set(
   INTEGRATIONS.flatMap((integration) => integration.providerCategories),
@@ -51,15 +52,11 @@ export type ProviderTileItem = { provider: Provider; href: string | null };
 function bindingItems(
   providers: readonly Provider[],
 ): Map<ProviderCategory, Provider[]> {
-  const grouped = new Map<ProviderCategory, Provider[]>();
-  for (const provider of providers) {
-    if (!isConnectionCatalogProvider(provider)) continue;
-    if (!INTEGRATION_CATEGORIES.has(provider.category)) continue;
-    const items = grouped.get(provider.category) ?? [];
-    items.push(provider);
-    grouped.set(provider.category, items);
-  }
-  return grouped;
+  return groupProviders(
+    providers,
+    INTEGRATION_CATEGORIES,
+    isConnectionCatalogProvider,
+  );
 }
 
 /**
@@ -72,9 +69,20 @@ export function providerTileItems(
   category: ProviderCategory,
   tile: (provider: Provider) => TileRoad | null,
 ): ProviderTileItem[] {
-  const providers = byoProvidersFirst(getBundledProviders().map(placed));
+  // A tile list only needs its own category. Do not sort the entire catalog
+  // and build every other group again for each mounted list.
+  const providers = getBundledProviders()
+    .filter(
+      (provider) =>
+        (HISTORY_ROADS.has(provider.id)
+          ? "backup_recovery"
+          : provider.category) === category,
+    )
+    .map(placed);
   const items: ProviderTileItem[] = [];
-  for (const provider of bindingItems(providers).get(category) ?? []) {
+  for (const provider of byoProvidersFirst(
+    bindingItems(providers).get(category) ?? [],
+  )) {
     const road = tile(provider);
     if (road === null) continue;
     items.push({
@@ -92,11 +100,20 @@ export function providerTileItems(
  * Does the section draw a provider tile? A subheader over
  * nothing is not drawn — the way a group with nothing in it is absent.
  */
+export function integrationCandidates() {
+  // Visibility only needs one actionable provider. Skip sorting, paths and
+  // tile construction and share one grouping across this visibility pass.
+  return bindingItems(getBundledProviders().map(placed));
+}
+
 export function integrationDraws(
   integration: Integration,
   tile: (provider: Provider) => TileRoad | null,
+  candidates = integrationCandidates(),
 ): boolean {
   return integration.providerCategories.some(
-    (category) => providerTileItems(category, tile).length > 0,
+    (category) =>
+      candidates.get(category)?.some((provider) => tile(provider) !== null) ??
+      false,
   );
 }

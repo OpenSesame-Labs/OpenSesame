@@ -68,15 +68,16 @@ export function useOptionalGuideTarget<E extends HTMLElement = HTMLElement>(
 ): (element: E | null) => void {
   const bound = useRef<(() => void) | null>(null);
   const activation = options?.activation;
+  const ready = options?.ready;
   return useCallback(
     (element: E | null) => {
       bound.current?.();
       bound.current =
         element && id !== undefined
-          ? mountGuideTarget(id, element, { activation })
+          ? mountGuideTarget(id, element, { activation, ready })
           : null;
     },
-    [id, activation],
+    [id, activation, ready],
   );
 }
 
@@ -86,12 +87,14 @@ export function useOptionalGuideTarget<E extends HTMLElement = HTMLElement>(
  */
 export function GuideTarget({
   id,
+  ready,
   children,
 }: {
   id: GuideTargetId;
+  ready?: boolean;
   children?: ReactNode;
 }) {
-  const ref = useGuideTarget<HTMLSpanElement>(id);
+  const ref = useGuideTarget<HTMLSpanElement>(id, { ready });
   return (
     <span ref={ref} className="guide-target" data-guide-target={id}>
       {children}
@@ -124,10 +127,11 @@ export function GuideCommitScope({
 }
 
 /** The ref a commit button spreads: inside a scope it binds the scope's target. */
-export function useGuideCommitRef(): (
-  element: HTMLButtonElement | null,
-) => void {
+export function useGuideCommitRef(
+  ready: boolean,
+): (element: HTMLButtonElement | null) => void {
   return useOptionalGuideTarget<HTMLButtonElement>(
     useContext(Scope) ?? undefined,
+    { ready },
   );
 }

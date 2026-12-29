@@ -283,7 +283,7 @@ const browser = await launch();
   await openSection(page, "identity/");
   await openIdentityView(page, tabToAccessControl, "Providers");
   await page
-    .getByRole("button", { name: "Register an IdP", exact: true })
+    .getByRole("button", { name: "Add a sign-in provider", exact: true })
     .first()
     .click();
   await page

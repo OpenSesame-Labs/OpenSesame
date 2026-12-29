@@ -6,6 +6,14 @@ Agent context for OpenSesame. This file is the canonical entry point for any cod
 
 Start every goal in an isolated worktree branched from `origin/main`, fan independent slices out separately, and ship them as stacked pull requests that squash-merge into `origin/main` once the required checks are green. Summary in §9; full procedure in [shipping](docs/contributing/shipping.md).
 
+## Write for the person using the screen
+
+Treat [brand voice](DESIGN.md#brand-voice) as a product requirement. Reuse the exact slogan on introductions. Never paraphrase, delete or replace it during copy cleanup. Only change the wording or protected placements at the owner’s explicit request. Run `npm run lint:brand` and fix the copy where it originates.
+
+Before changing UI, name the audience and the action they need to take. Follow [Plain language](DESIGN.md#plain-language) on every surface, including errors, accessibility labels and tutorials. Default to one clear action and at most one short explanation. Keep consequences visible before consent.
+
+Before handoff, run `npm run lint:design` and inspect the whole rendered flow at phone width, including failure states. Read the labels aloud. Remove repeated instructions, translate internal terms into the next action and move optional detail to Help. Fix the source, add a rendered regression test for the failure you found and recheck. Never raise a limit, shrink text or hide a warning to pass.
+
 ## No legacy support before v1
 
 Until OpenSesame ships v1, support only the current contract. Never add or preserve a retired behavior when changing a flow. This rule covers production code, tests, fixtures, examples, documentation and agent memory. Reject compatibility aliases, shims, dual readers or writers, old-format migrations and fallbacks to retired behavior.
@@ -30,7 +38,9 @@ Treat idle network traffic as a regression. Enabling an integration grants avail
 
 ## 1. What this is
 
-OpenSesame is a private **authorization fabric for the agentic era**: a dual-plane system with a **host/client** product topology (see [ADR 0017](docs/adr/0017-host-client-product-topology.md)).
+A secure vault for you and your agents
+
+OpenSesame is a dual-plane system with a **host/client** product topology (see [ADR 0017](docs/adr/0017-host-client-product-topology.md)).
 
 - **Host / authority plane (Rust)** — one native binary, `opensesame` (`apps/cli`), whose roles are subcommands ([ADR 0138](docs/adr/0138-self-issued-identity-one-native-host.md)): `opensesame host run` serves the Host API (`crates/gateway`, `:8787`: ConnectionRef → authorize → invoke → receipt), `opensesame daemon run` the local host agent (`crates/daemon`, `:18790`), `opensesame worker run` the workload connector host (`crates/worker`). Password-manager ecosystem bridging is human/device/ops plane only, never agent-facing ([ADR 0052](docs/adr/0052-password-manager-ecosystem-bridging.md), [ADR 0053](docs/adr/0053-pm-bridge-binaries.md)).
 - **Client plane (Rust → Wasm + TS)** — `client-core` E2EE sync + `packages/api-client` (Host API TS client). Browser extension `apps/browser-extension`, offline GitHub Pages PWA `apps/pages`, Client CLI `packages/cli` (binary `opensesame-id`), MCP servers `packages/mcp-client` / `packages/mcp-host`.

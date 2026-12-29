@@ -1,0 +1,5 @@
+.mail-action {
+  min-height: 44px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

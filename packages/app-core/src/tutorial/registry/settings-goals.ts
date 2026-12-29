@@ -81,6 +81,7 @@ export const SETTINGS_GOALS: readonly GuideGoalDescriptor[] = [
       'wait route "/settings/integrations" timeout=15000',
       'focus "settings.integrations" "Integrations lists services such as identity providers, backups, password managers and payment providers." side=bottom',
       'focus "settings.integrations-list" "Choose a provider to open its configuration page and connect it. Its credential is encrypted in your vault." side=bottom',
+      'wait target "connections.page" event=appear timeout=60000',
       'success "Select a provider to review its configuration."',
       "end",
     ].join("\n"),

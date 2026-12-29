@@ -6,6 +6,7 @@ import { kvDelete } from "@opensesame/app-core/lib/kv.js";
  * server and login that let the app read its mail.
  */
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { setVaultResetRunPhase } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
 import {
   accountsBoundTo,
   isMailboxItem,
@@ -31,7 +32,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectedReview } from "./MailReview.js";
 import { PasswordResetMailPanel } from "./panel.js";
 
 const mailboxes = () => resetMailboxes(vaultStore.getSnapshot().items);
@@ -51,6 +53,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  history.replaceState(null, "", location.pathname);
   cleanup();
   await vaultStore.flushPendingWrites();
   await vfsFlush();
@@ -200,7 +203,7 @@ describe("PasswordResetMailPanel", () => {
     await press("Add reset email");
     expect(
       screen.getByRole("img", {
-        name: "Its mail is not read: it needs a JMAP server over TLS and a password",
+        name: "Can’t read mail. Check your secure JMAP address and password.",
       }),
     ).toBeTruthy();
     expect(
@@ -284,4 +287,114 @@ describe("PasswordResetMailPanel", () => {
       screen.getByRole("button", { name: "Edit me@example.com" }),
     ).toBeTruthy();
   });
+});
+
+it("never reads Fastmail outside an active reset", async () => {
+  await open();
+  const scope = vaultStore.getSnapshot().tomb;
+  const calls: string[] = [];
+  const login = createItem("account", "Example");
+  render(
+    <PasswordResetMailPanel
+      fetchMail={async (url) => {
+        calls.push(url);
+        setVaultResetRunPhase(scope, login.id, "done", null);
+        return Response.json({
+          apiUrl: "https://api.fastmail.com/jmap/api/",
+          primaryAccounts: { "urn:ietf:params:jmap:mail": "example" },
+        });
+      }}
+    />,
+  );
+  await press("Show mail server");
+  type("Reset email", "me@example.com");
+  const fastmail = screen.getByRole("button", {
+    name: "Use Fastmail settings",
+  });
+  expect(fastmail.textContent).toBe("");
+  fireEvent.click(screen.getByText("Use Fastmail settings"));
+  type("Password", "example-only");
+  await press("Add reset email");
+  expect(calls).toEqual([]);
+  expect(screen.queryByText(/for a reset at/)).toBeNull();
+  expect(document.body.textContent).not.toContain("example-only");
+  const mailbox = mailboxes()[0];
+  if (!mailbox) throw Error("no mailbox");
+  login.resetEmailId = mailbox.id;
+  login.uris = [{ id: "u", uri: "example.com/login", match: "domain" }];
+  await act(async () => {
+    await vaultStore.saveItem(login);
+  });
+  const start = new Date(Date.now() - 300000);
+  await act(async () => {
+    setVaultResetRunPhase(scope, login.id, "in-progress", null, start, "job");
+    setVaultResetRunPhase(scope, login.id, "needs-you", null);
+  });
+  const review = "Review reset for https://example.com";
+  const name = /for a reset at/;
+  screen.getByRole("button", { name: review }).focus();
+  await press(review);
+  expect(location.hash).toContain(`since=${start.getTime()}`);
+  const link = await screen.findByRole("button", { name });
+  expect(document.activeElement).toBe(link);
+  expect(link.title).toMatch(name);
+  expect(link.textContent).toBe("");
+  expect(screen.getByText(link.title).getAttribute("for")).toBe(link.id);
+  expect(calls).toEqual([]);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 121000);
+  fireEvent.click(link);
+  clock.mockRestore();
+  expect(calls).toEqual([]);
+  await press(review);
+  const fresh = await screen.findByRole("button", { name });
+  await act(async () => {
+    fireEvent.click(fresh);
+  });
+  expect(calls).toEqual(["https://api.fastmail.com/jmap/session"]);
+});
+
+it("checks the selected device login without a hosted run only on explicit request", async () => {
+  await open();
+  render(<PasswordResetMailPanel />);
+  await press("Show mail server");
+  type("Reset email", "me@example.com");
+  type("Mail server", "mail.example.com");
+  type("Port", "443");
+  type("Username", "me@example.com");
+  type("Password", "app-password-1");
+  await press("Add reset email");
+  const mailbox = mailboxes()[0];
+  if (!mailbox) throw new Error("no mailbox");
+  const login = createItem("account", "Example");
+  const site = "https://example.com";
+  login.resetEmailId = mailbox.id;
+  login.uris = [{ id: "u", uri: site, match: "domain" }];
+  await act(async () => {
+    await vaultStore.saveItem(login);
+  });
+  let calls = 0;
+  const fetchMail = async () => {
+    calls++;
+    throw new Error("offline");
+  };
+  const device = {
+    mailboxId: mailbox.id,
+    site,
+    since: Date.now(),
+    accountId: login.id,
+  };
+  const review = (change: Partial<typeof device>) => (
+    <ConnectedReview device={{ ...device, ...change }} fetchMail={fetchMail} />
+  );
+  const view = render(review({ accountId: "other" }));
+  expect(view.container.textContent).toBe("");
+  view.rerender(review({ since: Date.now() - 121000 }));
+  const label = "Check me@example.com for a reset at https://example.com";
+  await press(label);
+  expect(calls).toBe(0);
+  view.rerender(review({}));
+  expect(calls).toBe(0);
+  await press(label);
+  expect(calls).toBe(1);
+  expect(view.container.textContent).toContain("Could not read mail");
 });

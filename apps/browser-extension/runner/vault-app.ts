@@ -15,3 +15,14 @@ export function vaultSecurityPage(value: string): string {
   if (!url.pathname.endsWith("/")) url.pathname += "/";
   return new URL("settings/security#retired-passwords", url).href;
 }
+
+// Only the site and start time cross into the app, in a fragment so the
+// server never receives either. The app resolves its own mailbox by item id.
+export function vaultMailPage(value: string, origin: string, since: number) {
+  const url = new URL("features/password-reset", vaultSecurityPage(value));
+  url.hash = new URLSearchParams({
+    site: origin,
+    since: String(since),
+  }).toString();
+  return url.href;
+}

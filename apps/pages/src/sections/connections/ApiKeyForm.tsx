@@ -76,7 +76,7 @@ export function ApiKeyForm({
           </label>
           <input
             id={nameId}
-            title="Only changes the label in OpenSesame; the provider never sees it."
+            title="Only you see this name in OpenSesame."
             value={name}
             onChange={(event) => onName(event.target.value)}
           />

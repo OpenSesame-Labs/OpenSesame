@@ -15,10 +15,10 @@ const SAY = new Map<string, string>(
     ready: "Ready",
     site_off: "Autofill is off on this site",
     plugin_off: "The autofill plugin is off on this computer",
-    permission_not_granted: "The browser did not grant this site",
+    permission_not_granted: "Allow site access in your browser",
     passkey_offered: "This page offers a passkey. Use it instead",
     choose_in_popup: "More than one entry matches. Choose one",
-    no_match: "No entry is stored for this exact origin",
+    no_match: "No saved login matches this site",
     no_page: "This tab has no web page to fill",
     not_paired: "Not paired with this computer yet",
     approval_required:
@@ -35,12 +35,11 @@ const SAY = new Map<string, string>(
     hidden: HIDDEN_FIELD,
     off_screen: HIDDEN_FIELD,
     zero_size: HIDDEN_FIELD,
-    pepper_next: "Filled. Type your pepper where it goes",
-    legacy_password:
-      "This password was made with an earlier pepper. Open it in the vault to convert it",
-    store_locked: "The store on this computer is locked",
+    pepper_next: "Filled. Type your part of the password now",
+    legacy_password: "Open this login in your vault to update the password",
+    store_locked: "Unlock your vault on this computer",
     background_unavailable: "Reopen the popup to reconnect to the extension",
-    daemon_unreachable: "Nothing answers on this computer",
+    daemon_unreachable: "Start the OpenSesame app on this computer",
     rate_limited: "Too many fills. Wait a moment",
     guard_unavailable: "This page cannot be filled",
   }),
@@ -50,7 +49,7 @@ const OK = new Set(["filled", "ready", "pepper_next"]);
 
 /** A person-readable line for an outcome code. */
 export function describeOutcome(outcome: Outcome): string {
-  return SAY.get(outcome) ?? outcome.replaceAll("_", " ");
+  return SAY.get(outcome) ?? "Couldn’t fill this field. Try again";
 }
 
 export function toneOf(outcome: Outcome): Tone {
