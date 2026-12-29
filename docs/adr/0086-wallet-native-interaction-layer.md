@@ -167,6 +167,10 @@ order of blast radius.
 
 ### 6. Payment authorization, never payment credentials
 
+[ADR 0236](0236-approved-vault-card-fill.md) amends the scope of this
+section for approved browser fills from existing vault cards. The refusal
+below still applies to payment authorization data.
+
 A `payment_initiation` authorization detail expresses *permission to initiate
 a payment-like operation*: an amount, a currency, a payee display name. The
 amount is a decimal **string**, because a JSON number cannot round-trip
@@ -177,9 +181,8 @@ Card data is refused mechanically (`assertNoPaymentCredentials`), by field name
 *and* by Luhn-checking string values, so a PAN under an innocuous key is
 refused too. The refusal names the path and never the value.
 
-OpenSesame does not issue cards, provision DPANs, tokenize on a network, acquire
-for merchants, or store PAN/CVV. This is not a gap to fill later; touching card
-data would pull the whole system into PCI DSS scope for no product reason.
+The payment authorization service does not issue cards, provision DPANs,
+tokenize on a network, acquire for merchants, or store PAN or CVV.
 
 ### 7. A proof records what the server established, and nothing more
 
