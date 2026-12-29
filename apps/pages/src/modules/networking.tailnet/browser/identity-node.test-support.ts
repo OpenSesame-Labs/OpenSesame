@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 // Real Node Worker + verified HTTPS at the existing SDK boundary; not Go/WASM enrollment.
+import { on } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -122,6 +123,17 @@ function networkPolicy(origins: string[]) {
     },
   };
 }
+// The diagnostic and login notification travel over different message ports.
+async function memoryReady(thread: ReturnType<typeof threadWorker>) {
+  const seen = () =>
+    thread.diagnostics.some((event) => event.fixture === "memory");
+  if (seen()) return;
+  for await (const _message of on(thread.raw, "message", { close: ["exit"] })) {
+    if (seen()) return;
+  }
+  throw new Error("Worker exited before reporting its memory state");
+}
+
 // Worker startup can outlast the default polling window on a busy runner.
 const reached = (node: IdentityBrowserNode, expected: "login" | "connected") =>
   new Promise<void>((resolve, reject) => {
@@ -206,6 +218,7 @@ export async function identityNodeFixture() {
   ) => {
     node.start(selected);
     await reached(node, "login");
+    await memoryReady(thread);
     expect(thread.diagnostics).toContainEqual({
       fixture: "memory",
       noAuthKey: true,
