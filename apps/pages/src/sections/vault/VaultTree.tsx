@@ -9,7 +9,6 @@ import {
   type Folder,
   type TreeRow,
   type VaultItem,
-  buildRows,
   tombPath,
 } from "@opensesame/vault-core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +20,7 @@ import { keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { focusRailListing, registerVaultKeymap } from "../../lib/keymap.js";
 import { pageSteps, viewportIndex } from "../../lib/tree-motion.js";
 import { useClaimedDrags } from "../../lib/use-claimed-drags.js";
+import { displayRows } from "./item-name.js";
 import { useMenuFlip } from "./use-menu-flip.js";
 import type { SharedItemMarks } from "./use-shared-items.js";
 import { useVaultSearch } from "./use-vault-search.js";
@@ -103,7 +103,7 @@ export function VaultTree({
   const tomb = vaultTreeSeams.activeTomb();
   const needle = (query ?? "").trim().toLowerCase();
   const rows = useMemo(
-    () => buildRows(items, folders, collapsed, needle),
+    () => displayRows(items, folders, collapsed, needle),
     [items, folders, collapsed, needle],
   );
   rowsRef.current = rows;

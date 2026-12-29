@@ -64,12 +64,12 @@ const store = () =>
 const info = (container: FakeContainer, releaseId: string) =>
   container.emit("message", { type: "WORKER_INFO", releaseId });
 
-/** A tab that booted under `controller` and answered hello with `release`. */
-async function tabBooted(controller: string, release = "rel-1") {
+/** A tab without a controller has not learned the release yet. */
+async function tabBooted(controller: string | null) {
   const container = new FakeContainer(controller);
   const { settled } = arm(container, store());
   await settled();
-  info(container, release);
+  if (controller !== null) info(container, "rel-1");
   return container;
 }
 
@@ -121,9 +121,7 @@ describe("a second tab, when another tab changes the variant", () => {
   });
 
   it("reloads at once when the page never learned which release it runs", async () => {
-    const container = new FakeContainer(null);
-    const { settled } = arm(container, store());
-    await settled();
+    const container = await tabBooted(null);
     container.emit("controllerchange");
     expect(env.reloads).toBe(1);
   });
@@ -166,9 +164,7 @@ describe("an unsaved edit", () => {
 
   it("still reloads when the page never learned its release", async () => {
     holdDirtyEdit("item");
-    const container = new FakeContainer(null);
-    const { settled } = arm(container, store());
-    await settled();
+    const container = await tabBooted(null);
     container.emit("controllerchange");
     expect(env.reloads).toBe(0);
     expect(workerStatus().updateReady).toBe(true);
@@ -291,16 +287,30 @@ describe("a first claim with an executing-entry port proof", () => {
     expect(env.reloads).toBe(1);
   });
 
-  it("does not infer a proof from a broadcast and closes a timed-out attempt", async () => {
+  function pendingProof() {
     let answer: (release: string | null) => void = () => undefined;
     const lifetimes = new Set<AbortSignal>();
-    const setup = await fresh((_worker, lifetime) => {
+    const setup = fresh((_worker, lifetime) => {
       lifetimes.add(lifetime);
       return new Promise((resolve) => {
         answer = resolve;
       });
     });
-    info(setup.container, "rel-1");
+    return {
+      setup,
+      lifetimes,
+      async replyLate() {
+        answer("rel-1");
+        await Promise.resolve();
+        expect(workerStatus().releaseId).toBeNull();
+      },
+    };
+  }
+
+  it("does not infer a proof from a broadcast and closes a timed-out attempt", async () => {
+    const { setup, lifetimes, replyLate } = pendingProof();
+    const claim = await setup;
+    info(claim.container, "rel-1");
     expect(workerStatus().releaseId).toBeNull();
     expect(env.reloads).toBe(0);
     env.elapse(1999);
@@ -308,27 +318,17 @@ describe("a first claim with an executing-entry port proof", () => {
     env.elapse(2000);
     expect(env.reloads).toBe(1);
     expect([...lifetimes][0]?.aborted).toBe(true);
-    answer("rel-1");
-    await Promise.resolve();
-    expect(workerStatus().releaseId).toBeNull();
+    await replyLate();
     expect(env.reloads).toBe(1);
   });
 
   it("never adopts a replacement controller or the old port's later reply", async () => {
-    let answer: (release: string | null) => void = () => undefined;
-    const lifetimes = new Set<AbortSignal>();
-    const setup = await fresh((_worker, lifetime) => {
-      lifetimes.add(lifetime);
-      return new Promise((resolve) => {
-        answer = resolve;
-      });
-    });
-    setup.replace();
+    const { setup, lifetimes, replyLate } = pendingProof();
+    const claim = await setup;
+    claim.replace();
     expect([...lifetimes][0]?.aborted).toBe(true);
     expect(env.reloads).toBe(1);
-    answer("rel-1");
-    await Promise.resolve();
-    expect(workerStatus().releaseId).toBeNull();
+    await replyLate();
   });
 
   it.each([null, "bad:release"])(
