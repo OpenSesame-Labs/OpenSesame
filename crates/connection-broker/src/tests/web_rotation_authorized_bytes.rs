@@ -207,11 +207,27 @@ async fn refuses_caller_headers_the_broker_owns() {
 
 #[tokio::test]
 async fn an_upstream_error_body_is_never_returned() {
+    assert_upstream_error_is_bounded(
+        "Bearer race-access-1 provider-controlled-detail ",
+        "provider-controlled-detail",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_upstream_error_cannot_reflect_the_credential() {
+    // Include both the mock token and its base64 encoding.
+    assert_upstream_error_is_bounded(
+        "race-access-1 cmFjZS1hY2Nlc3MtMQ== ",
+        "cmFjZS1hY2Nlc3MtMQ==",
+    )
+    .await;
+}
+
+async fn assert_upstream_error_is_bounded(prefix: &'static str, forbidden_detail: &str) {
     let (broker, org, connection) = active_mock_connection().await;
-    // A hostile upstream echoes the credential plus a large body; neither
-    // the reflection nor any other provider text may escape.
-    let (base, _seen) = recording_server(|| {
-        let mut body = "Bearer race-access-1 provider-controlled-detail ".to_string();
+    let (base, seen) = recording_server(move || {
+        let mut body = prefix.to_owned();
         body.push_str(&"A".repeat(50_000));
         (StatusCode::BAD_REQUEST, body).into_response()
     })
@@ -229,7 +245,8 @@ async fn an_upstream_error_body_is_never_returned() {
         .expect_err("a 400 must surface as an error");
     let text = error.to_string();
     assert!(text.contains("400 Bad Request"), "status is useful: {text}");
-    for forbidden in ["race-access-1", "provider-controlled-detail"] {
+    assert_eq!(seen.lock().unwrap().auth[0], "Bearer race-access-1");
+    for forbidden in ["race-access", forbidden_detail] {
         assert!(!text.contains(forbidden), "provider text escaped: {text}");
     }
     assert!(
