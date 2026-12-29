@@ -1,51 +1,33 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { createAzureKeyVaultSecretBackend } from "./azure-key-vault.js";
 import {
   AZURE_FIXTURE_TOKEN,
   azureHttpFixture,
 } from "./azure-key-vault-http.test-support.js";
-import { createAzureKeyVaultSecretBackend } from "./azure-key-vault.js";
 import type { SecretBackendConfiguration } from "./types.js";
 
-const directory = mkdtempSync(join(tmpdir(), "azure-secrets-tls-"));
+const directories: string[] = [];
 let certificate: { key: Buffer; cert: Buffer };
 let wrongRoot: Buffer;
 const cleanups: (() => Promise<void>)[] = [];
 function makeCertificate(name: string) {
-  const key = join(directory, `${name}.key`);
-  const cert = join(directory, `${name}.crt`);
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore" },
+  const { directory, key, cert } = loopbackCertificate(
+    `azure-secrets-tls-${name}-`,
   );
-  return { key: readFileSync(key), cert: readFileSync(cert) };
+  directories.push(directory);
+  return { key, cert };
 }
 beforeAll(() => {
   certificate = makeCertificate("owned");
   wrongRoot = makeCertificate("unrelated").cert;
 });
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
+afterAll(() => {
+  for (const directory of directories)
+    rmSync(directory, { recursive: true, force: true });
+});
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
 });

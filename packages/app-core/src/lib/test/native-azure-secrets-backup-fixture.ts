@@ -1,10 +1,9 @@
 /** Owned full Key Vault TLS protocol; no production browser/provider network. */
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+
+import { rmSync } from "node:fs";
 import { azureSecretsKeyFlows } from "../native-azure-secrets.js";
 import type { NativeProviderTransport } from "../native-connector-transport.js";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import {
   AZURE_FIXTURE_TOKEN,
@@ -13,37 +12,11 @@ import {
 import { runtimeFixture } from "../secret-backends/runtime.test-support.js";
 
 export async function azureCrudOracle() {
-  const directory = mkdtempSync(join(tmpdir(), "azure-crud-tls-"));
-  const key = join(directory, "key.pem");
-  const cert = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  const service = await azureHttpFixture({
-    key: readFileSync(key),
-    cert: readFileSync(cert),
-  });
+  const { directory, key, cert } = loopbackCertificate("azure-crud-tls-");
+  const service = await azureHttpFixture({ key, cert });
   const transport: NativeProviderTransport = {
     ...service.transport,
-    fetch: tlsFetch(readFileSync(cert)),
+    fetch: tlsFetch(cert),
     supportsNativeOrigin: (origin) => origin === service.origin,
   };
   const draft = {
