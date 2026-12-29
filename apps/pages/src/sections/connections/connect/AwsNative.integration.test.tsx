@@ -34,163 +34,147 @@ const json = (body: BoundaryValue, status = 200) =>
     headers: { "Content-Type": "application/x-amz-json-1.1" },
   });
 
-it("offers AWS Secrets Manager as a browser connection, not a companion", () => {
-  connectorIntegration();
-  // The tile connects: the page this used to say "cannot run that companion".
-  expect(catalogConnectorAction(aws("aws"), null)).toMatchObject({
-    kind: "connect",
-    glyph: "plus",
-    method: "api-key",
-  });
-  expect(catalogConnectorAction(aws("aws-ps"), null)).toMatchObject({
-    kind: "connect",
-    method: "api-key",
-  });
-  // The address a person arrives through is an alias, and offers the same road.
-  for (const alias of ["aws-secrets-manager", "aws-parameter-store"])
-    expect(catalogConnectorAction(aws(alias), null)).toMatchObject({
-      kind: "connect",
-      method: "api-key",
-    });
-  // AWS STS connects with the same key, signed for its own service.
-  expect(catalogConnectorAction(aws("aws-sts"), null)).toMatchObject({
-    kind: "connect",
-    method: "api-key",
-  });
-});
+const button = (name: string) => screen.getByRole("button", { name });
+const open = (name: string) =>
+  userEvent.click(screen.getByText(name, { selector: "summary" }));
+const field = (label: string, value: string) =>
+  userEvent.type(screen.getByLabelText(label), value);
 
-it("verifies a signed Secrets Manager list, then lists names and reads one value once", async () => {
-  const fixture = connectorIntegration();
-  const replies = [
-    json({ SecretList: [{ Name: "prod/db" }] }),
-    json({ SecretList: [{ Name: "prod/db" }] }),
-    json({ SecretString: "hunter2-value" }),
-  ];
-  fixture.route.respond = async () => {
-    const reply = replies.shift();
-    if (!reply) throw new Error("No AWS fixture response");
-    return reply;
-  };
+function mount(
+  provider: ReturnType<typeof aws>,
+  connection: ReturnType<typeof deviceConnection> = null,
+) {
   const onFlash = vi.fn();
   render(
     <MemoryRouter>
       <NativeConnectorPanels
-        provider={aws("aws-secrets-manager")}
-        connection={null}
+        provider={provider}
+        connection={connection}
         onFlash={onFlash}
         onChanged={vi.fn()}
       />
     </MemoryRouter>,
   );
-  expect(screen.getByLabelText("Region")).toHaveProperty("value", "us-east-1");
-  expect(screen.queryByLabelText(/endpoint|origin/i)).toBeNull();
-  for (const [label, value] of [
-    ["Access key ID", "AKIAIOSFODNN7EXAMPLE"],
-    ["Secret access key", "private-signing-key"],
-  ])
-    await userEvent.type(screen.getByLabelText(label), value);
-  await userEvent.click(
-    screen.getByRole("button", {
-      name: "Verify and connect AWS Secrets Manager",
-    }),
-  );
+  return onFlash;
+}
+
+function setup(id: string, ...replies: Response[]) {
+  const fixture = connectorIntegration();
+  fixture.route.respond = async () => {
+    const reply = replies.shift();
+    if (!reply) throw new Error("No AWS fixture response");
+    return reply;
+  };
+  const onFlash = mount(aws(id));
+  async function refused() {
+    await waitFor(() =>
+      expect(onFlash).toHaveBeenCalledWith(
+        expect.objectContaining({ tone: "err" }),
+      ),
+    );
+    expect(readDeviceRows()).toEqual([]);
+  }
+  const disk = () => [...fixture.disk.files.values()].join();
+  const headers = (index: number) =>
+    new Headers(fixture.requests[index]?.headers);
+  return { onFlash, refused, disk, headers, requests: fixture.requests };
+}
+
+async function verify(
+  name: string,
+  secret: string,
+  key = "AKIAIOSFODNN7EXAMPLE",
+) {
+  await field("Access key ID", key);
+  await field("Secret access key", secret);
+  await userEvent.click(button(`Verify and connect ${name}`));
+}
+
+async function verified(kind: string) {
   await waitFor(() => expect(readDeviceRows()).toHaveLength(1));
   const row = readDeviceRows()[0];
-  if (!row) throw new Error("Verified connection required");
+  if (!row) throw new Error("Verified row required");
   expect(readNativeConnector(row.connectionId)).toMatchObject({
     status: "connected",
-    identity: { kind: "region", assurance: "credential-valid" },
+    identity: { kind, assurance: "credential-valid" },
   });
-  const request = fixture.requests[0];
+  const connection = deviceConnection(row.connectionId);
+  if (!connection) throw new Error("Verified connection required");
+  return connection;
+}
+
+it("offers AWS Secrets Manager as a browser connection, not a companion", () => {
+  connectorIntegration();
+  for (const id of [
+    "aws",
+    "aws-ps",
+    "aws-secrets-manager",
+    "aws-parameter-store",
+    "aws-sts",
+  ]) {
+    const action = catalogConnectorAction(aws(id), null);
+    expect(action).toMatchObject({ kind: "connect", method: "api-key" });
+    if (id === "aws") expect(action.glyph).toBe("plus");
+  }
+});
+
+it("verifies a signed Secrets Manager list, then lists names and reads one value once", async () => {
+  const list = () => json({ SecretList: [{ Name: "prod/db" }] });
+  const { requests, headers, disk } = setup(
+    "aws-secrets-manager",
+    list(),
+    list(),
+    json({ SecretString: "hunter2-value" }),
+  );
+  expect(screen.getByLabelText("Region")).toHaveProperty("value", "us-east-1");
+  expect(screen.queryByLabelText(/endpoint|origin/i)).toBeNull();
+  await verify("AWS Secrets Manager", "private-signing-key");
+  const connection = await verified("region");
+  const request = requests[0];
   expect(request?.url).toBe("https://secretsmanager.us-east-1.amazonaws.com/");
-  expect(new Headers(request?.headers).get("Authorization")).toMatch(
+  expect(headers(0).get("Authorization")).toMatch(
     /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/\d{8}\/us-east-1\/secretsmanager\/aws4_request/,
   );
-  expect(new Headers(request?.headers).get("x-amz-target")).toBe(
-    "secretsmanager.ListSecrets",
-  );
+  expect(headers(0).get("x-amz-target")).toBe("secretsmanager.ListSecrets");
   // The key was sealed, and the form no longer holds it.
   expect(screen.getByLabelText("Secret access key")).toHaveProperty(
     "value",
     "",
   );
-  expect([...fixture.disk.files.values()].join()).not.toContain(
-    "private-signing-key",
-  );
+  expect(disk()).not.toContain("private-signing-key");
 
-  await userEvent.click(
-    screen.getByText("List secret names", { selector: "summary" }),
-  );
-  await userEvent.click(
-    screen.getByRole("button", { name: "List secret names" }),
-  );
-  await waitFor(() => expect(screen.getByText("prod/db")).toBeTruthy());
-
-  await userEvent.click(
-    screen.getByText("Read a secret value", { selector: "summary" }),
-  );
-  await userEvent.type(screen.getByLabelText("Secret name"), "prod/db");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Read a secret value" }),
-  );
-  await waitFor(() => expect(fixture.requests).toHaveLength(3));
-  expect(new Headers(fixture.requests[2]?.headers).get("x-amz-target")).toBe(
-    "secretsmanager.GetSecretValue",
-  );
+  await open("List secret names");
+  await userEvent.click(button("List secret names"));
+  expect(await screen.findByText("prod/db")).toBeTruthy();
+  await open("Read a secret value");
+  await field("Secret name", "prod/db");
+  await userEvent.click(button("Read a secret value"));
+  await waitFor(() => expect(requests).toHaveLength(3));
+  expect(headers(2).get("x-amz-target")).toBe("secretsmanager.GetSecretValue");
   // The value is shown on request and is not on disk.
-  expect([...fixture.disk.files.values()].join()).not.toContain(
-    "hunter2-value",
-  );
-  const connection = deviceConnection(row.connectionId);
+  expect(disk()).not.toContain("hunter2-value");
   expect(
-    connection &&
-      catalogConnectorAction(aws("aws-secrets-manager"), connection),
+    catalogConnectorAction(aws("aws-secrets-manager"), connection),
   ).toMatchObject({
     kind: "configure",
   });
 });
 
 it("says a refused key is refused, saves nothing, and never echoes what AWS wrote", async () => {
-  const fixture = connectorIntegration();
-  fixture.route.respond = async () =>
+  const { onFlash, refused, headers } = setup(
+    "aws-parameter-store",
     json(
       {
         __type: "UnrecognizedClientException",
         message: "echo: arn:aws:iam::123456789012:user/secret-owner",
       },
       400,
-    );
-  const onFlash = vi.fn();
-  render(
-    <MemoryRouter>
-      <NativeConnectorPanels
-        provider={aws("aws-parameter-store")}
-        connection={null}
-        onFlash={onFlash}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
-  for (const [label, value] of [
-    ["Access key ID", "AKIAIOSFODNN7EXAMPLE"],
-    ["Secret access key", "wrong-key"],
-  ])
-    await userEvent.type(screen.getByLabelText(label), value);
-  await userEvent.click(
-    screen.getByRole("button", {
-      name: "Verify and connect AWS Parameter Store",
-    }),
-  );
-  await waitFor(() =>
-    expect(onFlash).toHaveBeenCalledWith(
-      expect.objectContaining({ tone: "err" }),
     ),
   );
+  await verify("AWS Parameter Store", "wrong-key");
+  await refused();
   const shown = JSON.stringify(onFlash.mock.calls);
   expect(shown).toContain("authorization was refused");
   expect(shown).not.toContain("secret-owner");
-  expect(readDeviceRows()).toEqual([]);
-  expect(new Headers(fixture.requests[0]?.headers).get("x-amz-target")).toBe(
-    "AmazonSSM.DescribeParameters",
-  );
+  expect(headers(0).get("x-amz-target")).toBe("AmazonSSM.DescribeParameters");
 });
