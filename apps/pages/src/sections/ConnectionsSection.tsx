@@ -48,7 +48,7 @@ import {
   useImportedDirectory,
 } from "./connections/ImportedConnectors.js";
 import { NeedsAttention } from "./connections/NeedsAttention.js";
-import { connectionsPageSources } from "./connections/page-tree.js";
+import { connectionsPageIndex } from "./connections/page-tree.js";
 import { ConnectorSettingsPage } from "./connections/SettingsPage.js";
 import { ConnectionsFlash } from "./connections/SettingsPageHeader.js";
 import {
@@ -295,14 +295,7 @@ export function ConnectionsSection() {
           </button>
         </div>
       </header>
-      <PageIndex
-        entries={connectionsPageSources(providers, connections).flatMap(
-          (source) =>
-            source.id === "catalog"
-              ? [source, ...(source.sections ?? [])]
-              : [source],
-        )}
-      />
+      <PageIndex entries={connectionsPageIndex(connections)} />
 
       <ConnectionsFlash flash={flash} />
 

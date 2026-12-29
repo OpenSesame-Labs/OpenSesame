@@ -34,8 +34,9 @@ export function useSettingsPanels(): SettingsRailSnapshot {
   const panels = useContributions("settings-panel");
   const { plan } = useComposition();
   const identityApi = useIdentityConfigured();
+  const env = featureEnv(identityApi);
   const emptyFeatures = FEATURES.filter(
-    (feature) => !isSwitchable(feature, plan, featureEnv(identityApi)),
+    (feature) => !isSwitchable(feature, plan, env),
   ).map((feature) => feature.id);
   const drawnIntegrations = useIntegrationsDrawn();
   const emptyIntegrations = INTEGRATIONS.filter(

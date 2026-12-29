@@ -169,7 +169,7 @@ function Shell({ children }: { children?: ReactNode }) {
 
       <Statusline />
 
-      <KeymapSheet open={keymapOpen} close={closeKeymap} />
+      {keymapOpen ? <KeymapSheet open close={closeKeymap} /> : null}
       {/* Last, so it is the topmost sheet: a vault was just made (ADR 0232). */}
       <RecoveryKeyOffer />
     </div>
