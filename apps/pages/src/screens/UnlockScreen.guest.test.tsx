@@ -4,7 +4,6 @@ import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "@opensesame/app-core/lib/guest-auth.js";
-import { guestVaultLabel } from "@opensesame/app-core/lib/local-guest.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
 import { guestVault, vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
@@ -216,7 +215,7 @@ describe("UnlockScreen — guest unlock", () => {
     expect(v.store.unlock).not.toHaveBeenCalled();
 
     fireEvent.click(userMenuTrigger());
-    fireEvent.click(screen.getByRole("menuitem", { name: guestVaultLabel() }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "session" }));
     expect(screen.getByRole("heading", { name: "Unlock" })).toBeTruthy();
     expect(
       screen.queryByRole("button", {

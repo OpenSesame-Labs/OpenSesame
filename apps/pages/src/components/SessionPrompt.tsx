@@ -35,6 +35,7 @@ export function SessionPrompt({
   showLock?: boolean;
   header?: boolean;
 }) {
+  const [accountLabel, setAccountLabel] = useState("");
   const [vaultGlyphHost, setVaultGlyphHost] = useState<HTMLElement | null>(
     null,
   );
@@ -68,14 +69,20 @@ export function SessionPrompt({
       {header ? (
         <>
           <span className="header-prompt__glyphs" aria-hidden="true">
-            <span ref={setVaultGlyphHost} />
             <span ref={setAccountGlyphHost} />
+            <span ref={setVaultGlyphHost} />
           </span>
-          <ProjectSwitcher glyphHost={vaultGlyphHost} />
+          <AccountSwitcher
+            onLabel={setAccountLabel}
+            glyphHost={accountGlyphHost}
+          />
           <span className="prompt__dim" aria-hidden="true">
             @
           </span>
-          <AccountSwitcher glyphHost={accountGlyphHost} />
+          <ProjectSwitcher
+            accountLabel={accountLabel}
+            glyphHost={vaultGlyphHost}
+          />
           <VaultShareSeat />
           <span className="header-prompt__keys">
             <VaultTransferKeys />
@@ -85,13 +92,13 @@ export function SessionPrompt({
       ) : (
         <>
           <div className="prompt__line prompt__line--account">
-            <AccountSwitcher />
+            <AccountSwitcher onLabel={setAccountLabel} />
             <span className="prompt__dim" aria-hidden="true">
               @
             </span>
           </div>
           <div className="prompt__line prompt__line--vault">
-            <ProjectSwitcher />
+            <ProjectSwitcher accountLabel={accountLabel} />
             <span className="prompt__dim prompt__dim--path" aria-hidden="true">
               :/
             </span>
