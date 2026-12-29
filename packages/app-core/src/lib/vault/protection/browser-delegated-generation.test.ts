@@ -13,6 +13,7 @@ import {
   PERSONAL_TOMB,
   tombFileKey,
   vfsFlush,
+  vfsSeams,
 } from "../../vfs.js";
 import { backupKey, sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
@@ -61,13 +62,16 @@ function gate() {
   return { pause, stale };
 }
 
-async function owner() {
+async function owner(
+  title = "delegated generation control",
+  notes = "genuine payload survives refused administration",
+) {
   const store = new VaultStore();
   stores.push(store);
   await sealTestVault(store);
   await store.protection.ensureProtectionProjected();
-  const item = vaultCore.createItem("note", "delegated generation control");
-  item.notes = "genuine payload survives refused administration";
+  const item = vaultCore.createItem("note", title);
+  item.notes = notes;
   await store.saveItem(item);
   await vfsFlush();
   return { store, item };
@@ -173,5 +177,69 @@ it("refuses an old rotation after its genuine passkey wrap completes in a fresh 
   await store.protection.rotateCompromisedRoot({ passkey: true });
   expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
   await reopen(store);
+  expectItem({ store, item });
+});
+
+it("does not restore an older in-memory header over a concurrent committed protector after an unaccepted write fails", async () => {
+  const { store, item } = await owner(
+    "same-generation control",
+    "the actual owner payload",
+  );
+  await store.enrollPin("83619472");
+  await store.protection.ensureProtectionProjected();
+  const records = store.protection.listProtectors();
+  const password = records.find((record) => record.kind === "webauthn-prf");
+  const pin = records.find((record) => record.kind === "pin");
+  if (!password || !pin)
+    throw new Error("The real owner did not enroll both methods.");
+  const delivery = gate();
+  const actualWrite = vfsSeams.writeRaw;
+  let once = true;
+  vi.spyOn(vfsSeams, "writeRaw").mockImplementation(async (...args) => {
+    if (args[0] === HEADER_KEY && once) {
+      once = false;
+      await delivery.pause(undefined);
+      throw new Error(
+        "Controlled failure before this physical header write was accepted.",
+      );
+    }
+    return actualWrite(...args);
+  });
+  const pending = store.protection.setPreferred(password.protectorId);
+  const committed = await delivery.stale(pending, async () => {
+    await store.protection.setPreferred(pin.protectorId);
+    return kvGet(HEADER_KEY);
+  });
+  expect(kvGet(HEADER_KEY)).toBe(committed);
+  expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
+    pin.protectorId,
+  );
+  await reopen(store);
+  expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
+    pin.protectorId,
+  );
+  expectItem({ store, item });
+});
+it("refuses a rotation whose actual passkey wrap completes after the owner changed the passkey in the same generation", async () => {
+  const { store, item } = await owner(
+    "same-generation control",
+    "the actual owner payload",
+  );
+  const delivery = gate();
+  const actualWrap = passkeys.wrapVaultKeyWithCeremony;
+  vi.spyOn(passkeys, "wrapVaultKeyWithCeremony").mockImplementationOnce(
+    async (...args) => delivery.pause(await actualWrap(...args)),
+  );
+  const pending = store.protection.rotateCompromisedRoot({ passkey: true });
+  const { header, body } = await delivery.stale(pending, async () => {
+    await store.enrollPasskey();
+    return { header: kvGet(HEADER_KEY), body: kvGet(BODY_KEY) };
+  });
+  await vfsFlush();
+  expect(kvGet(HEADER_KEY)).toBe(header);
+  expect(kvGet(BODY_KEY)).toBe(body);
+  store.lock();
+  expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
+  await store.unlockWithPasskey();
   expectItem({ store, item });
 });
