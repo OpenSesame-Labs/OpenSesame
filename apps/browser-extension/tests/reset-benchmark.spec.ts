@@ -4,7 +4,13 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESET_MODEL } from "@opensesame/cua-password-reset/control-decision";
-import { type Page, chromium, expect, test } from "@playwright/test";
+import {
+  type BrowserContext,
+  type Page,
+  chromium,
+  expect,
+  test,
+} from "@playwright/test";
 import { recoverySite, variants } from "./recovery-site";
 import { resetFixture } from "./reset-fixture";
 import { count } from "./reset-site";
@@ -12,8 +18,10 @@ import { standardSite } from "./standard-site";
 
 function range(mode: string | undefined) {
   switch (mode) {
+    case "providers":
+      return [234, 248] as const;
     case "services":
-      return [200, 228] as const;
+      return [200, 234] as const;
     case "held-out":
       return [160, 172] as const;
     case "architectures":
@@ -58,11 +66,7 @@ function credentialFor(fixture: Fixture) {
     rejectedSelector: "#denied",
   };
 }
-async function configureCredential(
-  page: Page,
-  fixture: Fixture,
-  idCase: number,
-) {
+async function configureCredential(page: Page, fixture: Fixture) {
   const profile = credentialFor(fixture);
   await page
     .getByText(
@@ -72,21 +76,11 @@ async function configureCredential(
       { exact: true },
     )
     .click();
-  const combined = !!fixture.recover && idCase % 4 >= 2;
-  const fields = Object.entries(profile).filter(
-    ([key]) => !combined || key !== "origin",
-  );
-  for (const [name, value] of fields)
+  for (const [name, value] of Object.entries(profile))
     await page.locator(`#credential [name="${name}"]`).fill(value);
-  if (combined) {
-    await expect(page.locator('#credential [name="origin"]')).toHaveValue(
-      fixture.origin,
-    );
-  } else {
-    await page.getByRole("button", { name: "Save credential" }).click();
-    await expect(page.locator("#credentials")).toContainText(fixture.origin);
-  }
-  return { profile, combined };
+  await page.getByRole("button", { name: "Save credential" }).click();
+  await expect(page.locator("#credentials")).toContainText(fixture.origin);
+  return profile;
 }
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
@@ -98,6 +92,12 @@ function expectReset(
 ) {
   if (fixture.recover) {
     expect(tokenInvalid).toBe(true);
+    expect(fixture.times.inboxRead).toBeGreaterThanOrEqual(
+      fixture.times.requests ?? Infinity,
+    );
+    expect(fixture.times.redemptions).toBeGreaterThanOrEqual(
+      fixture.times.inboxRead ?? Infinity,
+    );
     expect(fixture.status()).toMatchObject({
       automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
     });
@@ -123,6 +123,77 @@ function expectReset(
     seq: fixture.total,
   });
 }
+function createFixture(idCase: number) {
+  const site =
+    idCase >= 112 ? standardSite : recovery ? recoverySite : undefined;
+  return resetFixture(Math.max(0, idCase), site);
+}
+const guidedCase = (idCase: number) => idCase >= 234 && idCase % 2 === 1;
+
+/** Reach the request form through the live guide. Returns the time it took. */
+async function followGuide(
+  context: BrowserContext,
+  page: Page,
+  fixture: Fixture,
+  forgot: string,
+) {
+  // Simulated user operates only the isolated fixture and the
+  // guide. No address for requesting recovery is given to it.
+  expect(new URL(fixture.origin).hostname).toBe("127.0.0.1");
+  const member = await context.newPage();
+  await member.goto(`${fixture.origin}/entry`);
+  await member.getByLabel("Fixture password").fill(fixture.initial);
+  await member.getByText("Enter test workspace").click();
+  await member.getByText("Account portal").waitFor();
+  await member.close();
+  const began = performance.now();
+  await page.getByLabel("Site start address").fill(`${fixture.origin}/home`);
+  const opened = context.waitForEvent("page", { timeout: 6000 });
+  await page.getByText("Start guide", { exact: true }).click();
+  const target = await opened;
+  const review = page.locator("#live-review");
+  for (const label of ["Account", "Settings", "Security"]) {
+    await review.getByRole("button", { name: label, exact: true }).click();
+    await review.getByText("Check next page").waitFor();
+    const link = target.getByRole("button", {
+      name: label,
+      exact: true,
+    });
+    expect(
+      await link.evaluate((element) => element.getAnimations().length),
+    ).toBe(1);
+    await link.click();
+    await page.bringToFront();
+    await review.getByText("Check next page").click();
+  }
+  await review.getByText("Use page and remember steps").click();
+  await expect(page.locator("#forgot-url")).toHaveValue(forgot);
+  await expect(page.getByText("Start guide", { exact: true })).toBeEnabled();
+  await target.close();
+  return Math.round(performance.now() - began);
+}
+
+async function openRecovery(
+  context: BrowserContext,
+  page: Page,
+  fixture: Fixture,
+  guided: boolean,
+) {
+  if (!fixture.recover) return 0;
+  await page.locator("#vault-app-url").fill(fixture.base);
+  await page.locator("#vault-app-save").click();
+  await expect(page.locator("#vault-security-open")).toBeVisible();
+  const { forgot } = fixture.recover;
+  if (guided) return followGuide(context, page, fixture, forgot);
+  await page.locator("#email-recovery summary").click();
+  await page.locator("#forgot-url").fill(forgot);
+  return 0;
+}
+
+function expectGuideFirst({ times }: Fixture) {
+  expect(times.workspace).toBeLessThan(times.menu ?? 0);
+  expect(times.menu).toBeLessThan(times.requests ?? 0);
+}
 for (let idCase = first; idCase < last; idCase++)
   test(
     idCase < 0
@@ -132,10 +203,7 @@ for (let idCase = first; idCase < last; idCase++)
       test.setTimeout(52000);
       const directory = await mkdtemp(join(tmpdir(), "reset-extension-"));
       const extension = join(directory, "extension");
-      const fixture = await resetFixture(
-        Math.max(0, idCase),
-        idCase >= 112 ? standardSite : recovery ? recoverySite : undefined,
-      );
+      const fixture = await createFixture(idCase);
       try {
         await cp(build, extension, { recursive: true });
         const artifact = JSON.parse(
@@ -227,44 +295,39 @@ for (let idCase = first; idCase < last; idCase++)
           await expect(page.locator("#hint")).toContainText(
             "Recovery key pinned",
           );
-          const { profile, combined } = await configureCredential(
-            page,
-            fixture,
-            idCase,
-          );
-          let invalidated: (() => Promise<boolean>) | undefined;
+          const profile = await configureCredential(page, fixture);
+          const guided = guidedCase(idCase);
+          const guideMs = await openRecovery(context, page, fixture, guided);
           const start = performance.now();
-          if (recovery) {
+          if (recovery && !fixture.recover) {
             const user = await context.newPage();
-            if (fixture.recover)
-              invalidated = await fixture.recover(user, profile.username);
-            else {
-              await user.goto(`${fixture.origin}/forgot`);
-              await user.getByRole("textbox").fill(profile.username);
-              await user.getByRole("button").click();
-              await expect(user.getByText("Check your inbox")).toBeVisible();
-              await user.goto(`${fixture.origin}/mailbox`);
-              await user.getByRole("link").click();
-              await expect(user.getByText("Recovery approved")).toBeVisible();
-            }
+            await user.goto(`${fixture.origin}/forgot`);
+            await user.getByRole("textbox").fill(profile.username);
+            await user.getByRole("button").click();
+            await expect(user.getByText("Check your inbox")).toBeVisible();
+            await user.goto(`${fixture.origin}/mailbox`);
+            await user.getByRole("link").click();
+            await expect(user.getByText("Recovery approved")).toBeVisible();
             await user.close();
           }
           const armed = performance.now();
           const startTime = Date.now();
-          await page.locator(combined ? "#save-allow" : "#drive-arm").click();
+          await page
+            .locator(fixture.recover ? "#request-reset" : "#drive-arm")
+            .click();
+          if (fixture.recover) {
+            await page
+              .getByRole("button", { name: "Allow site access" })
+              .click();
+            await fixture.waitForRedemption(15000);
+            await page
+              .getByRole("button", { name: "I verified the account" })
+              .click();
+          }
           // Detach before the worker opens its private window. A debugger
           // attached to the regular profile can stall private targets.
           await browser.close();
-          await expect
-            .poll(
-              () =>
-                fixture.status().failure ? fixture.total : fixture.status().seq,
-              {
-                timeout: 38000,
-                intervals: [20],
-              },
-            )
-            .toBe(fixture.total);
+          await fixture.waitForFinish(38000);
           const ms = Math.round(performance.now() - start);
 
           if (idCase < 0) {
@@ -278,14 +341,15 @@ for (let idCase = first; idCase < last; idCase++)
             return;
           }
           const armedMs = Math.round(performance.now() - armed);
-          const tokenInvalid = await invalidated?.();
+          const tokenInvalid = await fixture.recover?.audit();
           console.log(
             JSON.stringify({
               model: RESET_MODEL,
               recovery,
               standard: !!fixture.standard,
               armedMs,
-              combined,
+              guideMs,
+              extensionRecovery: !!fixture.recover,
               tokenInvalid,
               transport: "MV3",
               timings: Object.fromEntries(
@@ -310,6 +374,7 @@ for (let idCase = first; idCase < last; idCase++)
             return;
           }
           expectReset(fixture, idCase, tokenInvalid);
+          if (guided) expectGuideFirst(fixture);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");

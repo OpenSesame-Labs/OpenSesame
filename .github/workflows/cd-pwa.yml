@@ -21,6 +21,7 @@ on:
       - "packages/contracts/**"
       - "packages/guide-lang/**"
       - "packages/guide-runtime/**"
+      - "packages/integration-ui/**"
       - "packages/log-scrub/**"
       - "packages/os-domain/**"
       - "packages/qr/**"
@@ -344,6 +345,7 @@ jobs:
           PAGES_DEPLOYMENT_PROFILE: ${{ env.PAGES_DEPLOYMENT_PROFILE }}
           PAGES_HEADER_SECURITY: ${{ env.PAGES_HEADER_SECURITY }}
           VITE_BASE: ${{ env.VITE_BASE }}
+          VITE_OPENSESAME_TELEMETRY_RELAY: ${{ vars.VITE_OPENSESAME_TELEMETRY_RELAY }}
         run: node scripts/lib/ci-pages-build.mjs
       - name: Stamp the Pages release
         run: node scripts/release/pages-release.mjs stamp apps/pages/dist "$GITHUB_SHA"

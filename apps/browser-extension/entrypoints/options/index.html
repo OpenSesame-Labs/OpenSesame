@@ -94,6 +94,30 @@
         <p role="status" id="provider-result"></p>
       </section>
 
+      <section aria-labelledby="navigation-h">
+        <h2 id="navigation-h">Find the sign-in page</h2>
+        <p>Follow public links on one site without signing in. You handle sign-in and verification. Confirm new routes before this device remembers them.</p>
+        <form id="navigation">
+          <label class="field">Start page<input name="start" type="url" required /></label>
+          <label class="field">Sign-in page (optional)<input name="goal" type="url" /></label>
+          <button type="submit">Check route</button>
+          <button type="submit" name="teach">Correct route</button>
+          <button type="submit" name="forget">Forget routes</button>
+        </form>
+        <ol id="route-history"></ol>
+        <div id="route-review" aria-live="polite"></div>
+      </section>
+
+      <section aria-labelledby="live-h">
+        <h2 id="live-h">Guide me through site menus</h2>
+        <p>Use a site you already signed into in this browser. Choose each step here, then use the highlighted control on the site. The guide ends after three minutes or at a form or verification check.</p>
+        <form id="live">
+          <label class="field">Site start address<input name="address" type="url" required /></label>
+          <button type="submit">Start guide</button>
+        </form>
+        <div id="live-review" aria-live="polite"></div>
+      </section>
+
       <section aria-labelledby="drive-h">
         <h2 id="drive-h">Allow password resets</h2>
         <label class="field">
@@ -106,6 +130,11 @@
           <button id="drive-arm" type="button" disabled>Allow this site</button>
         </div>
         <ul id="armed" class="status"></ul>
+        <details id="email-recovery"><summary>Forgot your password?</summary>
+          <p>Check your inbox yourself. After opening the reset link, return here within two minutes to confirm the account.</p>
+          <label class="field">Forgot password page<input id="forgot-url" type="url" /></label>
+          <button id="request-reset" type="button">Request reset email</button>
+        </details>
       </section>
 
       <section aria-labelledby="held-h">

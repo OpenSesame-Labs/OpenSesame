@@ -4,9 +4,17 @@
  * Split out of `classification-lib.ts` for the 400-line module budget.
  */
 
-import { core } from "./classification-rule.js";
+import { core, shared } from "./classification-rule.js";
 
 export const DEV_EVIDENCE_RULES = [
+  shared(
+    "src/lib/catalog-index.test.ts",
+    "catalog lookup checks across provider metadata and connector settings",
+  ),
+  shared(
+    "src/lib/item-types.generated.test.ts",
+    "generated item type checks across core and optional marketplace packs",
+  ),
   core(
     "src/lib/ai-completion-observation.ts",
     null,

@@ -13,6 +13,7 @@ import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultList } from "../../lib/vault-list-path.js";
+import { DeviceReset } from "./DeviceReset.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
@@ -48,6 +49,16 @@ function useItemControls(itemId: string | undefined) {
     });
 
   return { revealed, toggle, confirmPurge, setConfirmPurge };
+}
+
+function deviceGuide(
+  item: VaultItem,
+  tomb: string,
+  guest: boolean,
+  sharing?: boolean,
+) {
+  if (guest || item.deletedAt !== null || sharing) return null;
+  return <DeviceReset key={JSON.stringify([tomb, item.id])} item={item} />;
 }
 
 export function ItemDetail() {
@@ -123,6 +134,7 @@ export function ItemDetail() {
         }}
       />
       {share?.open ? null : <VaultSetupTip item={item} />}
+      {deviceGuide(item, tomb, guest, share?.open)}
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 

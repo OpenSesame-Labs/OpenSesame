@@ -46,6 +46,10 @@ describe("origins", () => {
     }
     expect(originOf("https://u:p@rp.example")).toBeNull();
     expect(matchPattern("https://rp.example")).toBe("https://rp.example/*");
+    expect(matchPattern("http://127.0.0.1:8011")).toBe("http://127.0.0.1/*");
+    expect(
+      withinOrigin("http://127.0.0.1:8012/path", "http://127.0.0.1:8011"),
+    ).toBe(false);
   });
 });
 

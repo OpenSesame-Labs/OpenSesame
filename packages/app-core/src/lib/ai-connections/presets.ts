@@ -1,5 +1,5 @@
 import { modelApiOf } from "../ai-model-provider.js";
-import { catalogProvider } from "../connector-catalog.js";
+import { catalogField } from "../connector-catalog.js";
 import { bedrockResourceBase } from "./bedrock-target.js";
 import { STABILITY_SD3_BASE, STABILITY_SD3_MODEL } from "./stability-target.js";
 import type { AiConnectionDraft, AiInferenceFamily } from "./types.js";
@@ -127,7 +127,7 @@ function catalogAiPreset(providerId: string) {
   if (!api || !isAiConnectionFamily(api.protocol)) return null;
   return {
     providerId,
-    name: catalogProvider(providerId)?.displayName ?? providerId,
+    name: catalogField(providerId, "displayName") ?? providerId,
     family: api.protocol,
     baseUrl: api.baseUrl ?? "",
   };

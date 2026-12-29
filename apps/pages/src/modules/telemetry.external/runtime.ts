@@ -8,7 +8,7 @@ import {
   sharingTimelines,
   telemetryRelay,
   watchTimelineSharing,
-} from "../../host/capability-artifacts.js";
+} from "../../host/telemetry-relay.js";
 import { createActivation } from "../activation.js";
 
 export const CAPABILITY = "telemetry.external";

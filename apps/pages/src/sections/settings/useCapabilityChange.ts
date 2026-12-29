@@ -12,7 +12,7 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import type { CapabilityId } from "@opensesame/capability-composition";
 import { useState } from "react";
 import { useComposition } from "../../bindings/capabilities.js";
-import { setTimelineSharing } from "../../host/capability-artifacts.js";
+import { setTimelineSharing } from "../../host/telemetry-relay.js";
 import {
   baseFromSnapshot,
   draftFromSelection,

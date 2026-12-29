@@ -9,6 +9,7 @@
  * switches are Settings › Features.
  */
 
+import { IntegrationPanel } from "@opensesame/integration-ui";
 import { SetupTip } from "../../components/SetupTip.js";
 import { useSetupLanding } from "./FeatureSetup.js";
 import { IntegrationSections } from "./IntegrationSections.js";
@@ -17,14 +18,9 @@ import "./capabilities.css";
 export function IntegrationsPanel() {
   const panel = useSetupLanding();
   return (
-    <section className="panel" data-testid="integrations-panel" ref={panel}>
-      <div className="panel__head capspanel__head">
-        <h2>Integrations</h2>
-      </div>
-      <div className="panel__body capspanel">
-        <SetupTip topic="connections" />
-        <IntegrationSections />
-      </div>
-    </section>
+    <IntegrationPanel panelRef={panel}>
+      <SetupTip topic="connections" />
+      <IntegrationSections />
+    </IntegrationPanel>
   );
 }

@@ -79,7 +79,7 @@ export const SHELL_TOUR_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/vault"',
       'wait route "/vault" timeout=15000',
       'focus "shell.notifications" "Select the bell to read notices such as pending links, failed syncs and expiring items. A dot means a notice is waiting." side=top',
-      'wait target "notifications.health" event=appear timeout=60000',
+      'wait target "shell.notifications" event=activate timeout=60000',
       'say "When password health finds an issue, select Review passwords in notifications."',
       'success "Open Help for tutorials on the command bar and other features."',
       "end",

@@ -225,3 +225,24 @@ test("packages, capability modules and checked file names stay put", () => {
   ])
     assert.equal(mergeable(id), false, id);
 });
+
+test("only the shared document and gate sheets join their own group", () => {
+  const chunk = (file) => bundleChunk(`/x/apps/pages/src/${file}.css`);
+  assert.equal(chunk("styles"), "startup-styles");
+  assert.equal(chunk("components/wordmark"), chunk("sections/vault"));
+  assert.equal(chunk("screens/unlock"), "gate-styles");
+  assert.equal(chunk("screens/capabilities/capabilities"), "gate-styles");
+  assert.equal(chunk("sections/settings/capabilities"), undefined);
+  assert.equal(chunk("auth/callback"), undefined);
+});
+
+test("the backup factory does not share its adapter with a lazy form", () => {
+  assert.equal(
+    bundleChunk("/x/packages/app-core/src/lib/native-azure-secrets-backup.ts"),
+    "azure-backup-adapter",
+  );
+  assert.equal(
+    bundleChunk("/x/apps/pages/src/sections/ConnectionsSection.tsx"),
+    undefined,
+  );
+});

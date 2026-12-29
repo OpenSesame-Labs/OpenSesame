@@ -24,7 +24,10 @@ import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
+import { bindLive } from "./live";
+import { bindNavigation } from "./navigation";
 import { bindProvider } from "./provider";
+import { bindRecovery } from "./recovery";
 import { type Row, rows } from "./rows";
 import { bindVaultAppNavigation } from "./vault-app";
 
@@ -353,6 +356,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void render();
 });
 bindProvider();
+bindNavigation(kv);
+bindLive(kv);
+bindRecovery(vault, kv, requestSite, arm, say);
 bindVaultAppNavigation(kv, say);
 
 void render();

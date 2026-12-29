@@ -56,6 +56,10 @@ async function verifyStandard(
     return verified("Indeterminate");
   const clean = await d.pages.fresh(profile.login);
   if (!clean) return verified("Indeterminate");
+  const memory = await d.vault
+    .formMemory(d.run.origin, profile)
+    .catch(() => null);
+  let confirmed = false;
   try {
     const ok = await standardLogin(
       clean,
@@ -63,13 +67,12 @@ async function verifyStandard(
       username,
       sealed,
       d.recheckAfterReview ?? (async () => false),
+      memory,
     );
-    return verified(
-      ok && (await d.vault.confirmForm(ctx, reference))
-        ? "Works"
-        : "Indeterminate",
-    );
+    confirmed = ok && (await d.vault.confirmForm(ctx, reference));
+    return verified(confirmed ? "Works" : "Indeterminate");
   } finally {
+    await memory?.finish(confirmed).catch(() => undefined);
     await clean.close().catch(() => undefined);
   }
 }

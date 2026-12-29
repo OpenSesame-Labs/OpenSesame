@@ -3,12 +3,13 @@ import { identityServes } from "@opensesame/app-core/lib/identity-plane.js";
 import { subscribeLocalIamChanges } from "@opensesame/app-core/lib/local-iam-events.js";
 import { emitVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   enabledIdentityViews,
   resetIdentityViewsForTests,
 } from "../../sections/identity/identity-views.js";
 import {
+  type ImportSideEffects,
   NO_SIDE_EFFECTS,
   expectLifecycle,
   importUnderSpies,
@@ -36,17 +37,26 @@ describe("identity.local-iam runtime", () => {
     resetIdentityViewsForTests();
   });
 
-  it("imports with no fetch, timer, DOM, storage or lock-bus side effect", async () => {
+  let effects: ImportSideEffects;
+  let resets: number;
+  beforeAll(async () => {
     const changes = vi.fn();
     const off = subscribeLocalIamChanges(changes);
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    // The lock resets that used to subscribe at module load no longer do:
-    // a lock right after import reaches no session reset.
-    emitVaultLock();
-    expect(changes).not.toHaveBeenCalled();
-    off();
+    try {
+      ({ module: runtime, effects } = await importUnderSpies(
+        () => import("./runtime.js"),
+      ));
+      // Immediately after import the lock bus should have no reset listener.
+      emitVaultLock();
+      resets = changes.mock.calls.length;
+    } finally {
+      off();
+    }
+  });
+
+  it("imports with no fetch, timer, DOM, storage or lock-bus side effect", () => {
+    expect(effects).toEqual(NO_SIDE_EFFECTS);
+    expect(resets).toBe(0);
     expect(runtime.capabilityRuntime.capability).toBe("identity.local-iam");
   });
 
