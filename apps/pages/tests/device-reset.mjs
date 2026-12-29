@@ -51,11 +51,7 @@ for (const [name, engine, executablePath] of [
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       await page.goto("https://vault.example/");
-      for (const file of outputFiles) {
-        if (file.path.endsWith(".js"))
-          await page.addScriptTag({ content: file.text });
-        else await page.addStyleTag({ content: file.text });
-      }
+      await loadGuide(page);
       await page.locator("summary").tap();
       const links = page.getByRole("link");
       assert.equal(await links.count(), 2);
@@ -87,5 +83,13 @@ for (const [name, engine, executablePath] of [
     }
   } finally {
     await browser.close();
+  }
+}
+
+async function loadGuide(page) {
+  for (const file of outputFiles) {
+    if (file.path.endsWith(".js"))
+      await page.addScriptTag({ content: file.text });
+    else await page.addStyleTag({ content: file.text });
   }
 }

@@ -383,23 +383,16 @@ it("checks the selected device login without a hosted run only on explicit reque
     since: Date.now(),
     accountId: login.id,
   };
-  const view = render(
-    <ConnectedReview
-      device={{ ...device, accountId: "other" }}
-      fetchMail={fetchMail}
-    />,
+  const review = (change: Partial<typeof device>) => (
+    <ConnectedReview device={{ ...device, ...change }} fetchMail={fetchMail} />
   );
+  const view = render(review({ accountId: "other" }));
   expect(view.container.textContent).toBe("");
-  view.rerender(
-    <ConnectedReview
-      device={{ ...device, since: Date.now() - 121000 }}
-      fetchMail={fetchMail}
-    />,
-  );
+  view.rerender(review({ since: Date.now() - 121000 }));
   const label = "Check me@example.com for a reset at https://example.com";
   await press(label);
   expect(calls).toBe(0);
-  view.rerender(<ConnectedReview device={device} fetchMail={fetchMail} />);
+  view.rerender(review({}));
   expect(calls).toBe(0);
   await press(label);
   expect(calls).toBe(1);

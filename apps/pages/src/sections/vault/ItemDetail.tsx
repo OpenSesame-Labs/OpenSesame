@@ -51,6 +51,16 @@ function useItemControls(itemId: string | undefined) {
   return { revealed, toggle, confirmPurge, setConfirmPurge };
 }
 
+function deviceGuide(
+  item: VaultItem,
+  tomb: string,
+  guest: boolean,
+  sharing?: boolean,
+) {
+  if (guest || item.deletedAt !== null || sharing) return null;
+  return <DeviceReset key={JSON.stringify([tomb, item.id])} item={item} />;
+}
+
 export function ItemDetail() {
   const { itemId } = useParams();
   const location = useLocation();
@@ -124,9 +134,7 @@ export function ItemDetail() {
         }}
       />
       {share?.open ? null : <VaultSetupTip item={item} />}
-      {!guest && !inTrash && !share?.open ? (
-        <DeviceReset key={JSON.stringify([tomb, item.id])} item={item} />
-      ) : null}
+      {deviceGuide(item, tomb, guest, share?.open)}
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 
