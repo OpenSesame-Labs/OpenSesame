@@ -76,23 +76,36 @@ function pointer(type: string, init: PointerAt): Event {
   return event;
 }
 
+beforeEach(() => {
+  stubScreen({ narrow: true, coarse: true });
+  vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
+  vault.folders = [];
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  closeContextMenu();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  cleanup();
+  resetShellRender();
+  vi.unstubAllGlobals();
+});
+function observePicker() {
+  const picker = vi.fn((event: Event) => event.defaultPrevented);
+  const onInput = (event: Event) => {
+    if (event.target instanceof HTMLInputElement) picker(event);
+  };
+  document.addEventListener("click", onInput);
+  return { picker, stop: () => document.removeEventListener("click", onInput) };
+}
+
 describe("holding the Add button on a phone", () => {
   let revoke: readonly (() => void)[] = [];
   beforeEach(() => {
     revoke = registerContributedShell();
-    vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
-    vault.folders = [];
-    stubScreen({ narrow: true, coarse: true });
-    vi.useFakeTimers();
   });
   afterEach(() => {
-    closeContextMenu();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    cleanup();
-    resetShellRender();
     for (const undo of revoke) undo();
-    vi.unstubAllGlobals();
   });
 
   const plus = () => screen.getByRole("link", { name: "New item" });
@@ -160,13 +173,14 @@ describe("holding the Add button on a phone", () => {
 
   it("lifting on Import starts the file picker, and the lift does not follow the +", () => {
     renderVault("/vault?f=account");
-    const picker = vi
-      .spyOn(HTMLInputElement.prototype, "click")
-      .mockImplementation(() => undefined);
+    // The picker opens on the input's own click, so that click must arrive.
+    const { picker, stop } = observePicker();
     hold();
     move(500 - SLIDE_ENTER - 30);
     lift(500 - SLIDE_ENTER - 30);
+    stop();
     expect(picker).toHaveBeenCalledOnce();
+    expect(picker).toHaveReturnedWith(false);
     expect(document.querySelector(".add-slide")).toBeNull();
     const click = new MouseEvent("click", {
       bubbles: true,
@@ -295,20 +309,6 @@ describe("holding the Add button on a phone", () => {
 });
 
 describe("the Add button's slide, edge cases", () => {
-  beforeEach(() => {
-    stubScreen({ narrow: true, coarse: true });
-    vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
-    vault.folders = [];
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    closeContextMenu();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    cleanup();
-    resetShellRender();
-    vi.unstubAllGlobals();
-  });
   const plus = () => screen.getByRole("link", { name: "New item" });
   const fire = (type: string, y: number, id = 1) =>
     act(() => {
@@ -332,6 +332,36 @@ describe("the Add button's slide, edge cases", () => {
     expect(picker).not.toHaveBeenCalled();
     expect(document.querySelector(".add-slide")).not.toBeNull();
     fire("pointerup", 500 - SLIDE_ENTER - 30);
+    expect(picker).toHaveBeenCalledOnce();
+  });
+
+  it("allows Enter to open the picker immediately after lifting", () => {
+    renderVault("/vault?f=account");
+    armed();
+    fire("pointerup", 500);
+    const { picker, stop } = observePicker();
+    const entry = screen.getByRole("menuitem", { name: "Import accounts" });
+    fireEvent.keyDown(entry, { key: "Enter" });
+    stop();
+    expect(picker).toHaveBeenCalledOnce();
+    expect(picker).toHaveReturnedWith(false);
+  });
+
+  it("the click that trails a lift never chooses from the menu it opened", () => {
+    renderVault("/vault?f=account");
+    const picker = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const tap = () =>
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Import accounts" }),
+      );
+    armed();
+    fire("pointerup", 500);
+    tap(); // The browser's own click for that lift, on the entry now there.
+    expect(picker).not.toHaveBeenCalled();
+    expect(contextMenuSnapshot()?.label).toBe("Add actions");
+    tap();
     expect(picker).toHaveBeenCalledOnce();
   });
 
