@@ -11,6 +11,7 @@ import {
   workerControllerSettled,
 } from "../worker-controller.js";
 import {
+  FakeStore,
   FakeWorker,
   type HarnessEnv,
   type InstallOutcome,
@@ -19,7 +20,6 @@ import { workerControllerSeams } from "./seams.js";
 import { resetWorkerController } from "./state.js";
 import type {
   CompositionSnapshotForWorker,
-  CompositionStoreForWorker,
   PageToWorkerMessage,
 } from "./types.js";
 
@@ -123,38 +123,6 @@ export function receipt(
     exposure,
     receiptDigest: "sha256:receipt",
   };
-}
-
-export class FakeStore implements CompositionStoreForWorker {
-  private snapshot: CompositionSnapshotForWorker;
-  private readonly listeners = new Set<() => void>();
-
-  constructor(snapshot: CompositionSnapshotForWorker) {
-    this.snapshot = snapshot;
-  }
-
-  getSnapshot(): CompositionSnapshotForWorker {
-    return this.snapshot;
-  }
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  set(snapshot: CompositionSnapshotForWorker): void {
-    this.snapshot = snapshot;
-    for (const listener of this.listeners) listener();
-  }
-
-  /** Every `setOfflineSaved` report, in order. */
-  readonly savedReports: (readonly string[])[] = [];
-
-  setOfflineSaved(moduleIds: readonly string[]): void {
-    this.savedReports.push(moduleIds);
-  }
 }
 
 type Handler = (event: { data: JsonObject }) => void;
@@ -392,4 +360,33 @@ export function arm(
     : { distribution };
   const stop = registerWorkerForPlan(store, options);
   return { stop, settled: workerControllerSettled };
+}
+
+export { FakeStore };
+
+type BootOptions = Partial<
+  Pick<
+    FakeContainer,
+    | "installingScript"
+    | "registerFails"
+    | "installOutcome"
+    | "holdsPushSubscription"
+    | "wedges"
+    | "hangRegisterFrom"
+  >
+> & { distribution?: DistributionContract; offlineReady?: Promise<void> };
+
+/** Configure a new browser and store before registration can start. */
+export function bootWorker(
+  current: CompositionSnapshotForWorker,
+  activeScript: string | null = null,
+  { distribution, offlineReady, ...initial }: BootOptions = {},
+) {
+  const container = Object.assign(new FakeContainer(activeScript), initial);
+  const store = new FakeStore(current);
+  return {
+    container,
+    store,
+    ...arm(container, store, distribution, offlineReady),
+  };
 }
