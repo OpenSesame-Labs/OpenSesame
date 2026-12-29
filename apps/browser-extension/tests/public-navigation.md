@@ -37,3 +37,13 @@ A temporary launcher opens the real options page and a test-only driver
 operates its controls. The driver reloads options between cases. It uses
 the manifest's existing loopback access and adds no permissions. This
 checks reload persistence. The Chrome and Brave runs restart the browser.
+
+### Signed-in JavaScript guide
+
+Run `node tests/live-guide.mjs` after the Chrome build with
+PLAYWRIGHT_CHROMIUM set. The test stages the optional scripting grant
+in a disposable extension copy. Playwright acts as the person entering the
+fixture account and using the highlighted controls. The server requires an
+HttpOnly session for each page. Delayed rendering, client-side state changes,
+a document navigation, remembered choices and a verification stop are checked.
+No login or password is entered by the guide.
