@@ -1,4 +1,5 @@
 import { isString } from "@opensesame/os-domain";
+import { type Action, actionKey } from "../../runner/action-key";
 import { sha256Hex } from "../../runner/bytes";
 import { liveMenu } from "../../runner/live-menu";
 import { matchPattern } from "../../runner/origin";
@@ -11,7 +12,10 @@ import { grantCleanup } from "../../runner/temporary-grant";
 type Ui = {
   signal: AbortSignal;
   say: (message: string) => void;
-  choose: (message: string, choices: string[]) => Promise<number>;
+  choose: (
+    message: string,
+    choices: Action[] | { pages: string[] },
+  ) => Promise<number>;
 };
 
 export function bindLive(kv: SealedKv) {
@@ -28,7 +32,7 @@ export function bindLive(kv: SealedKv) {
     const timer = setTimeout(() => session.abort(), 180000);
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "End guide";
+    actionKey(cancel, "End guide");
     cancel.onclick = () => session.abort();
     form.append(cancel);
     const startButton = form.querySelector("button[type=submit]");
@@ -62,19 +66,28 @@ export function bindLive(kv: SealedKv) {
   };
 }
 
-function reviewUi(review: HTMLElement, signal: AbortSignal): Ui {
+export function reviewUi(review: HTMLElement, signal: AbortSignal): Ui {
   const say = (message: string) => {
     review.textContent = message;
   };
-  const choose = (message: string, choices: string[]) =>
+  const choose = (message: string, choices: Action[] | { pages: string[] }) =>
     new Promise<number>((resolve, reject) => {
       signal.throwIfAborted();
       say(message);
       const stop = () => reject(Error("cancelled"));
       signal.addEventListener("abort", stop, { once: true });
-      choices.forEach((label, i) => {
+      const labels = Array.isArray(choices)
+        ? choices
+        : choices.pages.map((page) => ({ page }));
+      labels.forEach((label, i) => {
         const button = document.createElement("button");
-        button.textContent = label;
+        if (typeof label === "string") {
+          actionKey(button, label);
+          review.append(label, " ");
+        } else {
+          button.className = "choice";
+          button.textContent = label.page;
+        }
         button.type = "button";
         button.onclick = () => {
           signal.removeEventListener("abort", stop);
@@ -227,7 +240,9 @@ async function guide(kv: SealedKv, start: URL, ui: Ui) {
     last = progress;
     const fingerprint = await sha256Hex(JSON.stringify([path, progress]));
     const remembered = saved.find((v) => v.startsWith(`${fingerprint}:`));
-    const index = await choose(suggestion(labels, remembered), labels);
+    const index = await choose(suggestion(labels, remembered), {
+      pages: labels,
+    });
     const check = await page.inject(
       liveMenu,
       [origin, { labels, index, pageUrl }],

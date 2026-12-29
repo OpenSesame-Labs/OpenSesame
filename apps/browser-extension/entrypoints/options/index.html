@@ -21,7 +21,7 @@
         <h2 id="vault-security-h">Vault security</h2>
         <p>Manage old passwords in your vault. Your unlock details stay there.</p>
         <label class="field">Vault address<input id="vault-app-url" type="url" autocomplete="url" placeholder="https://your-vault.example/" /></label>
-        <div class="actions"><button id="vault-app-save" type="button">Save vault app</button><a id="vault-security-open" target="_blank" rel="noopener noreferrer" hidden>Manage retired passwords in vault app</a></div>
+        <div class="actions"><button id="vault-app-save" type="button" aria-label="Save vault app"></button><span class="verb" aria-hidden="true">Save vault app</span><a id="vault-security-open" target="_blank" rel="noopener noreferrer" hidden>Manage retired passwords in vault app</a></div>
       </section>
       <section aria-labelledby="ready-h">
         <h2 id="ready-h">Ready</h2>
@@ -36,8 +36,8 @@
           <input id="token" type="password" autocomplete="off" spellcheck="false" />
         </label>
         <div class="actions">
-          <button id="token-save" type="button">Save session</button>
-          <button id="token-clear" type="button" class="secondary">Forget session</button>
+          <button id="token-save" type="button" aria-label="Save session"></button><span class="verb" aria-hidden="true">Save session</span>
+          <button id="token-clear" type="button" class="secondary" aria-label="Forget session"></button>
         </div>
       </section>
 
@@ -48,8 +48,8 @@
           <textarea id="recovery-public" rows="3" spellcheck="false"></textarea>
         </label>
         <div class="actions">
-          <button id="recovery-pin" type="button">Pin key</button>
-          <button id="recovery-create" type="button" class="secondary">Create key</button>
+          <button id="recovery-pin" type="button" aria-label="Pin key"></button><span class="verb" aria-hidden="true">Pin key</span>
+          <button id="recovery-create" type="button" class="secondary" aria-label="Create key"></button>
         </div>
         <label class="field" id="recovery-private-field" hidden>
           Private key — shown once. Save it off this device.
@@ -79,7 +79,7 @@
             <label class="field">Rejected selector (optional)<input name="rejectedSelector" type="text" /></label>
             </details>
           </fieldset>
-          <div class="actions"><button type="submit">Save credential</button><button id="save-allow" type="submit">Save and allow this site for 30 minutes</button></div>
+          <div class="actions"><button type="submit" aria-label="Save credential"></button><span class="verb" aria-hidden="true">Save credential</span><button id="save-allow" type="submit" aria-label="Save and allow this site for 30 minutes"></button><span class="verb" aria-hidden="true">Save and allow this site for 30 minutes</span></div>
         </form>
         <ul id="credentials" class="status"></ul>
       </section>
@@ -89,7 +89,7 @@
         <p>Allow access to check sign-in options without starting a reset. You can revoke access in your browser’s extension settings.</p>
         <form id="provider">
           <label class="field">Site address<input type="url" name="site" placeholder="https://example.com" required /></label>
-          <button type="submit">Find sign-in options</button>
+          <button type="submit" aria-label="Find sign-in options"></button><span class="verb" aria-hidden="true">Find sign-in options</span>
         </form>
         <p role="status" id="provider-result"></p>
       </section>
@@ -100,9 +100,9 @@
         <form id="navigation">
           <label class="field">Start page<input name="start" type="url" required /></label>
           <label class="field">Sign-in page (optional)<input name="goal" type="url" /></label>
-          <button type="submit">Check route</button>
-          <button type="submit" name="teach">Correct route</button>
-          <button type="submit" name="forget">Forget routes</button>
+          <button type="submit" aria-label="Check route"></button><span class="verb" aria-hidden="true">Check route</span>
+          <button type="submit" name="teach" aria-label="Correct route"></button>
+          <button type="submit" name="forget" aria-label="Forget routes"></button>
         </form>
         <ol id="route-history"></ol>
         <div id="route-review" aria-live="polite"></div>
@@ -113,7 +113,7 @@
         <p>Use a site you already signed into in this browser. Choose each step here, then use the highlighted control on the site. The guide ends after three minutes or at a form or verification check.</p>
         <form id="live">
           <label class="field">Site start address<input name="address" type="url" required /></label>
-          <button type="submit">Start guide</button>
+          <button type="submit" aria-label="Start guide"></button><span class="verb" aria-hidden="true">Start guide</span>
         </form>
         <div id="live-review" aria-live="polite"></div>
       </section>
@@ -127,13 +127,13 @@
         <p id="model-info">OpenSesame checks password fields and buttons on this device. If a step is unclear, it stops.</p>
         <p>Finish private-window verification within 45 seconds. Check Pending passwords before trying again.</p>
         <div class="actions">
-          <button id="drive-arm" type="button" disabled>Allow this site</button>
+          <button id="drive-arm" type="button" disabled aria-label="Allow this site"></button><span class="verb" aria-hidden="true">Allow this site</span>
         </div>
         <ul id="armed" class="status"></ul>
         <details id="email-recovery"><summary>Forgot your password?</summary>
           <p>Check your inbox yourself. After opening the reset link, return here within two minutes to confirm the account.</p>
           <label class="field">Forgot password page<input id="forgot-url" type="url" /></label>
-          <button id="request-reset" type="button">Request reset email</button>
+          <button id="request-reset" type="button" aria-label="Request reset email"></button><span class="verb" aria-hidden="true">Request reset email</span>
         </details>
       </section>
 

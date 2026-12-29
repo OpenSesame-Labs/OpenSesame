@@ -149,12 +149,14 @@ async function followGuide(
   const began = performance.now();
   await page.getByLabel("Site start address").fill(`${fixture.origin}/home`);
   const opened = context.waitForEvent("page", { timeout: 6000 });
-  await page.getByText("Start guide", { exact: true }).click();
+  await page.getByRole("button", { name: "Start guide", exact: true }).click();
   const target = await opened;
   const review = page.locator("#live-review");
   for (const label of ["Account", "Settings", "Security"]) {
     await review.getByRole("button", { name: label, exact: true }).click();
-    await review.getByText("Check next page").waitFor();
+    await review
+      .getByRole("button", { name: "Check next page", exact: true })
+      .waitFor();
     const link = target.getByRole("button", {
       name: label,
       exact: true,
@@ -164,11 +166,17 @@ async function followGuide(
     ).toBe(1);
     await link.click();
     await page.bringToFront();
-    await review.getByText("Check next page").click();
+    await review
+      .getByRole("button", { name: "Check next page", exact: true })
+      .click();
   }
-  await review.getByText("Use page and remember steps").click();
+  await review
+    .getByRole("button", { name: "Use page and remember steps", exact: true })
+    .click();
   await expect(page.locator("#forgot-url")).toHaveValue(forgot);
-  await expect(page.getByText("Start guide", { exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Start guide", exact: true }),
+  ).toBeEnabled();
   await target.close();
   return Math.round(performance.now() - began);
 }
