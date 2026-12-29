@@ -1,3 +1,4 @@
+import { IconSearch } from "./Icons.js";
 /**
  * Adding an organization to the account switcher's menu.
  *
@@ -125,23 +126,31 @@ export function AddOrganization() {
             void lookup();
           }}
         >
-          <input
-            type="text"
-            value={slug}
-            placeholder="org-slug"
-            aria-label="Organization slug"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(event) => {
-              setSlug(event.target.value);
-              setTenant(null);
-              setError(null);
-            }}
-          />
-          <button type="submit" disabled={busy || slug.trim().length < 2}>
-            Look up
-          </button>
+          <div className="keyed-row">
+            <input
+              type="text"
+              value={slug}
+              placeholder="org-slug"
+              aria-label="Organization slug"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(event) => {
+                setSlug(event.target.value);
+                setTenant(null);
+                setError(null);
+              }}
+            />
+            <button
+              className="icon-btn"
+              type="submit"
+              disabled={busy || slug.trim().length < 2}
+              aria-label="Look up"
+              title="Look up"
+            >
+              <IconSearch size={17} />
+            </button>
+          </div>
         </form>
       ) : (
         <button

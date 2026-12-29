@@ -24,10 +24,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
-import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useOpenedFromList } from "../../lib/vault-list-path.js";
@@ -44,6 +43,7 @@ import {
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
+import { EditorUnavailable } from "./ItemGone.js";
 import { useEditorContributions } from "./item-contributions.js";
 import {
   type EditorPersistResult,
@@ -168,17 +168,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   const { Create, Suggestions } = useEditorContributions(draft?.kind);
 
   if (!draft) {
-    return (
-      <div className="detail">
-        <div className="empty">
-          <h2>Nothing to edit</h2>
-          <EmptyTip tip="escBack" />
-          <Link className="btn btn--sm" to="/vault">
-            Back to the vault
-          </Link>
-        </div>
-      </div>
-    );
+    return <EditorUnavailable />;
   }
 
   const changeType = (
@@ -208,17 +198,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
           onTypeChange={onTypeChange}
         />
       );
-    return (
-      <div className="detail">
-        <div className="empty">
-          <h2>Drops cannot be edited</h2>
-          <EmptyTip tip="escBack" />
-          <Link className="btn btn--sm" to={`/vault/${draft.id}`}>
-            Back to the drop
-          </Link>
-        </div>
-      </div>
-    );
+    return <EditorUnavailable dropId={draft.id} />;
   }
 
   const draftTypeId = itemTypeId(draft);
