@@ -1,5 +1,5 @@
-.btn.mail-action {
+.mail-action {
   min-height: 44px;
-  white-space: normal;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
