@@ -121,6 +121,7 @@
     },
     {
       "name": "two-recipients",
+      "expectedFrom": "basic-yaml",
       "format": "yaml",
       "plain": "plain.basic.yaml",
       "args": [
@@ -135,6 +136,7 @@
     },
     {
       "name": "encrypted-suffix",
+      "expectedFrom": "unencrypted-suffix",
       "format": "yaml",
       "plain": "plain.unencrypted-suffix.yaml",
       "args": [
@@ -167,6 +169,7 @@
     },
     {
       "name": "unencrypted-regex",
+      "expectedFrom": "encrypted-regex",
       "format": "yaml",
       "plain": "plain.selectors.yaml",
       "args": [
@@ -183,6 +186,7 @@
     },
     {
       "name": "encrypted-comment-regex",
+      "expectedFrom": "encrypted-regex",
       "format": "yaml",
       "plain": "plain.selectors.yaml",
       "args": [
@@ -199,6 +203,7 @@
     },
     {
       "name": "unencrypted-comment-regex",
+      "expectedFrom": "encrypted-regex",
       "format": "yaml",
       "plain": "plain.selectors.yaml",
       "args": [
@@ -215,6 +220,7 @@
     },
     {
       "name": "mac-only-encrypted",
+      "expectedFrom": "encrypted-regex",
       "format": "yaml",
       "plain": "plain.selectors.yaml",
       "args": [
@@ -232,6 +238,7 @@
     },
     {
       "name": "groups-2of3",
+      "expectedFrom": "basic-yaml",
       "format": "yaml",
       "plain": "plain.basic.yaml",
       "args": [],
@@ -243,6 +250,7 @@
     },
     {
       "name": "groups-json-all",
+      "expectedFrom": "basic-json",
       "format": "json",
       "plain": "plain.basic.json",
       "args": [],

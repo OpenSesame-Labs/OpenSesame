@@ -18,7 +18,7 @@
   "totals": {
     "files": 427,
     "violations": 680,
-    "oversizedLines": 203241
+    "oversizedLines": 203220
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -809,7 +809,7 @@
       "max-lines": 699
     },
     "packages/control-plane/src/__tests__/oauth-clients-edge.test.ts": {
-      "max-lines": 482
+      "max-lines": 472
     },
     "packages/control-plane/src/__tests__/oauth2-leg.test.ts": {
       "max-lines": 489
@@ -842,7 +842,7 @@
       "max-lines": 474
     },
     "packages/control-plane/src/__tests__/projects-edge.test.ts": {
-      "max-lines": 816
+      "max-lines": 805
     },
     "packages/control-plane/src/__tests__/registry.units.test.ts": {
       "max-lines": 1162
