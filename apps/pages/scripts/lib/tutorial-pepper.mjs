@@ -71,7 +71,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   const detail = await step("item.edit", first + 4);
   check(
     detail.text.includes("Select Edit") &&
-      (await page.getByRole("button", { name: "Copy password" }).count()) === 0,
+      (await page.getByText(/No generated characters to copy/).isVisible()),
     `${label}: an empty slice offers editing instead of an empty copy`,
   );
   await captureTutorialState(page, "pepper-detail-recovery");

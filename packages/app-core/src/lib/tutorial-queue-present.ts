@@ -77,7 +77,6 @@ export function postQueuedTutorialNotice(goalId: string): void {
     body: "You left this walkthrough. Pick it up again whenever you like.",
     act: {
       label: RESUME_WALKTHROUGH,
-      icon: "play",
       worded: true,
       opens: true,
       run: resume,

@@ -11,7 +11,6 @@ import { packEntry } from "@opensesame/vault-item-types";
 import { Link } from "react-router";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
-import { IconLayers } from "../../components/Icons.js";
 import { SetupTip } from "../../components/SetupTip.js";
 import { PathSegment } from "./PathSegment.js";
 
@@ -38,13 +37,8 @@ export function UnknownItemType({
         )}
         <EmptyTip tip="keymap" />
         {named ? (
-          <Link
-            className="icon-btn"
-            to="/vault/new"
-            aria-label="Choose an item type"
-            title="Choose an item type"
-          >
-            <IconLayers size={17} />
+          <Link className="btn btn--sm" to="/vault/new">
+            Choose an item type
           </Link>
         ) : null}
       </div>

@@ -1708,7 +1708,7 @@ body {
    in, as full touch-height keys under the empty heading. */
 .empty__first {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0.5rem;
   margin-top: 1rem;
 }
@@ -1719,8 +1719,10 @@ body {
 }
 
 .empty__first-key {
-  min-width: 2.75rem;
   min-height: 2.75rem;
+  /* A road's words wrap inside a narrow list pane rather than push it wide. */
+  white-space: normal;
+  text-align: center;
 }
 
 /* Why the vault looks the way it does, said once above the road that
@@ -2507,11 +2509,6 @@ body {
   margin-top: 0.4rem;
   padding-top: 0.4rem;
   border-top: 1px solid var(--line);
-}
-
-.account-switcher__new > .keyed-row {
-  width: 100%;
-  min-width: 0;
 }
 
 .account-switcher__new input {
@@ -3845,6 +3842,14 @@ details[open] > summary::before {
   min-width: 0;
   gap: 0.5rem;
   margin-inline-end: 0.5rem;
+}
+
+.notice-corner .icon-btn:has(.notice-action-label) {
+  display: flex;
+  width: auto;
+  min-width: 44px;
+  gap: 0.5rem;
+  padding-inline: 0.5rem;
 }
 
 @media (pointer: coarse) {

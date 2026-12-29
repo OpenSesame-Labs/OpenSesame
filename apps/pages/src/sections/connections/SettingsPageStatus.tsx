@@ -15,7 +15,6 @@ import {
   statusSentence,
 } from "@opensesame/app-core/sections/connections/shared.js";
 import { Link } from "react-router";
-import { IconSettings } from "../../components/Icons.js";
 import {
   StatusMark,
   type StatusTone,
@@ -97,16 +96,15 @@ export function AuthorizedAccount({
           label={native?.label ?? chip.label}
         />
         <Link
-          className="icon-btn"
+          className="btn btn--sm"
           to={connectorPath(
             connection.providerId,
             connection.connectionId,
             ceremonyRoot,
           )}
           aria-label={`Settings for ${connection.displayName}`}
-          title={`Settings for ${connection.displayName}`}
         >
-          <IconSettings size={17} />
+          Open
         </Link>
       </div>
     </li>

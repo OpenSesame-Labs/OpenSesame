@@ -12,11 +12,7 @@ import { type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
 import { FieldShell } from "../../../components/FieldShell.js";
-import {
-  IconFileAdd,
-  IconLock,
-  IconPasskey,
-} from "../../../components/Icons.js";
+import { IconLock, IconPasskey } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 
 /** A failure is a mark beside what failed, never a box (DESIGN.md). */
@@ -73,14 +69,8 @@ export function KeepAsFileHint({ onLeave }: { onLeave?: () => void }) {
         Choose a password export or vault backup. To keep the original file, add
         it as a file.
       </p>
-      <Link
-        className="icon-btn"
-        aria-label="Add as a file"
-        title="Add as a file"
-        to="/vault/new/file"
-        onClick={onLeave}
-      >
-        <IconFileAdd size={17} />
+      <Link className="btn btn--sm" to="/vault/new/file" onClick={onLeave}>
+        Add as a file
       </Link>
     </div>
   );

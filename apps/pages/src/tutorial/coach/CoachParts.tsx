@@ -254,38 +254,46 @@ export function Foot({
         {closing ? (
           <button
             type="button"
-            className="icon-btn coach__btn"
+            className="coach__btn"
             aria-label={firstVault ? "Replay steps" : "Replay"}
-            title={firstVault ? "Replay steps" : "Replay"}
             disabled={!ready}
             onClick={() => support.replayGuide()}
           >
             <IconRefresh size={15} />
+            <span>{firstVault ? "Replay steps" : "Replay"}</span>
           </button>
         ) : (
           <button
             type="button"
-            className="icon-btn coach__btn coach__btn--back"
+            className="coach__btn coach__btn--back"
             aria-label="Back"
-            title="Back"
             disabled={!ready || !canBack}
             onClick={() => support.backStep()}
           >
             <IconChevronLeft size={15} />
+            <span>Back</span>
           </button>
         )}
         <button
           ref={primary}
-          aria-label={closing ? "Done" : "Next"}
-          title={closing ? "Done" : "Next"}
           type="button"
-          className="icon-btn coach__btn coach__btn--go"
+          className="coach__btn coach__btn--go"
           aria-disabled={!ready || tour.action ? true : undefined}
           onClick={() => {
             if (ready && !tour.action) support.nextStep();
           }}
         >
-          {closing ? <IconCheck size={15} /> : <IconChevronRight size={15} />}
+          {closing ? (
+            <>
+              Done
+              <IconCheck size={15} />
+            </>
+          ) : (
+            <>
+              Next
+              <IconChevronRight size={15} />
+            </>
+          )}
         </button>
       </div>
     </footer>

@@ -92,17 +92,6 @@ export function CardFields({
   failed,
   copy,
 }: RowProps<CardItem>) {
-  if (
-    ![
-      item.cardholder,
-      item.brand,
-      item.number,
-      item.expMonth,
-      item.expYear,
-      item.code,
-    ].some((value) => value.trim())
-  )
-    return null;
   return (
     <section className="detail__group">
       <h2 className="detail__grouphead">Card</h2>
@@ -234,21 +223,21 @@ export function SecretFields({
           />
         </div>
       </section>
-      {item.grantees.length > 0 ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Grantees</h2>
-          <div className="frow">
-            <span className="frow__value">{item.grantees.join(", ")}</span>
-          </div>
-        </section>
-      ) : null}
+      <section className="detail__group">
+        <h2 className="detail__grouphead">Grantees</h2>
+        <div className="frow">
+          <span className="frow__value">
+            {item.grantees.length > 0 ? item.grantees.join(", ") : "None"}
+          </span>
+        </div>
+      </section>
     </>
   );
 }
 
 function firstText(...values: Array<string | undefined>): string {
   for (const value of values) if (value) return value;
-  return "";
+  return "—";
 }
 
 function certificateFacts(item: CertificateItem) {
@@ -278,93 +267,81 @@ export function CertificateFields({
     certificateFacts(item);
   return (
     <>
-      {commonName || dnsNames || ipAddrs || notAfter || serial || caPem ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Dev certificate</h2>
-          {commonName ? (
-            <FieldRow label="Common name">
-              <span className="frow__value">{commonName}</span>
-            </FieldRow>
-          ) : null}
-          {dnsNames ? (
-            <FieldRow label="DNS names">
-              <span className="frow__value">{dnsNames}</span>
-            </FieldRow>
-          ) : null}
-          {ipAddrs ? (
-            <FieldRow label="IP addresses">
-              <span className="frow__value">{ipAddrs}</span>
-            </FieldRow>
-          ) : null}
-          {notAfter ? (
-            <FieldRow label="Expires">
-              <span className="frow__value">{notAfter}</span>
-            </FieldRow>
-          ) : null}
-          {serial ? (
-            <FieldRow label="Serial">
-              <span className="frow__value">{serial}</span>
-            </FieldRow>
-          ) : null}
-          {caPem ? (
-            <FieldRow label="Issuing CA">
-              <span className="frow__value">PEM on this device</span>
-            </FieldRow>
-          ) : null}
-        </section>
-      ) : null}
-      {item.certificatePem || item.privateKeyPem ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Material</h2>
-          <FieldRow
-            label="Certificate"
-            actions={
-              item.certificatePem ? (
+      <section className="detail__group">
+        <h2 className="detail__grouphead">Dev certificate</h2>
+        <FieldRow label="Common name">
+          <span className="frow__value">{commonName}</span>
+        </FieldRow>
+        <FieldRow label="DNS names">
+          <span className="frow__value">{dnsNames}</span>
+        </FieldRow>
+        <FieldRow label="IP addresses">
+          <span className="frow__value">{ipAddrs}</span>
+        </FieldRow>
+        <FieldRow label="Expires">
+          <span className="frow__value">{notAfter}</span>
+        </FieldRow>
+        {serial ? (
+          <FieldRow label="Serial">
+            <span className="frow__value">{serial}</span>
+          </FieldRow>
+        ) : null}
+        {caPem ? (
+          <FieldRow label="Issuing CA">
+            <span className="frow__value">PEM on this device</span>
+          </FieldRow>
+        ) : null}
+      </section>
+      <section className="detail__group">
+        <h2 className="detail__grouphead">Material</h2>
+        <FieldRow
+          label="Certificate"
+          actions={
+            item.certificatePem ? (
+              <CopyButton
+                value={item.certificatePem}
+                label="certificate"
+                fieldKey="cert"
+                copied={copied}
+                failed={failed}
+                onCopy={copy}
+              />
+            ) : null
+          }
+        >
+          <span className="frow__value">
+            {item.certificatePem ? "PEM on this device" : "Not issued"}
+          </span>
+        </FieldRow>
+        <FieldRow
+          label="Private key"
+          actions={
+            <>
+              <RevealButton
+                revealed={revealed.has("cert-key")}
+                label="private key"
+                onToggle={() => toggle("cert-key")}
+              />
+              {item.privateKeyPem ? (
                 <CopyButton
-                  value={item.certificatePem}
-                  label="certificate"
-                  fieldKey="cert"
+                  value={item.privateKeyPem}
+                  label="private key"
+                  fieldKey="cert-key"
                   copied={copied}
                   failed={failed}
                   onCopy={copy}
                 />
-              ) : null
-            }
-          >
-            <span className="frow__value">
-              {item.certificatePem ? "PEM on this device" : "Not issued"}
-            </span>
-          </FieldRow>
-          {item.privateKeyPem ? (
-            <FieldRow
-              label="Private key"
-              actions={
-                <>
-                  <RevealButton
-                    revealed={revealed.has("cert-key")}
-                    label="private key"
-                    onToggle={() => toggle("cert-key")}
-                  />
-                  <CopyButton
-                    value={item.privateKeyPem}
-                    label="private key"
-                    fieldKey="cert-key"
-                    copied={copied}
-                    failed={failed}
-                    onCopy={copy}
-                  />
-                </>
-              }
-            >
-              <ConcealedValue
-                value={item.privateKeyPem}
-                label="private key"
-                revealed={revealed.has("cert-key")}
-              />
-            </FieldRow>
-          ) : null}
-        </section>
-      ) : null}
+              ) : null}
+            </>
+          }
+        >
+          <ConcealedValue
+            value={item.privateKeyPem || "—"}
+            label="private key"
+            revealed={revealed.has("cert-key")}
+          />
+        </FieldRow>
+      </section>
     </>
   );
 }

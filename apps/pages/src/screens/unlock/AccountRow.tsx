@@ -10,12 +10,13 @@
  * nobody is signed in.
  */
 
-import { useAccount } from "../../bindings/account.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconSignOut, IconSwap, IconUser } from "../../components/Icons.js";
+import { IconRefresh, IconSignOut, IconUser } from "../../components/Icons.js";
+
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { brandFor } from "./ProviderBrand.js";
 
+import { useAccount } from "../../bindings/account.js";
 type Props = {
   disabled?: boolean;
   onSwitch: () => void;
@@ -43,7 +44,7 @@ export function AccountRow({ disabled, onSwitch, onSignOut }: Props) {
           disabled={disabled}
           onClick={onSwitch}
         >
-          <IconSwap size={16} />
+          <IconRefresh size={16} />
         </IconKey>
         <IconKey label="Sign out" small disabled={disabled} onClick={onSignOut}>
           <IconSignOut size={16} />

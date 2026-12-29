@@ -11,11 +11,16 @@ import {
 import { type VaultItem, itemTypeId } from "@opensesame/vault-core";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { FieldRow, useCopyFeedback } from "../../components/FieldRow.js";
+import {
+  ConcealedValue,
+  CopyButton,
+  FieldRow,
+  RevealButton,
+  useCopyFeedback,
+} from "../../components/FieldRow.js";
 import { IconPlus, IconRefresh } from "../../components/Icons.js";
 import { RecordWorkspace } from "../../components/RecordWorkspace.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
-import { ItemExtras } from "../vault/ItemExtras.js";
 import { ItemFields } from "../vault/ItemFields.js";
 import { ItemTools } from "../vault/ItemTools.js";
 import { updateItemSecret } from "../vault/item-secret-update.js";
@@ -28,12 +33,80 @@ import {
 
 const LIST_PATH = "/wallet/methods";
 
+function MethodMetadata({
+  item,
+  revealed,
+  toggle,
+  copied,
+  failed,
+  copy,
+}: {
+  item: VaultItem;
+  revealed: Set<string>;
+  toggle: (key: string) => void;
+  copied: string | null;
+  failed: string | null;
+  copy: (key: string, value: string) => Promise<void>;
+}) {
+  return (
+    <>
+      {item.fields.length > 0 ? (
+        <section className="detail__group">
+          <h2 className="detail__grouphead">Custom fields</h2>
+          {item.fields.map((field) => (
+            <FieldRow
+              key={field.id}
+              label={field.name || "Field"}
+              actions={
+                <>
+                  {field.hidden ? (
+                    <RevealButton
+                      revealed={revealed.has(field.id)}
+                      label={field.name}
+                      onToggle={() => toggle(field.id)}
+                    />
+                  ) : null}
+                  <CopyButton
+                    value={field.value}
+                    label={field.name}
+                    fieldKey={field.id}
+                    copied={copied}
+                    failed={failed}
+                    onCopy={copy}
+                  />
+                </>
+              }
+            >
+              {field.hidden ? (
+                <ConcealedValue
+                  value={field.value}
+                  label={field.name}
+                  revealed={revealed.has(field.id)}
+                />
+              ) : (
+                <span className="frow__value">{field.value}</span>
+              )}
+            </FieldRow>
+          ))}
+        </section>
+      ) : null}
+      {item.notes ? (
+        <section className="detail__group">
+          <h2 className="detail__grouphead">Notes</h2>
+          <div className="frow">
+            <p className="frow__notes">{item.notes}</p>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 function MethodDetail({ item }: { item: VaultItem }) {
   const store = useVaultStore();
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const copying = useCopyFeedback();
-  const { copied, failed, copy } = copying;
+  const { copied, failed, copy } = useCopyFeedback();
   const budgets = listBudgetRows();
   const budgetId = budgetIdForInstrument(item.id);
   const toggle = (key: string) =>
@@ -66,34 +139,34 @@ function MethodDetail({ item }: { item: VaultItem }) {
         copy={copy}
         onUpdateSecret={(next) => updateItemSecret(item, next, store.saveItem)}
       />
-      <ItemExtras
+      <MethodMetadata
         item={item}
         revealed={revealed}
         toggle={toggle}
-        copying={copying}
+        copied={copied}
+        failed={failed}
+        copy={copy}
       />
-      {budgets.length || budgetId ? (
-        <section className="detail__group">
-          <h2 className="detail__grouphead">Budget</h2>
-          <FieldRow label="Budget">
-            <select
-              aria-label={`Budget for ${item.name}`}
-              value={budgetId ?? ""}
-              onChange={(event) => {
-                assignInstrumentBudget(item.id, event.target.value || null);
-                walletRecordsChanged();
-              }}
-            >
-              <option value="">None</option>
-              {budgets.map((budget) => (
-                <option key={budget.nodeId} value={budget.nodeId}>
-                  {budget.label}
-                </option>
-              ))}
-            </select>
-          </FieldRow>
-        </section>
-      ) : null}
+      <section className="detail__group">
+        <h2 className="detail__grouphead">Budget</h2>
+        <FieldRow label="Budget">
+          <select
+            aria-label={`Budget for ${item.name}`}
+            value={budgetId ?? ""}
+            onChange={(event) => {
+              assignInstrumentBudget(item.id, event.target.value || null);
+              walletRecordsChanged();
+            }}
+          >
+            <option value="">None</option>
+            {budgets.map((budget) => (
+              <option key={budget.nodeId} value={budget.nodeId}>
+                {budget.label}
+              </option>
+            ))}
+          </select>
+        </FieldRow>
+      </section>
       <section className="detail__group">
         <h2 className="detail__grouphead">Vault</h2>
         <FieldRow label="Item">

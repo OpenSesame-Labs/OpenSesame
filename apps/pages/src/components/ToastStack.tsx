@@ -1,6 +1,3 @@
-import { IconKey } from "./IconKey.js";
-import { IconArrowRight } from "./Icons.js";
-import { NoticeAction } from "./NoticeAction.js";
 /**
  * The toasts: the transient echo of a notice (ADR 0162; the policy is
  * app-core `lib/notice-toast.ts`). A toast carries the tray notice's own words,
@@ -9,7 +6,7 @@ import { NoticeAction } from "./NoticeAction.js";
  * takes no layout space, so an arrival cannot resize a pane. The tray keeps
  * the notice.
  *
- * An offer or a recommendation (ADR 0221) has a primary action and no clock.
+ * An offer or a recommendation (ADR 0221) has a worded key and no clock.
  * In the shell it is presented in a compact in-flow row until reviewed,
  * answered, or taken back (ADR 0225).
  *
@@ -274,26 +271,16 @@ function Toast({
       <p>{toast.body}</p>
       <div className="actions">
         {toast.choice ? (
-          toast.alt ? (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm choice toast__choice"
-              onClick={() => {
-                onDone(toast.id);
-                toast.choice?.run();
-              }}
-            >
-              {toast.choice.label}
-            </button>
-          ) : (
-            <NoticeAction
-              action={toast.choice}
-              onClick={() => {
-                onDone(toast.id);
-                toast.choice?.run();
-              }}
-            />
-          )
+          <button
+            type="button"
+            className="btn btn--primary btn--sm choice toast__choice"
+            onClick={() => {
+              onDone(toast.id);
+              toast.choice?.run();
+            }}
+          >
+            {toast.choice.label}
+          </button>
         ) : null}
         {toast.alt ? (
           <button
@@ -308,16 +295,16 @@ function Toast({
           </button>
         ) : null}
         {toast.open ? (
-          <IconKey
-            small
-            label={toast.open.label}
+          <button
+            type="button"
+            className="btn btn--sm choice"
             onClick={() => {
               onDone(toast.id);
               if (toast.open) onOpen(toast.open.to);
             }}
           >
-            <IconArrowRight size={16} />
-          </IconKey>
+            {toast.open.label}
+          </button>
         ) : null}
         <button
           type="button"

@@ -673,7 +673,6 @@ function UnlockForm({
                   className="icon-btn"
                   onClick={() => setReveal((value) => !value)}
                   aria-label={reveal ? "Hide password" : "Show password"}
-                  title={reveal ? "Hide password" : "Show password"}
                 >
                   {reveal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
                 </button>

@@ -1,4 +1,3 @@
-import { IconRefresh, IconSignOut } from "../../components/Icons.js";
 /**
  * The guest road's placements on the front door and the unlock form.
  *
@@ -227,26 +226,22 @@ export function GuestUnlockSwitch({
     failure === FRESH_GUEST_SIGN_OUT_MESSAGE ? (
       <button
         type="button"
-        className="icon-btn"
+        className="unlock__switch"
         onClick={() => {
           signOut();
           clearGuestFailure();
           setError(null);
         }}
-        aria-label="Sign out"
-        title="Sign out"
       >
-        <IconSignOut size={17} />
+        Sign out
       </button>
     ) : failure === FRESH_GUEST_STATUS_UNKNOWN_MESSAGE ? (
       <button
         type="button"
-        className="icon-btn"
+        className="unlock__switch"
         onClick={() => void startGuest()}
-        aria-label="Try again"
-        title="Try again"
       >
-        <IconRefresh size={17} />
+        Try again
       </button>
     ) : null;
   const seat = recovery ? document.querySelector(".gate-notice-seat") : null;

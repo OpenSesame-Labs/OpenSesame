@@ -1,7 +1,6 @@
 import type { VaultItem } from "@opensesame/vault-core";
 import { type ComponentType, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { IconEdit, IconExternal } from "../../components/Icons.js";
 
 export type DeviceRequest = {
   site: string;
@@ -34,12 +33,7 @@ function sites(item: Extract<VaultItem, { kind: "account" }>) {
   for (const { uri } of item.uris) {
     try {
       const url = new URL(uri.includes("://") ? uri : "https://" + uri);
-      if (
-        url.protocol === "https:" &&
-        !url.hostname.includes("*") &&
-        !url.username &&
-        !url.password
-      )
+      if (url.protocol === "https:" && !url.username && !url.password)
         origins.add(url.origin);
     } catch {
       // Non-web logins have no browser destination.
@@ -89,9 +83,8 @@ export function DeviceReset({ item }: { item: VaultItem }) {
       </p>
       {origins.map((site) => (
         <div key={site}>
-          <span>{new URL(site).host}</span>
           <a
-            className="icon-btn"
+            className="btn"
             style={touch}
             href={site}
             target="_blank"
@@ -104,10 +97,8 @@ export function DeviceReset({ item }: { item: VaultItem }) {
                 mailboxId: item.resetEmailId ?? "",
               })
             }
-            aria-label={`Visit ${new URL(site).host}`}
-            title={`Visit ${new URL(site).host}`}
           >
-            <IconExternal size={17} />
+            Visit {new URL(site).host}
           </a>
         </div>
       ))}
@@ -122,14 +113,8 @@ export function DeviceReset({ item }: { item: VaultItem }) {
         Save the new password in your device’s password manager. Sign in again
         with it, then update this saved login.
       </p>
-      <Link
-        className="icon-btn"
-        aria-label="Edit saved login"
-        title="Edit saved login"
-        style={touch}
-        to={`/vault/${item.id}/edit`}
-      >
-        <IconEdit size={17} />
+      <Link className="btn" style={touch} to={`/vault/${item.id}/edit`}>
+        Edit saved login
       </Link>
     </details>
   );

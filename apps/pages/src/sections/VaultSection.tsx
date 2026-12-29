@@ -16,7 +16,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
-import { IconChevronLeft, IconPlus } from "../components/Icons.js";
+import { IconChevronLeft } from "../components/Icons.js";
 import { NavTree } from "../components/NavTree.js";
 import { SetupTip } from "../components/SetupTip.js";
 import { UpLink } from "../components/UpLink.js";
@@ -271,13 +271,8 @@ export function VaultSection() {
             <>
               {firstRun.tree}
               <NavTree />
-              <Link
-                className="icon-btn"
-                to="/settings/vaults"
-                aria-label="New vault"
-                title="New vault"
-              >
-                <IconPlus size={17} />
+              <Link className="vault__new-vault" to="/settings/vaults">
+                New vault
               </Link>
             </>
           ) : null}

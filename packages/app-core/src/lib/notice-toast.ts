@@ -16,7 +16,7 @@
  * it when the vault locks, so a capability that is off never turns it on.
  */
 
-import type { Notice, NoticeAct, NoticeOpen, NoticeTone } from "./notices.js";
+import type { Notice, NoticeOpen, NoticeTone } from "./notices.js";
 
 /** Which one surface an arrival rings, or none when only the tray holds it. */
 export type ArrivalSurface = "toast" | "desktop";
@@ -40,7 +40,7 @@ export type ToastMessage = Readonly<{
   body: string;
   open?: NoticeOpen;
   /**
-   * The action offered by the notice ("Show me", "Turn on"), drawn as the
+   * A worded key: the object of a choice ("Show me", "Turn on"), drawn as the
    * card's primary. An offer or a recommendation has one (ADR 0221); the echo
    * of a tray notice does not.
    */
@@ -59,8 +59,8 @@ export type ToastMessage = Readonly<{
   onDismiss?: () => void;
 }>;
 
-/** An action on a toast and what pressing it does. */
-export type ToastChoice = Readonly<Pick<NoticeAct, "label" | "run" | "icon">>;
+/** A worded key on a toast and what pressing it does. */
+export type ToastChoice = Readonly<{ label: string; run: () => void }>;
 
 export function toastOf(notice: Notice): ToastMessage {
   const id = notice.id;
@@ -73,7 +73,7 @@ export function toastOf(notice: Notice): ToastMessage {
   const { act } = notice;
   if (act?.worded !== true) return echo;
   // A recommendation's act is the answer to its card, so the echo carries it
-  // as its primary action and stays until it is answered (ADR 0221). The route the
+  // as a worded key and stays until it is answered (ADR 0221). The route the
   // notice keeps for a reload is the same answer, so the card draws one key,
   // not two. Any other act stays the tray's.
   const recommendation: ToastMessage = {
@@ -83,11 +83,7 @@ export function toastOf(notice: Notice): ToastMessage {
     body: echo.body,
     sticky: true,
     inTray: true,
-    choice: {
-      label: act.label,
-      run: act.run,
-      ...(act.icon && { icon: act.icon }),
-    },
+    choice: { label: act.label, run: act.run },
   };
   const paired: ToastMessage =
     notice.alt?.worded === true

@@ -12,10 +12,10 @@ import {
 import { useEffect, useState } from "react";
 import { IconKey } from "../../../components/IconKey.js";
 import {
+  IconCheck,
   IconEdit,
   IconPlus,
   IconShield,
-  IconX,
 } from "../../../components/Icons.js";
 import { useVault } from "../../../lib/vault/hooks.js";
 import { DuressCeremony } from "./DuressCeremony.js";
@@ -89,7 +89,7 @@ function DuressRow({
       action={
         incidents > 0 ? (
           <IconKey label="Clear" small disabled={busy} onClick={onClear}>
-            <IconX size={16} />
+            <IconCheck size={16} />
           </IconKey>
         ) : (
           <IconKey

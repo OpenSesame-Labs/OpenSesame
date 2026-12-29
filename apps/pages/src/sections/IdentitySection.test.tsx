@@ -165,7 +165,7 @@ describe("IdentitySection", () => {
     expect(
       await screen.findByRole("button", { name: "Continue with Google" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Set up later" })).toBeTruthy();
+    expect(screen.getByText("Set up later")).toBeTruthy();
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
@@ -639,7 +639,7 @@ describe("IdentitySection", () => {
     await openProviderCeremony();
     await screen.findByText("Connect your identity provider");
 
-    await userEvent.click(screen.getByRole("button", { name: "Set up later" }));
+    await userEvent.click(screen.getByText("Set up later"));
     await openTab("Providers");
     expect(await screen.findByText("OpenSesame (this device)")).toBeTruthy();
     expect(screen.queryByText("No identity provider registered.")).toBeNull();

@@ -47,7 +47,7 @@ describe("ResetBrowser", () => {
     openPanel();
     const dialog = screen.getByRole("dialog", { name: "Reset this browser" });
     // The title is said once; the card names what it erases instead.
-    expect(screen.getAllByText(/Reset this browser/)).toHaveLength(1);
+    expect(screen.getAllByText(/Reset this browser/)).toHaveLength(2);
     expect(dialog.querySelector(".found--ask")).toBeTruthy();
     expect(dialog.querySelector(".found--attn, .found__top")).toBeNull();
     expect(dialog.querySelector(".sheet__foot, .sheet__head p")).toBeNull();

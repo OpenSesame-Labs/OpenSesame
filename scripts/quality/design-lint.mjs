@@ -47,11 +47,7 @@ const fileArgs =
 /** Where the shared control is defined — the one file allowed to define it. */
 const CONTROL_HOME = "apps/pages/src/styles.css";
 
-/**
- * The one file per app that may define `.go`. An app is its own bundle and
- * cannot load another's stylesheet, so each has exactly one home — and a
- * second copy inside an app is still how two screens drift apart.
- */
+/** Each bundle owns one shared .go definition. */
 const GO_HOMES = [CONTROL_HOME];
 
 /** UI trees this lint owns. */
@@ -59,12 +55,7 @@ const ROOTS = ["apps/pages/src", "apps/pages/auth"];
 
 const DOC = "docs/design/controls.md";
 
-/**
- * A spec is not UI: its fixtures deliberately break the rules the
- * lint enforces, so a sweep that read them would fail on its own
- * tests. The contract test pins the lint by writing broken copies
- * to a throwaway tree; the real tree's specs stay out of it.
- */
+/** The negative cases in specs deliberately break these rules. */
 function isSpec(path) {
   return /\.test\.(tsx|ts|css)$/.test(path);
 }

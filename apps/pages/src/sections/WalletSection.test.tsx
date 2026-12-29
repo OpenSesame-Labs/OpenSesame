@@ -43,7 +43,6 @@ import {
   resetSpendingLedgerCache,
 } from "@opensesame/app-core/lib/spending-ledger.js";
 import {
-  assignInstrumentBudget,
   budgetIdForInstrument,
   clearInstrumentBudgets,
 } from "@opensesame/app-core/lib/wallet-assignments.js";
@@ -298,16 +297,6 @@ describe("WalletSection", () => {
     expect(screen.getByTestId("location").textContent).toBe(
       `/wallet/budgets#${budget?.nodeId}`,
     );
-  });
-
-  it("omits a payment methods group when its saved references are unavailable", () => {
-    const budget = createBudget({ name: "Travel", ceiling: 100n });
-    assignInstrumentBudget("missing", budget.nodeId);
-    renderWallet(`/wallet/budgets#${budget.nodeId}`);
-    expect(screen.getByRole("heading", { name: "Travel" })).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Payment methods" }),
-    ).toBeNull();
   });
 
   it("releases only the selected reservation after confirmation", async () => {

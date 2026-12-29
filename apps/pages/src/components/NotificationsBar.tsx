@@ -179,7 +179,6 @@ function NotificationsBarDefault({
                 aria-label="Close"
                 ref={closeRef}
                 onClick={close}
-                title="Close"
               >
                 <IconX size={18} />
               </button>
@@ -211,13 +210,11 @@ function NotificationsBarDefault({
                   <div className="actions">
                     <Link
                       ref={healthRef}
-                      className="icon-btn"
-                      aria-label="Review passwords"
-                      title="Review passwords"
+                      className="btn btn--sm btn--primary"
                       to="/vault/health"
                       onClick={close}
                     >
-                      <IconShield size={17} />
+                      Review passwords
                     </Link>
                   </div>
                 </article>

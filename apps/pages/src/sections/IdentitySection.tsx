@@ -44,8 +44,6 @@ import { FailureNotice } from "../components/FailureNotice.js";
 import { IconKey } from "../components/IconKey.js";
 import {
   IconCheck,
-  IconChevronLeft,
-  IconClock,
   IconCopy,
   IconLogin,
   IconSite,
@@ -395,12 +393,10 @@ function IdpCeremony({
 
         <button
           type="button"
-          className="icon-btn identity-ceremony__later"
+          className="identity-ceremony__later"
           onClick={onDismiss}
-          aria-label="Set up later"
-          title="Set up later"
         >
-          <IconClock size={17} />
+          Set up later
         </button>
       </div>
     </section>
@@ -668,13 +664,11 @@ function IdpPresetForm({
       <div className="actions actions--end">
         <button
           type="button"
-          className="icon-btn"
+          className="btn"
           disabled={byo.busy}
           onClick={onBack}
-          aria-label="Back"
-          title="Back"
         >
-          <IconChevronLeft size={17} />
+          Back
         </button>
         <FormCommit
           label={

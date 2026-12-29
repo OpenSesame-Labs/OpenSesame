@@ -89,12 +89,12 @@ export function ImportRoadButton() {
     <>
       <button
         type="button"
-        className="icon-btn"
+        className="unlock__switch"
         aria-label="Import passwords from a file"
         title="a browser or password-manager export, an OpenSesame backup or a .env file"
         onClick={open}
       >
-        <IconDownload size={17} />
+        Import passwords
       </button>
       {element}
     </>

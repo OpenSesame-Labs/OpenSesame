@@ -11,14 +11,7 @@ import { createPortal } from "react-dom";
 import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
 import { IconKey } from "./IconKey.js";
-import {
-  IconAlert,
-  IconArrowRight,
-  IconEye,
-  IconInfo,
-  IconX,
-} from "./Icons.js";
-import { NoticeAction } from "./NoticeAction.js";
+import { IconAlert, IconInfo, IconX } from "./Icons.js";
 import { dismissContext } from "./notice-dismiss-context.js";
 import { SetupSession } from "./SetupTipSession.js";
 import "./inline-recommendations.css";
@@ -126,17 +119,19 @@ export function InlineRecommendations({
                 ? `Recommendation: ${items[0]?.compactTitle?.trim() || items[0]?.title}`
                 : `${items.length} recommendations`}
             </strong>
-            <IconKey
-              label={
+            <button
+              type="button"
+              className="btn btn--sm choice"
+              aria-haspopup="dialog"
+              aria-label={
                 items.length === 1
                   ? `Review ${items[0]?.title}`
                   : `Review ${items.length} recommendations`
               }
-              aria-haspopup="dialog"
               onClick={() => setOpen(true)}
             >
-              <IconEye size={17} />
-            </IconKey>
+              Review
+            </button>
             {items.length === 1 && items[0] ? (
               <button
                 type="button"
@@ -249,20 +244,13 @@ function RecommendationCard({
       <p>{item.body}</p>
       <div className="actions">
         {item.choice ? (
-          item.alt ? (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm choice toast__choice"
-              onClick={() => finish(() => item.choice?.run())}
-            >
-              {item.choice.label}
-            </button>
-          ) : (
-            <NoticeAction
-              action={item.choice}
-              onClick={() => finish(() => item.choice?.run())}
-            />
-          )
+          <button
+            type="button"
+            className="btn btn--primary btn--sm choice toast__choice"
+            onClick={() => finish(() => item.choice?.run())}
+          >
+            {item.choice.label}
+          </button>
         ) : null}
         {item.alt ? (
           <button
@@ -274,13 +262,13 @@ function RecommendationCard({
           </button>
         ) : null}
         {item.open ? (
-          <IconKey
-            small
-            label={item.open.label}
+          <button
+            type="button"
+            className="btn btn--sm choice"
             onClick={() => finish(() => item.open && onOpen(item.open.to))}
           >
-            <IconArrowRight size={16} />
-          </IconKey>
+            {item.open.label}
+          </button>
         ) : null}
         <button
           type="button"

@@ -1,4 +1,3 @@
-import { IconArrowRight } from "../../components/Icons.js";
 /**
  * The one "Email or organization" field (D12/T28).
  *
@@ -247,13 +246,11 @@ export function IdentifierField({
           />
           <button
             type="submit"
-            className="icon-btn"
+            className="btn"
             disabled={disabled || busy || !value.trim()}
             aria-busy={busy || undefined}
-            aria-label="Continue"
-            title="Continue"
           >
-            <IconArrowRight size={17} />
+            Continue
           </button>
         </div>
       </form>

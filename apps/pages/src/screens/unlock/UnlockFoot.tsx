@@ -1,4 +1,3 @@
-import { IconChevronLeft } from "../../components/Icons.js";
 /**
  * The unlock form's footer: the roads off it that are not the key.
  *
@@ -60,12 +59,10 @@ export function UnlockFoot({
         <button
           ref={backRef}
           type="button"
-          className="icon-btn"
+          className="unlock__switch"
           onClick={onBackToDoor}
-          aria-label="Back to vault creation"
-          title="Back to vault creation"
         >
-          <IconChevronLeft size={17} />
+          Back to vault creation
         </button>
       ) : null}
       {/* Guest tomb beside a sealed vault (GuestRoad.tsx). Not on

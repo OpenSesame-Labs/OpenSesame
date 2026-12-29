@@ -44,8 +44,9 @@ export type Notice = {
    */
   act?: NoticeAct | undefined;
   /**
-   * When both answers set `worded`, show the pair as named choices.
-   * A single action uses its icon in the tray and on the toast.
+   * A second worded key, paired with `act`. Both are drawn as choice keys
+   * when each says `worded`. A single worded act is one choice key. An act
+   * that is not worded stays an icon key.
    */
   alt?: NoticeAct | undefined;
   /** An in-app route the notice points at, opened from the tray. */
@@ -71,11 +72,12 @@ export type NoticeOpen = { to: string; label: string };
 export type NoticeAct = {
   label: string;
   run: () => void;
-  icon?: "power" | "export" | "settings" | "play";
+  icon?: "power" | "export" | "settings";
   opens?: boolean;
   /**
-   * Include this answer in the persistent offer (ADR 0221).
-   * Only a pair of answers needs visible choice labels.
+   * Drawn as a worded choice key on the toast and in the tray — the object
+   * of a choice, as a recommendation's is (ADR 0221). An act that is not
+   * worded stays an icon key in the tray.
    */
   worded?: boolean;
   /** A shorter preview of this act's recommendation, never the tray title. */

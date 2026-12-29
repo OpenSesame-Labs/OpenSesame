@@ -11,7 +11,6 @@ import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { FailureNotice } from "../components/FailureNotice.js";
 import { FormCommit } from "../components/FormCommit.js";
-import { IconChevronLeft, IconLock } from "../components/Icons.js";
 import { StatusMark } from "../components/StatusMark.js";
 
 type Field = { label: string; value: string };
@@ -128,13 +127,8 @@ export function DeadmanReleaseView({
               <ReleasedItem key={item.id} item={item} />
             ))}
           </div>
-          <Link
-            className="icon-btn"
-            to="/"
-            aria-label="Leave and lock"
-            title="Leave and lock"
-          >
-            <IconLock size={17} />
+          <Link className="deadman-release__leave" to="/">
+            Leave and lock
           </Link>
         </>
       ) : release ? (
@@ -171,13 +165,8 @@ export function DeadmanReleaseView({
             title="Deadman switch"
             message={error}
           />
-          <Link
-            className="icon-btn"
-            to="/"
-            aria-label="Back to unlock"
-            title="Back to unlock"
-          >
-            <IconChevronLeft size={17} />
+          <Link className="deadman-release__leave" to="/">
+            Back to unlock
           </Link>
         </>
       ) : (

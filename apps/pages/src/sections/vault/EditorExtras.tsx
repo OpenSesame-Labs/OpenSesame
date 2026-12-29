@@ -178,7 +178,6 @@ function CustomFields({
                     ),
                   })
                 }
-                title={`Remove ${field.name || "field"}`}
               >
                 <IconX size={17} />
               </button>

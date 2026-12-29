@@ -3,7 +3,7 @@ import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registr
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FormCommit } from "../../components/FormCommit.js";
-import { IconPlay, IconSkip, IconSkipAll } from "../../components/Icons.js";
+import { IconPlay } from "../../components/Icons.js";
 import { landFocus } from "../../lib/focus.js";
 
 export type InlineOffer = Readonly<{
@@ -70,26 +70,22 @@ export function FirstVisitInlineOffer({
         >
           <button
             type="button"
-            className="icon-btn"
+            className="btn btn--sm btn--ghost"
             onClick={() => finish(offer.dismiss)}
-            aria-label="Not now"
-            title="Not now"
           >
-            <IconSkip size={17} />
+            Not now
           </button>
           <button
             type="button"
-            className="icon-btn"
+            className="btn btn--sm btn--ghost"
             onClick={() =>
               finish(() => {
                 offer.dismiss();
                 setGuidanceMode("off");
               })
             }
-            aria-label="Turn off tips"
-            title="Turn off tips"
           >
-            <IconSkipAll size={17} />
+            Turn off tips
           </button>
         </FormCommit>
       </div>

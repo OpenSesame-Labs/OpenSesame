@@ -6,19 +6,29 @@ import { type RefObject, Suspense, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { firstControl, landFocus } from "../lib/focus.js";
 import { lazy } from "../lib/stale-asset.js";
+
 import { IconKey } from "./IconKey.js";
 import {
   IconAlert,
   IconArrowRight,
   IconInfo,
+  IconPower,
   IconRefresh,
+  IconSettings,
+  IconUpload,
   IconX,
 } from "./Icons.js";
-import { NoticeAction } from "./NoticeAction.js";
 
 const CeremonyLink = lazy(() =>
   import("./CeremonyLauncher.js").then((m) => ({ default: m.CeremonyLink })),
 );
+
+/** The face of a notice's act: what the key does, not one mark for all. */
+function ActIcon({ icon }: { icon: NonNullable<Notice["act"]>["icon"] }) {
+  if (icon === "export") return <IconUpload size={16} />;
+  if (icon === "settings") return <IconSettings size={16} />;
+  return <IconPower size={16} />;
+}
 
 /**
  * The notice whose act was pressed from the keyboard and that has not been
@@ -48,7 +58,7 @@ function NoticeHeading({
   );
 }
 
-function NoticeRetry({ notice }: { notice: Notice }) {
+function NoticeRetry({ notice, inFlow }: { notice: Notice; inFlow: boolean }) {
   if (!notice.retry) return null;
   return (
     <IconKey
@@ -57,6 +67,11 @@ function NoticeRetry({ notice }: { notice: Notice }) {
       onClick={() => notice.retry?.()}
     >
       <IconRefresh size={16} />
+      {inFlow ? (
+        <span className="notice-action-label">
+          {notice.retryLabel ?? "Try again"}
+        </span>
+      ) : null}
     </IconKey>
   );
 }
@@ -144,11 +159,13 @@ function NoticeAct({
   onOpen,
   actionsRef,
   wordedTray,
+  inFlow,
 }: {
   notice: Notice;
   onOpen: () => void;
   actionsRef: RefObject<HTMLDivElement | null>;
   wordedTray: boolean;
+  inFlow: boolean;
 }) {
   const act = notice.act;
   if (wordedPair(notice)) {
@@ -169,7 +186,23 @@ function NoticeAct({
       actionsRef.current?.contains(document.activeElement) ?? false,
       onOpen,
     );
-  return <NoticeAction action={act} onClick={pressAct} />;
+  if (act.worded === true) {
+    return (
+      <button
+        type="button"
+        className="btn btn--primary btn--sm choice"
+        onClick={pressAct}
+      >
+        {act.label}
+      </button>
+    );
+  }
+  return (
+    <IconKey label={act.label} small onClick={pressAct}>
+      <ActIcon icon={act.icon} />
+      {inFlow ? <span className="notice-action-label">{act.label}</span> : null}
+    </IconKey>
+  );
 }
 
 function NoticeDismiss({
@@ -247,6 +280,9 @@ export function StatusNoticeCard({
             }}
           >
             <IconArrowRight size={16} />
+            {inFlow ? (
+              <span className="notice-action-label">{notice.open.label}</span>
+            ) : null}
           </IconKey>
         ) : null}
         <NoticeAct
@@ -254,8 +290,9 @@ export function StatusNoticeCard({
           onOpen={onOpen}
           actionsRef={actions}
           wordedTray={wordedTray}
+          inFlow={inFlow}
         />
-        <NoticeRetry notice={notice} />
+        <NoticeRetry notice={notice} inFlow={inFlow} />
         {notice.ceremony ? (
           // Repair opens as a ceremony sheet in place — never a route change.
           <Suspense fallback={null}>

@@ -17,7 +17,6 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
   IconArrowRight,
-  IconChevronDown,
   IconLock,
   IconMonitor,
   IconPlus,
@@ -234,12 +233,10 @@ export function CatalogPanel({
               <button
                 type="button"
                 ref={sentinel}
-                className="icon-btn"
-                aria-label={`Load ${more} more`}
-                title={`Load ${more} more`}
+                className="btn"
                 onClick={showMore}
               >
-                <IconChevronDown size={17} />
+                Load {more} more
               </button>
             ) : null}
             {tiles.length === 0 ? (

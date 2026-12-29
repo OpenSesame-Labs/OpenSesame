@@ -14,7 +14,21 @@
 }
 
 .identity-ceremony__later {
+  display: block;
   margin: 1rem auto 0;
+  padding: 0.25rem 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.identity-ceremony__later:hover {
+  color: var(--ink);
 }
 
 .identity-byoidc {

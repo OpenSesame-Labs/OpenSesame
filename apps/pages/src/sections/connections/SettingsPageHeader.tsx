@@ -99,14 +99,13 @@ export function SettingsPageHeader({
       </div>
       {docs ? (
         <a
-          className="icon-btn"
-          aria-label={docs.short}
+          className="btn btn--sm btn--ghost"
           href={docs.url}
           target="_blank"
           rel="noreferrer noopener"
           title={docs.label}
         >
-          <IconExternal size={16} />
+          {docs.short} <IconExternal size={14} />
         </a>
       ) : null}
     </header>

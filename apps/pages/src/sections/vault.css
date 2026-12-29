@@ -21,6 +21,18 @@
   display: none;
 }
 
+/* The tree pane's create road: it makes vaults, so it says so, and it lands
+   on the one road that seals a new vault (Settings → Vaults). */
+.vault__new-vault {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
 .vault__list {
   display: flex;
   flex-direction: column;
@@ -1430,6 +1442,10 @@
   justify-items: stretch;
   padding: 2rem 1.25rem;
 }
+.vtree .empty__first-key {
+  padding: 0.8rem;
+  line-height: 1.4;
+}
 .vtree .empty__first-note {
   margin-bottom: 0.5rem;
 }
@@ -1463,6 +1479,10 @@
   .buffer__shortcuts {
     display: none;
   }
+}
+.vtree .empty__first-key:not(.btn--primary) {
+  border: 1px solid var(--line);
+  color: var(--ink);
 }
 
 /* The tally of a run of "Save and add another", just above the commit row. */

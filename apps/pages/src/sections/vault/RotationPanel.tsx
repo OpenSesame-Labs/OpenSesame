@@ -9,7 +9,7 @@ import { useComposition } from "../../bindings/capabilities.js";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconEdit, IconRefresh, IconSettings } from "../../components/Icons.js";
+import { IconRefresh } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   ROTATION_READY,
@@ -93,13 +93,11 @@ function Explainer({
       {gap ? <p className="hint">{gap.text}</p> : null}
       {setup ? (
         <Link
-          className="icon-btn rotation-panel__setup"
-          aria-label={setup.label}
-          title={setup.label}
+          className="btn btn--sm rotation-panel__setup"
           to={setup.to}
           state={{ fromSetup: true }}
         >
-          <IconSettings size={17} />
+          {setup.label}
         </Link>
       ) : null}
     </>
@@ -168,20 +166,26 @@ export function RotationPanel({
       </section>
     );
   }
-  if (!scope) return null;
+  if (!scope) {
+    const heading =
+      item.kind === "account" ? "Password generator" : "Generator";
+    return (
+      <section className="detail__group" aria-label={heading}>
+        <h2 className="detail__grouphead">{heading}</h2>
+        <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
+          Edit to generate
+        </Link>
+      </section>
+    );
+  }
   if (mode === "automatic" && !eligible) {
     return (
       <section className="detail__group" aria-label="Rotation">
         <h2 className="detail__grouphead">Rotation</h2>
         <p className="hint">{rotationSummary(mode)}</p>
         <p className="hint">{warning}</p>
-        <Link
-          className="icon-btn"
-          aria-label="Add website"
-          title="Add website"
-          to={`/vault/${item.id}/edit`}
-        >
-          <IconEdit size={17} />
+        <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
+          Add website
         </Link>
       </section>
     );

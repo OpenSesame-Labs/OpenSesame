@@ -24,7 +24,7 @@ import {
 import { leaveLive } from "@opensesame/app-core/lib/live/session.js";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { IconRefresh, IconX } from "../../components/Icons.js";
+import { IconChevronLeft, IconX } from "../../components/Icons.js";
 import { keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { useLandOnChange } from "./live-focus.js";
 import {
@@ -108,7 +108,7 @@ export function LiveJoinRoute() {
             title="Start over"
             onClick={leaveLive}
           >
-            <IconRefresh size={18} />
+            <IconChevronLeft size={18} />
           </button>
         ) : null}
         <button

@@ -85,7 +85,6 @@ export function SupportPanelFallback({
             className="icon-btn"
             aria-label="Close"
             onClick={close}
-            title="Close"
           >
             <IconX size={18} />
           </button>

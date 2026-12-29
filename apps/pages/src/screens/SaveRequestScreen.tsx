@@ -16,7 +16,7 @@ import {
 } from "../components/FieldRow.js";
 import { FormCommit } from "../components/FormCommit.js";
 import { IconKey } from "../components/IconKey.js";
-import { IconArrowRight, IconChevronLeft, IconX } from "../components/Icons.js";
+import { IconX } from "../components/Icons.js";
 import { SetupTip } from "../components/SetupTip.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { keyboardIsIdle, landFocus } from "../lib/focus.js";
@@ -281,14 +281,8 @@ export function SaveRequestScreen() {
         </output>
       </header>
       {!request && !saved && error ? (
-        <Link
-          className="icon-btn"
-          to="/vault"
-          replace
-          aria-label="Back to the vault"
-          title="Back to the vault"
-        >
-          <IconChevronLeft size={17} />
+        <Link className="btn btn--sm" to="/vault" replace>
+          Back to the vault
         </Link>
       ) : null}
       {request && !saved ? (
@@ -336,13 +330,11 @@ export function SaveRequestScreen() {
         <div className="actions">
           <Link
             ref={openItem}
-            className="icon-btn"
-            aria-label="Open item"
-            title="Open item"
+            className="btn btn--sm"
             to={`/vault/${saved.id}`}
             replace
           >
-            <IconArrowRight size={17} />
+            Open item
           </Link>
           <IconKey label="Close" onClick={close}>
             <IconX size={17} />

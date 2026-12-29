@@ -196,9 +196,7 @@ describe("a tour gives way to the person", () => {
 
   it("leaves for a shortcut pressed while its card holds the keyboard", () => {
     const { stops, go } = page();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Next" }), {
-      key: "i",
-    });
+    fireEvent.keyDown(screen.getByText("Next"), { key: "i" });
     go("/identity");
     expect(stops.count).toBe(1);
   });

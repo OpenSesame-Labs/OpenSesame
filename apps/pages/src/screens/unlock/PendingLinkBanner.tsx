@@ -105,7 +105,6 @@ export function PendingLinkBanner() {
             clearAuthOutcome();
             bump();
           }}
-          title="Dismiss"
         >
           <svg
             width="16"

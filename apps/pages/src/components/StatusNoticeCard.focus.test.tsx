@@ -138,12 +138,11 @@ describe("a tray card whose act works in place (ADR 0221)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("uses an icon for a single action even when echoed as a recommendation", () => {
+  it("draws one worded act as a labeled choice key", () => {
     const { key, run, onOpen } = queuedChoice("Resume walkthrough");
-    expect(key.className).toContain("icon-btn");
-    expect(key.title).toBe("Resume walkthrough");
-    expect(key.textContent).toBe("");
-    expect(key.querySelector("svg")).toBeTruthy();
+    expect(key.className).toContain("choice");
+    expect(key.className).not.toContain("icon-btn");
+    expect(key.textContent).toBe("Resume walkthrough");
     pressFromKeyboard(key);
     expect(run).toHaveBeenCalledTimes(1);
     expect(onOpen).toHaveBeenCalledTimes(1);

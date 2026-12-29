@@ -175,7 +175,6 @@ export function ByoProviderSheet({ disabled, onContinue }: Props) {
                 className="icon-btn"
                 aria-label="Copy redirect URI"
                 onClick={() => void copyRedirectUri()}
-                title="Copy redirect URI"
               >
                 <svg
                   width="18"

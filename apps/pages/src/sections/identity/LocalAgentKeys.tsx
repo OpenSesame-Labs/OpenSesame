@@ -15,10 +15,10 @@ import {
   useState,
 } from "react";
 import {
+  IconLock,
   IconPasskey,
   IconPlus,
   IconRefresh,
-  IconSignOut,
   IconTrash,
   IconX,
 } from "../../components/Icons.js";
@@ -293,7 +293,7 @@ function AgentCommands({
           aria-label="Sign out agent"
           title="Sign out agent"
         >
-          <IconSignOut size={16} />
+          <IconLock size={16} />
         </button>
       ) : null}
     </div>

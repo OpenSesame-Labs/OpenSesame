@@ -7,8 +7,8 @@ import {
   PasskeyFields,
   SecretFields,
 } from "./ItemFieldRows.js";
-import { KindRecord } from "./item-contributions.js";
 import { TypedFieldRows, UnknownTypeRows } from "./TypedFields.js";
+import { KindRecord } from "./item-contributions.js";
 
 type FieldsProps = {
   item: VaultItem;
@@ -58,12 +58,11 @@ export function ItemFields({
       return <KindRecord item={item} />;
 
     case "note":
-      if (!item.notes.trim()) return null;
       return (
         <section className="detail__group">
           <h2 className="detail__grouphead">Note</h2>
           <div className="frow">
-            <p className="frow__notes">{item.notes}</p>
+            <p className="frow__notes">{item.notes || "This note is empty."}</p>
           </div>
         </section>
       );

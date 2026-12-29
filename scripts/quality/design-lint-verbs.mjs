@@ -113,20 +113,7 @@ export function wordVerbHits(source, { path = "" } = {}) {
     const end = tagEnd(source, start);
     const tag = source.slice(start, end);
     if (tag.endsWith("/>")) continue;
-    const classes =
-      tag.match(/className=("[^"]*"|'[^']*'|\{[\s\S]*?\})/)?.[1] ?? "";
-    const link = /^(?:a|Link|NavLink|UpLink)$/.test(match[1]);
-    if (
-      link &&
-      !/\b(btn|go)\b/.test(classes) &&
-      !/role=["']button["']/.test(tag)
-    )
-      continue;
-    if (CHOICE_ROLE.test(tag) || plainKey(tag, path)) continue;
-    if (
-      /\b(account-switcher__(exit|add)|vault-row__body--road)\b/.test(classes)
-    )
-      continue;
+    if (!checkFace(match[1], tag, path)) continue;
     const close = source.indexOf(`</${match[1]}>`, end);
     if (close === -1) continue;
     const face = source.slice(end, close);
@@ -150,4 +137,16 @@ export function wordVerbHits(source, { path = "" } = {}) {
     }
   }
   return hits;
+}
+
+function checkFace(element, tag, path) {
+  const classes =
+    tag.match(/className=("[^"]*"|'[^']*'|\{[\s\S]*?\})/)?.[1] ?? "";
+  const link = /^(?:a|Link|NavLink|UpLink)$/.test(element);
+  if (link && !/\b(btn|go)\b/.test(classes) && !/role=["']button["']/.test(tag))
+    return false;
+  if (CHOICE_ROLE.test(tag) || plainKey(tag, path)) return false;
+  if (/\b(account-switcher__(exit|add)|vault-row__body--road)\b/.test(classes))
+    return false;
+  return true;
 }

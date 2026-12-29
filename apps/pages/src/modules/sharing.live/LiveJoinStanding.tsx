@@ -5,7 +5,7 @@ import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices
 import { leaveLive } from "@opensesame/app-core/lib/live/session.js";
 import { useEffect, useState } from "react";
 import { ActionKey } from "../../components/ActionKey.js";
-import { IconRefresh } from "../../components/Icons.js";
+import { IconArrowRight } from "../../components/Icons.js";
 import type { Standing } from "./live-hooks.js";
 
 /** The glyph and sentence for where an ask stands. */
@@ -94,7 +94,7 @@ export function ConnectingProgress({
             reportLiveOutcome("Live session", "Connecting ended");
           }}
         >
-          <IconRefresh size={18} />
+          <IconArrowRight size={18} />
         </ActionKey>
       </div>
     </>

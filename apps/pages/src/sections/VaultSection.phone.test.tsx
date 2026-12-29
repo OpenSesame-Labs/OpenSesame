@@ -227,9 +227,7 @@ describe("the vault on a phone", () => {
     vault.items = [];
     renderVault("/vault?f=all");
     // Guided where support is mounted; the plain create road where it is not.
-    expect(
-      screen.getByRole("link", { name: "Add your first password" }),
-    ).toBeTruthy();
+    expect(screen.getByText(/Add your first password/)).toBeTruthy();
     expect(
       await screen.findByRole("button", { name: "Import passwords instead" }),
     ).toBeTruthy();
@@ -237,12 +235,8 @@ describe("the vault on a phone", () => {
     // Something sealed, an empty filter: the first-run offer is gone.
     vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
     renderVault("/vault?f=favorites");
-    expect(
-      screen.queryByRole("link", { name: "Add your first password" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /Import passwords instead/ }),
-    ).toBeNull();
+    expect(screen.queryByText(/Add your first password/)).toBeNull();
+    expect(screen.queryByText(/Import passwords instead/)).toBeNull();
   });
 
   it("the empty vault's import offer hands its file to the Import key the phone mounts", async () => {

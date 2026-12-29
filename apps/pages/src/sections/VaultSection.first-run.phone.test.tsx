@@ -37,7 +37,7 @@ function renderVault(path: string) {
 /** Which pane holds the first-run road: the section tree, or the list. */
 function roadPane(): string | undefined {
   return screen
-    .getByRole("link", { name: "Add your first password" })
+    .getByText(/Add your first password/)
     .closest(".vault__tree, .vault__list")?.className;
 }
 
@@ -59,25 +59,19 @@ describe("an empty vault on a phone (ADR 0221)", () => {
     // A phone opens on the tree. The roads stand there, not one tap away
     // behind a filter a newcomer has no reason to press.
     renderVault("/vault");
-    expect(
-      screen.getAllByRole("link", { name: "Add your first password" }),
-    ).toHaveLength(1);
+    expect(screen.getAllByText(/Add your first password/)).toHaveLength(1);
     expect(roadPane()).toContain("vault__tree");
     expect(document.activeElement).toBe(
       screen.getByRole("tree", { name: "Sections" }),
     );
     expect(document.querySelector(".vault__tree")?.firstElementChild).toBe(
-      screen
-        .getByRole("link", { name: "Add your first password" })
-        .closest(".empty__first"),
+      screen.getByText(/Add your first password/).closest(".empty__first"),
     );
   });
 
   it("draws them once: both panes are mounted, one copy exists", () => {
     renderVault("/vault?f=all");
-    expect(
-      screen.getAllByRole("link", { name: "Add your first password" }),
-    ).toHaveLength(1);
+    expect(screen.getAllByText(/Add your first password/)).toHaveLength(1);
     expect(roadPane()).toContain("vault__list");
     cleanup();
   });

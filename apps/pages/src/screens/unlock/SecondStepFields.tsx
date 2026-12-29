@@ -1,13 +1,7 @@
 import type { SentCode } from "@opensesame/app-core/lib/vault/remote-code.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import type { RefObject } from "react";
-import { IconKey } from "../../components/IconKey.js";
-import {
-  IconMail,
-  IconMessage,
-  IconPhone,
-  IconRefresh,
-} from "../../components/Icons.js";
+import { IconMail, IconMessage, IconPhone } from "../../components/Icons.js";
 import { CodeField } from "./CodeField.js";
 import { SECOND_STEP_LABEL } from "./labels.js";
 
@@ -151,19 +145,16 @@ function CodeStep({
           onChange={onTotp}
           onComplete={onComplete}
         />
-        {sentByChannel && resendIn > 0 ? (
-          <span aria-hidden="true">{resendIn}s</span>
-        ) : null}
         {sentByChannel ? (
-          <IconKey
-            label={
-              resendIn > 0 ? `Send it again · in ${resendIn}s` : "Send it again"
-            }
+          <button
+            type="button"
+            className="unlock__switch"
+            // Not the lockout: asking for a fresh code is not an attempt.
             disabled={busy || resendIn > 0}
             onClick={onResend}
           >
-            <IconMail size={17} />
-          </IconKey>
+            {resendIn > 0 ? `Send it again · in ${resendIn}s` : "Send it again"}
+          </button>
         ) : null}
         {hasRecoveryCodes ? (
           <button
@@ -217,12 +208,10 @@ export function SecondStepFields(
       )}
       <button
         type="button"
-        className="icon-btn"
+        className="unlock__switch"
         onClick={props.onStartOver}
-        aria-label="Start over"
-        title="Start over"
       >
-        <IconRefresh size={17} />
+        Start over
       </button>
     </>
   );

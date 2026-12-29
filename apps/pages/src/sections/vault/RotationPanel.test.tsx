@@ -281,11 +281,9 @@ describe("RotationPanel", () => {
     expect(
       screen.getByText(/Add a website address starting with https/u),
     ).toBeTruthy();
-    const edit = screen.getByRole("link", { name: "Add website" });
-    expect(edit.getAttribute("href")).toBe(`/vault/${item.id}/edit`);
-    expect(edit.title).toBe("Add website");
-    expect(edit.textContent).toBe("");
-    expect(edit.querySelector("svg")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Add website" }).getAttribute("href"),
+    ).toBe(`/vault/${item.id}/edit`);
     expect(
       screen.queryByRole("button", { name: "Automatic rotation" }),
     ).toBeNull();
@@ -383,12 +381,18 @@ describe("RotationPanel", () => {
   });
 
   it.each([account(), createItem("secret", "Service secret")])(
-    "omits the entire edit-only generator section and skips setup checks for a guest $kind",
+    "offers editing without rotation or setup checks for a guest $kind",
     (item) => {
       const evaluate = vi.fn();
       enableReset(evaluate);
-      const { container } = renderPanel(item, "");
-      expect(container.firstChild).toBeNull();
+      renderPanel(item, "");
+      expect(
+        screen
+          .getByRole("link", { name: "Edit to generate" })
+          .getAttribute("href"),
+      ).toBe(`/vault/${item.id}/edit`);
+      expect(screen.queryByText(/test|synthetic/iu)).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
       expect(evaluate).not.toHaveBeenCalled();
       expect(loadRotationEvents()).toHaveLength(0);
     },
