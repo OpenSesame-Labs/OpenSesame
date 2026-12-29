@@ -1,14 +1,9 @@
 /** Independent owned TLS oracle; no production request/parser builders reused. */
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { Duplex } from "node:stream";
 import { z } from "zod";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { heldResponseServer } from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 
 export const ASSEMBLY_KEY = "owned-assemblyai-project-key";
@@ -55,41 +50,6 @@ export type AssemblyFixtureState = {
   heldPayload?: AssemblyFixturePayload;
   onRequest?: (phase: AssemblyPhase) => void;
 };
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "assemblyai-owned-tls-"));
-  for (let ancestor = directory; ; ancestor = dirname(ancestor)) {
-    const st = lstatSync(ancestor);
-    if (!st.isDirectory() || st.isSymbolicLink())
-      throw new Error("TLS parent must be a regular directory");
-    if (ancestor === "/") break;
-  }
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 async function exchange(
   request: IncomingMessage,
   response: ServerResponse,
@@ -317,25 +277,12 @@ export async function assemblyTlsFixture(options: AssemblyFixtureOptions = {}) {
     statuses: ["processing", "completed"],
     uploadUrl: upload,
   };
-  const tls = certificate();
-  const sockets = new Set<Duplex>();
-  let resolveHeld = () => {};
-  const held = new Promise<void>((resolve) => {
-    resolveHeld = resolve;
-  });
-  const server = createServer(
-    tls,
-    service(prefix, expectedModel, id, upload, records, state, resolveHeld),
+  const { origin, abort, held, close, cert } = await heldResponseServer(
+    "assemblyai-owned-tls-",
+    (resolveHeld) =>
+      service(prefix, expectedModel, id, upload, records, state, resolveHeld),
   );
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const address = z.object({ port: z.number() }).parse(server.address());
-  const origin = `https://127.0.0.1:${address.port}`;
-  const abort = new AbortController();
-  const fetcher = tlsFetch(tls.cert);
+  const fetcher = tlsFetch(cert);
   const port: AiConnectionTransport = {
     signal: abort.signal,
     assertCurrent: () => abort.signal.throwIfAborted(),
@@ -367,15 +314,6 @@ export async function assemblyTlsFixture(options: AssemblyFixtureOptions = {}) {
     release() {
       state.heldResponse?.end(JSON.stringify(state.heldPayload));
     },
-    async close() {
-      abort.abort();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      if (sockets.size) throw new Error("Owned TLS sockets remain");
-      rmSync(tls.directory, { recursive: true, force: true });
-    },
+    close,
   };
 }

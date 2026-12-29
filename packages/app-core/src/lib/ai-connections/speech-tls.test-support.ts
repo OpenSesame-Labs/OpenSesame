@@ -1,56 +1,15 @@
 /** Owned speech TLS transport and standalone Scribe verifier. */
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+
 import type {
   IncomingMessage,
   RequestListener,
   ServerResponse,
 } from "node:http";
-import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { Duplex } from "node:stream";
-import { z } from "zod";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { heldResponseServer } from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 export const SCRIBE_TOKEN = "owned-scribe-primary-token";
 export const SCRIBE_TEXT = "search actual recorded command";
-function certificate(service: string) {
-  const directory = mkdtempSync(join(tmpdir(), `${service}-primary-tls-`));
-  for (let ancestor = directory; ; ancestor = dirname(ancestor)) {
-    const st = lstatSync(ancestor);
-    if (!st.isDirectory() || st.isSymbolicLink())
-      throw new Error("Owned TLS parent must be a regular directory");
-    if (ancestor === "/") break;
-  }
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 
 /** A real 200ms PCM WAV: independent fixture, not a production serialization helper. */
 export function ownedSpeechAudio() {
@@ -258,31 +217,18 @@ export async function serveSpeech<Row>(
     | string
     | { channels: { alternatives: { transcript: string }[] }[] },
 ) {
-  const tls = certificate(endpoint === "listen" ? "deepgram" : "scribe");
+  const serviceName = endpoint === "listen" ? "deepgram" : "scribe";
   const base = new URL(baseUrl);
   const prefix = base.pathname.replace(/\/$/, "");
   const records: Row[] = [];
-  const sockets = new Set<Duplex>();
   const state: SpeechState = {
     mode: "complete",
   };
-  let resolveHeld = () => {};
-  const held = new Promise<void>((resolve) => {
-    resolveHeld = resolve;
-  });
-  const server = createServer(
-    tls,
-    service(prefix, records, state, resolveHeld),
+  const { origin, abort, held, close, cert } = await heldResponseServer(
+    `${serviceName}-primary-tls-`,
+    (resolveHeld) => service(prefix, records, state, resolveHeld),
   );
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const address = z.object({ port: z.number() }).parse(server.address());
-  const origin = `https://127.0.0.1:${address.port}`;
-  const abort = new AbortController();
-  const fetcher = tlsFetch(tls.cert);
+  const fetcher = tlsFetch(cert);
   const port: AiConnectionTransport = {
     signal: abort.signal,
     assertCurrent: () => abort.signal.throwIfAborted(),
@@ -306,15 +252,6 @@ export async function serveSpeech<Row>(
     release() {
       state.heldResponse?.end(`${JSON.stringify(transcript)}}`);
     },
-    async close() {
-      abort.abort();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      if (sockets.size) throw new Error("Owned TLS sockets remain");
-      rmSync(tls.directory, { recursive: true, force: true });
-    },
+    close,
   };
 }

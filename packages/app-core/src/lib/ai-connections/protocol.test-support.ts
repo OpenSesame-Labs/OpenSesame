@@ -1,9 +1,16 @@
+import { once } from "node:events";
+import { lstatSync, rmSync } from "node:fs";
 import {
   type IncomingMessage,
+  type RequestListener,
   type ServerResponse,
   createServer,
 } from "node:http";
+import { type Server, createServer as createSecureServer } from "node:https";
+import { dirname } from "node:path";
+import type { Duplex } from "node:stream";
 import { z } from "zod";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 
 export type CapturedAiRequest = {
@@ -55,4 +62,72 @@ export async function aiHttpFixture(
       );
     },
   };
+}
+
+export function ownedCertificate(prefix: string) {
+  return loopbackCertificate(prefix, (directory) => {
+    for (let ancestor = directory; ; ancestor = dirname(ancestor)) {
+      const stat = lstatSync(ancestor);
+      if (!stat.isDirectory() || stat.isSymbolicLink())
+        throw new Error("Owned TLS parent must be a regular directory");
+      if (dirname(ancestor) === ancestor) break;
+    }
+  });
+}
+
+/** Only the loopback lifetime is shared. Each service validates its own requests. */
+export async function heldResponseServer(
+  prefix: string,
+  service: (onHeld: () => void) => RequestListener,
+) {
+  const sockets = new Set<Duplex>();
+  let onHeld!: () => void;
+  const held = new Promise<void>((resolve) => {
+    onHeld = resolve;
+  });
+  const listener = service(onHeld);
+  const tls = ownedCertificate(prefix);
+  const cleanup = () => rmSync(tls.directory, { recursive: true, force: true });
+  let server: Server;
+  try {
+    server = createSecureServer(tls, listener);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  try {
+    await once(server.listen(0, "127.0.0.1"), "listening");
+    const address = z
+      .object({ port: z.number().int().positive() })
+      .parse(server.address());
+    const abort = new AbortController();
+    return {
+      origin: `https://127.0.0.1:${address.port}`,
+      cert: tls.cert,
+      abort,
+      held,
+      async close() {
+        abort.abort();
+        try {
+          const stopped = once(server, "close");
+          const closed = [...sockets].map((socket) => once(socket, "close"));
+          server.close();
+          server.closeAllConnections();
+          await Promise.all([stopped, ...closed]);
+          if (sockets.size) throw new Error("Owned TLS sockets remain");
+        } finally {
+          cleanup();
+        }
+      },
+    };
+  } catch (error) {
+    server.close();
+    server.closeAllConnections();
+    cleanup();
+    throw error;
+  }
 }
