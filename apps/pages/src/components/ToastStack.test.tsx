@@ -21,7 +21,7 @@ import {
 } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeMediaQueryList } from "../lib/use-narrow.test-fake.js";
+import { FakeMediaQueryList } from "../lib/use-narrow.test-support.js";
 import { TOAST_LIMIT, TOAST_MS, ToastStack } from "./ToastStack.js";
 
 const css = readFileSync(

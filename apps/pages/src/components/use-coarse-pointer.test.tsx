@@ -2,7 +2,11 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COARSE_POINTER_QUERY, isTouchPointer } from "../lib/gestures.js";
-import { FakeMediaQueryList } from "../lib/use-narrow.test-fake.js";
+import { useMediaQuery, useNarrow } from "../lib/use-narrow.js";
+import {
+  FakeMediaQueryList,
+  stubMatchMedia,
+} from "../lib/use-narrow.test-support.js";
 import { useCoarsePointer } from "./use-coarse-pointer.js";
 
 afterEach(() => {
@@ -29,7 +33,7 @@ describe("useCoarsePointer", () => {
         removeEventListener: () => undefined,
       });
     });
-    const { result } = renderHook(() => useCoarsePointer());
+    const { result } = renderHook(useCoarsePointer);
     expect(result.current).toBe(true);
     expect(isTouchPointer()).toBe(true);
     expect(new Set(asked)).toEqual(new Set([COARSE_POINTER_QUERY]));
@@ -37,8 +41,8 @@ describe("useCoarsePointer", () => {
 
   it("follows a pointer that changes while the page is open", () => {
     const mql = new FakeMediaQueryList(COARSE_POINTER_QUERY, false);
-    vi.stubGlobal("matchMedia", () => mql);
-    const { result } = renderHook(() => useCoarsePointer());
+    stub(mql);
+    const { result } = renderHook(useCoarsePointer);
     expect(result.current).toBe(false);
     act(() => mql.set(true));
     expect(result.current).toBe(true);
@@ -57,7 +61,7 @@ describe("useCoarsePointer", () => {
       },
       removeListener: () => undefined,
     }));
-    const { result } = renderHook(() => useCoarsePointer());
+    const { result } = renderHook(useCoarsePointer);
     expect(result.current).toBe(false);
     coarse = true;
     act(() => notify());
@@ -66,9 +70,30 @@ describe("useCoarsePointer", () => {
 
   it("does not throw on a bare object or no list at all", () => {
     stub({ matches: true });
-    expect(renderHook(() => useCoarsePointer()).result.current).toBe(true);
+    expect(renderHook(useCoarsePointer).result.current).toBe(true);
     cleanup();
     stub(null);
-    expect(renderHook(() => useCoarsePointer()).result.current).toBe(false);
+    expect(renderHook(useCoarsePointer).result.current).toBe(false);
+  });
+});
+
+describe("media hooks", () => {
+  it("answers what the browser says", () => {
+    stubMatchMedia((query) => query.includes("max-width: 900px"));
+    expect(renderHook(useNarrow).result.current).toBe(true);
+    stubMatchMedia((query) => query.includes("any-pointer: fine"));
+    expect(renderHook(useNarrow).result.current).toBe(false);
+    expect(
+      renderHook(() => useMediaQuery("(any-pointer: fine)", false)).result
+        .current,
+    ).toBe(true);
+  });
+
+  it("answers the caller's default where nothing can be measured", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    expect(renderHook(useNarrow).result.current).toBe(false);
+    expect(renderHook(() => useMediaQuery("(x)", true)).result.current).toBe(
+      true,
+    );
   });
 });

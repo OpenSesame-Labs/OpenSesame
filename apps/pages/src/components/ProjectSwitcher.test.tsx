@@ -18,7 +18,7 @@ import {
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gestureLimits } from "../lib/gestures.js";
-import { matchMediaFor } from "../lib/use-narrow.test-fake.js";
+import { stubPointer } from "../lib/use-narrow.test-support.js";
 import { ProjectSwitcher, projectSwitcherSeams } from "./ProjectSwitcher.js";
 import { expectInTray } from "./tray.test-support.js";
 
@@ -275,7 +275,7 @@ function hold() {
 }
 
 function contextMenu(touch: boolean) {
-  vi.stubGlobal("matchMedia", matchMediaFor(touch));
+  stubPointer(touch);
   const session = vi.fn();
   const { container } = render(
     <MemoryRouter>

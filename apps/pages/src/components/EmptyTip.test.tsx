@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchMediaFor } from "../lib/use-narrow.test-fake.js";
+import { stubPointer } from "../lib/use-narrow.test-support.js";
 import {
   EmptyTip,
   type EmptyTipKey,
@@ -118,7 +118,7 @@ describe("callsites", () => {
     });
 
     it("draws a touch voice for each tip a call site names", () => {
-      vi.stubGlobal("matchMedia", matchMediaFor(true));
+      stubPointer(true);
       const named = new Set<EmptyTipKey>();
       for (const { tag } of callSites()) {
         for (const m of tag.matchAll(/"([A-Za-z]+)"/g)) {
