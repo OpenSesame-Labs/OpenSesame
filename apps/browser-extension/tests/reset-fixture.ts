@@ -122,6 +122,22 @@ export async function resetFixture(
       closed_at:
         failure || seq === requests.length ? new Date().toISOString() : null,
     };
+    if (req.url === "/settings/features/password-reset" && "recover" in site) {
+      try {
+        const location = await site.recover.confirm();
+        return res
+          .writeHead(200, {
+            "content-type": "text/html",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+          })
+          .end(
+            `<script>location.replace(${JSON.stringify(location).replaceAll("<", "\\u003c")})</script>`,
+          );
+      } catch {
+        return res.writeHead(409).end();
+      }
+    }
     switch (req.url) {
       case "/api/v1/agent/runs":
         mark("start");
