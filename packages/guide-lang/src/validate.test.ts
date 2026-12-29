@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { GUIDE_LANG_HEADER, type GuideProgram } from "./ast.js";
+import { MAX_ROUTE_ID_CHARS, isGuideRouteId } from "./ids.js";
 import {
   GUIDE_GOAL_INDEX,
   type GuideValidationErrorCode,
@@ -16,9 +17,11 @@ const vocabulary: GuideVocabulary = {
   predicates: ["vault.unlocked"],
 };
 
-function programOf(...lines: readonly string[]): string {
-  return [GUIDE_LANG_HEADER, 'goal "connection.create"', ...lines].join("\n");
+function sourceFor(goal: string, ...lines: string[]) {
+  return [GUIDE_LANG_HEADER, `goal "${goal}"`, ...lines].join("\n");
 }
+const programOf = (...lines: string[]) =>
+  sourceFor("connection.create", ...lines);
 
 const known: GuideProgram = {
   version: 1,
@@ -52,10 +55,12 @@ function errors(
   return indices.map((index) => ({ code, index, id }));
 }
 
+const wait = { kind: "wait", timeoutMs: 1000 } as const;
+
 function routeSteps(route: string): GuideProgram["instructions"] {
   return [
     { kind: "navigate", route },
-    { kind: "wait", subject: "route", route, timeoutMs: 1000 },
+    { ...wait, subject: "route", route },
   ];
 }
 
@@ -69,10 +74,7 @@ describe("validateGuide", () => {
     expected: ReturnType<typeof errors>,
     goal = known.goal,
   ) {
-    const result = validateGuide(
-      { version: 1, goal, instructions },
-      vocabulary,
-    );
+    const result = validateGuide({ ...known, goal, instructions }, vocabulary);
     expect(result).toEqual({ ok: false, errors: expected });
   }
 
@@ -86,13 +88,7 @@ describe("validateGuide", () => {
     reject(
       [
         { kind: "hint", target, message: "x", side: null },
-        {
-          kind: "wait",
-          subject: "target",
-          target,
-          event: "activate",
-          timeoutMs: 1000,
-        },
+        { ...wait, subject: "target", target, event: "activate" },
       ],
       errors("unknown_target", target, 0, 1),
     );
@@ -105,15 +101,7 @@ describe("validateGuide", () => {
   it("rejects an unregistered predicate", () => {
     const predicate = "vault.locked";
     reject(
-      [
-        {
-          kind: "wait",
-          subject: "state",
-          predicate,
-          expected: false,
-          timeoutMs: 1000,
-        },
-      ],
+      [{ ...wait, subject: "state", predicate, expected: false }],
       errors("unknown_predicate", predicate, 0),
     );
   });
@@ -165,4 +153,135 @@ describe("compileGuide", () => {
   it("reports an unusable route as a parse failure, before the vocabulary is consulted", () => {
     expectFailure(programOf('navigate "https://evil.example"'), "parse");
   });
+});
+
+const AI_ROUTE = "/settings/features/ai/support.local-ai";
+const aiVocabulary = {
+  goals: ["settings.ai"],
+  targets: [],
+  routes: [AI_ROUTE],
+  predicates: [],
+};
+
+function routeLines(route: string) {
+  const id = JSON.stringify(route);
+  return [`navigate ${id}`, `wait route ${id} timeout=1000`];
+}
+function compileRoute(route: string) {
+  return compileGuide(
+    sourceFor("settings.ai", ...routeLines(route)),
+    aiVocabulary,
+  );
+}
+
+describe("dotted guide route namespaces", () => {
+  it("compiles navigation and a wait for the registered local AI settings page", () => {
+    expect(compileRoute(AI_ROUTE)).toEqual({
+      ok: true,
+      program: {
+        version: 1,
+        goal: "settings.ai",
+        instructions: routeSteps(AI_ROUTE),
+      },
+    });
+  });
+
+  it("preserves root, nested and hyphenated paths alongside dotted segments", () => {
+    for (const route of [
+      "/",
+      "/connections",
+      "/settings/item-types",
+      AI_ROUTE,
+      "/settings/model-family.v2/local-ai.provider-1",
+    ]) {
+      expect(isGuideRouteId(route), route).toBe(true);
+    }
+  });
+
+  it("keeps the 64-character limit for dotted paths", () => {
+    expect(MAX_ROUTE_ID_CHARS).toBe(64);
+    const route = `/${"a".repeat(MAX_ROUTE_ID_CHARS - 3)}.a`;
+    expect(route.length).toBe(MAX_ROUTE_ID_CHARS);
+    expect(isGuideRouteId(route)).toBe(true);
+    expect(isGuideRouteId(`${route}a`)).toBe(false);
+  });
+
+  it.each([
+    "/settings/features/ai/support.remote-ai",
+    `${AI_ROUTE}/details`,
+    `${AI_ROUTE}-other`,
+    "/settings/features/ai",
+  ])(
+    "requires exact live membership for %s in navigation and waits",
+    (route) => {
+      expect(isGuideRouteId(route)).toBe(true);
+      expect(compileRoute(route)).toEqual({
+        ok: false,
+        stage: "validate",
+        errors: errors("unknown_route", route, 0, 1),
+      });
+    },
+  );
+});
+
+const malformedRoutes = [
+  "",
+  "settings/features/ai/support.local-ai",
+  "javascript:alert(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "https://evil.example/settings",
+  "http://evil.example",
+  "//evil.example",
+  "///settings",
+  "/settings//ai",
+  "/settings/",
+  ".",
+  "..",
+  "../../etc",
+  "/./settings",
+  "/settings/../vault",
+  "/settings/support..local-ai",
+  "/settings/.support",
+  "/settings/support.",
+  "/settings/-support",
+  "/settings/support-",
+  "/settings/support.-local-ai",
+  "/settings/support-.local-ai",
+  "/settings/support--local-ai",
+  "/settings/Support.local-ai",
+  "/settings/support_local-ai",
+  "/settings/support:local-ai",
+  "/settings/support.local-ai?next=https://evil.example",
+  "/settings/support.local-ai#control",
+  "/settings/support.local-ai;next=vault",
+  "/settings/support%2flocal-ai",
+  "/settings/support%2Flocal-ai",
+  "/settings/support%5clocal-ai",
+  "/settings/%2e%2e/vault",
+  "/settings/support%252flocal-ai",
+  "/settings/support%2elocal-ai",
+  "/settings/support\\local-ai",
+  "/settings/support local-ai",
+  "/settings/支持.local-ai",
+  '/settings/[data-secret="x"]',
+  "/settings/*",
+  "/settings/support.local-ai>vault",
+  "/settings/support\nlocal-ai",
+  "/settings/support\u0000local-ai",
+  `/${"a".repeat(MAX_ROUTE_ID_CHARS)}`,
+];
+
+describe("guide route refusals", () => {
+  it.each(malformedRoutes)(
+    "refuses %j before consulting even a matching vocabulary",
+    (route) => {
+      expect(isGuideRouteId(route)).toBe(false);
+      for (const line of routeLines(route)) {
+        expectFailure(sourceFor("settings.ai", line), "parse", {
+          ...aiVocabulary,
+          routes: [route],
+        });
+      }
+    },
+  );
 });
