@@ -7,14 +7,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionStore } from "../ports.js";
 import {
-  HOST,
   IDENTITY,
   jsonResponse,
   provisionalBody,
   stubBasic,
   stubFetch,
 } from "./__tests__/identity-session-support.js";
-import { loopbackProfileEligible } from "./__tests__/loopback-profile.js";
+import { useRemoteGuestSession } from "./__tests__/identity-signout-support.js";
 import { defaultCapabilityConnectors } from "./capabilities.js";
 import {
   registerDeviceRoutes,
@@ -25,7 +24,6 @@ import {
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "./guest-auth.js";
 import {
-  clearHostSession,
   clearSession,
   connectFreshProvisional,
   connectProvisional,
@@ -44,7 +42,6 @@ import {
   identityPlane,
   identityServes,
 } from "./identity-plane.js";
-import { localNetworkFetchSeams } from "./local-network-fetch.js";
 import { saveSettings } from "./settings.js";
 
 function settings(identityApi: string): void {
@@ -167,36 +164,7 @@ describe("identityServes on a remote plane", () => {
 });
 
 describe("guest bearer isolation", () => {
-  const previousEligibility = localNetworkFetchSeams.eligible;
-  beforeEach(async () => {
-    stubBasic();
-    // Eligible first, so this cleanup's revoke is not left owed.
-    localNetworkFetchSeams.eligible = loopbackProfileEligible;
-    endSession();
-    await settleRevokes();
-    sessionStore().removeItem("opensesame.guest.identity-isolated");
-    clearSession();
-    clearHostSession();
-    saveSettings({
-      hostApi: HOST,
-      identityApi: IDENTITY,
-      daemonApi: "http://127.0.0.1:18790",
-      capabilityConnectors: {
-        ...defaultCapabilityConnectors(),
-        encryption: { providerId: "webcrypto" },
-        history: { providerId: "github" },
-      },
-    });
-  });
-  afterEach(async () => {
-    await settleRevokes();
-    sessionStore().removeItem("opensesame.guest.identity-isolated");
-    localNetworkFetchSeams.eligible = previousEligibility;
-    clearSession();
-    clearHostSession();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+  useRemoteGuestSession();
 
   it("keeps late member cookies out of guest requests and after bearer loss", async () => {
     let memberSignedIn = false;
