@@ -29,6 +29,7 @@ import {
   remindMeLater,
 } from "./front-door.mjs";
 import { hasUsableFocus } from "./tutorial-focus.mjs";
+import { leavesItsGate, walkGateMoves } from "./tutorial-gate-moves.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
 
 /** What the key is measured by, read in the page: its box, its name, and what it touches. */
@@ -186,7 +187,11 @@ function walkerFor(env, page) {
           "passkey guide: the library shows the passkey path length",
         );
         await walkUnsupportedPasskey(page, env);
-      } else await walkGate(page, row, { phone, width });
+      } else if (leavesItsGate(row.id))
+        await env.helpers.guarded(page, row.id, () =>
+          walkGateMoves(env, page, row),
+        );
+      else await walkGate(page, row, { phone, width });
     }
   };
 }
