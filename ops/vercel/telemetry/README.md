@@ -47,6 +47,8 @@ Publish only verified stores in the Pages build variable `VITE_OPENSESAME_TELEME
 
 Sharing starts off. In **Settings → Features → Usage reports**, select a destination and choose errors only, errors and performance, or session replay. The first two send independent reports with a fresh ID per event and no screen category. Only replay links events. Turn sharing off before changing either selection. Reloading the app revokes consent.
 
+For each source address per half hour the intake admits up to 60 independent reports and 10 new replay sessions. The two counters are separate. Of the 200 active timelines, at most 100 can hold independent reports. The shared limit of 180 events per minute still applies. Install the six-argument relay_write function from supabase.sql before deploying the intake.
+
 ## Tests
 
 Run `node --test ops/vercel/telemetry/*.test.mjs` with Playwright Chromium installed or set `PLAYWRIGHT_CHROMIUM` to a local Chromium executable. The tests intercept requests, simulate browser permission changes and exercise the packaged viewer without a live provider.

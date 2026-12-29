@@ -8,7 +8,8 @@ create table relay.credentials (
 );
 create table relay.sessions (
   id uuid primary key,
-  started timestamptz not null
+  started timestamptz not null,
+  is_report boolean not null
 );
 create table relay.events (
   id uuid references relay.sessions on delete cascade,
@@ -45,7 +46,7 @@ language sql set search_path = '' as $$
   delete from relay.buckets where expires <= now()
 $$;
 
-create function public.relay_write(sid uuid, seq_no int, payload text, rate text, quota text)
+create function public.relay_write(sid uuid, seq_no int, payload text, rate text, quota text, independent boolean)
 returns integer language plpgsql security definer set search_path = '' as $$
 begin
   perform relay.authorize('write');
@@ -54,9 +55,15 @@ begin
   if relay.bump('rate:'||rate,interval '1 minute')>180 then return 429; end if;
   delete from relay.sessions where id=sid and started<=now()-interval '30 minutes';
   if not exists(select 1 from relay.sessions where id=sid) then
-    if (select count(*) from relay.sessions where started>now()-interval '30 minutes')>=200
-      or relay.bump('sessions:'||quota,interval '30 minutes')>10 then return 429; end if;
-    insert into relay.sessions values(sid,now());
+    if (select count(*) from relay.sessions where started>now()-interval '30 minutes')>=200 then return 429; end if;
+    if independent then
+      if (select count(*) from relay.sessions where is_report
+          and started>now()-interval '30 minutes')>=100 then return 429; end if;
+      if relay.bump('reports:'||quota,interval '30 minutes')>60 then return 429; end if;
+    elsif relay.bump('sessions:'||quota,interval '30 minutes')>10 then
+      return 429;
+    end if;
+    insert into relay.sessions values(sid,now(),independent);
   end if;
   insert into relay.events values(sid,seq_no,payload) on conflict do nothing;
   if not found then return 409; end if;

@@ -917,3 +917,5 @@ model.
 ### Relay reporting authorization
 
 2026-12-29. **Unproved.** In `ops/vercel/telemetry/supabase.sql`, `relay.authorize` must restrict `relay_write` to the intake token and `relay_list` and `relay_read` to the viewer token sent by `supabase.mjs`. The anonymous API role must have no direct table access. Local PostgreSQL (PGlite 0.6.4, Cron omitted) returned SQLSTATE 42501 for direct event reads and all three RPCs without a token. Valid writes and reads passed, cross-role requests failed, and expired rows disappeared from both reads before purge. The five relay tests and formal inventory passed. No suite in `spec/formal/proof-registry.json` maps these files, so no model, proof, formal conformance or drift check covers this boundary. Hosted roles and Cron remain unverified.
+
+2026-12-29. The relay write RPC now takes an independent-report flag for admission accounting. Its authorization requirement and token check are unchanged. The local PostgreSQL checks above passed again, including all three missing-token denials and both cross-role denials. The six relay tests passed. This admission policy remains unproved and has no mapped suite.
