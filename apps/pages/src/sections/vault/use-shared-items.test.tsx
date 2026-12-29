@@ -180,7 +180,7 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     return (
       <>
         <output>{marks.get(item.id)?.outgoing}</output>
-        <ItemAccess tomb={fixture.tomb} state={state} item={item} />
+        <ItemAccess state={state} item={item} />
       </>
     );
   }
@@ -192,30 +192,23 @@ it("counts one recipient across policies and lets an operator revoke each grant"
   expect(screen.getAllByText("local_bob")).toHaveLength(2);
   expect(screen.getByText("Test person (you)")).toBeTruthy();
   for (const count of [2, 1]) {
-    // A reload takes the keys away until it has checked the permission again,
-    // so the presses run in one step, on keys looked up in that same step.
-    await waitFor(() => {
-      const button = screen.getAllByRole<HTMLButtonElement>("button", {
-        name: "Revoke",
-      })[0];
-      if (!button || button.disabled) throw new Error("Missing revoke control");
-      button.focus();
-      fireEvent.click(button);
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Confirm revoke" }),
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      const restored = screen.getAllByRole("button", { name: "Revoke" })[0];
-      expect(document.activeElement).toBe(restored);
-      if (!restored) throw new Error("Missing restored control");
-      fireEvent.click(restored);
-      expect(screen.getByText(/every item in this vault/)).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
-    });
-    await screen.findByText(new RegExp(`Manage access · ${count} active`));
-    await waitFor(() =>
-      expect(document.activeElement?.tagName).toBe("SUMMARY"),
+    const buttons = await screen.findAllByRole("button", { name: "Revoke" });
+    const button = buttons[0];
+    if (!button) throw new Error("Missing revoke control");
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Confirm revoke" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const restored = screen.getAllByRole("button", { name: "Revoke" })[0];
+    expect(document.activeElement).toBe(restored);
+    if (!restored) throw new Error("Missing restored control");
+    fireEvent.click(restored);
+    expect(screen.getByText(/every item in this vault/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+    await screen.findByText(new RegExp(`Manage access · ${count} active`));
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
     expect(screen.getByRole("status").textContent).toBe(String(count - 1));
   }
   expect(screen.queryByText("local_bob")).toBeNull();
