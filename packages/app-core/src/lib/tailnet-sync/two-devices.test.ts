@@ -13,6 +13,7 @@ import {
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import lockDefinition from "../../../../../marketplace/item-types/optional/combination-lock.json";
 import { sealTestVault } from "../vault/passkey.test-support.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
@@ -24,52 +25,7 @@ const PIN = "48291573";
 
 /** An installable item type; the registry it lands in is module-global. */
 const LOCK_ID = "combination-lock";
-/** `marketplace/item-types/optional/combination-lock.json`, inlined. */
-const LOCK = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "combination-lock",
-    version: "1.0.0",
-    publisher: "https://opensesame.dev",
-  },
-  spec: {
-    title: "Combination lock",
-    plural: "Combination locks",
-    extension: ".lock",
-    summary:
-      "A padlock, safe, gate or door keypad and the combination that opens it.",
-    categories: ["access"],
-    sections: [
-      {
-        id: "lock",
-        title: "Lock",
-        fields: [
-          { id: "location", type: "string", label: "Location", required: true },
-          { id: "combination", type: "pin", label: "Combination" },
-          {
-            id: "kind",
-            type: "select",
-            label: "Kind",
-            options: ["padlock", "safe", "keypad", "lockbox", "bike"],
-          },
-          { id: "notes", type: "multiline", label: "Notes" },
-        ],
-      },
-    ],
-    native: {
-      secret: "combination",
-      trailer: [
-        { key: "location", field: "location" },
-        { key: "kind", field: "kind" },
-        { key: "notes", field: "notes" },
-      ],
-    },
-    cxf: { credential: "custom-fields" },
-    subtitle: ["location", "kind"],
-    search: ["location", "kind"],
-  },
-});
+const LOCK = JSON.stringify(lockDefinition);
 
 let clock = Date.parse("2026-09-01T00:00:00.000Z");
 

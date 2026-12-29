@@ -9,37 +9,12 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { pepperedAccount, plainAccount } from "../lib/account.test-support.js";
+import { community } from "../lib/item-kinds.test-support.js";
 import { chipTypeIds, concealedValue } from "./vault-section-model.js";
 import { shareText } from "./vault-share-text.js";
 
 describe("vault-section-model", () => {
-  const BOAT = JSON.stringify({
-    apiVersion: "opensesame.dev/v1alpha1",
-    kind: "VaultItemType",
-    metadata: {
-      id: "boat",
-      version: "1.0.0",
-      publisher: "https://community.test",
-    },
-    spec: {
-      title: "Boat",
-      plural: "Boats",
-      extension: ".boat",
-      summary: "Installed at runtime.",
-      categories: ["other"],
-      sections: [
-        {
-          id: "main",
-          title: "Main",
-          fields: [{ id: "label", type: "string", label: "Label" }],
-        },
-      ],
-      native: { secret: null, trailer: [{ key: "label", field: "label" }] },
-      cxf: { credential: "custom-fields" },
-      subtitle: ["label"],
-      search: ["label"],
-    },
-  });
+  const BOAT = community("boat", "Boat", "Boats", ".boat");
 
   afterEach(() => syncInstalledTypes(undefined));
 
