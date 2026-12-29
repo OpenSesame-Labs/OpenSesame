@@ -152,14 +152,6 @@ export const CROSS_RULES = [
     "pure provider names/order shared by core Settings and the optional Connections catalog; no runtime or credential code",
   ),
   shared(
-    `${L}catalog-index.test.ts`,
-    "catalog lookup checks across provider metadata and connector settings",
-  ),
-  shared(
-    `${L}item-types.generated.test.ts`,
-    "generated item type checks across core and optional marketplace packs",
-  ),
-  shared(
     `${L}family-member-rows.test.ts`,
     "shared connector-plan and core catalog naming regression; no provider runtime",
   ),
