@@ -15,6 +15,7 @@ import {
   onBrowserResetting,
 } from "@opensesame/app-core/lib/storage-halt.js";
 import { BACKUP_FILE_DATABASE } from "@opensesame/app-core/lib/storage-ownership.js";
+import { MAX_OFFLINE_BACKUP_BYTES } from "@opensesame/app-core/lib/vault/offline-backup.js";
 import {
   type BackupSource,
   exportRefusal,
@@ -220,6 +221,36 @@ function capture(scope: string) {
   });
 }
 
+// Stop discards access. Only retain a receipt in this tab so an explicit
+// re-selection can catch up edits made since stopping.
+const stopped = new Map<string, Pick<Binding, "revision" | "digest">>();
+onBrowserResetting(() => stopped.clear());
+
+async function matchesSelection(
+  handle: FileSystemFileHandle,
+  key: string,
+  revision: number,
+  text: string,
+) {
+  const file = await handle.getFile();
+  if (file.size === 0) return true;
+  if (file.size > MAX_OFFLINE_BACKUP_BYTES || !file.text) return false;
+  const existing = await file.text();
+  if (!existing) return true;
+  const receipt = stopped.get(key);
+  if (
+    receipt &&
+    receipt.revision <= revision &&
+    (await fingerprint(existing)) === receipt.digest
+  )
+    return true;
+  // Shared origins forget the handle on reload. Compare every byte except
+  // the envelope timestamp, which changes on each export.
+  const stamp =
+    /^ {2}"exportedAt": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z",$/m;
+  return existing.replace(stamp, "") === text.replace(stamp, "");
+}
+
 /** Re-read the binding inside the cross-tab lock, including after Stop. */
 async function update(
   scope: string,
@@ -228,7 +259,10 @@ async function update(
 ): Promise<State> {
   current(scope);
   if (operation === "stop") {
+    const binding = await fileBindings.read(key).catch(() => undefined);
     await fileBindings.remove(key);
+    if (binding && !browserResetting())
+      stopped.set(key, { revision: binding.revision, digest: binding.digest });
     return "off";
   }
   const saved = operation === "refresh" || operation === "resume";
@@ -236,9 +270,6 @@ async function update(
   const handle = saved ? previous?.handle : operation;
   if (!handle) return "off";
   if (!canSyncFile()) return "paused";
-  // A newly selected file has no trusted revision or digest. Leave any
-  // existing bytes alone, even if a changed backup is selected again.
-  if (!previous && (await handle.getFile()).size > 0) return "changed";
   if (previous) {
     current(scope);
     const problem = await checkFile(previous, operation === "resume");
@@ -249,6 +280,8 @@ async function update(
   if (previous?.mark === mark) return "synced";
   const { text } = file;
   const digest = await fingerprint(text);
+  if (!previous && !(await matchesSelection(handle, key, revision, text)))
+    return "changed";
   current(scope);
   if (!canSyncFile()) return "paused";
   await write(handle, text);
@@ -256,6 +289,7 @@ async function update(
   // binding before checking the active vault, but never enroll after lock.
   if (!previous) current(scope);
   await fileBindings.save(key, { handle, mark, revision, digest });
+  stopped.delete(key);
   current(scope);
   return "synced";
 }

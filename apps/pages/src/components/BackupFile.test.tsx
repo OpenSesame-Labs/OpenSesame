@@ -480,3 +480,29 @@ it("keeps existing bytes when a different file is selected", async () => {
   expect(createWritable).not.toHaveBeenCalled();
   expect(done).not.toHaveBeenCalled();
 });
+
+it("reconnects a matching snapshot after reload and catches up after Stop", async () => {
+  const scope = fileScope(vaultStore.getSnapshot());
+  if (!scope) throw new Error("Missing vault");
+  let data = "";
+  const handle = {
+    getFile: async () => ({ size: data.length, text: async () => data }),
+    createWritable: async () => ({
+      write: async (text: string) => {
+        data = text;
+      },
+      close: async () => {},
+    }),
+  };
+  supportFileSync(async () => handle);
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect(await backupFile.run(scope, "stop")).toBe("off");
+  await vaultStore.saveItem(secret);
+  expect(await backupFile.choose(scope)).toBe("synced");
+  expect((await readBackup(data)).items[0]?.name).toBe(secret.name);
+  await backupFile.run(scope, "stop");
+  data = "external edit";
+  expect(await backupFile.choose(scope)).toBe("changed");
+  expect(data).toBe("external edit");
+});
