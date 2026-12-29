@@ -1,17 +1,15 @@
 /** Owned HTTP/TLS with an independent Node-crypto AWS SigV4 verifier. */
-import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import {
   type IncomingMessage,
   type ServerResponse,
   createServer,
 } from "node:http";
 import { createServer as createSecureServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 export const BEDROCK_CREDENTIAL = {
   accessKeyId: "AKIAOWNEDTEST12345678",
@@ -103,35 +101,6 @@ function authenticated(
     ).toString("hex") === signature
   );
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "bedrock-owned-tls-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 function fixturePort(
   origin: string,
   abort: AbortController,
@@ -159,7 +128,7 @@ function fixturePort(
   };
 }
 export async function bedrockFixture(withSession = true, secure = false) {
-  const tls = secure ? certificate() : null;
+  const tls = secure ? loopbackCertificate("bedrock-owned-tls-") : null;
   const credential: AwsTestCredential = {
     accessKeyId: BEDROCK_CREDENTIAL.accessKeyId,
     secretAccessKey: BEDROCK_CREDENTIAL.secretAccessKey,

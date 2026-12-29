@@ -1,15 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 /** Verified TLS plus independent verification of the existing GCP signer's JWT. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { ownBytes } from "@opensesame/os-domain";
 import { z } from "zod";
 import { base64ToBytes } from "../native-base64.js";
 import { EMAIL, gcpPublicKey } from "../native-gcp.test-support.js";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 export const TOKEN = "ya29.owned-vertex-token-0123456789";
 function segment(value: string): Uint8Array<ArrayBuffer> {
@@ -142,44 +140,12 @@ function vertexHandler(
     );
   };
 }
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "vertex-tls-"));
-  try {
-    const key = join(directory, "key.pem");
-    const cert = join(directory, "cert.pem");
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "2",
-        "-subj",
-        "/CN=localhost",
-        "-addext",
-        "subjectAltName=DNS:localhost,IP:127.0.0.1",
-        "-keyout",
-        key,
-        "-out",
-        cert,
-      ],
-      { stdio: "ignore", timeout: 10000 },
-    );
-    return { directory, key: readFileSync(key), cert: readFileSync(cert) };
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
-}
 export async function vertexFixture() {
   const records: VertexRecord[] = [];
   const faults: string[] = [];
   let mode = "complete";
   let onHeld: ((response: ServerResponse) => void) | undefined;
-  const tls = certificate();
+  const tls = loopbackCertificate("vertex-tls-");
   const secureFetch = tlsFetch(tls.cert);
   const server = createServer(
     tls,

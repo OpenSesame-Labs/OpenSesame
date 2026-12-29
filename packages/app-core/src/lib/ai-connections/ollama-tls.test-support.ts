@@ -1,13 +1,11 @@
 /** Independent Ollama-compatible TLS producer: exact saved model, auth and wire shape. */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { z } from "zod";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 
@@ -23,37 +21,6 @@ type Exchange = {
   finished: boolean;
   closed: boolean;
 };
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "ollama-primary-tls-"));
-  const keyPath = join(directory, "key.pem");
-  const certPath = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      keyPath,
-      "-out",
-      certPath,
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(keyPath),
-    cert: readFileSync(certPath),
-  };
-}
 const bodySchema = z
   .object({
     model: z.literal(OLLAMA_MODEL),
@@ -160,7 +127,7 @@ function service(
   };
 }
 export async function ollamaTlsFixture(authenticated = false) {
-  const cert = certificate();
+  const cert = loopbackCertificate("ollama-primary-tls-");
   const records: Exchange[] = [];
   const errors: string[] = [];
   const sockets = new Set<Duplex>();
