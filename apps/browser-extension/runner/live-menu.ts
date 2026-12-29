@@ -2,7 +2,7 @@
 // arbitrary page text or cookies cross this boundary.
 export function liveMenu(
   origin: string,
-  selection?: { labels: string[]; index: number },
+  selection?: { labels: string[]; index: number; pageUrl: string },
 ) {
   if (
     window.top !== window ||
@@ -58,6 +58,7 @@ export function liveMenu(
   )
     return "stop";
   if (selection) {
+    if (location.href !== selection.pageUrl) return "stop";
     const el = controls[selection.index];
     if (!el || JSON.stringify(labels) !== JSON.stringify(selection.labels))
       return "stop";

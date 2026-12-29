@@ -79,6 +79,7 @@ export function bindLive(kv: SealedKv) {
       if (id === undefined) throw Error("tab");
       const page = injectorFor(id, origin);
       const show = () => browser.tabs.update(id, { active: true });
+      let pageUrl = "";
       const inspect = async () => {
         let previous = "";
         for (let i = 0; i < 40; i++) {
@@ -88,9 +89,12 @@ export function bindLive(kv: SealedKv) {
           if (tab.status === "loading") continue;
           const next = await page.inject(liveMenu, [origin], 0);
           if (next === "stop" || next === "form") return next;
-          if (Array.isArray(next) && JSON.stringify(next) === previous)
+          const current = JSON.stringify([tab.url, next]);
+          if (Array.isArray(next) && tab.url && current === previous) {
+            pageUrl = tab.url;
             return next;
-          previous = JSON.stringify(next);
+          }
+          previous = current;
         }
         return "stop" as const;
       };
@@ -124,10 +128,10 @@ export function bindLive(kv: SealedKv) {
           await show();
           return;
         }
-        if (count === 8 || last === JSON.stringify(labels))
-          throw Error("no progress");
-        last = JSON.stringify(labels);
-        const fingerprint = await sha256Hex(JSON.stringify([path, labels]));
+        const progress = JSON.stringify([pageUrl, labels]);
+        if (count === 8 || last === progress) throw Error("no progress");
+        last = progress;
+        const fingerprint = await sha256Hex(JSON.stringify([path, progress]));
         const remembered = saved.find(
           (v) => isString(v) && v.startsWith(`${fingerprint}:`),
         );
@@ -141,7 +145,7 @@ export function bindLive(kv: SealedKv) {
         const selected = await choose(prompt, labels);
         const check = await page.inject(
           liveMenu,
-          [origin, { labels, index: selected }],
+          [origin, { labels, index: selected, pageUrl }],
           0,
         );
         if (!Array.isArray(check)) throw Error("stale");
