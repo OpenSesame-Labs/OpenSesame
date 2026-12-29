@@ -38,7 +38,7 @@ export interface FilledValue {
 
 export interface DaemonClient {
   pair(): Promise<PairState>;
-  match(origin: string): Promise<readonly string[]>;
+  match(origin: string, field?: FillField): Promise<readonly string[]>;
   value(
     reference: string,
     origin: string,
@@ -164,8 +164,8 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
 
   return {
     pair: () => post("/v1/fill/pair", {}, pairState),
-    async match(origin) {
-      const body = await post("/v1/fill/match", { origin }, daemonMatch);
+    async match(origin, field) {
+      const body = await post("/v1/fill/match", { origin, field }, daemonMatch);
       return body.references.filter(
         (reference): reference is string => reference !== undefined,
       );

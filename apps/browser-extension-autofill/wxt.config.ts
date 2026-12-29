@@ -25,13 +25,13 @@ export default defineConfig({
   manifest: {
     name: "OpenSesame autofill",
     description:
-      "Optional OpenSesame plugin: fill a focused login field by reference, on sites you switch on, after your own gesture",
+      "Fill a focused login, card or one-time code field on sites you enable, only when you choose to fill.",
     permissions: ["storage", "scripting", "activeTab"],
     optional_host_permissions: ["https://*/*", "http://*/*", DAEMON_PATTERN],
     commands: {
       "fill-focused-field": {
         suggested_key: { default: "Alt+Shift+O" },
-        description: "Fill the focused login field on this page",
+        description: "Fill the focused field on this page",
       },
     },
     content_security_policy: {
