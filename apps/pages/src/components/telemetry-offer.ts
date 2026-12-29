@@ -1,5 +1,9 @@
 import { appendStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { recoveryKeyOffered } from "@opensesame/app-core/lib/vault/pending-import.js";
+import {
+  setTimelineSharing,
+  timelineDisclosure,
+} from "../host/capability-artifacts.js";
 import { gateIsPresent } from "../tutorial/gate-presence.js";
 
 export function offerTelemetry(enable: () => Promise<string | null>) {
@@ -11,12 +15,16 @@ export function offerTelemetry(enable: () => Promise<string | null>) {
     if (gateIsPresent() || recoveryKeyOffered()) return;
     if (document.querySelector(".sheet, .drawer, dialog[open]")) return;
     window.clearInterval(show);
+    choice.checked = false;
+    const disclosure = dialog.querySelector("span");
+    if (disclosure) disclosure.textContent = timelineDisclosure();
     dialog.showModal();
     dialog.onclose = () => {
       dialog.remove();
       if (dialog.returnValue !== "apply" || !choice.checked) return;
       void enable().then((failure) => {
-        if (failure !== null)
+        if (failure === null) setTimelineSharing(true);
+        else
           appendStatusNotice({
             id: "telemetry",
             tone: "warn",
