@@ -63,3 +63,21 @@ RECOVERY_BENCH=standard npx playwright test reset-benchmark.spec.ts --workers=2 
 RECOVERY_BENCH=prospective npx playwright test reset-benchmark.spec.ts --grep 'case (84|85|87)$' --reporter=line > confirm.log 2>&1
 node tests/standard-report.mjs standard.log confirm.log semantic-prospective.log > results.json
 ```
+
+### Additional loopback reset providers
+
+The disposable provider lab uses the upstream reset library for issuing,
+checking and consuming each ticket. It shares a small WSGI front end, SMTP
+delivery and login session. Each browser run gets a new process and a new
+account. These runs compare password brokers under a common web interface,
+not separately designed UIs. No external site is used.
+
+Install the service benchmark dependencies and PHP 8.4 with SQLite, mbstring,
+XML and curl extensions. In a temporary Composer project install
+`delight-im/auth:^9 illuminate/auth:^12 illuminate/hashing:^12 symfonycasts/reset-password-bundle:^1.27`.
+Set AUTH_VENDOR to the absolute vendor directory and AUTH_PHP to php.
+From apps/browser-extension, build the same Chrome and Rust targets as
+the service benchmark, set AUTH_PYTHON and MAILPIT to the test runtime
+paths and run `RECOVERY_BENCH=providers ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --workers=1 --reporter=line`.
+Cases 234–239 use Delight Auth, the Laravel password broker and SymfonyCasts
+ResetPasswordBundle, each once per test inbox reader.
