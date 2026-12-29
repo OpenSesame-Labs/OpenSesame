@@ -10,6 +10,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { makeAccount } from "./account.test-support.js";
+import { switchGenerator } from "./account-secrets.js";
 import {
   block,
   input,
@@ -20,8 +21,7 @@ import {
   saved,
   showOptions,
   vault,
-} from "./account-editor.test-support.js";
-import { switchGenerator } from "./account-secrets.js";
+} from "./item-editor-render.test-support.js";
 
 describe("account editor: pepper (ADR 0174)", () => {
   installEditorHarness();

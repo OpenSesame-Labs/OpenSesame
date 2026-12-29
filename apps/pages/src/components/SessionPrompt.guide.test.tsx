@@ -1,4 +1,8 @@
 /** @vitest-environment jsdom */
+import {
+  clearGuestSessionPerson,
+  readGuestSessionPerson,
+} from "@opensesame/app-core/lib/local-guest.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   guideGoal,
@@ -50,6 +54,27 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   provideGuideDeviceForm(() => ({ narrow: false, keys: true }));
+});
+
+it("shows the guest account before the session vault in the header", async () => {
+  await vaultStore.createGuest();
+  try {
+    render(
+      <MemoryRouter>
+        <SessionPrompt header />
+      </MemoryRouter>,
+    );
+    const labels = Array.from(
+      document.querySelectorAll(".header-prompt .prompt__name"),
+      (node) => node.textContent,
+    );
+    expect(labels[0]).toMatch(/^guest-\d+$/);
+    expect(labels).toEqual([readGuestSessionPerson()?.name, "session"]);
+  } finally {
+    cleanup();
+    vaultStore.lock();
+    clearGuestSessionPerson();
+  }
 });
 
 function TourControls({ id }: { id: string }) {

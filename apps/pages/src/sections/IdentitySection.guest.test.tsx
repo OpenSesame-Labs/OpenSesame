@@ -56,7 +56,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("lists this Guest N on People even when a hosted Identity API is configured", async () => {
+it("lists the guest without creating shares when hosted Identity is configured", async () => {
   await vaultStore.createGuest();
   const guest = readGuestSessionPerson();
   if (!guest) throw new Error("The guest session has no person.");
@@ -83,10 +83,6 @@ it("lists this Guest N on People even when a hosted Identity API is configured",
     (vault) => vault.kind === "guest" && vault.state === "open",
   );
   if (!guestVault) throw new Error("The guest vault is not listed.");
-  expect(
-    shares.some(
-      (share) =>
-        share.principalId === guest.id && share.resourceId === guestVault.id,
-    ),
-  ).toBe(true);
+  expect(guestVault.id).toBe(tomb);
+  expect(shares).toEqual([]);
 });

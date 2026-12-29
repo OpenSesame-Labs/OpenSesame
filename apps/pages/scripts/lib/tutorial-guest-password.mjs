@@ -54,9 +54,13 @@ async function regenerateAndCopy(page, check) {
       .count()) === 0,
     "guest account does not offer an unavailable provider rotation",
   );
-  await page
-    .getByRole("link", { name: "Edit to generate", exact: true })
-    .click();
+  check(
+    (await page
+      .getByRole("heading", { name: "Password generator" })
+      .count()) === 0,
+    "the generator stays in the editor",
+  );
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   const password = page.getByLabel("Password", { exact: true }).first();
   await password.waitFor();
   const previous = await password.inputValue();

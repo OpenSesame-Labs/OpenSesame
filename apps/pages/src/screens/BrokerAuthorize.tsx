@@ -1,3 +1,4 @@
+import { IconX } from "../components/Icons.js";
 /**
  * Broker authorize popup — ADR 0034 / federated-signin.md §2.
  * Runs without unlocking the vault: the federation session lives in web
@@ -301,10 +302,12 @@ export function BrokerAuthorize() {
             </button>
             <button
               type="button"
-              className="broker__link"
+              className="icon-btn"
               onClick={() => deny(phase.request)}
+              aria-label="Don’t allow"
+              title="Don’t allow"
             >
-              Don’t allow
+              <IconX size={17} />
             </button>
             <button
               type="button"

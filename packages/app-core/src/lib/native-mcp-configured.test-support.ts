@@ -1,14 +1,13 @@
 /** Independent owned TLS MCP oracle. It has no OAuth discovery, registration or token endpoint. */
-import { execFileSync } from "node:child_process";
+
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
 import { bindNativeBrowserPolicyOrigin } from "./native-browser-policy.js";
 import type { NativeDriverInput } from "./native-connector-drivers.js";
+import { loopbackIpCertificate } from "./native-loopback-certificate.test-support.js";
 import { createConfiguredMcpDriver } from "./native-mcp-configured-driver.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
@@ -47,35 +46,6 @@ type RequestRow = {
   closed: boolean;
   premature: boolean;
 };
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "mcp-credential-oracle-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 function result(rpc: z.infer<typeof Rpc>, state: OracleState) {
   if (rpc.method === "initialize")
     return {
@@ -236,7 +206,7 @@ export async function configuredMcpFixture(
   endpointPath: "/" | "/mcp" = "/mcp",
 ) {
   const local = await runtimeFixture();
-  const tls = certificate();
+  const tls = loopbackIpCertificate("mcp-credential-oracle-");
   const state: OracleState = {
     refuse: false,
     echo: false,

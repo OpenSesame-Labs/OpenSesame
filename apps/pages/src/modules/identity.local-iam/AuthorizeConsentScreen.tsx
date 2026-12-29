@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconPasskey, IconX } from "../../components/Icons.js";
+import { IconPasskey, IconSignOut, IconX } from "../../components/Icons.js";
 import { firstControl, keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useLocalConsent } from "../../screens/useLocalConsent.js";
@@ -140,8 +140,14 @@ function ConsentControls({
       </p>
       {status === "active" ? (
         <div className="actions">
-          <button type="button" className="btn" onClick={model.close}>
-            End application session
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={model.close}
+            aria-label="End application session"
+            title="End application session"
+          >
+            <IconSignOut size={17} />
           </button>
         </div>
       ) : null}

@@ -46,9 +46,15 @@ import { PromptGlyph } from "./PromptGlyph.js";
 import { glyphStandsForName } from "./prompt-glyph.js";
 import { useHold } from "./use-hold.js";
 import { VaultList } from "./VaultList.js";
-export type ProjectSwitcherProps = { glyphHost?: HTMLElement | null };
+export type ProjectSwitcherProps = {
+  accountLabel?: string;
+  glyphHost?: HTMLElement | null;
+};
 
-function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
+function ProjectSwitcherDefault({
+  glyphHost,
+  accountLabel,
+}: ProjectSwitcherProps = {}) {
   const state = useSyncExternalStore(subscribeProjects, projectsState);
   const navigate = useNavigate();
   const promptRef = useGuideTarget<HTMLButtonElement>("prompt.tomb");
@@ -86,12 +92,17 @@ function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
   );
   // A duress decoy is isolated like a guest but drawn as the vault it was typed at.
   const guestShown = guestOpen && !snapshot.decoy;
-  const name = guestShown
+  const label = guestShown
     ? (vaults.find((vault) => vault.id === snapshot.tomb)?.label ??
       guestVaultLabel())
     : active
-      ? vaultLabel(active)
+      ? (vaults.find((v) => v.id === active.id && v.state === "open")?.label ??
+        vaultLabel(active))
       : "personal";
+
+  const account = accountLabel?.trim().toLowerCase();
+  const fallback = account === "vault" ? "current vault" : "vault";
+  const name = label.trim().toLowerCase() === account ? fallback : label;
 
   async function swap(vault: DeviceVault): Promise<void> {
     if (vault.state === "open") {
