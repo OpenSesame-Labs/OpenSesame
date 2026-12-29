@@ -92,11 +92,20 @@ export function providerTileItems(
  * Does the section draw a provider tile? A subheader over
  * nothing is not drawn — the way a group with nothing in it is absent.
  */
+export function integrationCandidates() {
+  // Visibility only needs one actionable provider. Skip sorting, paths and
+  // tile construction and share one grouping across this visibility pass.
+  return bindingItems(getBundledProviders().map(placed));
+}
+
 export function integrationDraws(
   integration: Integration,
   tile: (provider: Provider) => TileRoad | null,
+  candidates = integrationCandidates(),
 ): boolean {
   return integration.providerCategories.some(
-    (category) => providerTileItems(category, tile).length > 0,
+    (category) =>
+      candidates.get(category)?.some((provider) => tile(provider) !== null) ??
+      false,
   );
 }
