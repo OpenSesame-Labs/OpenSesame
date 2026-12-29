@@ -92,7 +92,7 @@ test("native controls reject stale fields, unsafe forms and false success pages"
     expect(safe).toEqual({ outcome: "stop", empty: true });
     await install(form(""));
     const unread = await page.evaluate((url) => {
-      window.opensesameForm = undefined;
+      Reflect.deleteProperty(document, Symbol.for("opensesame.formReader"));
       return window.standardCheck(url, "change");
     }, url);
     expect(unread).toBe("wait");

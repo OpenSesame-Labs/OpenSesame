@@ -23,7 +23,7 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import { setGuestsAllowed } from "@opensesame/app-core/lib/guest-access.js";
 import { pluginForCapability } from "@opensesame/app-core/lib/plugins/catalog.js";
 import type { CapabilityId } from "@opensesame/capability-composition";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { useContributions } from "../../bindings/contributions.js";
@@ -31,11 +31,20 @@ import { useGuestsAllowed } from "../../bindings/guest-access.js";
 import { FieldRow } from "../../components/FieldRow.js";
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
-import { featureEnv } from "../../host/telemetry-relay.js";
+import {
+  featureEnv,
+  sharingTimelines,
+  telemetryRelay,
+  watchTimelineSharing,
+} from "../../host/telemetry-relay.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { CapabilitySwitch, useGuestRowShown } from "./CapabilitySwitch.js";
-import { BesideSwitch, sectionCategory } from "./FeatureSections.js";
+import {
+  BesideSwitch,
+  TimelineNotice,
+  sectionCategory,
+} from "./FeatureSections.js";
 import {
   FeatureSetup,
   useSetupLanding,
@@ -87,10 +96,13 @@ function WholeFeatureSwitch({
 }: {
   feature: Feature;
   current: FeatureProposal;
-  onPropose: (proposal: FeatureProposal) => void;
+  onPropose: (proposal: FeatureProposal, share?: boolean) => void;
   plan: CompositionSnapshot["plan"];
 }) {
   const state = featureState(feature, plan);
+  const granted = useSyncExternalStore(watchTimelineSharing, sharingTimelines);
+  const telemetry = feature.id === "telemetry" && !!telemetryRelay();
+  const on = state.on && (!telemetry || granted);
   const held = state.on ? heldOutside(plan, feature) : [];
   if (held.length > 0) {
     return (
@@ -112,16 +124,17 @@ function WholeFeatureSwitch({
       <BesideSwitch id={feature.capabilities[0]} />
       <CapabilitySwitch
         label={feature.title}
-        on={state.on}
+        on={on}
         onToggle={() =>
           onPropose(
             switchFeature(
               current,
               feature,
-              !state.on,
+              !on,
               plan,
               capabilityPorts.CAPABILITY_CATALOG,
             ),
+            telemetry ? !on : undefined,
           )
         }
       />
@@ -138,10 +151,10 @@ function FeatureSwitch({
   feature: Feature;
   capabilityId?: string;
   current: FeatureProposal;
-  onPropose: (proposal: FeatureProposal) => void;
+  onPropose: (proposal: FeatureProposal, share?: boolean) => void;
 }) {
   const snapshot = useComposition();
-  if (capabilityId === undefined) {
+  if (capabilityId === undefined || capabilityId === "telemetry.external") {
     return (
       <WholeFeatureSwitch
         feature={feature}
@@ -305,6 +318,7 @@ function FeaturePage({
       }
     >
       {change.notice ? <StatusMark tone="err" label={change.notice} /> : null}
+      <TimelineNotice feature={feature} />
       <FeatureSetup feature={feature.id} selected={selectedCapability} />
       {own.map(({ id, Panel: OwnPanel }) => (
         <OwnPanel key={id} />

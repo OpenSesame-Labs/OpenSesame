@@ -124,8 +124,7 @@ export async function searchKeysBare(page, stop, { harness }) {
 }
 
 /**
- * An account's password keys share one line: reveal and copy, and update where
- * the password is typed (a computed one is changed in the editor). The minimal
+ * An account's password keys (update, reveal, copy) share one line. The minimal
  * vault's own kind has no password, so the check saves an account to look at.
  */
 export async function passwordKeysOneLine(page, stop, { harness, base }) {
@@ -158,8 +157,8 @@ export async function passwordKeysOneLine(page, stop, { harness, base }) {
     return { count: keys.length, centres };
   });
   harness.check(
-    res !== null && res.count >= 2,
-    `${stop("password-keys")}: a saved account shows its password row with its keys (${res?.count ?? 0})`,
+    res !== null && res.count >= 3,
+    `${stop("password-keys")}: a saved account shows its password row with three keys (${res?.count ?? 0})`,
   );
   if (!res) return;
   harness.check(

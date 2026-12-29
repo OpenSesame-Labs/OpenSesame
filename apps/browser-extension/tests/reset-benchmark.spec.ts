@@ -4,7 +4,13 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESET_MODEL } from "@opensesame/cua-password-reset/control-decision";
-import { type BrowserContext, chromium, expect, test } from "@playwright/test";
+import {
+  type BrowserContext,
+  type Page,
+  chromium,
+  expect,
+  test,
+} from "@playwright/test";
 import { recoverySite, variants } from "./recovery-site";
 import { resetFixture } from "./reset-fixture";
 import { count } from "./reset-site";
@@ -12,8 +18,10 @@ import { standardSite } from "./standard-site";
 
 function range(mode: string | undefined) {
   switch (mode) {
+    case "providers":
+      return [234, 248] as const;
     case "services":
-      return [200, 228] as const;
+      return [200, 234] as const;
     case "held-out":
       return [160, 172] as const;
     case "architectures":
@@ -58,49 +66,50 @@ function credentialFor(fixture: Fixture) {
     rejectedSelector: "#denied",
   };
 }
-function expectRecovered(
-  fixture: Fixture,
-  idCase: number,
-  tokenInvalid: boolean | undefined,
-) {
-  expect(tokenInvalid).toBe(true);
-  expect(fixture.status()).toMatchObject({
-    automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
-    emails: 1,
-    executor: "rotation-web",
-  });
-  expect(fixture.times.attempts).toBeGreaterThanOrEqual(
-    fixture.times.changed ?? Number.POSITIVE_INFINITY,
-  );
-}
-// The person's own part: ask for the reset and open the mailed link.
-async function recoverAccount(
-  context: BrowserContext,
-  fixture: Fixture,
-  username: string,
-) {
-  const user = await context.newPage();
-  const invalidated = await fixture.recover?.(user, username);
-  if (!fixture.recover) {
-    await user.goto(`${fixture.origin}/forgot`);
-    await user.getByRole("textbox").fill(username);
-    await user.getByRole("button").click();
-    await expect(user.getByText("Check your inbox")).toBeVisible();
-    await user.goto(`${fixture.origin}/mailbox`);
-    await user.getByRole("link").click();
-    await expect(user.getByText("Recovery approved")).toBeVisible();
-  }
-  await user.close();
-  return invalidated;
+async function configureCredential(page: Page, fixture: Fixture) {
+  const profile = credentialFor(fixture);
+  await page
+    .getByText(
+      fixture.standard
+        ? "Detect standard forms on this site"
+        : "Advanced field selectors",
+      { exact: true },
+    )
+    .click();
+  for (const [name, value] of Object.entries(profile))
+    await page.locator(`#credential [name="${name}"]`).fill(value);
+  await page.getByRole("button", { name: "Save credential" }).click();
+  await expect(page.locator("#credentials")).toContainText(fixture.origin);
+  return profile;
 }
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
-function siteFor(idCase: number) {
-  if (idCase >= 112) return standardSite;
-  return recovery ? recoverySite : undefined;
-}
-function expectReset(fixture: Fixture, idCase: number) {
+function expectReset(
+  fixture: Fixture,
+  idCase: number,
+  tokenInvalid: boolean | undefined,
+) {
+  if (fixture.recover) {
+    expect(tokenInvalid).toBe(true);
+    expect(fixture.times.inboxRead).toBeGreaterThanOrEqual(
+      fixture.times.requests ?? Infinity,
+    );
+    expect(fixture.times.redemptions).toBeGreaterThanOrEqual(
+      fixture.times.inboxRead ?? Infinity,
+    );
+    expect(fixture.status()).toMatchObject({
+      automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
+    });
+    expect(fixture.times.attempts).toBeGreaterThanOrEqual(
+      fixture.times.changed ?? Number.POSITIVE_INFINITY,
+    );
+    expect(fixture.status()).toMatchObject({
+      emails: 1,
+      executor: "rotation-web",
+    });
+  }
+
   const status = fixture.status();
   if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
   if (recovery) expect(status).toMatchObject({ requests: 1, redemptions: 1 });
@@ -114,60 +123,76 @@ function expectReset(fixture: Fixture, idCase: number) {
     seq: fixture.total,
   });
 }
-async function installCopy(extension: string, ablated: boolean) {
-  await cp(build, extension, { recursive: true });
-  const artifact = JSON.parse(
-    await readFile(
-      "../../packages/cua-password-reset/src/reset-policy.json",
-      "utf8",
-    ),
-  );
-  const workerFile = join(extension, "background.js");
-  const worker = await readFile(workerFile, "utf8");
-  expect(worker.includes(artifact.data)).toBe(true);
-  if (ablated) {
-    // Same worker and claims. Remove all learned signal in this copy.
-    await writeFile(
-      workerFile,
-      worker.replace(artifact.data, "A".repeat(artifact.data.length)),
-    );
+function createFixture(idCase: number) {
+  const site =
+    idCase >= 112 ? standardSite : recovery ? recoverySite : undefined;
+  return resetFixture(Math.max(0, idCase), site);
+}
+const guidedCase = (idCase: number) => idCase >= 234 && idCase % 2 === 1;
+
+/** Reach the request form through the live guide. Returns the time it took. */
+async function followGuide(
+  context: BrowserContext,
+  page: Page,
+  fixture: Fixture,
+  forgot: string,
+) {
+  // Simulated user operates only the isolated fixture and the
+  // guide. No address for requesting recovery is given to it.
+  expect(new URL(fixture.origin).hostname).toBe("127.0.0.1");
+  const member = await context.newPage();
+  await member.goto(`${fixture.origin}/entry`);
+  await member.getByLabel("Fixture password").fill(fixture.initial);
+  await member.getByText("Enter test workspace").click();
+  await member.getByText("Account portal").waitFor();
+  await member.close();
+  const began = performance.now();
+  await page.getByLabel("Site start address").fill(`${fixture.origin}/home`);
+  const opened = context.waitForEvent("page", { timeout: 6000 });
+  await page.getByText("Start guide", { exact: true }).click();
+  const target = await opened;
+  const review = page.locator("#live-review");
+  for (const label of ["Account", "Settings", "Security"]) {
+    await review.getByRole("button", { name: label, exact: true }).click();
+    await review.getByText("Check next page").waitFor();
+    const link = target.getByRole("button", {
+      name: label,
+      exact: true,
+    });
+    expect(
+      await link.evaluate((element) => element.getAnimations().length),
+    ).toBe(1);
+    await link.click();
+    await page.bringToFront();
+    await review.getByText("Check next page").click();
   }
-  // Chrome's native grant prompt cannot be automated in headless mode.
-  // Stage the scripting grant only in this disposable test installation.
-  const file = join(extension, "manifest.json");
-  const manifest = JSON.parse(await readFile(file, "utf8"));
-  manifest.permissions.push("scripting");
-  manifest.optional_permissions = undefined;
-  await writeFile(file, JSON.stringify(manifest));
+  await review.getByText("Use page and remember steps").click();
+  await expect(page.locator("#forgot-url")).toHaveValue(forgot);
+  await expect(page.getByText("Start guide", { exact: true })).toBeEnabled();
+  await target.close();
+  return Math.round(performance.now() - began);
 }
-function launch(profilePath: string, extension: string) {
-  return spawn(
-    process.env.PLAYWRIGHT_CHROMIUM ?? chromium.executablePath(),
-    [
-      "--headless=new",
-      "--no-sandbox",
-      "--no-first-run",
-      "--disable-background-networking",
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-      "--no-default-browser-check",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profilePath}`,
-      `--load-extension=${extension}`,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
+
+async function openRecovery(
+  context: BrowserContext,
+  page: Page,
+  fixture: Fixture,
+  guided: boolean,
+) {
+  if (!fixture.recover) return 0;
+  await page.locator("#vault-app-url").fill(fixture.base);
+  await page.locator("#vault-app-save").click();
+  await expect(page.locator("#vault-security-open")).toBeVisible();
+  const { forgot } = fixture.recover;
+  if (guided) return followGuide(context, page, fixture, forgot);
+  await page.locator("#email-recovery summary").click();
+  await page.locator("#forgot-url").fill(forgot);
+  return 0;
 }
-async function connect(profilePath: string) {
-  const portFile = join(profilePath, "DevToolsActivePort");
-  await expect
-    .poll(() => readFile(portFile, "utf8").catch(() => ""))
-    .toMatch(/^\d+\n/);
-  const port = (await readFile(portFile, "utf8")).split("\n")[0];
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-  const context = browser.contexts()[0];
-  if (!context) throw new Error("Missing browser context");
-  return { browser, context };
+
+function expectGuideFirst({ times }: Fixture) {
+  expect(times.workspace).toBeLessThan(times.menu ?? 0);
+  expect(times.menu).toBeLessThan(times.requests ?? 0);
 }
 for (let idCase = first; idCase < last; idCase++)
   test(
@@ -178,28 +203,78 @@ for (let idCase = first; idCase < last; idCase++)
       test.setTimeout(52000);
       const directory = await mkdtemp(join(tmpdir(), "reset-extension-"));
       const extension = join(directory, "extension");
-      const fixture = await resetFixture(Math.max(0, idCase), siteFor(idCase));
+      const fixture = await createFixture(idCase);
       try {
-        await installCopy(extension, idCase < 0);
+        await cp(build, extension, { recursive: true });
+        const artifact = JSON.parse(
+          await readFile(
+            "../../packages/cua-password-reset/src/reset-policy.json",
+            "utf8",
+          ),
+        );
+        const workerFile = join(extension, "background.js");
+        const worker = await readFile(workerFile, "utf8");
+        expect(worker.includes(artifact.data)).toBe(true);
+        if (idCase < 0) {
+          // Same worker and claims. Remove all learned signal in this copy.
+          await writeFile(
+            workerFile,
+            worker.replace(artifact.data, "A".repeat(artifact.data.length)),
+          );
+        }
+        // Chrome's native grant prompt cannot be automated in headless mode.
+        // Stage the scripting grant only in this disposable test installation.
+        const file = join(extension, "manifest.json");
+        const manifest = JSON.parse(await readFile(file, "utf8"));
+        manifest.permissions.push("scripting");
+        manifest.optional_permissions = undefined;
+        await writeFile(file, JSON.stringify(manifest));
         const profilePath = join(directory, "profile");
-        const chrome = launch(profilePath, extension);
+        const chrome = spawn(
+          process.env.PLAYWRIGHT_CHROMIUM ?? chromium.executablePath(),
+          [
+            "--headless=new",
+            "--no-sandbox",
+            "--no-first-run",
+            "--disable-background-networking",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            "--no-default-browser-check",
+            "--remote-debugging-port=0",
+            `--user-data-dir=${profilePath}`,
+            `--load-extension=${extension}`,
+            "about:blank",
+          ],
+          { stdio: "ignore" },
+        );
         try {
-          const { browser, context } = await connect(profilePath);
+          const portFile = join(profilePath, "DevToolsActivePort");
+          await expect
+            .poll(() => readFile(portFile, "utf8").catch(() => ""))
+            .toMatch(/^\d+\n/);
+          const port = (await readFile(portFile, "utf8")).split("\n")[0];
+          const browser = await chromium.connectOverCDP(
+            `http://127.0.0.1:${port}`,
+          );
+          const context = browser.contexts()[0];
+          if (!context) throw new Error("Missing browser context");
           const id = "andanakeegblbdembmccncgpmnfgnkhg";
           const settings = await context.newPage();
           settings.setDefaultTimeout(7000);
           await settings.goto(`chrome://extensions/?id=${id}`);
-          await settings
-            .getByRole("button", { name: "Developer mode", exact: true })
-            .click();
+          // Chromium exposes these controls as switches in newer builds.
+          const toggle = (name: string) => {
+            const options = { name, exact: true };
+            return settings
+              .getByRole("button", options)
+              .or(settings.getByRole("switch", options));
+          };
+          await toggle("Developer mode").click();
           await settings.locator("#allow-incognito").click();
           await expect(settings.locator("#allow-incognito")).toHaveJSProperty(
             "checked",
             true,
           );
-          await expect(
-            settings.getByRole("button", { name: "On, extension enabled" }),
-          ).toBeVisible();
+          await expect(toggle("On, extension enabled")).toBeVisible();
           const page = await context.newPage();
           page.setDefaultTimeout(7000);
           await expect(async () => {
@@ -207,7 +282,11 @@ for (let idCase = first; idCase < last; idCase++)
           }).toPass({ timeout: 5000 });
           await page.locator("#host").fill(fixture.base);
           await page.locator("#save").click();
-          await expect(page.locator("#status")).toContainText(fixture.base);
+          await expect(page.locator("#save-hint")).toHaveText("Address saved.");
+          await expect(page.locator("#host")).toHaveValue(fixture.base);
+          await expect(page.locator("#status")).toContainText(
+            "Local server: connected",
+          );
           await page.goto(`chrome-extension://${id}/options.html`);
           await page.locator("#token").fill("loopback-fixture");
           await page.locator("#token-save").click();
@@ -216,51 +295,39 @@ for (let idCase = first; idCase < last; idCase++)
           await expect(page.locator("#hint")).toContainText(
             "Recovery key pinned",
           );
-          const profile = credentialFor(fixture);
-          await page
-            .getByText(
-              fixture.standard
-                ? "Detect standard forms on this site"
-                : "Advanced field selectors",
-              { exact: true },
-            )
-            .click();
-          const combined = !!fixture.recover && idCase % 4 >= 2;
-          const fields = Object.entries(profile).filter(
-            ([key]) => !combined || key !== "origin",
-          );
-          for (const [name, value] of fields)
-            await page.locator(`#credential [name="${name}"]`).fill(value);
-          if (combined) {
-            await expect(
-              page.locator('#credential [name="origin"]'),
-            ).toHaveValue(fixture.origin);
-          } else {
-            await page.getByRole("button", { name: "Save credential" }).click();
-            await expect(page.locator("#credentials")).toContainText(
-              fixture.origin,
-            );
-          }
+          const profile = await configureCredential(page, fixture);
+          const guided = guidedCase(idCase);
+          const guideMs = await openRecovery(context, page, fixture, guided);
           const start = performance.now();
-          const invalidated = recovery
-            ? await recoverAccount(context, fixture, profile.username)
-            : undefined;
+          if (recovery && !fixture.recover) {
+            const user = await context.newPage();
+            await user.goto(`${fixture.origin}/forgot`);
+            await user.getByRole("textbox").fill(profile.username);
+            await user.getByRole("button").click();
+            await expect(user.getByText("Check your inbox")).toBeVisible();
+            await user.goto(`${fixture.origin}/mailbox`);
+            await user.getByRole("link").click();
+            await expect(user.getByText("Recovery approved")).toBeVisible();
+            await user.close();
+          }
           const armed = performance.now();
           const startTime = Date.now();
-          await page.locator(combined ? "#save-allow" : "#drive-arm").click();
+          await page
+            .locator(fixture.recover ? "#request-reset" : "#drive-arm")
+            .click();
+          if (fixture.recover) {
+            await page
+              .getByRole("button", { name: "Allow site access" })
+              .click();
+            await fixture.waitForRedemption(15000);
+            await page
+              .getByRole("button", { name: "I verified the account" })
+              .click();
+          }
           // Detach before the worker opens its private window. A debugger
           // attached to the regular profile can stall private targets.
           await browser.close();
-          await expect
-            .poll(
-              () =>
-                fixture.status().failure ? fixture.total : fixture.status().seq,
-              {
-                timeout: 38000,
-                intervals: [20],
-              },
-            )
-            .toBe(fixture.total);
+          await fixture.waitForFinish(38000);
           const ms = Math.round(performance.now() - start);
 
           if (idCase < 0) {
@@ -274,14 +341,15 @@ for (let idCase = first; idCase < last; idCase++)
             return;
           }
           const armedMs = Math.round(performance.now() - armed);
-          const tokenInvalid = await invalidated?.();
+          const tokenInvalid = await fixture.recover?.audit();
           console.log(
             JSON.stringify({
               model: RESET_MODEL,
               recovery,
               standard: !!fixture.standard,
               armedMs,
-              combined,
+              guideMs,
+              extensionRecovery: !!fixture.recover,
               tokenInvalid,
               transport: "MV3",
               timings: Object.fromEntries(
@@ -305,8 +373,8 @@ for (let idCase = first; idCase < last; idCase++)
             });
             return;
           }
-          if (fixture.recover) expectRecovered(fixture, idCase, tokenInvalid);
-          expectReset(fixture, idCase);
+          expectReset(fixture, idCase, tokenInvalid);
+          if (guided) expectGuideFirst(fixture);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");

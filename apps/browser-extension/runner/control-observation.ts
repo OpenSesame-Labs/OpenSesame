@@ -23,8 +23,8 @@ export function pfControl(
     input.placeholder ||
     input.name ||
     input.id;
-  const loginField = (field: string | undefined, form: HTMLFormElement) => {
-    const found = field ? document.querySelectorAll(field) : [];
+  const loginField = (field: string, form: HTMLFormElement) => {
+    const found = document.querySelectorAll(field);
     const input = found[0];
     return found.length === 1 &&
       input instanceof win.HTMLInputElement &&
@@ -53,7 +53,7 @@ export function pfControl(
       : null;
   const submitsLogin = ([user, password]: string[]) => {
     const form = postingForm();
-    if (!form) return false;
+    if (!form || !user || !password) return false;
     const u = loginField(user, form);
     const p = loginField(password, form);
     return (
