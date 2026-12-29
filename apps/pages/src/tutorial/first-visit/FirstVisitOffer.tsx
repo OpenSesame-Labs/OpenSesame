@@ -1,7 +1,6 @@
 /**
- * First-visit help (ADR 0221). By default one walkthrough starts itself, the
- * first a device meets, and later screens offer theirs; a device can choose
- * to have every one start, to be offered them all, or to be asked never. The library remains available in every mode.
+ * First-visit help (ADR 0221). Each new screen starts its walkthrough
+ * unless the person prefers an offer or asks to start tours manually.
  * Answers live in sealed device preferences. An active tutorial owns every
  * route it visits, even between visible steps.
  */
@@ -17,7 +16,6 @@ import {
   noteScreenAnswered,
   rememberTourAnswered,
   screenAnsweredThisSession,
-  startsByItself,
 } from "@opensesame/app-core/lib/guidance.js";
 import {
   sessionTutorialsPaused,
@@ -26,6 +24,7 @@ import {
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { recoveryQuestionOpen } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { FIRST_ACCOUNT_EDITOR_GUIDE } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { firstVisitTour } from "@opensesame/app-core/tutorial/registry/first-visit.js";
 import { guideRouteWithin } from "@opensesame/app-core/tutorial/registry/routes.js";
 import {
@@ -94,12 +93,10 @@ export const firstVisitSeams = {
 };
 
 /**
- * The mode this device acts on. An unchosen default reads as `offer` once a
- * walkthrough has been answered, and always when a script drives the browser.
+ * A driven browser gets an offer unless the person explicitly chose auto.
  */
 export function effectiveMode(guidance: GuidanceRecord): GuidanceMode {
   if (guidance.mode !== "auto") return guidance.mode;
-  if (!startsByItself(guidance)) return "offer";
   return !guidance.chosen && firstVisitSeams.driven() ? "offer" : "auto";
 }
 
@@ -243,9 +240,21 @@ function useFirstVisitPlacement({
     const speak = () => {
       // The timer can fire before React has committed an updated snapshot.
       if (occupied()) return;
-      // A sheet owns the screen, or an edit is under way: wait and ask again,
-      // since neither ending changes anything this effect depends on.
-      if (firstVisitSeams.modalOpen() || firstVisitSeams.editing()) {
+      // A fast click can open the account before the first tour starts.
+      // Only the navigation-free editor steps may run in that case.
+      const editor =
+        mode === "auto" && route === "/vault/list"
+          ? document.querySelector('form[data-fresh-account="true"]')
+          : null;
+      const blocked = () =>
+        firstVisitSeams.modalOpen() ||
+        (editor
+          ? !editor.isConnected ||
+            editor.getAttribute("data-fresh-account") !== "true" ||
+            anyDirtyEdit() ||
+            recoveryQuestionOpen()
+          : firstVisitSeams.editing());
+      if (blocked()) {
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
       }
@@ -265,7 +274,9 @@ function useFirstVisitPlacement({
       };
       if (mode === "auto") {
         if (asked.current !== null) return;
-        const screens = tourScreens(route, goal.guide);
+        if (editor && goal.id !== "vault.item.first") return;
+        const source = editor ? FIRST_ACCOUNT_EDITOR_GUIDE : goal.guide;
+        const screens = tourScreens(route, source);
         const pending: Asked = { route, goal: goal.id, screens };
         asked.current = pending;
         const stillWanted = () =>
@@ -273,15 +284,12 @@ function useFirstVisitPlacement({
           !support.view().open &&
           effectiveMode(loadGuidance()) === "auto" &&
           !sessionTutorialsPaused() &&
-          !firstVisitSeams.modalOpen() &&
-          !firstVisitSeams.editing() &&
+          !blocked() &&
           (gateScreen || !gateIsPresent());
-        void support
-          .startGuide(goal.guide, "authored", stillWanted)
-          .finally(() => {
-            // Ended, or never began: nothing is owed to it any more.
-            if (asked.current === pending) asked.current = null;
-          });
+        void support.startGuide(source, "authored", stillWanted).finally(() => {
+          // Ended, or never began: nothing is owed to it any more.
+          if (asked.current === pending) asked.current = null;
+        });
         return;
       }
       const host = offerHost(gateScreen);
@@ -350,14 +358,17 @@ export function FirstVisitOffer({
   );
   const active = guideSnapshotActive(view.guide);
   const idle = !view.open && !view.guideReserved && !active;
-  useEffect(() => {
-    // Returning from a guide must not start the destination's own guide.
-    if (active || view.guideReserved) noteScreenAnswered(route);
-  }, [active, view.guideReserved, route]);
   const answered = useMemo(() => new Set(guidance.tours), [guidance.tours]);
   const mode = effectiveMode(guidance);
   const running = view.guide?.tour != null ? (view.guide?.goal ?? null) : null;
   const asked = usePendingFirstVisit(route, mode, running, support);
+
+  useEffect(() => {
+    // A pending auto-start can be overtaken by the editor. Only a real
+    // guide or another caller's reservation owns the destination.
+    if (active || (view.guideReserved && !asked.current))
+      noteScreenAnswered(route);
+  }, [active, view.guideReserved, route, asked]);
 
   const { inline, close } = useFirstVisitPlacement({
     route,

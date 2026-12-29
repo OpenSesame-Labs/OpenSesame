@@ -17,6 +17,21 @@ import {
 describe("account editor: methods and generators", () => {
   installEditorHarness();
 
+  it("starts at the account name and explains the empty fields", async () => {
+    open("/vault/new/account");
+    const name = input("Name");
+    expect(document.activeElement).toBe(name);
+    expect(name.form?.dataset.freshAccount).toBe("true");
+    expect(name.placeholder).toBe("Enter a descriptive account name");
+    expect(input("Username / ID").placeholder).toBe(
+      "Enter your username or email",
+    );
+    await userEvent.keyboard("Work email");
+    expect(name.value).toBe("Work email");
+    expect(name.form?.dataset.freshAccount).toBe("false");
+    expect(input("Username / ID").value).toBe("");
+  });
+
   it("draws the account, not a login, at the legacy route too", () => {
     open("/vault/new/login");
     expect(screen.getByText(".account")).toBeTruthy();
