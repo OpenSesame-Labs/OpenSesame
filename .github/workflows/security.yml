@@ -187,9 +187,8 @@ jobs:
         run: |
           node scripts/security/patched-dependencies.mjs verify
           python3 scripts/security/verify-vendored-sqlx.py
-          python3 scripts/security/test_vendored_sqlx.py
           python3 scripts/security/verify-vendored-keepass.py
-          python3 scripts/security/test_vendored_keepass.py
+          python3 scripts/security/test_vendored.py
           python3 scripts/security/test_cargo_lock_projection.py
           python3 -I scripts/security/test_cargo_workspace_multipackage.py
           python3 -I scripts/security/test_spiffe_lock_drift.py
