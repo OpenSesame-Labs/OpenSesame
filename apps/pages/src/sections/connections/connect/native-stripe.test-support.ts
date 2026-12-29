@@ -1,10 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -15,6 +12,7 @@ import {
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { localVaultSessionGuard } from "@opensesame/app-core/lib/secret-backends/local-vault-port.js";
 import {
@@ -65,32 +63,8 @@ type PaymentOracleContract = {
   reply: BoundaryValue;
 };
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "stripe-native-balance-"));
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
-
 function routeOracle(
-  tls: ReturnType<typeof certificate>,
+  tls: ReturnType<typeof loopbackCertificate>,
   expectedPath: string | readonly string[],
   contract: PaymentOracleContract,
 ) {
@@ -195,7 +169,7 @@ export async function stripeOracle(
   contract: PaymentOracleContract = stripeContract,
 ) {
   const storage = await runtimeFixture();
-  const tls = certificate();
+  const tls = loopbackCertificate("stripe-native-balance-");
   const oracle = routeOracle(tls, expectedPath, contract);
   const { server } = oracle;
   await once(server.listen(0, "127.0.0.1"), "listening");

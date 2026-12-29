@@ -1,12 +1,10 @@
 /** Actual sealed connector/runtime/MCP SDK plus independently owned HTTPS response. */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { expect } from "vitest";
 import { z } from "zod";
@@ -14,41 +12,13 @@ import {
   advertisedArguments,
   nativeMcpToolsFixture,
 } from "./native-mcp-tools.test-support.js";
+
 function deferred() {
   let resolve = () => {};
   const promise = new Promise<void>((done) => {
     resolve = done;
   });
   return { promise, resolve };
-}
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "mcp-discover-owner-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
 }
 const Rpc = z.object({
   id: z.union([z.string(), z.number()]).optional(),
@@ -125,7 +95,7 @@ async function respond(
 }
 export async function discoveryFixture() {
   const actual = await nativeMcpToolsFixture();
-  const tls = certificate();
+  const tls = loopbackCertificate("mcp-discover-owner-");
   const sockets = new Set<Duplex>();
   const state: State = {
     hold: true,

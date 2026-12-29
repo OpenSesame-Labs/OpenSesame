@@ -1,12 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { localVaultSessionGuard } from "@opensesame/app-core/lib/secret-backends/local-vault-port.js";
 import {
@@ -109,30 +107,6 @@ export const primaryContracts: PrimaryContract[] = [
   },
 ];
 
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "primary-native-resource-"));
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
-
 function stageHeaders(contract: PrimaryContract, path: string | undefined) {
   if (path === contract.verifyPath && contract.verifyPath !== contract.readPath)
     return contract.verifyHeaders ?? contract.headers ?? {};
@@ -140,7 +114,7 @@ function stageHeaders(contract: PrimaryContract, path: string | undefined) {
 }
 
 function routeOracle(
-  tls: ReturnType<typeof certificate>,
+  tls: ReturnType<typeof loopbackCertificate>,
   contract: PrimaryContract,
 ) {
   const requests: { authorized: boolean; path: string; emptyBody: boolean }[] =
@@ -245,7 +219,7 @@ function oracleFetch(
 /** Independent HTTPS route/auth oracle behind the real captured native transport boundary. */
 export async function primaryOracle(contract: PrimaryContract) {
   const storage = await runtimeFixture();
-  const tls = certificate();
+  const tls = loopbackCertificate("primary-native-resource-");
   const oracle = routeOracle(tls, contract);
   const { server } = oracle;
   await once(server.listen(0, "127.0.0.1"), "listening");

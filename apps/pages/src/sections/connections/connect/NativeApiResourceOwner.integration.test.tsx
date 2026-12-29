@@ -1,15 +1,13 @@
 /** @vitest-environment jsdom */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { bindNativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-binding.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
 import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
@@ -45,35 +43,6 @@ const closed: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closed.splice(0)) await close();
 });
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "postmark-resource-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 function deferred() {
   let resolve: () => void = () => {};
   const promise = new Promise<void>((done) => {
@@ -83,7 +52,7 @@ function deferred() {
 }
 /** Independent fixed-route/auth oracle with real pinned HTTPS streamed bodies. */
 async function oracle() {
-  const tls = certificate();
+  const tls = loopbackCertificate("postmark-resource-");
   const fixture = connectorIntegration();
   const requests: { path: string; authorized: boolean; emptyBody: boolean }[] =
     [];
