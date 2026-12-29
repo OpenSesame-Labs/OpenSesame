@@ -29,8 +29,8 @@ import {
   maybeIndexedDatabases,
   openOwnedDatabase,
 } from "@opensesame/app-core/ports.js";
-import { isFunction } from "@opensesame/os-domain";
 import { z } from "zod";
+import { canSyncFile, onBackupReturn, waitForPicker } from "./backup-access.js";
 import { downloadBlob } from "./file-system.js";
 import { protectVaultFiles } from "./install.js";
 
@@ -163,10 +163,6 @@ export const fileBindings = {
   },
 };
 
-export function canSyncFile() {
-  return isFunction(globalThis.showSaveFilePicker) && !!navigator.locks;
-}
-
 export function fileScope(vault: BackupSource) {
   return exportRefusal(vault) === null
     ? JSON.stringify([vault.tomb, vault.header?.createdAt])
@@ -239,6 +235,10 @@ async function update(
   const previous = saved ? await fileBindings.read(key) : undefined;
   const handle = saved ? previous?.handle : operation;
   if (!handle) return "off";
+  if (!canSyncFile()) return "paused";
+  // A newly selected file has no trusted revision or digest. Leave any
+  // existing bytes alone, even if a changed backup is selected again.
+  if (!previous && (await handle.getFile()).size > 0) return "changed";
   if (previous) {
     current(scope);
     const problem = await checkFile(previous, operation === "resume");
@@ -250,6 +250,7 @@ async function update(
   const { text } = file;
   const digest = await fingerprint(text);
   current(scope);
+  if (!canSyncFile()) return "paused";
   await write(handle, text);
   // A lock during close cannot undo a committed write. Reconcile an existing
   // binding before checking the active vault, but never enroll after lock.
@@ -306,7 +307,10 @@ export const backupFile = {
       const key = await fingerprint(scope);
       return await navigator.locks.request("vault-backup-file", async () => {
         const result = await update(scope, key, operation);
-        if (scope === active) publish(result);
+        if (scope === active) {
+          if (result === "synced" || operation === "stop") waitForPicker(false);
+          publish(result);
+        }
         return result;
       });
     } catch {
@@ -355,7 +359,7 @@ export const backupFile = {
 /** Local writes work offline, independently of remote backup egress. */
 export function observeBackupFile(scope: string) {
   active = scope;
-  publish(canSyncFile() ? "checking" : "off");
+  publish("checking");
   let last = "";
   function refresh() {
     const vault = vaultStore.getSnapshot();
@@ -364,7 +368,13 @@ export function observeBackupFile(scope: string) {
     if (last === next) return;
     last = next;
     refreshLocal(scope);
-    if (canSyncFile()) void backupFile.run(scope, "refresh");
+    if (!canSyncFile()) {
+      waitForPicker(true);
+      publish(state === "checking" || state === "off" ? "off" : "paused");
+      return;
+    }
+    if (state === "off") publish("checking");
+    void backupFile.run(scope, "refresh");
   }
   refresh();
   const stop = vaultStore.subscribe(refresh);
@@ -373,9 +383,9 @@ export function observeBackupFile(scope: string) {
     last = "";
     refresh();
   };
-  window.addEventListener("focus", recheck);
+  const stopChecking = onBackupReturn(recheck);
   return () => {
-    window.removeEventListener("focus", recheck);
+    stopChecking();
     stop();
     active = null;
   };
