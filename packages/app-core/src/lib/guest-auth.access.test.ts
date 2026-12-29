@@ -1,17 +1,13 @@
 /** @vitest-environment jsdom */
 /** Enforce Allow guests for fresh and resumed guest vaults. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sessionStore } from "../ports.js";
 import {
-  HOST,
   IDENTITY,
   jsonResponse,
   provisionalBody,
-  stubBasic,
   stubFetch,
 } from "./__tests__/identity-session-support.js";
-import { loopbackProfileEligible } from "./__tests__/loopback-profile.js";
-import { defaultCapabilityConnectors } from "./capabilities.js";
+import { useRemoteGuestSession } from "./__tests__/identity-signout-support.js";
 import { GUESTS_OFF_MESSAGE, setGuestsAllowed } from "./guest-access.js";
 import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
@@ -22,8 +18,6 @@ import {
   resumeGuestSession,
 } from "./guest-auth.js";
 import {
-  clearHostSession,
-  clearSession,
   connectFreshProvisional,
   currentSession,
   endSession,
@@ -32,9 +26,7 @@ import {
   settleRevokes,
 } from "./identity.js";
 import { clearGuestSessionPerson } from "./local-guest.js";
-import { localNetworkFetchSeams } from "./local-network-fetch.js";
 import { clearNotices } from "./notices.js";
-import { saveSettings } from "./settings.js";
 
 const createGuest = vi.fn();
 const original = { ...guestAuthDependencies };
@@ -76,6 +68,7 @@ describe("fresh guest admission", () => {
   const vaultStatus = vi.fn();
 
   beforeEach(() => {
+    clearGuestSessionPerson();
     sessionStorage.clear();
     clearNotices();
     currentSession.mockReset().mockReturnValue(null);
@@ -256,36 +249,8 @@ describe("fresh guest admission", () => {
 });
 
 describe("remote guest admission", () => {
-  const previousEligibility = localNetworkFetchSeams.eligible;
-  beforeEach(async () => {
-    stubBasic();
-    // Eligible first, so this cleanup's revoke is not left owed.
-    localNetworkFetchSeams.eligible = loopbackProfileEligible;
-    endSession();
-    await settleRevokes();
-    sessionStore().removeItem("opensesame.guest.identity-isolated");
-    clearSession();
-    clearHostSession();
-    saveSettings({
-      hostApi: HOST,
-      identityApi: IDENTITY,
-      daemonApi: "http://127.0.0.1:18790",
-      capabilityConnectors: {
-        ...defaultCapabilityConnectors(),
-        encryption: { providerId: "webcrypto" },
-        history: { providerId: "github" },
-      },
-    });
-  });
-  afterEach(async () => {
-    await settleRevokes();
-    sessionStore().removeItem("opensesame.guest.identity-isolated");
-    localNetworkFetchSeams.eligible = previousEligibility;
-    clearSession();
-    clearHostSession();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+  useRemoteGuestSession();
+
   it.each([
     [401, {}, "absent"],
     [503, {}, "unknown"],

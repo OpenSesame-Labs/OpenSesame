@@ -12,17 +12,9 @@ import {
   environmentNames,
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { kvDelete, kvGet } from "../kv.js";
+import { kvGet } from "../kv.js";
 import { clearNotices, listNotices } from "../notices.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
+import { BODY_PATH, PERSONAL_TOMB, tombFileKey, vfsFlush } from "../vfs.js";
 import {
   ENVIRONMENTS_CAPABILITY,
   ENVIRONMENTS_PATH,
@@ -41,30 +33,11 @@ import {
   writeEnvironments,
 } from "./environments-write.js";
 import { sealTestVault } from "./passkey.test-support.js";
-import {
-  ATTEMPTS_KEY,
-  PREFS_CONFIG_PATH,
-  VaultStore,
-  vaultStore,
-} from "./store.js";
-import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
+import { VaultStore, vaultStore } from "./store.js";
+import { clearVault } from "./store-ops.fixture.js";
 
 const APPROVED = { approvedCapabilities: [ENVIRONMENTS_CAPABILITY] };
 const OFF = { approvedCapabilities: [] };
-
-function clearVault(): void {
-  kvDelete(ATTEMPTS_KEY);
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    MIGRATION_MARKER_PATH,
-    INDEX_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-  kvDelete(LEGACY_PREFS_KEY);
-  kvDelete(tombFileKey(PERSONAL_TOMB, PREFS_CONFIG_PATH));
-}
 
 beforeEach(async () => {
   await vfsFlush();
