@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe("ensureDefaultAccess", () => {
-  it("seeds person, app, device, Pages scopes, and standing vault shares", async () => {
+  it("seeds person, app, device, Pages scopes, without sharing vault items", async () => {
     await ensureDefaultAccess(tomb);
 
     const directory = await readLocalDirectory(tomb);
@@ -105,14 +105,9 @@ describe("ensureDefaultAccess", () => {
     });
 
     const shares = await listLocalShares(tomb);
-    expect(
-      shares.some(
-        (share) =>
-          share.principalId === person?.id &&
-          share.resourceKind === "vault" &&
-          share.policy === "items",
-      ),
-    ).toBe(true);
+    expect(shares.every((share) => share.resourceKind === "connection")).toBe(
+      true,
+    );
     expect(
       shares.some(
         (share) =>
@@ -142,31 +137,17 @@ describe("ensureDefaultAccess", () => {
     ]);
     expect(guest.name).toMatch(/^guest-[1-9]\d*$/);
     const shares = await listLocalShares(GUEST_TOMB);
-    expect(
-      shares.some(
-        (share) =>
-          share.principalId === guest.id &&
-          share.resourceKind === "vault" &&
-          share.resourceId === "guest",
-      ),
-    ).toBe(true);
+    expect(shares).toEqual([]);
   });
 
-  it("grants a guest access to its own tomb when another guest is listed", async () => {
-    const guest = mintGuestSessionPerson();
+  it("does not grant access when another guest is listed", async () => {
+    mintGuestSessionPerson();
     const guestTomb = `guest_${crypto.randomUUID()}`;
     vi.spyOn(vaultsSeams, "listDeviceVaults").mockReturnValue([guestVault()]);
     unlockTomb(guestTomb, (await mintVaultKey()).vaultKey);
     await ensureDefaultAccess(guestTomb);
     const shares = await listLocalShares(guestTomb);
-    expect(
-      shares
-        .filter(
-          (share) =>
-            share.principalId === guest.id && share.resourceKind === "vault",
-        )
-        .map((share) => share.resourceId),
-    ).toEqual([guestTomb, guestTomb]);
+    expect(shares).toEqual([]);
   });
 
   it("keeps a standing connector grant revoked on Access, for that principal only", async () => {
