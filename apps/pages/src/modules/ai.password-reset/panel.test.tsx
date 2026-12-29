@@ -327,9 +327,11 @@ it("never reads Fastmail outside an active reset", async () => {
   });
   const review = "Review reset for https://example.com";
   const name = /for a reset at/;
+  screen.getByRole("button", { name: review }).focus();
   await press(review);
   expect(location.hash).toContain(`since=${start.getTime()}`);
   const link = await screen.findByRole("button", { name });
+  expect(document.activeElement).toBe(link);
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 121000);
   fireEvent.click(link);
   clock.mockRestore();

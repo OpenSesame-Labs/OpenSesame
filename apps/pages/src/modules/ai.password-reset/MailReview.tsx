@@ -92,13 +92,9 @@ export function hasSingleMatch(
   return count === 1;
 }
 
-export function MailReview({
-  mailbox,
-  fetchMail,
-}: {
-  mailbox: ResetMailbox;
-  fetchMail: MailFetch;
-}) {
+type Props = { mailbox: ResetMailbox; fetchMail: MailFetch };
+
+export function MailReview({ mailbox, fetchMail }: Props) {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [fragment, setFragment] = useState(location.hash);
@@ -158,19 +154,21 @@ export function MailReview({
       setBusy(false);
     }
   }
-  return (
-    <div className="field-inline">
-      <button
-        className="btn mail-action"
-        type="button"
-        disabled={busy}
-        onClick={() => void read()}
-      >
-        Check {mailbox.address} for a reset at {site}
-      </button>
-      <span role="status">{status}</span>
-    </div>
-  );
+  // Reuse the focused review button across the hash change.
+  return [
+    <button
+      key={site}
+      className="btn mail-action"
+      type="button"
+      disabled={busy}
+      onClick={() => void read()}
+    >
+      Check {mailbox.address} for a reset at {site}
+    </button>,
+    <span key="status" role="status">
+      {status}
+    </span>,
+  ];
 }
 
 function reviewButtons(mailbox: ResetMailbox) {
@@ -190,12 +188,10 @@ function reviewButtons(mailbox: ResetMailbox) {
           onClick={() => {
             const active = activeRun(mailbox, site);
             if (!active) return;
-            const now = Date.now();
-            const start = Date.parse(active.startedAt);
             location.hash = new URLSearchParams({
               site,
-              reviewed: String(now),
-              since: String(start),
+              reviewed: String(Date.now()),
+              since: String(Date.parse(active.startedAt)),
             }).toString();
           }}
         >
