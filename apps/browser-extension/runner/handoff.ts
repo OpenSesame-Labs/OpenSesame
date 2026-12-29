@@ -1,3 +1,4 @@
+import type { UserStep } from "./form-memory";
 import type { StepPages } from "./ports";
 
 // This isolated-world observer returns only an interaction category. Never
@@ -62,6 +63,7 @@ export async function awaitAccount(
   url: string,
   user: string,
   active: () => Promise<boolean>,
+  onUserStep?: (step: UserStep) => void,
 ) {
   const start = Date.now();
   let end = start + 6000;
@@ -77,6 +79,7 @@ export async function awaitAccount(
     if (step && !handed) {
       if (!(await active())) return false;
       handed = true;
+      onUserStep?.(step);
       end = start + 45000;
       await pages.focusForUser?.();
     }

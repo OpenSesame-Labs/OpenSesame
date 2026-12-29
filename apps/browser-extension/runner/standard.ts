@@ -1,4 +1,5 @@
 import { decide } from "@opensesame/cua-password-reset/control-decision";
+import type { FormMemory } from "./form-memory";
 import { awaitAccount } from "./handoff";
 import { localLabel } from "./local-label";
 import { modelLabel, unchanged } from "./observation";
@@ -131,14 +132,18 @@ export async function standardLogin(
   username: string,
   candidate: string,
   active: () => Promise<boolean>,
+  memory?: FormMemory | null,
 ) {
   const used = new Set<string>();
   for (let step = 0; step < 3; step++) {
     const fields = await observeForm(pages, profile.login, "login", step === 2);
     if (!fields) return false;
-    const plan = plannedChoice(fields, "login");
-    if (!plan || used.has(plan.move.action) || plan.field.filled) return false;
-    const { move, field, choice } = plan;
+    const infer = () => planForm(fields, "login");
+    const move = memory ? await memory.choose(fields, infer) : infer();
+    if (!move || used.has(move.action)) return false;
+    const field = fields[move.index];
+    if (!field || field.filled) return false;
+    const choice = { index: move.index, expected: fields };
     if (step === 2) {
       if (
         move.action !== "login" ||
@@ -155,7 +160,9 @@ export async function standardLogin(
         })) !== "ok"
       )
         return false;
-      return awaitAccount(pages, profile.account, username, active);
+      return awaitAccount(pages, profile.account, username, active, (step) =>
+        memory?.userStep(step),
+      );
     }
     const value = loginValue(move.action, field, username, candidate);
     if (
