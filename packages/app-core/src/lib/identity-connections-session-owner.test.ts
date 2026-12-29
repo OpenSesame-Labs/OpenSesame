@@ -5,11 +5,18 @@ import { z } from "zod";
 import { configureHost } from "../host.js";
 import { createMemoryStorage } from "../memory-storage.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
 import { loopbackProfileEligible } from "./__tests__/loopback-profile.js";
 import { fenceLocalSignOut } from "./ambient-auth/generation.js";
-import { readFederationSessionJson } from "./federation-session-store.js";
 import { clearSession, loadSession } from "./federation.js";
+import { readFederationSessionJson } from "./federation-session-store.js";
 import { guestAuthSeams } from "./guest-auth.js";
+import { identitySeams } from "./identity.js";
+import {
+  beginIdentityConnectionSignIn,
+  identityConnectionDraft,
+  saveIdentityConnection,
+} from "./identity-connections.js";
 import {
   betterAuthFixture,
   email,
@@ -20,12 +27,6 @@ import {
   getIdentityConnectionRuntime,
   writeIdentityConnection,
 } from "./identity-connections-store.js";
-import {
-  beginIdentityConnectionSignIn,
-  identityConnectionDraft,
-  saveIdentityConnection,
-} from "./identity-connections.js";
-import { identitySeams } from "./identity.js";
 import { kvFlush, kvForgetAll } from "./kv.js";
 import { localNetworkFetchSeams } from "./local-network-fetch.js";
 import { vaultStore } from "./vault/store.js";
@@ -33,14 +34,6 @@ import { vfsFlush } from "./vfs.js";
 
 const directFetch = globalThis.fetch;
 const cleanups: (() => Promise<void>)[] = [];
-
-function gate() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
 
 beforeEach(async () => {
   vi.spyOn(localNetworkFetchSeams, "eligible").mockImplementation(
@@ -93,14 +86,14 @@ async function provider(protocol: "better-auth" | "supabase") {
           issuer: origin,
           audience: origin,
         };
-  const reached = gate();
-  const resume = gate();
+  const reached = deferred();
+  const resume = deferred();
   let held = false;
   const server = createServer(async (request, response) => {
     try {
       const path = request.url ?? "/";
       if (held && /\/jwks(?:\.json)?$/.test(path)) {
-        reached.release();
+        reached.resolve();
         await resume.promise;
       }
       request.setEncoding("utf8");
@@ -125,7 +118,7 @@ async function provider(protocol: "better-auth" | "supabase") {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   cleanups.push(async () => {
-    resume.release();
+    resume.resolve();
     const closed = new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
@@ -156,7 +149,7 @@ async function provider(protocol: "better-auth" | "supabase") {
       held = true;
     },
     reached: reached.promise,
-    resume: resume.release,
+    resume: resume.resolve,
     requests: fixture.requests,
   };
 }
