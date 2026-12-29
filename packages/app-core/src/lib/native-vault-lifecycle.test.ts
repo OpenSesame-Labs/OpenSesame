@@ -1,15 +1,20 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { configureHost } from "../host.js";
-import { createTestHost } from "../test-host.js";
-import { forgetAtRestKeyForTest } from "./at-rest/key.js";
+import { expect, it } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
-import * as kv from "./kv.js";
 import { removeNativeConnectorWithCleanup } from "./native-connector-lifecycle.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
   updateNativeConnector,
 } from "./native-connector-store.js";
+import {
+  backend,
+  input,
+  installNativeVaultFixture,
+  provider,
+  redirectUri,
+  state,
+  token,
+} from "./native-vault.test-support.js";
 import { completeNativeVaultOidc } from "./native-vault-auth.js";
 import {
   checkNativeVaultAccess,
@@ -22,23 +27,8 @@ import {
   configureNativeVault,
   nativeVaultClassification,
 } from "./native-vault-session.js";
-import {
-  backend,
-  disposers,
-  input,
-  provider,
-  redirectUri,
-  state,
-  token,
-} from "./native-vault.test-support.js";
 
-beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  for (const dispose of disposers.splice(0).reverse()) dispose();
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+installNativeVaultFixture();
 async function signedIn() {
   backend();
   const runtime = provider();
