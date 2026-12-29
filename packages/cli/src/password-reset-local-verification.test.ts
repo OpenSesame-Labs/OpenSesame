@@ -1,100 +1,31 @@
-import {
-  type BrowserDriver,
-  CandidateCustody,
-  type Observation,
-  type ResetRun,
+import type {
+  BrowserDriver,
+  Observation,
 } from "@opensesame/cua-password-reset";
-import type { PasswordMethod } from "@opensesame/vault-core";
 import { describe, expect, it, vi } from "vitest";
-import { BUNDLED_LOCAL_MODULE } from "./password-reset-config.js";
+import {
+  ORIGIN,
+  bundledConfig,
+  resetContext,
+} from "./password-reset-local-fixtures.js";
 import { createLocalPasswordResetEffects } from "./password-reset-local-runtime.js";
 import type { ResetRuntimeContext } from "./password-reset-runtime.js";
-import type { ResetVault } from "./password-reset-vault.js";
-
-const ORIGIN = "http://127.0.0.1:4317";
-const METHOD: PasswordMethod = {
-  id: "password-1",
-  type: "password",
-  generator: {
-    id: "derived",
-    counter: 1,
-    rules: {
-      length: 24,
-      lower: true,
-      upper: true,
-      digits: true,
-      symbols: true,
-      avoidAmbiguous: false,
-      minDigits: 1,
-      minSymbols: 1,
-    },
-  },
-  pepper: true,
-  pepperAt: "end",
-  secret: Buffer.alloc(32, 7).toString("base64"),
-  changedAt: "2026-10-28T00:00:00.000Z",
-};
 
 function context(loginPath = "/login"): ResetRuntimeContext {
-  const run: ResetRun = {
-    id: "run-1",
+  return resetContext(bundledConfig(), {
+    schemaVersion: 1,
+    review: "approved",
     domain: "127.0.0.1",
-    origin: ORIGIN,
-    itemId: "item-1",
-    transport: "cdp",
-    grantIds: {},
-    cursor: 0,
-    status: "running",
-    updatedAt: "2026-10-28T00:00:00.000Z",
-    recipe: {
-      schemaVersion: 1,
-      review: "approved",
-      domain: "127.0.0.1",
-      entryPath: "/reset",
-      allowedOrigins: [ORIGIN],
-      verification: {
-        path: "/account",
-        expectedLabel: "Sign out",
-        loginPath,
-        loginLabel: "Sign in",
-      },
-      steps: [{ id: "verify", primitive: "verify-login" }],
+    entryPath: "/reset",
+    allowedOrigins: [ORIGIN],
+    verification: {
+      path: "/account",
+      expectedLabel: "Sign out",
+      loginPath,
+      loginLabel: "Sign in",
     },
-  };
-  const config = {
-    schemaVersion: 1 as const,
-    origin: ORIGIN,
-    itemId: "item-1",
-    transport: "cdp" as const,
-    recipe: "recipe.json",
-    runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps: 40 },
-  };
-  // SAFETY: the verification runtime reads only the item id and username.
-  const item = {
-    id: "item-1",
-    username: "person@example.test",
-  } as ResetVault["item"];
-  // SAFETY: the local runtime never reads the vault store.
-  const store = {} as ResetVault["store"];
-  return {
-    run,
-    candidate: new CandidateCustody(
-      METHOD,
-      () => "person-pepper",
-      () => {},
-    ),
-    item,
-    store,
-    loaded: { config, directory: "/tmp", recipe: run.recipe },
-    agent: {
-      headers: vi.fn(async () => ({
-        authorization: "Bearer [REDACTED]",
-        "x-opensesame-agent-client": crypto.randomUUID(),
-        "x-opensesame-agent-audience": "urn:opensesame:agent:mcp-host" as const,
-      })),
-      forget: vi.fn(),
-    },
-  };
+    steps: [{ id: "verify", primitive: "verify-login" }],
+  });
 }
 
 function driver(path: string, fields: Observation["fields"]): BrowserDriver {
