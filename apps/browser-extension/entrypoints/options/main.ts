@@ -24,6 +24,7 @@ import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
+import { bindNavigation } from "./navigation";
 import { bindProvider } from "./provider";
 import { bindRecovery } from "./recovery";
 import { type Row, rows } from "./rows";
@@ -354,6 +355,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void render();
 });
 bindProvider();
+bindNavigation(kv);
 bindRecovery(vault, kv, requestSite, arm, say);
 bindVaultAppNavigation(kv, say);
 
