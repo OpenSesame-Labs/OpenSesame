@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { inferDeepgramAi } from "./deepgram-inference.js";
+import { validateDeepgramSpeechTarget } from "./deepgram-target.js";
 import {
   DEEPGRAM_TEXT,
   DEEPGRAM_TOKEN,
@@ -296,5 +297,84 @@ describe("finite Deepgram raw audio over independently owned verified TLS", () =
   ])(
     "rejects %s without accepting a key check or exposing upstream output",
     (mode) => rejectOutput(deepgram, mode),
+  );
+  it.each([
+    ...invalid,
+    ["model", "nova/2"],
+    ["model", "x".repeat(101)],
+    ["model", "../projects"],
+    ["baseUrl", "https://user:secret@unowned.example/v1"],
+    [
+      "baseUrl",
+      "https://unowned.example/v1?callback=https://untrusted.example",
+    ],
+    ["baseUrl", "http://unowned.example/v1"],
+    ["baseUrl", "https://unowned.example/%2e%2e/v1"],
+    ["baseUrl", `https://unowned.example/${DEEPGRAM_TOKEN}`],
+  ])("rejects invalid closed target %s before HTTP", (key, value) =>
+    invalidTarget(deepgram, key, value),
+  );
+  it.each(["caller", "owner", "transport"])(
+    "physically closes the original held TLS response on %s withdrawal",
+    (reason) => withdraw(deepgram, reason),
+  );
+  it.each(replacements)(
+    "rejects original %s replacement before returning a late transcript",
+    (change) => replace(deepgram, change),
+  );
+  it("detects reentrant authority replacement inside the owner before HTTP", () =>
+    reentrant(deepgram));
+  it("normalizes the MIME of actual WAV without a multipart envelope or text prompt", async () => {
+    const { run, audio, records } = await fixture(deepgram);
+    audio.mimeType = "audio/wav;codecs=pcm";
+    await expect(run()).resolves.toMatchObject({ answer: DEEPGRAM_TEXT });
+    expect(records[0]?.body).toEqual(Buffer.from(audio.bytes));
+    expect(records[0]).toMatchObject({ mime: "audio/wav" });
+  });
+  it.each([
+    ["deepgram", deepgram.baseUrl, "nova-2"],
+    ["byo-ai", custom, "custom_model.v2-tenant"],
+  ])(
+    "consumes configured %s transcription at %s with model %s",
+    (_id, base, model) => success(deepgram, base, model),
+  );
+  it("rejects a request when the TLS oracle owns a different configured model", async () => {
+    const { target, run, records } = await fixture(deepgram);
+    await expect(run({ ...target, model: "nova-2" })).rejects.toMatchObject({
+      code: "response",
+    });
+    expect(records[0]).toMatchObject({
+      authenticated: false,
+      path: "/v1/listen?model=nova-2&smart_format=true&language=en&multichannel=false",
+    });
+  });
+  it("projects only the first alternative, without provider metadata or URLs", async () => {
+    const { state, run } = await fixture(deepgram);
+    state.mode = "first-alternative";
+    expect(await run()).toEqual({
+      providerId: "deepgram",
+      model: "nova-3",
+      answer: DEEPGRAM_TEXT,
+    });
+  });
+  it("validates public target fields without granting a missing credential", () => {
+    const draft = { ...deepgram, apiKey: "" };
+    expect(validateDeepgramSpeechTarget(draft, false).apiKey).toBe("");
+    expect(() => validateDeepgramSpeechTarget(draft)).toThrow();
+    expect(() =>
+      validateDeepgramSpeechTarget({ ...deepgram, model: DEEPGRAM_TOKEN }),
+    ).toThrow("Keep the API key out of public transcription fields.");
+  });
+  it.each(["empty", "oversized", "wrong-mime", "wrong-magic"])(
+    "rejects %s audio before HTTP",
+    async (mode) => {
+      const { audio, run, records } = await fixture(deepgram);
+      if (mode === "empty") audio.bytes = new Uint8Array();
+      if (mode === "oversized") audio.bytes = new Uint8Array(limit + 1);
+      if (mode === "wrong-magic") audio.bytes.fill(0);
+      if (mode === "wrong-mime") audio.mimeType = "text/plain";
+      await expect(run()).rejects.toMatchObject({ code: "configuration" });
+      expect(records).toEqual([]);
+    },
   );
 });
