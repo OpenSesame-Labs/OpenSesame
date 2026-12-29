@@ -39,7 +39,7 @@ test("operator controls and replay work in the protected release bundle", async 
   status = "ok";
   await p.reload();
   await p.getByText(/Connected · 0/).waitFor();
-  assert.equal(requests.at(-1), "?minutes=5&limit=25");
+  assert.equal(requests.at(-1), "?minutes=5&limit=25&store=upstash");
   assert.equal(await p.getByLabel("Time range").inputValue(), "5");
   await p.evaluate(() => (window.permission = "granted"));
   await click("Start notifications");
@@ -90,6 +90,20 @@ test("operator controls and replay work in the protected release bundle", async 
   assert.ok(
     await p.getByRole("button", { name: "Start notifications" }).isDisabled(),
   );
+  await p.getByLabel("Storage provider").selectOption("Supabase");
+  await p.getByLabel("Replay access").selectOption("Read sessions");
+  rows = [
+    {
+      id: "00000000-0000-4000-8000-000000000002",
+      start: await p.evaluate(() => Date.now()),
+    },
+  ];
+  await click("Save settings");
+  await p.getByText(/Connected · 1/).waitFor();
+  assert.equal(requests.at(-1), "?minutes=5&limit=25&store=supabase");
+  await p.locator("#sessions button").click();
+  await p.getByText("settings", { exact: true }).waitFor();
+  assert.equal(requests.at(-1), "?store=supabase");
   assert.deepEqual(other, []);
   assert.deepEqual(errors, []);
 });

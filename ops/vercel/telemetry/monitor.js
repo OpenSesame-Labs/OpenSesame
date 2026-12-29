@@ -1,17 +1,19 @@
-async function read({ minutes, limit }, signal) {
+async function read({ minutes, limit, provider }, signal) {
   const query = new URLSearchParams({ minutes, limit });
+  const store = provider === "Supabase" ? "supabase" : "upstash";
+  query.set("store", store);
   const res = await fetch(`/api/replays?${query}`, {
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
   });
   if (res.headers.get("X-Relay-Storage") === "unconfigured")
-    return "Storage needs setup. See Connect storage under Upstash Redis.";
+    return "Storage needs setup. See Connect storage under Relay storage.";
   if (res.status === 429) return "Storage is busy. Try again later.";
   if (!res.ok) throw Error();
   const list = await res.json();
   if (!Array.isArray(list)) throw Error();
-  return list;
+  return list.map((item) => ({ ...item, store }));
 }
 
 export function monitorStorage(

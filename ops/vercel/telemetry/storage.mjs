@@ -1,11 +1,15 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-export function configured() {
+import { supabaseReady } from "./supabase.mjs";
+
+export function configured(store = "upstash") {
+  if (store === "supabase") return supabaseReady();
+  if (store !== "upstash") return false;
   const { STORE_URL, STORE_TOKEN, EVENT_KEY } = process.env;
   return Boolean(
     STORE_URL?.startsWith("https://") &&
       STORE_TOKEN &&
-      EVENT_KEY?.length === 64,
+      /^[0-9a-fA-F]{64}$/.test(EVENT_KEY ?? ""),
   );
 }
 
