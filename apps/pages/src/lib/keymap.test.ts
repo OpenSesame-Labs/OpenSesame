@@ -1,4 +1,9 @@
 /** @vitest-environment jsdom */
+import {
+  currentKeybindings,
+  persistKeybindings,
+  resetLiveKeybindings,
+} from "@opensesame/app-core/lib/configuration/nav-persist.js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createKeymapHandler,
@@ -67,6 +72,19 @@ function modal() {
   dialog.setAttribute("aria-modal", "true");
   document.body.append(dialog);
   return dialog;
+}
+
+function switchToVault() {
+  const { tree, rail } = fromRail("F6");
+  expect(tree.focus).toHaveBeenCalledOnce();
+  expect(rail.focus).not.toHaveBeenCalled();
+}
+
+function fallThrough() {
+  const { tree, type } = listing();
+  type("gk");
+  expect(tree.first).not.toHaveBeenCalled();
+  expect(tree.previous).toHaveBeenCalledWith(1);
 }
 
 describe("application keymap", () => {
@@ -152,18 +170,9 @@ describe("application keymap", () => {
     expect(tree.parent).toHaveBeenCalledOnce();
   });
 
-  it("F6 switches listings when a tree holds the keyboard", () => {
-    const { tree, rail } = fromRail("F6");
-    expect(tree.focus).toHaveBeenCalledOnce();
-    expect(rail.focus).not.toHaveBeenCalled();
-  });
+  it("F6 switches listings when a tree holds the keyboard", switchToVault);
 
-  it("treats a failed g chord as the second key", () => {
-    const { tree, type } = listing();
-    type("gk");
-    expect(tree.first).not.toHaveBeenCalled();
-    expect(tree.previous).toHaveBeenCalledWith(1);
-  });
+  it("treats a failed g chord as the second key", fallThrough);
 
   it("repeats a page motion by the pending count", () => {
     const { tree, key } = listing();
@@ -210,5 +219,51 @@ describe("typing", () => {
     document.body.appendChild(area);
     expect(typing(area)).toBe(true);
     area.remove();
+  });
+});
+
+describe("listing keymap journey", () => {
+  it(
+    "Given both listings, When the rail holds the keyboard and they press F6, Then the vault listing is focused",
+    switchToVault,
+  );
+
+  it("Given the vault listing, When they type 5G, Then the cursor goes to the fifth row", () => {
+    const { tree, type } = listing();
+    type("5G");
+    expect(tree.toIndex).toHaveBeenCalledWith(4);
+    expect(tree.last).not.toHaveBeenCalled();
+  });
+
+  it(
+    "Given a g chord, When they press k instead of a section, Then k still moves",
+    fallThrough,
+  );
+
+  it("Given they are typing a search, When they press j, Then the listing does not move", () => {
+    const { tree, handler } = listing();
+    searchInput(handler);
+    expect(tree.next).not.toHaveBeenCalled();
+  });
+});
+
+describe("live keybinding overlay", () => {
+  afterEach(() => {
+    resetLiveKeybindings();
+  });
+  it("remaps an existing action and still runs it after reload from storage", () => {
+    expect(persistKeybindings({ w: "item.edit", j: "item.edit" }).ok).toBe(
+      true,
+    );
+    const stored = JSON.stringify(currentKeybindings());
+    resetLiveKeybindings();
+    expect(persistKeybindings(JSON.parse(stored)).ok).toBe(true);
+    const { tree, key } = listing();
+    key("w");
+    expect(tree.edit).toHaveBeenCalledOnce();
+    expect(tree.next).not.toHaveBeenCalled();
+    key("j");
+    expect(tree.edit).toHaveBeenCalledTimes(2);
+    expect(tree.next).not.toHaveBeenCalled();
   });
 });
