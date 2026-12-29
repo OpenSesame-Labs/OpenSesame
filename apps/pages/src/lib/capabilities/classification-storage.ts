@@ -3,7 +3,7 @@
  * `src/lib/secret-fs/**`: the vault as real files (ADR 0182).
  */
 
-import { core, each, optional } from "./classification-rule.js";
+import { core, each, optional, shared } from "./classification-rule.js";
 
 const L = "src/lib/";
 const SHELL = "shell.navigation";
@@ -31,6 +31,12 @@ export const STORAGE_LIB_RULES = [
     `${L}encrypted-db/`,
     "storage.encrypted-search",
     "searchable encryption over IndexedDB: onion layers, blind indexes, the encrypted history and password stores (ADR 0175)",
+  ),
+  ...each(`${L}encrypted-db/`, ["idb.ts", "keys.ts"], (path) =>
+    shared(
+      path,
+      "The browser's sealed file fallback and encrypted search both open IndexedDB and derive database keys.",
+    ),
   ),
   core(
     `${L}encrypted-db/names`,

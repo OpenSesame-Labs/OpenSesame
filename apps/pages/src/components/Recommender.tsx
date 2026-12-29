@@ -1,4 +1,4 @@
-import { featureEnv } from "../host/capability-artifacts.js";
+import { featureEnv } from "../host/telemetry-relay.js";
 /**
  * The shell's recommender (ADR 0221): it listens for what a person just did
  * and makes the one recommendation that act brings up, once.
