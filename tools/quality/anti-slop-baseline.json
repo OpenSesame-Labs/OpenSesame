@@ -11,8 +11,8 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 133,
-    "violations": 482,
+    "files": 132,
+    "violations": 479,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
@@ -24,7 +24,7 @@
       "anti-slop/no-unknown-parameters": 31,
       "anti-slop/no-unknown-returns": 2,
       "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 89
+      "anti-slop/require-safety-comment-for-type-assertion": 86
     }
   },
   "files": {
@@ -107,9 +107,6 @@
     },
     "apps/pages/src/modules/identity.ceremonies/ceremony-server.test-support.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "apps/pages/src/modules/support.guided-help/runtime.test.tsx": {
-      "anti-slop/require-safety-comment-for-type-assertion": 3
     },
     "apps/pages/src/modules/support.guided-help/runtime.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
