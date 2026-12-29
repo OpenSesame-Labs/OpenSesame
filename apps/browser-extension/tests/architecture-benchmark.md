@@ -115,10 +115,11 @@ npm run test:services -- /tmp/service-results.json
 Use Chrome for Testing via PLAYWRIGHT_CHROMIUM, Mailpit 1.35.1 on PATH or
 via MAILPIT and the repository Rust toolchain. Set AUTH_PYTHON to the absolute
 path of an isolated Python interpreter provisioned from verified packages.
-Include the common and fsqla extras for Flask-Security-Too. The harness
+Include the common and fsqla extras for Flask-Security-Too and the sqlalchemy
+extra for FastAPI Users. Extras apply at installation time. The harness
 checks package versions without installing anything. It builds the Rust
-example and extension and runs 28 cases followed by four additional
-one-second write delays across the three frameworks. The process fails on
+example and extension and runs 34 cases, then repeats cases 210–213 with a
+one-second write delay. The process fails on
 missing verdicts, a failed Playwright check, repeated writes or logins,
 out-of-order verification, token reuse or incomplete promotion.
 It removes temporary mailboxes, profiles, databases and diagnostic logs.
@@ -166,6 +167,7 @@ forms at permanent URLs. The two mounts use root or prefixed identity routes.
 Half the cases enable automatic sign-in on reset. A separate Flask-Login
 event must still prove the private login. Both the API and Mailpit's rendered
 HTML inbox are exercised. Cases 220–227 add Django and allauth file and cache
-sessions with both mail paths. This gives 28 configurations of three auth
+sessions with both mail paths. Cases 228–233 cover FastAPI Users, Django REST
+Password Reset and Better Auth. These are local configurations of six auth
 implementations. The extension uses no fixture selectors. The harness supplies
 the approved account and permanent URLs and opens the email as the test user.

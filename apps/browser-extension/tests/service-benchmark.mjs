@@ -92,7 +92,7 @@ try {
     "django-allauth==65.23.4",
     "django-rest-passwordreset==1.6.0",
     "djangorestframework==3.18.3",
-    "fastapi-users[sqlalchemy]==15.0.5",
+    "fastapi-users==15.0.5",
     "fastapi==0.169.1",
     "aiosqlite==0.22.1",
     "uvicorn==0.58.0",
@@ -117,7 +117,7 @@ try {
     worker: createHash("sha256").update(readFileSync(worker)).digest("hex"),
     scope:
       "Disposable loopback accounts. The extension requests recovery. Test mail and explicit user consent are simulated. Installed MV3 changes and verifies. Host and backup adapters are doubles. Latencies exclude provisioning and token reuse check.",
-    normal: suite("normal", 0, 200, 32),
+    normal: suite("normal", 0, 200, 34),
     slow: suite("slow", 1000, 210, 4),
   };
   writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);

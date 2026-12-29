@@ -15,7 +15,7 @@
  *   before it is attempted, and the browser would refuse it anyway for want of
  *   a grant.
  */
-import { isString } from "@opensesame/os-domain";
+import { isNumber, isString } from "@opensesame/os-domain";
 import { pfHandoff } from "./handoff";
 import { matchPattern, withinOrigin } from "./origin";
 import {
@@ -112,22 +112,49 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     captureSupported: false,
     async standard(url, task, action) {
       await inject(pfFormReader, [], 0);
-      const result = action
-        ? await inject(pfStandard, [url, task, action], 0)
-        : await inject(pfStandard, [url, task], 0);
-      if (!result || isString(result) || Array.isArray(result)) return result;
-      if (action?.type !== "click" || task !== "change") return "stop";
+      if (action?.type !== "click" || task !== "change") {
+        const result = action
+          ? await inject(pfStandard, [url, task, action], 0)
+          : await inject(pfStandard, [url, task], 0);
+        return result && !isString(result) && !Array.isArray(result)
+          ? "stop"
+          : result;
+      }
+      // A document can disappear before Firefox delivers the isolated-world
+      // click result. Capture its identity first, then dispatch exactly once.
+      const before = await inject(
+        (expected: string) =>
+          document.URL === expected && window === top
+            ? performance.timeOrigin
+            : null,
+        [url],
+        0,
+      );
+      if (!isNumber(before)) return "stop";
+      const result = await inject(pfStandard, [url, task, action], 0).catch(
+        () => undefined,
+      );
+      if (result != null && (isString(result) || Array.isArray(result)))
+        return "stop";
+      // No receipt requires a *new* document. Never interpret an explicit
+      // refusal as a lost receipt, or a missing receipt as an AJAX success.
+      const from = result == null ? before : result.navigationFrom;
       const until = Date.now() + 8000;
       while (Date.now() < until) {
         // Never repeat a credential write or click. Only repeat the
         // observation when the old document is replaced during injection.
-        if (!(await onOrigin())) return "stop";
+        const current = await browser.tabs.get(tabId);
         if (
-          await inject(
-            pfChangeFinished,
-            [origin, result.navigationFrom],
-            0,
-          ).catch(() => false)
+          !current.url ||
+          current.url === "about:blank" ||
+          current.status === "loading"
+        ) {
+          await delay(70);
+          continue;
+        }
+        if (!withinOrigin(current.url, origin)) return "stop";
+        if (
+          await inject(pfChangeFinished, [origin, from], 0).catch(() => false)
         )
           return "ok";
         await delay(70);

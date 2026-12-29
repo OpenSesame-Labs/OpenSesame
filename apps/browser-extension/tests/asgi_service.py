@@ -12,7 +12,7 @@ import uvicorn
 from fastapi import FastAPI, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from fastapi_users import BaseUserManager, UUIDIDMixin
+from fastapi_users import BaseUserManager, UUIDIDMixin, exceptions
 from fastapi_users.authentication import JWTStrategy
 from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID, SQLAlchemyUserDatabase
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -80,12 +80,24 @@ async def serve(stack):
         await users.forgot_password(await users.get_by_email(email), request)
         return HTMLResponse("Check your email")
 
+    class TokenAccepted(Exception):
+        pass
+
+    class CheckOnly(Manager):
+        # Run the framework's token checks without allowing a GET to write.
+        async def _update(self, user, update_dict):
+            raise TokenAccepted
+
     @app.get("/recover/{key}")
     async def redeem(key: str, request: Request, users=Depends(dependency)):
-        # A one-use handoff to a permanent form. The manager validates the
-        # actual signed token and password fingerprint when saving below.
-        if (await users.get(uid)).hashed_password != initial:
+        try:
+            await CheckOnly(users.user_db).reset_password(key, secrets.token_urlsafe())
+        except exceptions.InvalidResetPasswordToken:
             return HTMLResponse("Invalid link")
+        except TokenAccepted:
+            pass
+        else:
+            raise RuntimeError("Unexpected reset manager behavior")
         request.session["key"] = key
         emit(event="redemptions")
         return RedirectResponse("/profile/reset", 303)
