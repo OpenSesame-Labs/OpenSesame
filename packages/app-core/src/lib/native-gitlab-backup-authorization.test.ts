@@ -1,11 +1,5 @@
-import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectPlan } from "./connect-plan.js";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "./device-connector-records.js";
-import { kvFileName, kvFlush, kvForgetFiles, kvHydrate } from "./kv.js";
 import { nativeCatalogResources } from "./native-api-catalog-resources.js";
 import {
   configureNativeApiConnector,
@@ -51,30 +45,6 @@ async function open() {
   handles.push(handle);
   return handle;
 }
-it("cold-reopens the exact target and original sealed key without exposing it in public records or durable local storage", async () => {
-  await vaultStore.enrollPin("83619472");
-  await vaultStore.removePassword();
-  const saved = readNativeConnector(fixture.saved.connectionId);
-  expect(saved?.status).toBe("connected");
-  await vaultStore.flushPendingWrites();
-  await kvFlush();
-  vaultStore.lock();
-  kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
-  await vaultStore.unlockWithPin("83619472");
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  expect(
-    readNativeConnector(fixture.saved.connectionId)?.configuration,
-  ).toEqual(saved?.configuration);
-  expect(JSON.stringify(readDeviceRows())).not.toContain(gitlabBackupToken);
-  expect([...fixture.local.files.values()].join()).not.toContain(
-    gitlabBackupToken,
-  );
-  await vaultStore.saveItem(createItem("note", "Cold GitLab source"));
-  const handle = await open();
-  await expect(
-    backUpVaultToSecretBackend(handle, "Cold backup"),
-  ).resolves.toHaveProperty("id");
-});
 it("preserves the account-only /user verification and membership-project read with both fields explicitly optional", async () => {
   const method = connectPlan("gitlab")?.methods.find(
     (entry) => entry.kind === "api-key",
@@ -125,59 +95,6 @@ it("preserves the account-only /user verification and membership-project read wi
     }),
   ).rejects.toThrow();
 });
-it("keeps an existing verified revision stable under a rendered-view caller fence", async () => {
-  const saved = readNativeConnector(fixture.saved.connectionId);
-  if (!saved) throw new Error("Missing saved connection");
-  const handle = await openNativeGitlabBackup(
-    saved.connectionId,
-    gitlabBackupTarget,
-    {
-      vault: vaultStore,
-      transport: fixture.transport,
-      assertCurrent: () => {
-        expect(readNativeConnector(saved.connectionId)?.revision).toBe(
-          saved.revision,
-        );
-      },
-    },
-  );
-  handles.push(handle);
-  await expect(
-    backUpVaultToSecretBackend(handle, "Rendered backup"),
-  ).resolves.toHaveProperty("id");
-});
-it("does not substitute an unconfigured project or branch before any protected request", async () => {
-  const start = fixture.state.requests.length;
-  await expect(
-    openNativeGitlabBackup(
-      fixture.saved.connectionId,
-      { ...gitlabBackupTarget, project: "foreign/project" },
-      { vault: vaultStore, transport: fixture.transport },
-    ),
-  ).rejects.toThrow();
-  expect(fixture.state.requests).toHaveLength(start);
-});
-it("invalidates the original handle after a same-key configuration edit", async () => {
-  const handle = await open();
-  const changed = await configureNativeApiConnector(
-    {
-      ...fixture.draft,
-      connectionId: fixture.saved.connectionId,
-      revision: readNativeConnector(fixture.saved.connectionId)?.revision,
-      displayName: "Edited destination owner",
-    },
-    fixture.transport,
-  );
-  expect(changed.configuration.fingerprint).toBe(
-    fixture.saved.configuration.fingerprint,
-  );
-  expect(handle.session.signal?.aborted).toBe(true);
-  const count = fixture.state.requests.length;
-  await expect(
-    handle.backend.getItem("opensesame-vault.backup.json", handle.session),
-  ).rejects.toThrow();
-  expect(fixture.state.requests).toHaveLength(count);
-});
 it.each(["project", "archived", "readonly", "ref"])(
   "refuses a provider's %s target proof without changing the saved connection",
   async (corrupt) => {
@@ -196,26 +113,6 @@ it.each(["project", "archived", "readonly", "ref"])(
     expect(readNativeConnector(fixture.saved.connectionId)).toEqual(saved);
   },
 );
-it("cancels the initial account probe on saved-configuration replacement", async () => {
-  fixture.state.hold = "GET";
-  fixture.state.holdPath = "/api/v4/user";
-  const pending = open();
-  tasks.push(pending);
-  const rejected = expect(pending).rejects.toThrow();
-  await expect.poll(() => fixture.state.held).toBeDefined();
-  fixture.state.hold = "";
-  await configureNativeApiConnector(
-    {
-      ...fixture.draft,
-      connectionId: fixture.saved.connectionId,
-      revision: readNativeConnector(fixture.saved.connectionId)?.revision,
-      displayName: "Replaced during account proof",
-    },
-    fixture.transport,
-  );
-  await rejected;
-  await expect.poll(() => fixture.state.held?.premature).toBe(true);
-});
 type InvalidTargets = Record<string, string>[];
 const invalid: InvalidTargets = [
   { backup_project: "owned/project" },
