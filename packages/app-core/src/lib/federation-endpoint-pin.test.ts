@@ -2,6 +2,7 @@
 import type { JsonObject } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStore } from "../ports.js";
+import { memoryStorage } from "../test-host.js";
 import { completeSignIn, loadSession, originClientId } from "./federation.js";
 import { localNetworkFetchSeams } from "./local-network-fetch.js";
 
@@ -36,33 +37,9 @@ function seedPending(overrides: JsonObject = {}): void {
   );
 }
 
-/** Node 24 shadows Storage with an unavailable experimental global. */
-function ensureWebStorage(): void {
-  const memory = (): Storage => {
-    const map = new Map<string, string>();
-    return {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value);
-      },
-      removeItem: (key: string) => {
-        map.delete(key);
-      },
-      clear: () => {
-        map.clear();
-      },
-      get length() {
-        return map.size;
-      },
-      key: (index: number) => [...map.keys()][index] ?? null,
-    };
-  };
-  vi.stubGlobal("localStorage", memory());
-  vi.stubGlobal("sessionStorage", memory());
-}
-
 beforeEach(() => {
-  ensureWebStorage();
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
   localNetworkFetchSeams.eligible = () => true;
   sessionStorage.clear();
   localStorage.clear();

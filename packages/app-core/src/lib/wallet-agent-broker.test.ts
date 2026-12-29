@@ -9,6 +9,7 @@ import {
   walletExportLeaksCanary,
 } from "@opensesame/wallet-consent/redact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 import {
   buildLocalPaymentApprovalDigest,
   enrollPaymentApprovalKey,
@@ -28,26 +29,6 @@ import {
   resetWalletAgentBroker,
   walletPaymentStatus,
 } from "./wallet-agent-broker.js";
-
-function ensureLocalStorage(): void {
-  const map = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    clear: () => {
-      map.clear();
-    },
-    get length() {
-      return map.size;
-    },
-    key: (index: number) => [...map.keys()][index] ?? null,
-  } satisfies Storage);
-}
 
 const caller = { principalRef: "principal-owner" };
 const OWNER_KEYS = generatePaymentApprovalKeyPair();
@@ -76,7 +57,7 @@ async function approvedIssue(
 
 describe("wallet-agent-broker", () => {
   beforeEach(() => {
-    ensureLocalStorage();
+    vi.stubGlobal("localStorage", memoryStorage());
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
     resetWalletAgentBroker();
