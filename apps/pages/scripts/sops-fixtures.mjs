@@ -21,13 +21,13 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as age from "age-encryption";
 import {
   SOPS_SOURCE_COMMIT,
   SOPS_VERSION,
   provisionOracle,
   runSops,
-} from "../../../packages/app-core/scripts/sops-oracle/oracle.mjs";
+} from "@opensesame/app-core/scripts/sops-oracle.mjs";
+import * as age from "age-encryption";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** The engine and its fixtures live in @opensesame/app-core (ADR 0133). */
@@ -209,6 +209,7 @@ async function generate() {
     generatedAt: new Date().toISOString(),
     cases: [],
   };
+  const expected = new Map();
   for (const item of cases(ids)) {
     const plain = PLAIN[item.plain];
     const ext = item.format;
@@ -258,13 +259,20 @@ async function generate() {
       decryptJson = asJson.status === 0 ? asJson.stdout : null;
     }
     writeFileSync(join(out, `${item.name}.enc.${ext}`), encrypt.stdout);
-    writeFileSync(join(out, `${item.name}.dec.${ext}`), decrypt.stdout);
-    if (decryptJson !== null)
-      writeFileSync(join(out, `${item.name}.dec.json`), decryptJson);
+    // Share only byte-identical expected outputs, including the optional JSON view.
+    const key = JSON.stringify([ext, decrypt.stdout, decryptJson]);
+    const expectedFrom = expected.get(key);
+    if (!expectedFrom) {
+      expected.set(key, item.name);
+      writeFileSync(join(out, `${item.name}.dec.${ext}`), decrypt.stdout);
+      if (decryptJson !== null)
+        writeFileSync(join(out, `${item.name}.dec.json`), decryptJson);
+    }
     if (item.config)
       writeFileSync(join(out, `${item.name}.sops.yaml`), item.config);
     manifest.cases.push({
       name: item.name,
+      expectedFrom,
       format: item.format,
       plain: `plain.${item.plain}`,
       args: item.args,
@@ -293,7 +301,7 @@ function verify() {
       "utf8",
     );
     const dec = readFileSync(
-      join(out, `${item.name}.dec.${item.format}`),
+      join(out, `${item.expectedFrom ?? item.name}.dec.${item.format}`),
       "utf8",
     );
     if (
