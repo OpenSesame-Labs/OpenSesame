@@ -19,24 +19,35 @@ export function bindNavigation(kv: SealedKv) {
     review?.replaceChildren();
     history?.replaceChildren();
   }
-  form.oninput = reset;
+  // Firefox requires a fresh user gesture for a new grant. Check early
+  // and revalidate the hint on submit. A hint never confers authority.
+  let granted = "";
+  let revision = 0;
+  form.oninput = () => {
+    reset();
+    granted = "";
+    const current = ++revision;
+    const text = String(new FormData(form).get("start"));
+    if (!URL.canParse?.(text)) return;
+    const page = new URL(text);
+    if (!publicPage(page.href, page.origin)) return;
+    const pattern = matchPattern(page.origin);
+    void browser.permissions.contains({ origins: [pattern] }).then(
+      (ok) => {
+        if (ok && current === revision) granted = pattern;
+      },
+      () => {},
+    );
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
     reset();
-    const session = new AbortController();
-    running = session;
-    const { signal } = session;
+    running = new AbortController();
+    const { signal } = running;
     const data = new FormData(form);
 
     const mode = event.submitter?.getAttribute("name");
     let release: string | undefined;
-    const button = (label: string, action: () => void) => {
-      const control = document.createElement("button");
-      control.type = "button";
-      control.textContent = label;
-      control.onclick = action;
-      review.append(control);
-    };
     const previous = pending;
     let done: (() => void) | undefined;
     pending = new Promise<void>((resolve) => {
@@ -47,31 +58,35 @@ export function bindNavigation(kv: SealedKv) {
       if (previous) await previous;
       if (state.saving) await state.saving;
       signal.throwIfAborted();
-      const pages = validatedPages(data);
-      if (!pages) {
-        review.textContent =
-          "Enter a permanent HTTPS address. An optional destination must be a different page on the same site. Leave out queries and fragments.";
-        return;
-      }
+      const pages = validatedPages(data, review);
+      if (!pages) return;
       const { start, goal, origin } = pages;
       if (mode === "forget") {
-        await kv.remove(await routeKey(start, goal));
-        if (!signal.aborted)
-          review.textContent = "Forgot routes between these pages.";
+        await forgetRoute(kv, start, goal, signal, review);
         return;
       }
       const pattern = matchPattern(origin);
       const access = { origins: [pattern] };
       const existing = browser.permissions.contains(access);
-      if (!(await browser.permissions.request(access)))
-        throw Error("permission");
-      if (!(await existing)) release = pattern;
+      if (granted === pattern) {
+        if (!(await existing)) {
+          granted = "";
+          review.textContent =
+            "Site access changed. Choose Check route again to request permission.";
+          return;
+        }
+      } else {
+        if (!(await browser.permissions.request(access))) {
+          review.textContent = "Site access declined. No route was checked.";
+          return;
+        }
+        if (!(await existing)) release = pattern;
+      }
       signal.throwIfAborted();
       review.textContent = "Checking public pages…";
       await showRoute(kv, start, goal, mode === "teach", signal, {
         review,
         history,
-        button,
         reset,
         state,
       });
@@ -90,11 +105,22 @@ export function bindNavigation(kv: SealedKv) {
   };
 }
 
+async function forgetRoute(
+  kv: SealedKv,
+  start: string,
+  goal: string,
+  signal: AbortSignal,
+  review: HTMLElement,
+) {
+  await kv.remove(await routeKey(start, goal));
+  if (!signal.aborted)
+    review.textContent = "Forgot routes between these pages.";
+}
+
 type SaveState = { saving?: Promise<void> };
 type RouteUI = {
   review: HTMLElement;
   history: HTMLElement;
-  button: (label: string, action: () => void) => void;
   reset: () => void;
   state: SaveState;
 };
@@ -107,7 +133,15 @@ async function showRoute(
   signal: AbortSignal,
   ui: RouteUI,
 ) {
-  const { review, history, button, reset, state } = ui;
+  const { review, history, reset, state } = ui;
+  const button = (label: string, action: () => void) => {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.textContent = label;
+    control.onclick = action;
+    review.append(control);
+  };
+
   const { save, destination } = await navigatePublic(
     kv,
     start,
@@ -172,7 +206,7 @@ async function showRoute(
   button("Do not save", () => finish("Route discarded. "));
 }
 
-function validatedPages(data: FormData) {
+function validatedPages(data: FormData, review: HTMLElement) {
   const start = new URL(String(data.get("start"))).href;
   const goal = data.get("goal") ? new URL(String(data.get("goal"))).href : "";
   const origin = new URL(start).origin;
@@ -181,6 +215,8 @@ function validatedPages(data: FormData) {
     (goal && !publicPage(goal, origin)) ||
     start === goal
   ) {
+    review.textContent =
+      "Enter a permanent HTTPS address. An optional destination must be a different page on the same site. Leave out queries and fragments.";
     return null;
   }
   return { start, goal, origin };
