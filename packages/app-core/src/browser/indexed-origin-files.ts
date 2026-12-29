@@ -1,4 +1,4 @@
-import { overlapCast } from "@opensesame/os-domain";
+import { isString, overlapCast } from "@opensesame/os-domain";
 import {
   isSealedAtRest,
   openAtRest,
@@ -120,11 +120,7 @@ function fileHandle(store: string, name: string, id: string) {
         async write(data: FileSystemWriteChunkType) {
           if (closed || pending !== undefined)
             throw new Error("Invalid local write");
-          if (
-            store === files &&
-            typeof data === "string" &&
-            isSealedAtRest(data)
-          )
+          if (store === files && isString(data) && isSealedAtRest(data))
             pending = data;
           else if (store === parts && data instanceof ArrayBuffer)
             pending = data.slice(0);

@@ -1,3 +1,4 @@
+import { isFunction } from "@opensesame/os-domain";
 import { usesIndexedFiles } from "../lib/at-rest/idb-key-store.js";
 import { atRestSettled } from "../lib/at-rest/key.js";
 import { indexedRoot } from "./indexed-origin-files.js";
@@ -13,7 +14,7 @@ export function createBrowserOriginFileProvider() {
   return () => {
     const device = atRestSettled();
     if (device?.durable && usesIndexedFiles(device.key))
-      return typeof globalThis.navigator?.locks?.request === "function"
+      return isFunction(globalThis.navigator?.locks?.request)
         ? fallback
         : undefined;
     const current = globalThis.navigator?.storage;
