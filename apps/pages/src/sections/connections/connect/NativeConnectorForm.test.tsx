@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import {
   cleanup,
   fireEvent,
@@ -7,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import {
@@ -14,54 +16,63 @@ import {
   nativeUiDescriptor,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
+import { nativeDeviceProviderDescriptor } from "./native-device-provider-descriptor.js";
 
 afterEach(cleanup);
+
+function draw({
+  descriptor = nativeUiDescriptor(),
+  controller = nativeUiController(),
+  view,
+  wrapper,
+}: {
+  descriptor?: ReturnType<typeof nativeUiDescriptor>;
+  controller?: ReturnType<typeof nativeUiController>;
+  view?: ReturnType<typeof nativeUiView>;
+  wrapper?: typeof MemoryRouter;
+}) {
+  const onChanged = vi.fn();
+  const onFlash = vi.fn();
+  const { container } = render(
+    <NativeConnectorForm
+      descriptor={descriptor}
+      controller={controller}
+      view={view}
+      onChanged={onChanged}
+      onFlash={onFlash}
+    />,
+    { wrapper },
+  );
+  return { onChanged, onFlash, container };
+}
+
+const keyField = () =>
+  screen.getByLabelText("Algolia API key", {
+    selector: 'input[type="password"]',
+  });
+const verifyButton = { name: "Verify and connect Algolia" };
+const verify = () => userEvent.click(screen.getByRole("button", verifyButton));
 
 async function enterCredentials() {
   await userEvent.type(
     screen.getByLabelText("Algolia application ID"),
     "app-human",
   );
-  await userEvent.type(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-    "private-human-key",
-  );
+  await userEvent.type(keyField(), "private-human-key");
 }
 
 it("keeps provider fields and credentials separate and waits for verified durable completion", async () => {
   const controller = nativeUiController();
-  let finish: ((view: ReturnType<typeof nativeUiView>) => void) | undefined;
-  controller.configure.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const onChanged = vi.fn();
-  const onFlash = vi.fn();
-  render(
-    <NativeConnectorForm
-      descriptor={nativeUiDescriptor()}
-      controller={controller}
-      onChanged={onChanged}
-      onFlash={onFlash}
-    />,
-  );
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "");
+  const pending = deferred<ReturnType<typeof nativeUiView>>();
+  controller.configure.mockReturnValue(pending.promise);
+  const { onChanged, onFlash } = draw({ controller });
+  expect(keyField()).toHaveProperty("value", "");
   expect(screen.queryByRole("radio", { name: "Operator OAuth" })).toBeNull();
   expect(screen.queryByLabelText("Icon")).toBeNull();
   expect(screen.queryByLabelText("Connector name")).toBeNull();
   expect(screen.queryByText("App Scopes")).toBeNull();
   await enterCredentials();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect Algolia" }),
-  );
+  await verify();
   const owner = controller.configure.mock.calls[0]?.[0].owner;
   expect(owner?.signal).toBeInstanceOf(AbortSignal);
   expect(owner?.signal.aborted).toBe(false);
@@ -78,20 +89,12 @@ it("keeps provider fields and credentials separate and waits for verified durabl
   });
   expect(onChanged).not.toHaveBeenCalled();
   expect(onFlash).not.toHaveBeenCalled();
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "private-human-key");
-  finish?.(nativeUiView());
+  expect(keyField()).toHaveProperty("value", "private-human-key");
+  pending.resolve(nativeUiView());
   await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
   expect(owner?.signal.aborted).toBe(false);
   expect(() => owner?.assertCurrent()).toThrow("This configuration ended.");
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "");
+  expect(keyField()).toHaveProperty("value", "");
   expect(onFlash).toHaveBeenCalledWith({
     tone: "ok",
     text: "Algolia access verified and saved on this device.",
@@ -103,27 +106,12 @@ it("retains entered credentials and refreshes recovery state after refusal witho
   controller.configure.mockRejectedValue(
     new Error("Provider refused private-human-key"),
   );
-  const onChanged = vi.fn();
-  const onFlash = vi.fn();
-  const rendered = render(
-    <NativeConnectorForm
-      descriptor={nativeUiDescriptor()}
-      controller={controller}
-      onChanged={onChanged}
-      onFlash={onFlash}
-    />,
-  );
+  const { onChanged, onFlash, container } = draw({ controller });
   await enterCredentials();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect Algolia" }),
-  );
+  await verify();
   await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "private-human-key");
-  expect(rendered.container.textContent).not.toContain("private-human-key");
+  expect(keyField()).toHaveProperty("value", "private-human-key");
+  expect(container.textContent).not.toContain("private-human-key");
   expect(onFlash).toHaveBeenCalledWith({
     tone: "err",
     text: "Provider refused [credential removed]",
@@ -135,30 +123,16 @@ it("does not turn a stored configuration into successful authorization", async (
   view.status = "configuration";
   view.verifiedAt = null;
   const controller = nativeUiController(view);
-  const onFlash = vi.fn();
-  render(
-    <NativeConnectorForm
-      descriptor={nativeUiDescriptor()}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={onFlash}
-    />,
-  );
+  const { onFlash } = draw({ controller });
   await enterCredentials();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect Algolia" }),
-  );
+  await verify();
   await waitFor(() =>
     expect(onFlash).toHaveBeenCalledWith({
       tone: "warn",
       text: "Complete Algolia sign-in to connect.",
     }),
   );
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "private-human-key");
+  expect(keyField()).toHaveProperty("value", "private-human-key");
 });
 
 it("keeps unavailable native routes disabled instead of offering invented OAuth fields", () => {
@@ -169,17 +143,8 @@ it("keeps unavailable native routes disabled instead of offering invented OAuth 
     unavailableReason: "No configured runtime for this method.",
   }));
   const controller = nativeUiController();
-  render(
-    <NativeConnectorForm
-      descriptor={descriptor}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-    />,
-  );
-  expect(
-    screen.queryByRole("button", { name: "Verify and connect Algolia" }),
-  ).toBeNull();
+  draw({ controller, descriptor });
+  expect(screen.queryByRole("button", verifyButton)).toBeNull();
   expect(
     screen.getByRole("img", {
       name: "Algolia has no supported browser connection method.",
@@ -196,20 +161,8 @@ it("keeps unavailable native routes disabled instead of offering invented OAuth 
 it("does not load a saved secret into an editable field", () => {
   const view = nativeUiView();
   view.configuration.parameters.key = "malformed-public-secret";
-  render(
-    <NativeConnectorForm
-      descriptor={nativeUiDescriptor()}
-      controller={nativeUiController()}
-      view={view}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-    />,
-  );
-  expect(
-    screen.getByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toHaveProperty("value", "");
+  draw({ view });
+  expect(keyField()).toHaveProperty("value", "");
   expect(screen.getByLabelText("Algolia application ID")).toHaveProperty(
     "value",
     "app-1",
@@ -232,24 +185,16 @@ it.each([false, true])(
   "opens only the compiled editor without admitting connection for saved=%s",
   async (saved) => {
     const controller = nativeUiController();
-    const onChanged = vi.fn();
-    const onFlash = vi.fn();
-    const rendered = render(
-      <NativeConnectorForm
-        descriptor={configurableDescriptor()}
-        controller={controller}
-        view={saved ? nativeUiView() : undefined}
-        onChanged={onChanged}
-        onFlash={onFlash}
-      />,
-    );
-    await enterCredentials();
-    const connect = screen.getByRole("button", {
-      name: "Verify and connect Algolia",
+    const { onChanged, onFlash, container } = draw({
+      controller,
+      descriptor: configurableDescriptor(),
+      view: saved ? nativeUiView() : undefined,
     });
+    await enterCredentials();
+    const connect = screen.getByRole("button", verifyButton);
     expect(connect).toHaveProperty("disabled", true);
     await userEvent.click(connect);
-    const form = rendered.container.querySelector("form");
+    const form = container.querySelector("form");
     if (!form) throw new Error("Actual compiled form missing");
     fireEvent.submit(form);
     expect(controller.configure).not.toHaveBeenCalled();
@@ -263,18 +208,9 @@ it.each([false, true])(
 );
 it("does not open a product-policy-refused editor even when configurable is present", () => {
   const controller = nativeUiController();
-  render(
-    <NativeConnectorForm
-      descriptor={configurableDescriptor(true)}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-    />,
-  );
+  draw({ controller, descriptor: configurableDescriptor(true) });
   expect(screen.queryByLabelText("Algolia application ID")).toBeNull();
-  expect(
-    screen.queryByRole("button", { name: "Verify and connect Algolia" }),
-  ).toBeNull();
+  expect(screen.queryByRole("button", verifyButton)).toBeNull();
   expect(controller.configure).not.toHaveBeenCalled();
   expect(controller.connect).not.toHaveBeenCalled();
   expect(controller.invoke).not.toHaveBeenCalled();
@@ -296,23 +232,85 @@ it("switches configurable editors while both actual authorization routes remain 
       ];
   }
   const controller = nativeUiController();
-  render(
-    <NativeConnectorForm
-      descriptor={descriptor}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-    />,
-  );
+  draw({ controller, descriptor });
   expect(screen.getByLabelText("Operator OAuth client ID")).toBeTruthy();
   await userEvent.click(screen.getByRole("radio", { name: "Algolia API key" }));
   expect(screen.getByLabelText("Algolia application ID")).toBeTruthy();
   expect(screen.queryByLabelText("Operator OAuth client ID")).toBeNull();
   await enterCredentials();
-  expect(
-    screen.getByRole("button", { name: "Verify and connect Algolia" }),
-  ).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", verifyButton)).toHaveProperty(
+    "disabled",
+    true,
+  );
   expect(controller.configure).not.toHaveBeenCalled();
   expect(controller.connect).not.toHaveBeenCalled();
   expect(controller.invoke).not.toHaveBeenCalled();
+});
+
+it("retains the local icon as metadata and sends an explicit removal on the next verified save", async () => {
+  const view = nativeUiView();
+  view.configuration.icon = "data:image/png;base64,aWNvbg==";
+  const controller = nativeUiController(view);
+  draw({ controller, view });
+  expect(
+    screen.getByRole("img", { name: "Connector icon" }).getAttribute("src"),
+  ).toBe(view.configuration.icon);
+  await userEvent.type(keyField(), "private-entered-key");
+  await verify();
+  await waitFor(() => expect(controller.configure).toHaveBeenCalledOnce());
+  expect(controller.configure.mock.calls[0]?.[0].icon).toBe(
+    view.configuration.icon,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Remove icon" }));
+  expect(screen.queryByRole("img", { name: "Connector icon" })).toBeNull();
+  await userEvent.type(keyField(), "private-entered-key");
+  await verify();
+  await waitFor(() => expect(controller.configure).toHaveBeenCalledTimes(2));
+  expect(controller.configure.mock.calls[1]?.[0].icon).toBe("");
+});
+
+it("uses shared image validation without saving an oversized file or exposing credentials", async () => {
+  const controller = nativeUiController();
+  draw({ controller, view: nativeUiView() });
+  await userEvent.click(
+    screen.getByText("Appearance", { selector: "summary" }),
+  );
+  await userEvent.upload(
+    screen.getByLabelText("Icon"),
+    new File([new Uint8Array(2 * 1024 * 1024 + 1)], "too-large.png", {
+      type: "image/png",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("img", { name: "The icon must be at most 2 MB." }),
+    ).toBeTruthy(),
+  );
+  expect(screen.queryByRole("img", { name: "Connector icon" })).toBeNull();
+  expect(controller.configure).not.toHaveBeenCalled();
+});
+
+it("offers the real vault import destination for a companion without a false Connect action", () => {
+  const descriptor = nativeDeviceProviderDescriptor("keepass", {
+    has: () => false,
+  });
+  expect(descriptor).not.toBeNull();
+  if (!descriptor) throw new Error("KeePass catalog descriptor missing");
+  draw({ descriptor, wrapper: MemoryRouter });
+  expect(
+    screen
+      .getByRole("link", { name: "Open Vault to import a supported export" })
+      .getAttribute("href"),
+  ).toBe("/vault?f=all");
+  expect(
+    screen.queryByRole("button", { name: /Verify and connect/ }),
+  ).toBeNull();
+  expect(screen.getByText(/into this vault as a local snapshot/)).toBeTruthy();
+  // The links say what they are: KeePass's own help, not a stand-in for it.
+  expect(
+    screen
+      .getByRole("link", { name: "KeePass documentation" })
+      .getAttribute("href"),
+  ).toBe("https://keepass.info/help/base/index.html");
+  expect(screen.queryByLabelText("Icon")).toBeNull();
 });
