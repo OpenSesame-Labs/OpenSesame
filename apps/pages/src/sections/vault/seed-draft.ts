@@ -41,7 +41,7 @@ import {
 } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { withoutListContext } from "../../lib/vault-list-path.js";
-import { defaultItemName, hasDefaultName } from "./draft-name.js";
+import { defaultItemName, hasDefaultName } from "./item-name.js";
 
 /** A programmatic draft can invent labels and name itself after a URL.
  * In the editor only explicit, validated inputs count as supplied labels. */

@@ -20,7 +20,7 @@ import { keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { focusRailListing, registerVaultKeymap } from "../../lib/keymap.js";
 import { pageSteps, viewportIndex } from "../../lib/tree-motion.js";
 import { useClaimedDrags } from "../../lib/use-claimed-drags.js";
-import { displayRows } from "./draft-name.js";
+import { displayRows } from "./item-name.js";
 import { useMenuFlip } from "./use-menu-flip.js";
 import type { SharedItemMarks } from "./use-shared-items.js";
 import { useVaultSearch } from "./use-vault-search.js";

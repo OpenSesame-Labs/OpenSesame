@@ -33,7 +33,6 @@ import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useOpenedFromList } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
-import { namePlaceholder } from "./draft-name.js";
 import {
   BatchAddNote,
   EditorActions,
@@ -52,6 +51,7 @@ import {
   editorSaveVerb,
   persistEditorDraft,
 } from "./item-editor-persist.js";
+import { namePlaceholder } from "./item-name.js";
 import { NativeItemFields } from "./NativeItemFields.js";
 import { SecretValueField } from "./SecretInput.js";
 import {

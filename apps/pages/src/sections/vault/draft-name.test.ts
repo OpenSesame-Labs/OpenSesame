@@ -6,7 +6,7 @@ import {
   descriptiveName,
   displayItemName,
   displayRows,
-} from "./draft-name.js";
+} from "./item-name.js";
 
 it("uses the username alone or alongside the first usable hostname", () => {
   const draft = newItemDraft("account");
