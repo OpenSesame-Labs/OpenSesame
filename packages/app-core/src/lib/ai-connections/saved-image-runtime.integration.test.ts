@@ -8,11 +8,11 @@ import {
   isAiConnectionProvider,
 } from "./presets.js";
 import { testAiConnection } from "./runtime.js";
-import { performSavedAiImageInference } from "./saved-image-runtime.js";
 import {
   coldSavedImageVault,
   savedImageFixture,
 } from "./saved-image.test-support.js";
+import { performSavedAiImageInference } from "./saved-image-runtime.js";
 import { STABILITY_SD3_BASE, STABILITY_SD3_MODEL } from "./stability-target.js";
 import { STABILITY_PROMPT } from "./stability-tls.test-support.js";
 import {
@@ -135,14 +135,13 @@ it.each(["action", "view", "route", "feature", "vault", "credential", "row"])(
     const f = await setup();
     f.http.state.mode = "hold-body";
     const attempt = expect(f.invoke()).rejects.toThrow();
-    await expect.poll(() => f.http.state.held).toBeTruthy();
+    expect(await f.http.held).toBe(f.http.state.held);
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(f.http.records.at(-1)?.closed).toBe(false);
     const start = performance.now();
     await withdraw(f, kind);
-    await expect
-      .poll(() => f.http.records.at(-1)?.closed, { timeout: 1500 })
-      .toBe(true);
+    await f.http.waitForHeldClose();
+    expect(f.http.records.at(-1)?.closed).toBe(true);
     expect(performance.now() - start).toBeLessThan(2000);
     await attempt;
     expect(f.captures()).toBe(2);

@@ -7,6 +7,7 @@ import type { Duplex } from "node:stream";
 import { crc32 } from "node:zlib";
 import { z } from "zod";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { deferred } from "../secret-backends/runtime.test-support.js";
 import { ownedCertificate } from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 export const STABILITY_KEY = "owned-stability-generation-key";
@@ -192,10 +193,8 @@ export async function stabilityTlsFixture(
     current: true,
   };
   const controller = new AbortController();
-  let requestReady: (() => void) | undefined;
-  const ready = new Promise<void>((resolve) => {
-    requestReady = resolve;
-  });
+  const ready = deferred<void>();
+  const held = deferred<ServerResponse>();
   const server = createServer(material, (request, response) => {
     void (async () => {
       const row = await readExchange(request, response);
@@ -204,10 +203,11 @@ export async function stabilityTlsFixture(
         response.writeHead(422);
         response.end("invalid oracle request");
       } else respond(response, state);
-      requestReady?.();
+      if (state.held === response) held.resolve(response);
+      ready.resolve();
     })().catch(() => {
       response.destroy();
-      requestReady?.();
+      ready.resolve();
     });
   });
   server.on("connection", (socket) => {
@@ -254,7 +254,13 @@ export async function stabilityTlsFixture(
     records,
     state,
     port,
-    ready,
+    ready: ready.promise,
+    held: held.promise,
+    async waitForHeldClose() {
+      const response = await held.promise;
+      if (!response.closed)
+        await once(response, "close", { signal: AbortSignal.timeout(1500) });
+    },
     withdraw() {
       state.current = false;
       controller.abort();
