@@ -6,19 +6,11 @@
  */
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { createTestControlPlane } from "./control-plane-fixture.js";
 
 describe("error responses", () => {
   it("answers a body that is not JSON with a 400, not a logged 500", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const logged = vi.spyOn(ctx.log, "error").mockImplementation(() => {});
     const created = await app.request("/v1/principals/provisional", {
       method: "POST",
@@ -44,7 +36,7 @@ describe("error responses", () => {
   });
 
   it("turns an unhandled throw into a correlated 500, not a stack trace", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const logged = vi.spyOn(ctx.log, "error").mockImplementation(() => {});
     const created = await app.request("/v1/principals/provisional", {
       method: "POST",

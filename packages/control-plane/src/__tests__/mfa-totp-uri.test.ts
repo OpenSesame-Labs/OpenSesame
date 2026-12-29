@@ -1,18 +1,8 @@
 import { overlapCast } from "@opensesame/os-domain";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
 import { base32Encode } from "../routes/mfa.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -87,7 +77,7 @@ describe("base32Encode", () => {
 
 describe("TOTP enrollment URI", () => {
   it("publishes the secret as base32 that decodes to the stored key", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
 
     const res = await app.request("/v1/mfa/totp/enroll", {

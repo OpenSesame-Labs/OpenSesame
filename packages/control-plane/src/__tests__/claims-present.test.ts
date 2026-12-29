@@ -1,8 +1,6 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 interface CreatedClaim {
   claimId: string;
@@ -17,14 +15,6 @@ const DROP_MANIFEST = {
   ciphertext: "Y2lwaGVydGV4dA",
   nonce: "bm9uY2U",
 };
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -63,7 +53,7 @@ function present(app: App, body: BoundaryValue) {
 
 describe("claim presentation (ADR 0062)", () => {
   it("creates a manifest-only session and presents it back exactly once", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDropClaim(app, owner.accessToken);
 
@@ -85,7 +75,7 @@ describe("claim presentation (ADR 0062)", () => {
   });
 
   it("accepts a correct user code and serves the manifest with it", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDropClaim(app, owner.accessToken);
 
@@ -98,7 +88,7 @@ describe("claim presentation (ADR 0062)", () => {
   });
 
   it("refuses a wrong user code without burning the presentation", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDropClaim(app, owner.accessToken);
 
@@ -118,7 +108,7 @@ describe("claim presentation (ADR 0062)", () => {
   });
 
   it("fences repeated wrong codes exactly like completion does", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDropClaim(app, owner.accessToken);
 
@@ -138,7 +128,7 @@ describe("claim presentation (ADR 0062)", () => {
   });
 
   it("keeps the manifest out of the GET, poll, and complete projections", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDropClaim(app, owner.accessToken);
 

@@ -4,17 +4,7 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -71,7 +61,7 @@ async function addMember(
 
 describe("projects routes edge cases", () => {
   it("creates standard projects, orders them, and rejects bad input", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "proj-owner");
 
     expect((await createProject(app, owner.accessToken, {})).status).toBe(400);
@@ -122,7 +112,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("scopes standard projects to organizations the caller belongs to", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "org-proj-owner");
 
     const unknownOrg = await createProject(app, owner.accessToken, {
@@ -154,7 +144,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("lets provisional principals create a standard project", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const anon = await provisional(app);
     const res = await createProject(app, anon.accessToken, {
       displayName: "Guest Work",
@@ -167,7 +157,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("tracks the active project and drops stale selections", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "active-owner");
 
     const initial = await app.request("/v1/projects/active", {
@@ -232,8 +222,7 @@ describe("projects routes edge cases", () => {
 
   it("hides expired temporary projects from reads and lists", async () => {
     let now = new Date("2026-08-08T10:00:00Z");
-    const { app } = createControlPlane({
-      config: testConfig(),
+    const { app } = createTestControlPlane({
       clock: () => now,
     });
     const owner = await provisional(app);
@@ -272,7 +261,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("rejects reads of unknown or foreign projects", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "read-owner");
     const outsider = await verified(app, "read-outsider");
 
@@ -298,7 +287,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("patches display name and vault metadata with validation", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "patch-owner");
     const created = await createProject(app, owner.accessToken, {
       displayName: "Patch Me",
@@ -369,7 +358,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("restricts patching and deletion to admins and owners", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "del-owner");
     const member = await provisional(app);
 
@@ -444,7 +433,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("manages members with role fences", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "member-owner");
     const admin = await provisional(app);
     const member = await provisional(app);
@@ -599,7 +588,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("changes member roles with owner and last-owner fences", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "role-owner");
     const admin = await provisional(app);
     const member = await provisional(app);
@@ -704,7 +693,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("removes members with self-leave, owner, and last-owner fences", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "remove-owner");
     const admin = await provisional(app);
     const member = await provisional(app);
@@ -784,7 +773,7 @@ describe("projects routes edge cases", () => {
   });
 
   it("refuses membership removal from the personal project", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await verified(app, "personal-remove-owner");
     const second = await provisional(app);
 

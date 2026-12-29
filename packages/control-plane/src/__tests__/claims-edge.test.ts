@@ -4,17 +4,7 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -47,7 +37,7 @@ async function createDeviceClaim(app: App, accessToken: string) {
 
 describe("claims routes edge cases", () => {
   it("creates a claim directly and reads it with a Bearer claim token", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDeviceClaim(app, owner.accessToken);
 
@@ -59,7 +49,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("rejects claim reads with malformed or mismatched tokens", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDeviceClaim(app, owner.accessToken);
 
@@ -89,7 +79,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("validates create bodies and enforces the live-claims quota", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     const invalid = await createClaim(app, owner.accessToken, {
@@ -116,8 +106,7 @@ describe("claims routes edge cases", () => {
 
   it("an expired claim no longer counts against the live-claims quota", async () => {
     let now = new Date("2026-08-08T10:00:00Z");
-    const { app } = createControlPlane({
-      config: testConfig(),
+    const { app } = createTestControlPlane({
       clock: () => now,
     });
     const owner = await provisional(app);
@@ -140,7 +129,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("present validates input and maps domain errors to statuses", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDeviceClaim(app, owner.accessToken);
 
@@ -175,7 +164,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("complete fences bad user codes and refuses an unpresented claim", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const auth = { authorization: `Bearer ${owner.accessToken}` };
     const claim = await createDeviceClaim(app, owner.accessToken);
@@ -212,7 +201,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("complete rejects a mismatched claim token and an unpresented claim", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const auth = { authorization: `Bearer ${owner.accessToken}` };
     const claim = await createDeviceClaim(app, owner.accessToken);
@@ -246,7 +235,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("completes a presented claim, then maps replay to a domain error", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const auth = { authorization: `Bearer ${owner.accessToken}` };
     const claim = await createDeviceClaim(app, owner.accessToken);
@@ -290,7 +279,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("deny requires the creator and ends polling with access_denied", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
     const other = await provisional(app);
     const claim = await createDeviceClaim(app, owner.accessToken);
@@ -344,7 +333,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("polls a pending claim as authorization_pending", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const claim = await createDeviceClaim(app, owner.accessToken);
 
@@ -358,7 +347,7 @@ describe("claims routes edge cases", () => {
   });
 
   it("completing an agent claim flips the agent to claimed", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig() });
+    const { app, ctx } = createTestControlPlane();
     const owner = await provisional(app);
     const auth = { authorization: `Bearer ${owner.accessToken}` };
 

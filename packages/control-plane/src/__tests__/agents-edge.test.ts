@@ -1,16 +1,6 @@
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-
-type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 
 async function provisional(app: App) {
   const res = await app.request("/v1/principals/provisional", {
@@ -53,7 +43,7 @@ async function registerAgent(app: App, token: string, body: JsonObject) {
 
 describe("agents routes edge cases", () => {
   it("validates registration bodies", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await registerAgent(app, owner.accessToken, {
       displayName: "no-key",
@@ -63,7 +53,7 @@ describe("agents routes edge cases", () => {
   });
 
   it("registers with full attestation metadata into the active project", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const res = await registerAgent(app, owner.accessToken, {
       displayName: "full-agent",
@@ -86,7 +76,7 @@ describe("agents routes edge cases", () => {
   });
 
   it("honors an explicit usable project and hides unusable ones", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await verified(app, "agent-proj-owner");
     const other = await verified(app, "agent-proj-other");
 
@@ -130,7 +120,7 @@ describe("agents routes edge cases", () => {
   });
 
   it("caps provisional principals at two live agents", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
 
     for (const name of ["one", "two"]) {
@@ -149,7 +139,7 @@ describe("agents routes edge cases", () => {
   });
 
   it("starts a fresh claim only for the agent's owner", async () => {
-    const { app } = createControlPlane({ config: testConfig() });
+    const { app } = createTestControlPlane();
     const owner = await provisional(app);
     const other = await provisional(app);
 

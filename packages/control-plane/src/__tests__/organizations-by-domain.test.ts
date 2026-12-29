@@ -12,17 +12,9 @@ import { configureApprovedOrganization } from "./approved-organization-fixture.j
 
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import { createTestControlPlane } from "./control-plane-fixture.js";
 
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
-
-type Plane = ReturnType<typeof createControlPlane>;
+type Plane = ReturnType<typeof createTestControlPlane>;
 
 async function verifiedOwner(plane: Plane) {
   const created = await plane.app.request("/v1/principals/provisional", {
@@ -100,7 +92,7 @@ async function lookup(plane: Plane, domain: string) {
 
 describe("organization discovery by email domain", () => {
   it("routes a verified domain to the same body the slug lookup serves", async () => {
-    const plane = createControlPlane({ config: testConfig() });
+    const plane = createTestControlPlane();
     await seedOrgWithDomain(plane);
 
     const byDomain = await plane.app.request(
@@ -116,7 +108,7 @@ describe("organization discovery by email domain", () => {
   });
 
   it("normalizes case and trailing dots before routing", async () => {
-    const plane = createControlPlane({ config: testConfig() });
+    const plane = createTestControlPlane();
     await seedOrgWithDomain(plane);
 
     const res = await lookup(plane, "ACME.COM.");
@@ -126,7 +118,7 @@ describe("organization discovery by email domain", () => {
   });
 
   it("answers one identical 404 for unknown, unverified, and malformed domains", async () => {
-    const plane = createControlPlane({ config: testConfig() });
+    const plane = createTestControlPlane();
     // A claimed-but-unverified domain must look exactly like an unknown one.
     await seedOrgWithDomain(plane, { verify: false });
 
@@ -142,7 +134,7 @@ describe("organization discovery by email domain", () => {
   });
 
   it("serves a suspended organization the same 404 as an unknown domain", async () => {
-    const plane = createControlPlane({ config: testConfig() });
+    const plane = createTestControlPlane();
     const org = await seedOrgWithDomain(plane);
     const stored = await plane.ctx.stores.organizations.get(String(org.id));
     if (!stored) throw new Error("seeded org missing");
