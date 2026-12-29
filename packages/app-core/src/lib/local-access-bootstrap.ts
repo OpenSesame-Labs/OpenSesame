@@ -2,7 +2,7 @@
  * Default Access configuration for this vault — dogfood the local IAM plane.
  *
  * Opening Access (or Identity) should already show the current person, this
- * app, this device, and standing shares for every vault the owner can use.
+ * app, this device, and configured connectors.
  * The built-in agent is in the directory and holds no standing grant.
  * Guest principals are per-session (Guest N) and live in the guest tomb only;
  * they are never a shared singleton account for connectors.
@@ -11,11 +11,9 @@
 import { catalogField } from "./connector-catalog.js";
 import { isGuestSessionTomb } from "./duress/store/decoy-scratch.js";
 import { getBundledProviders } from "./embedded-catalog.js";
-import { guestsAllowed } from "./guest-access.js";
-import { isGuestVaultId } from "./guest-vault-id.js";
 import { listAccessAuditEvents } from "./local-access-audit.js";
 import { ensureThisDevice } from "./local-devices.js";
-import { type LocalDirectory, readLocalDirectory } from "./local-directory.js";
+import { readLocalDirectory } from "./local-directory.js";
 import {
   currentOwnerPersonName,
   ensureOwnerPerson,
@@ -24,7 +22,6 @@ import { guestSessionPersonLocked, isGuestPersonEntry } from "./local-guest.js";
 import { ensureLocalShare } from "./local-share-grants-approvals.js";
 import { loadSettings } from "./settings.js";
 import { standingConnectionRevoked } from "./standing-connection-grants.js";
-import { guestVault as guestVaultEntry, listDeviceVaults } from "./vaults.js";
 
 function providerLabel(providerId: string): string {
   return (
@@ -44,68 +41,14 @@ function configuredProviderIds(): readonly string[] {
   return [...ids];
 }
 
-function findGuestPerson(directory: LocalDirectory) {
-  return directory.entries.find((entry) => isGuestPersonEntry(entry));
-}
-
-function findOwnerPerson(directory: LocalDirectory) {
-  const guest = findGuestPerson(directory);
-  const people = directory.entries.filter((entry) => entry.kind === "person");
-  return people.find((entry) => entry.id !== guest?.id) ?? guest;
-}
-
+// Ownership and guest sessions do not require a transferable vault grant.
+// Only an explicit sharing action may add access to existing or future items.
 async function ensureDefaultShares(tomb: string): Promise<void> {
   const directory = await readLocalDirectory(tomb);
-  const owner = findOwnerPerson(directory);
-  const guest = findGuestPerson(directory);
-  if (!owner) return;
-
-  const vaults = listDeviceVaults();
-  const ownedVaults = vaults.filter((vault) => vault.kind !== "guest");
-  const guestVault = isGuestVaultId(tomb)
-    ? (vaults.find((vault) => vault.id === tomb) ?? {
-        ...guestVaultEntry(),
-        id: tomb,
-      })
-    : (vaults.find((vault) => vault.kind === "guest") ??
-      (guestsAllowed() ? guestVaultEntry() : undefined));
-
-  // Owner standing shares — only when the session owner is not the guest.
-  // The built-in agent is not granted here. An agent grant is a person's
-  // approval, and this renewer must not hand it a standing week.
-  if (owner.id !== guest?.id) {
-    for (const vault of ownedVaults) {
-      await ensureLocalShare(tomb, {
-        principalId: owner.id,
-        resourceKind: "vault",
-        resourceId: vault.id,
-        resourceLabel: vault.label,
-        policy: "items",
-      });
-    }
-  }
-
-  // Guest vault + this tomb's guest principal(s) — each Guest N is distinct.
-  if (guestVault && guest) {
-    for (const guestPerson of directory.entries.filter(isGuestPersonEntry)) {
-      await ensureLocalShare(tomb, {
-        principalId: guestPerson.id,
-        resourceKind: "vault",
-        resourceId: guestVault.id,
-        resourceLabel: guestVault.label,
-        policy: "open",
-      });
-      await ensureLocalShare(tomb, {
-        principalId: guestPerson.id,
-        resourceKind: "vault",
-        resourceId: guestVault.id,
-        resourceLabel: guestVault.label,
-        policy: "items",
-      });
-    }
-  }
-
-  await ensureConnectorShares(tomb, owner.id === guest?.id ? null : owner.id);
+  const owner = directory.entries.find(
+    (entry) => entry.kind === "person" && !isGuestPersonEntry(entry),
+  );
+  if (owner) await ensureConnectorShares(tomb, owner.id);
 }
 
 /**
@@ -144,7 +87,7 @@ async function ensureConnectorShares(
 /**
  * Ensure the local IAM surface this app dogfoods: owner, (session) guest,
  * org, Pages app, support agent (with no standing grant), this device, and
- * the owner's standing shares.
+ * the owner's connector permissions.
  */
 export async function ensureDefaultAccess(tomb: string): Promise<void> {
   const personName = isGuestSessionTomb(tomb)
@@ -152,5 +95,5 @@ export async function ensureDefaultAccess(tomb: string): Promise<void> {
     : currentOwnerPersonName();
   await ensureOwnerPerson(tomb, personName);
   await ensureThisDevice(tomb);
-  await ensureDefaultShares(tomb);
+  if (!isGuestSessionTomb(tomb)) await ensureDefaultShares(tomb);
 }
