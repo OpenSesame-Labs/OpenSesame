@@ -15,14 +15,16 @@ import {
   runSops,
 } from "../../../scripts/sops-oracle/oracle.mjs";
 import { SopsError } from "./errors.js";
-import { NEVER, TestSession, newIdentity } from "./test-support.js";
 import {
   type FixtureCase,
   looseDocuments,
+  readExpected,
   readFixture,
   readIdentities,
   readManifest,
+  requireFixture,
 } from "./test/fixtures.js";
+import { NEVER, TestSession, newIdentity } from "./test-support.js";
 
 const manifest = readManifest();
 const ids = readIdentities();
@@ -73,19 +75,14 @@ describe.skipIf(!bin)(
         });
         expect(result.status, result.stderr).toBe(0);
         expect(looseDocuments(result.stdout, fixture.format)).toEqual(
-          looseDocuments(
-            readFixture(`${fixture.name}.dec.${fixture.format}`),
-            fixture.format,
-          ),
+          looseDocuments(readExpected(fixture), fixture.format),
         );
       });
     }
 
     it("SB-004: an upstream file edited in the browser decrypts upstream with the edit and its policy intact", async () => {
       const session = new TestSession();
-      const fixture = manifest.cases.find(
-        (item) => item.name === "two-recipients",
-      ) as FixtureCase;
+      const fixture = requireFixture(manifest, "two-recipients");
       const cipher = readFixture("two-recipients.enc.yaml");
       const opened = await session.engine.open(cipher, "yaml", {
         identities: [ids[1]?.identity ?? ""],
