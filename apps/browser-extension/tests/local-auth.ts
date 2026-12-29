@@ -12,12 +12,21 @@ type Service = {
 
 export async function localAuth(id: number, mark?: (event: string) => void) {
   const flask = id >= 212 && id < 220;
-  const webmail = id >= 220 ? id >= 224 : flask ? id >= 216 : id >= 206;
+  const webmail =
+    id >= 228
+      ? id % 2 === 1
+      : id >= 220
+        ? id >= 224
+        : flask
+          ? id >= 216
+          : id >= 206;
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
-    flask
-      ? ["tests/flask_service.py", String(id - 212)]
-      : ["tests/auth_service.py", String(id - 200)],
+    id === 228 || id === 229
+      ? ["tests/asgi_service.py"]
+      : flask
+        ? ["tests/flask_service.py", String(id - 212)]
+        : ["tests/auth_service.py", String(id - 200)],
     {
       stdio: ["pipe", "pipe", "inherit"],
       env: {
