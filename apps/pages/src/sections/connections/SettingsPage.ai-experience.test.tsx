@@ -14,7 +14,7 @@ import {
   connectorIntegration,
   installConnectorIntegration,
 } from "./connect/native-connector-integration.test-support.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { SettingsPageConnectPanels } from "./SettingsPageConnectPanels.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
@@ -28,23 +28,10 @@ it.each([true, false])(
     const provider = getBundledProviders().find((row) => row.id === "byo-ai");
     if (!provider) throw new Error("Missing BYO AI provider");
     const { container } = render(
-      <MemoryRouter initialEntries={["/settings/connections/byo-ai"]}>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={provider.id}
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure={canConfigure}
-          configureHint="Generic configuration is unavailable"
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
+      settingsPage(provider, {
+        canConfigure,
+        configureHint: "Generic configuration is unavailable",
+      }),
     );
     expect(screen.getAllByRole("form")).toHaveLength(1);
     expect(

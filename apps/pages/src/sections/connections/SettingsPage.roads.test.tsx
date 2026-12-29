@@ -1,13 +1,54 @@
 /** @vitest-environment jsdom */
+import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import { awsKmsConnectDependencies } from "./AwsKmsConnectPanel.js";
 import {
-  draw,
-  nameAHostWithALiveGrant,
-  unlocked,
-} from "./SettingsPage.roads.test-support.js";
-import { connectorIntegration } from "./connect/native-connector-integration.test-support.js";
+  connectorIntegration,
+  installConnectorIntegration,
+} from "./connect/native-connector-integration.test-support.js";
+import { draw } from "./SettingsPage.roads.test-support.js";
+import { declareConnectionsTutorial } from "./tutorial.test-support.js";
+
+const originalIdentity = { ...identitySeams };
+const originalVault = vaultHooksSeams.useVault;
+const originalAws = { ...awsKmsConnectDependencies };
+
+afterEach(() => {
+  cleanup();
+  Object.assign(identitySeams, originalIdentity);
+  vaultHooksSeams.useVault = originalVault;
+  Object.assign(awsKmsConnectDependencies, originalAws);
+});
+
+declareConnectionsTutorial();
+installConnectorIntegration();
+
+/** A Host is named and a grant to it is live: it opens no connector road. */
+function nameAHostWithALiveGrant() {
+  identitySeams.hostBase = () => "https://host.test";
+  identitySeams.hostLocalSessionEligible = () => true;
+}
+
+function unlocked() {
+  awsKmsConnectDependencies.readAwsKmsConfig = async () => ({
+    keyArn: "",
+    region: "",
+    accessKeyId: "",
+    secretAccessKey: "",
+    sessionToken: null,
+    label: null,
+    configVersion: "0",
+  });
+  vaultHooksSeams.useVault = () => ({
+    ...originalVault(),
+    status: "unlocked",
+    guest: false,
+    tomb: "personal",
+  });
+}
 
 describe("a key or a configuration seals on this device", () => {
   it.each([false, true])(
