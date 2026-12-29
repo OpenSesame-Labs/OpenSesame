@@ -81,9 +81,9 @@ test("every reviewed SimpleWebAuthn input is content pinned", () => {
 test("the build plugin rewires only the owned browser seam", () => {
   const plugin = webAuthnBrowserEntry();
   plugin.buildStart();
-  const seam = input.packageRoot.replace(
-    /node_modules\/@simplewebauthn\/server$/,
-    "packages/auth-upstream/src/simplewebauthn.ts",
+  const seam = join(
+    import.meta.dirname,
+    "../../../packages/auth-upstream/src/simplewebauthn.ts",
   );
   assert.match(plugin.resolveId("@simplewebauthn/server", seam), /webauthn/);
   assert.equal(
