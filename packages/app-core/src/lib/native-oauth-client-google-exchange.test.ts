@@ -1,6 +1,7 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { updateNativeConnector } from "./native-connector-store.js";
 import { GOOGLE_ACCOUNT_POLICY } from "./native-google-account-policy.generated.js";
+import { nativeOAuthClientFixture } from "./native-oauth-client.test-support.js";
 import {
   beginNativeOAuthClient,
   configureNativeOAuthClient,
@@ -10,7 +11,6 @@ import {
   exchangeNativeOAuthClient,
   issued,
 } from "./native-oauth-client-exchange.js";
-import { nativeOAuthClientFixture } from "./native-oauth-client.test-support.js";
 import { verifyNativeOAuthMcpResource } from "./native-oauth-mcp-operations.js";
 import { verifyNativeOAuthResource } from "./native-oauth-resource.js";
 import {
@@ -128,43 +128,59 @@ it("rejects legacy over-scoped Google grants before resource or MCP requests", a
   expect(f.requests).toHaveLength(1);
 });
 
-it("retains an over-scoped Google token response as protocol-invalid", async () => {
-  const f = await googleExchange(["openid", "email"], "openid email");
-  const pending = requireNativeOAuthRecord(f.saved.connectionId).privateState
-    .pending.user;
-  if (!pending) throw new Error("Missing pending");
-  const receipt = issued(
-    {
-      access_token: "issued-access-1",
-      refresh_token: "issued-refresh-1",
-      token_type: "Bearer",
-      scope: "openid email https://www.googleapis.com/auth/drive.readonly",
-    },
-    200,
-    { ...pending, providerId: "google-drive" },
-  );
-  expect(receipt.valid).toBe(false);
-  expect(receipt.grant).toMatchObject({
-    accessToken: "issued-access-1",
-    refreshToken: "issued-refresh-1",
+function accountScopeTests(start: () => Promise<string>) {
+  async function issue(scope: string, scopes?: string[]) {
+    const id = await start();
+    const pending = requireNativeOAuthRecord(id).privateState.pending.user;
+    if (!pending) throw new Error("Missing pending");
+    return issued(
+      {
+        access_token: "issued-access-1",
+        refresh_token: "issued-refresh-1",
+        token_type: "Bearer",
+        scope,
+      },
+      200,
+      {
+        ...pending,
+        providerId: "google-drive",
+        scopes: scopes ?? pending.scopes,
+      },
+    );
+  }
+
+  it("retains an over-scoped Google token response as protocol-invalid", async () => {
+    const receipt = await issue(
+      "openid email https://www.googleapis.com/auth/drive.readonly",
+    );
+    expect(receipt.valid).toBe(false);
+    expect(receipt.grant).toMatchObject({
+      accessToken: "issued-access-1",
+      refreshToken: "issued-refresh-1",
+    });
   });
+
+  it("accepts Google's documented URL-form email scope without granting Drive access", async () => {
+    const receipt = await issue(`openid ${EMAIL_URL}`, ["openid", "email"]);
+    expect(receipt.valid).toBe(true);
+    expect(receipt.grant.scopes).toEqual(["openid", "email"]);
+  });
+}
+
+accountScopeTests(async () => {
+  const f = await googleExchange(["openid", "email"], "openid email");
+  return f.saved.connectionId;
 });
 
-it("accepts Google's documented URL-form email scope without granting Drive access", async () => {
-  const f = await googleExchange(["openid", "email"], "openid email");
-  const pending = requireNativeOAuthRecord(f.saved.connectionId).privateState
-    .pending.user;
-  if (!pending) throw new Error("Missing pending");
-  const receipt = issued(
-    {
-      access_token: "issued-access-1",
-      refresh_token: "issued-refresh-1",
-      token_type: "Bearer",
-      scope: "openid https://www.googleapis.com/auth/userinfo.email",
-    },
-    200,
-    { ...pending, providerId: "google-drive", scopes: ["openid", "email"] },
-  );
-  expect(receipt.valid).toBe(true);
-  expect(receipt.grant.scopes).toEqual(["openid", "email"]);
+describe("Google account-only scope handling at token exchange", () => {
+  accountScopeTests(async () => {
+    const fixture = await nativeOAuthClientFixture("none");
+    closing.push(fixture.close);
+    const saved = await configureNativeOAuthClient(
+      fixture.input,
+      fixture.owner,
+    );
+    await beginNativeOAuthClient(saved.connectionId, fixture.owner);
+    return saved.connectionId;
+  });
 });
