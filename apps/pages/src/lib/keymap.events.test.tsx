@@ -6,17 +6,13 @@
  * the shell's `navigate` changing identity and is retried while a field holds
  * the keyboard.
  */
-import type {
-  KeymapConfig,
-  Macro,
-} from "@opensesame/app-core/lib/keymap/config.js";
-import {
-  resetKeymap,
-  saveKeymap,
-} from "@opensesame/app-core/lib/keymap/store.js";
+import type { Macro } from "@opensesame/app-core/lib/keymap/config.js";
+import { resetKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { act, cleanup, render } from "@testing-library/react";
 import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerRailKeymap, registerVaultKeymap } from "./keymap.js";
+import { keymap, rail, vault } from "./keymap.test-harness.js";
 import {
   TRIGGER_LIMITS,
   UNLOCK_RETRY,
@@ -25,21 +21,9 @@ import {
   resetKeymapEvents,
   useKeymapEvents,
 } from "./keymap-events.js";
-import { registerRailKeymap, registerVaultKeymap } from "./keymap.js";
-import { rail, vault } from "./keymap.test-harness.js";
 
 function land(command: string, on: Macro["on"]): Macro {
   return { on, steps: [{ command, count: 1 }] };
-}
-
-function keymap(partial: Partial<KeymapConfig>): void {
-  const saved = saveKeymap({
-    bindings: {},
-    macros: {},
-    singleKeys: true,
-    ...partial,
-  });
-  expect(saved.ok).toBe(true);
 }
 
 /** A store with the lock feed the shell reads, which a test can drive. */
@@ -237,12 +221,22 @@ describe("enter:<section>", () => {
 });
 
 describe("unlock", () => {
-  it("survives navigate changing identity before the arrival has landed", () => {
+  function mountUnlock(typing = false) {
     keymap({ macros: { open: land("listing.last", "unlock") } });
     const items = vault();
     const release = registerVaultKeymap(items);
-    const { store } = fakeStore();
-    mount(store);
+    const field = document.createElement("input");
+    if (typing) {
+      document.body.append(field);
+      field.focus();
+    }
+    const feed = fakeStore();
+    mount(feed.store);
+    return { items, release, feed, field };
+  }
+
+  it("survives navigate changing identity before the arrival has landed", () => {
+    const { items, release } = mountUnlock();
     act(() => go("/vault/login/1"));
     tick();
     expect(items.last).toHaveBeenCalledTimes(1);
@@ -253,14 +247,7 @@ describe("unlock", () => {
   });
 
   it("waits while a field holds the keyboard, then runs once", () => {
-    keymap({ macros: { open: land("listing.last", "unlock") } });
-    const items = vault();
-    const release = registerVaultKeymap(items);
-    const field = document.createElement("input");
-    document.body.append(field);
-    field.focus();
-    const { store } = fakeStore();
-    mount(store);
+    const { items, release, field } = mountUnlock(true);
     tick();
     tick(UNLOCK_RETRY.everyMs * 3);
     expect(items.last).not.toHaveBeenCalled();
@@ -273,14 +260,7 @@ describe("unlock", () => {
   });
 
   it("gives up after its tries, and leaves no timer behind", () => {
-    keymap({ macros: { open: land("listing.last", "unlock") } });
-    const items = vault();
-    const release = registerVaultKeymap(items);
-    const field = document.createElement("input");
-    document.body.append(field);
-    field.focus();
-    const { store } = fakeStore();
-    mount(store);
+    const { items, release } = mountUnlock(true);
     tick(UNLOCK_RETRY.everyMs * (UNLOCK_RETRY.tries + 2));
     expect(items.last).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
@@ -288,11 +268,7 @@ describe("unlock", () => {
   });
 
   it("fires again after a lock and an unlock", () => {
-    keymap({ macros: { open: land("listing.last", "unlock") } });
-    const items = vault();
-    const release = registerVaultKeymap(items);
-    const feed = fakeStore();
-    mount(feed.store);
+    const { items, release, feed } = mountUnlock();
     tick();
     expect(items.last).toHaveBeenCalledTimes(1);
     act(() => feed.lock());

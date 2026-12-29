@@ -570,7 +570,7 @@
       "complexity": 1
     },
     "packages/app-core/src/lib/federation.test.ts": {
-      "max-lines": 1330
+      "max-lines": 1309
     },
     "packages/app-core/src/lib/federation.ts": {
       "max-lines": 456

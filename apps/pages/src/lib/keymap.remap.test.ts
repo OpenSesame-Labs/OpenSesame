@@ -4,49 +4,23 @@
  * remaps, unbinds, sequences, macros and the character-key switch — and the
  * fixed keys stay fixed whatever the keymap says.
  */
-import {
-  type KeymapConfig,
-  MACRO_LIMITS,
-} from "@opensesame/app-core/lib/keymap/config.js";
+import { MACRO_LIMITS } from "@opensesame/app-core/lib/keymap/config.js";
 import {
   resetKeymap,
   saveKeymap,
 } from "@opensesame/app-core/lib/keymap/store.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keymapSeams, registerRailKeymap } from "./keymap.js";
 import {
-  createKeymapHandler,
-  keymapSeams,
-  registerRailKeymap,
-  registerVaultKeymap,
-} from "./keymap.js";
-import {
+  keymap,
+  listing,
   press,
   rail,
   rowIn,
   targeted,
-  vault,
   withRail,
 } from "./keymap.test-harness.js";
 import { fireKeymapEvent, sectionEvent } from "./keymap-events.js";
-
-function keymap(partial: Partial<KeymapConfig>): void {
-  const saved = saveKeymap({
-    bindings: {},
-    macros: {},
-    singleKeys: true,
-    ...partial,
-  });
-  expect(saved.ok).toBe(true);
-}
-
-function setup() {
-  const items = vault();
-  const release = registerVaultKeymap(items);
-  const navigate = vi.fn();
-  const showHelp = vi.fn();
-  const handler = createKeymapHandler({ navigate, showHelp });
-  return { items, release, navigate, showHelp, handler };
-}
 
 afterEach(() => {
   resetKeymap();
@@ -57,17 +31,16 @@ afterEach(() => {
 describe("a person's keymap", () => {
   it("moves a command to a new key and takes away the one they struck", () => {
     keymap({ bindings: { w: "listing.next", j: "nop" } });
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     press(handler, "j");
     expect(items.next).not.toHaveBeenCalled();
     press(handler, "w");
     expect(items.next).toHaveBeenCalledWith(1);
-    release();
   });
 
   it("runs a leader sequence they wrote, with the count typed before it", () => {
     keymap({ bindings: { "Space e": "item.edit", "Space j": "listing.next" } });
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     press(handler, "3");
     press(handler, " ");
     press(handler, "j");
@@ -75,13 +48,12 @@ describe("a person's keymap", () => {
     press(handler, " ");
     press(handler, "e");
     expect(items.edit).toHaveBeenCalledOnce();
-    release();
   });
 
   it("waits vim's timeout for a key that both runs and starts a sequence", () => {
     vi.useFakeTimers();
     keymap({ bindings: { e: "item.edit", "e e": "item.new" } });
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     press(handler, "e");
     expect(items.edit).not.toHaveBeenCalled();
     vi.advanceTimersByTime(keymapSeams.goTimeoutMs);
@@ -90,12 +62,11 @@ describe("a person's keymap", () => {
     press(handler, "e");
     expect(items.create).toHaveBeenCalledOnce();
     expect(items.edit).toHaveBeenCalledOnce();
-    release();
   });
 
   it("switches every character key off, and leaves arrows and Control", () => {
     keymap({ singleKeys: false });
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     press(handler, "j");
     press(handler, "e");
     expect(items.next).not.toHaveBeenCalled();
@@ -104,7 +75,6 @@ describe("a person's keymap", () => {
     press(handler, "d", { ctrlKey: true });
     expect(items.next).toHaveBeenCalledOnce();
     expect(items.page).toHaveBeenCalledWith(1, "half");
-    release();
   });
 
   it("keeps Escape, Tab, F6 and Enter fixed whatever the keymap says", () => {
@@ -117,7 +87,7 @@ describe("a person's keymap", () => {
       });
       expect(taken.ok).toBe(false);
     }
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     const motion = rail();
     const releaseRail = registerRailKeymap(motion);
 
@@ -139,7 +109,6 @@ describe("a person's keymap", () => {
     expect(items.activate).toHaveBeenCalledOnce();
     expect(items.next).not.toHaveBeenCalled();
     releaseRail();
-    release();
   });
 });
 
@@ -156,14 +125,13 @@ describe("macros", () => {
       },
       bindings: { "Space h": "macro.hop" },
     });
-    const { items, release, handler } = setup();
+    const { tree: items, handler } = listing();
     press(handler, "2");
     press(handler, " ");
     press(handler, "h");
     expect(items.first).toHaveBeenCalledTimes(2);
     expect(items.next).toHaveBeenNthCalledWith(1, 2);
     expect(items.next).toHaveBeenCalledTimes(2);
-    release();
   });
 
   it("caps what one press can do, however large the count in front of it", () => {
@@ -173,12 +141,9 @@ describe("macros", () => {
       },
       bindings: { "Space f": "macro.spin" },
     });
-    const { items, release, handler } = setup();
-    for (const digit of "999") press(handler, digit);
-    press(handler, " ");
-    press(handler, "f");
+    const { tree: items, type } = listing();
+    type("999 f");
     expect(items.favorite).toHaveBeenCalledTimes(MACRO_LIMITS.runs);
-    release();
   });
 
   it("repeats a one-step macro as often as the shell counts, up to the run budget", () => {
@@ -186,12 +151,9 @@ describe("macros", () => {
       macros: { hop: { steps: [{ command: "item.favorite", count: 1 }] } },
       bindings: { "Space f": "macro.hop" },
     });
-    const { items, release, handler } = setup();
-    for (const digit of "999") press(handler, digit);
-    press(handler, " ");
-    press(handler, "f");
+    const { tree: items, type } = listing();
+    type("999 f");
     expect(items.favorite).toHaveBeenCalledTimes(999);
-    release();
   });
 
   it("stops a multi-step macro part-way through a round when the budget runs out", () => {
@@ -206,13 +168,10 @@ describe("macros", () => {
       },
       bindings: { "Space f": "macro.pair" },
     });
-    const { items, release, handler } = setup();
-    for (const digit of "999") press(handler, digit);
-    press(handler, " ");
-    press(handler, "f");
+    const { tree: items, type } = listing();
+    type("999 f");
     expect(items.favorite).toHaveBeenCalledTimes(500);
     expect(items.next).toHaveBeenCalledTimes(500);
-    release();
   });
 
   it("runs a trigger's navigation on its event, and stands down while typing", () => {
@@ -224,7 +183,7 @@ describe("macros", () => {
         },
       },
     });
-    const { items, release } = setup();
+    const { tree: items } = listing();
     expect(sectionEvent("/vault/login/abc")).toBe("enter:vault");
     expect(fireKeymapEvent("enter:vault", vi.fn())).toBe(1);
     expect(items.last).toHaveBeenCalledOnce();
@@ -234,7 +193,6 @@ describe("macros", () => {
     input.focus();
     expect(fireKeymapEvent("enter:vault", vi.fn())).toBe(0);
     expect(items.last).toHaveBeenCalledOnce();
-    release();
   });
 });
 
