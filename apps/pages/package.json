@@ -5,6 +5,7 @@
   "type": "module",
   "description": "GitHub Pages installable PWA — offline client shell for OpenSesame",
   "exports": {
+    "./server/json-boundary.mjs": "./server/json-boundary.mjs",
     "./scripts/lib/always-on.mjs": "./scripts/lib/always-on.mjs",
     "./scripts/lib/pages-journey.mjs": "./scripts/lib/pages-journey.mjs",
     "./scripts/lib/verification-checklist-setup.mjs": "./scripts/lib/verification-checklist-setup.mjs",
