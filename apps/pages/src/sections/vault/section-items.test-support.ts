@@ -6,6 +6,7 @@
  * module-size budget (ADR 0093).
  */
 
+import { itemManifest } from "@opensesame/app-core/lib/item-kinds.test-support.js";
 import {
   type DropItem,
   type NoteItem,
@@ -74,44 +75,30 @@ export function makeDrop(overrides: Partial<DropItem> = {}): DropItem {
   };
 }
 
-export const BANK_LOCKER = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "safe-deposit",
-    version: "1.0.0",
-    publisher: "https://community.test",
-  },
-  spec: {
-    title: "Safe deposit box",
-    plural: "Safe deposit boxes",
-    extension: ".box",
-    summary: "A box number, the branch that holds it, and the key code.",
-    categories: ["finance"],
-    sections: [
-      {
-        id: "box",
-        title: "Box",
-        fields: [
-          { id: "branch", type: "string", label: "Branch", required: true },
-          { id: "boxNumber", type: "string", label: "Box number" },
-          { id: "keyCode", type: "concealed", label: "Key code" },
-          { id: "aliases", type: "string", label: "Alias", multiple: true },
-          { id: "host", type: "host-port", label: "Endpoint" },
-        ],
-      },
+export const BANK_LOCKER = itemManifest({
+  id: "safe-deposit",
+  title: "Safe deposit box",
+  plural: "Safe deposit boxes",
+  extension: ".box",
+  summary: "A box number, the branch that holds it, and the key code.",
+  categories: ["finance"],
+  section: "box",
+  fields: [
+    { id: "branch", type: "string", label: "Branch", required: true },
+    { id: "boxNumber", type: "string", label: "Box number" },
+    { id: "keyCode", type: "concealed", label: "Key code" },
+    { id: "aliases", type: "string", label: "Alias", multiple: true },
+    { id: "host", type: "host-port", label: "Endpoint" },
+  ],
+  native: {
+    secret: "keyCode",
+    trailer: [
+      { key: "branch", field: "branch" },
+      { key: "box_number", field: "boxNumber" },
     ],
-    native: {
-      secret: "keyCode",
-      trailer: [
-        { key: "branch", field: "branch" },
-        { key: "box_number", field: "boxNumber" },
-      ],
-    },
-    cxf: { credential: "custom-fields" },
-    subtitle: ["branch", "boxNumber"],
-    search: ["branch"],
   },
+  subtitle: ["branch", "boxNumber"],
+  search: ["branch"],
 });
 
 export function makeBoxItem(name = "Deposit box"): VaultItem {
