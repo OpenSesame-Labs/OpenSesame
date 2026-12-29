@@ -1,3 +1,4 @@
+import type { Database } from "@opensesame/database";
 import * as schema from "@opensesame/database/schema";
 import { overlapCast } from "@opensesame/os-domain";
 import { drizzle } from "drizzle-orm/pglite";
@@ -9,16 +10,18 @@ import {
   auth,
   createOrg,
   provisional,
+  readOrg,
   verified,
-} from "./organizations-edge.test-support.js";
+} from "./organization-tenant-fixture.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(warmMigratedPGlite, 60_000);
 afterEach(() => vi.restoreAllMocks());
 
 function optionsFor(db: ReturnType<typeof drizzle<typeof schema>>) {
+  const database: Database = overlapCast(db);
   return {
-    database: overlapCast(db),
+    database,
     config: {
       port: 0,
       publicUrl: "http://localhost",
@@ -33,10 +36,8 @@ async function setup(options: ReturnType<typeof optionsFor>) {
   await plane.withdrawalRecovery.firstPass;
   const owner = await verified(plane.app, "withdrawal-restart-owner");
   const member = await provisional(plane.app);
-  const org = overlapCast(
-    await (
-      await createOrg(plane.app, owner.accessToken, "withdrawal-restart")
-    ).json(),
+  const org = await readOrg(
+    await createOrg(plane.app, owner.accessToken, "withdrawal-restart"),
   );
   const add = await plane.app.request(`/v1/organizations/${org.id}/members`, {
     method: "POST",
@@ -191,10 +192,8 @@ it("recovers a committed membership addition after its audit sink fails", async 
     await first.withdrawalRecovery.stop();
     const owner = await verified(first.app, "membership-add-audit-owner");
     const member = await provisional(first.app);
-    const org = overlapCast(
-      await (
-        await createOrg(first.app, owner.accessToken, "membership-add-audit")
-      ).json(),
+    const org = await readOrg(
+      await createOrg(first.app, owner.accessToken, "membership-add-audit"),
     );
     const append = first.ctx.repos.auditEvents.append.bind(
       first.ctx.repos.auditEvents,

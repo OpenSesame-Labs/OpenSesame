@@ -13,8 +13,8 @@ import {
 import {
   auth,
   provisional,
-  testConfig,
-} from "./organizations-edge.test-support.js";
+  baseTestConfig as testConfig,
+} from "./organization-tenant-fixture.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
