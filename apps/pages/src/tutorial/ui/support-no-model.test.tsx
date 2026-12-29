@@ -9,7 +9,7 @@ import {
 } from "@opensesame/app-core/lib/vault/store.js";
 import { webmcpSupportSeam } from "@opensesame/app-core/webmcp/tools.js";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { profilePlan } from "../../lib/capabilities/__tests__/vault-profiles.js";
@@ -27,25 +27,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mountWithoutModel(status?: VaultStatus) {
+function mountWithoutModel(
+  transport: "none" | "on-device",
+  status?: VaultStatus,
+) {
   if (status) {
     vi.spyOn(vaultHooksSeams, "useVault").mockImplementation(() => ({
       ...vaultStore.getSnapshot(),
       status,
     }));
   }
-  mount(fakeAgentAlwaysUnavailable("no_local_model"), "none");
+  mount(fakeAgentAlwaysUnavailable("no_local_model"), transport);
 }
 
-async function openWithoutModel() {
+async function openWithoutModel(transport: "none" | "on-device" = "none") {
   const user = userEvent.setup();
-  mountWithoutModel();
-  await openPanel(user);
-  return user;
+  mountWithoutModel(transport);
+  const { panel } = await openPanel(user);
+  return { user, panel: within(panel) };
 }
 
 async function openQuestions() {
-  const user = await openWithoutModel();
+  const { user } = await openWithoutModel();
   await showQuestions(user);
   return user;
 }
@@ -109,11 +112,11 @@ describe("support with nothing to answer", () => {
 describe("support panel", () => {
   it("binds the WebMCP guidance tools to this panel", async () => {
     const unbound = webmcpSupportSeam.openSupport;
-    mountWithoutModel("locked");
+    mountWithoutModel("none", "locked");
     expect(webmcpSupportSeam.openSupport).toBe(unbound);
     cleanup();
 
-    mountWithoutModel("unlocked");
+    mountWithoutModel("none", "unlocked");
     expect(webmcpSupportSeam.openSupport).not.toBe(unbound);
     webmcpSupportSeam.openSupport("help.lock");
     expect(await screen.findByRole("dialog", { name: "Support" })).toBeTruthy();
@@ -122,9 +125,34 @@ describe("support panel", () => {
 
   it("gives the tools back when the panel unmounts", () => {
     const unbound = webmcpSupportSeam.openSupport;
-    mountWithoutModel("unlocked");
+    mountWithoutModel("none", "unlocked");
     expect(webmcpSupportSeam.openSupport).not.toBe(unbound);
     cleanup();
     expect(webmcpSupportSeam.openSupport).toBe(unbound);
   });
+});
+
+it("offers the ten project documents only from unlocked Support", async () => {
+  const { user, panel } = await openWithoutModel("on-device");
+  const summary = panel.getByText("About this project");
+  expect(summary.closest("details")?.open).toBe(false);
+  await user.click(summary);
+  const links = panel.getAllByRole("link");
+  expect(links).toHaveLength(10);
+  const project = "https://github.com/OpenSesame-Labs/OpenSesame";
+  for (const link of links) {
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    const href = link.getAttribute("href");
+    expect(href === project || href?.startsWith(`${project}/`)).toBe(true);
+  }
+  for (const [name, path] of [
+    ["What it is", "blob/main/README.md"],
+    ["Changelog", "blob/main/docs/CHANGELOG.md"],
+    ["Open a private advisory", "security/advisories/new"],
+  ] as const) {
+    expect(panel.getByRole("link", { name }).getAttribute("href")).toBe(
+      `${project}/${path}`,
+    );
+  }
 });
