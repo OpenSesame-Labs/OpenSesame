@@ -29,9 +29,7 @@ async function snapshot(page, base) {
     );
   return page.evaluate(async (url) => {
     const store = Object.values(await import(url)).find(
-      (v) =>
-        typeof v?.getSnapshot === "function" &&
-        typeof v?.applyManifestMerge === "function",
+      (v) => v?.getSnapshot && v?.applyManifestMerge,
     );
     await store.flushPendingWrites();
     const { rawItems: items, folders } = store.getSnapshot();
