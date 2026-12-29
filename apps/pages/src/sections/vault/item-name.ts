@@ -75,8 +75,11 @@ export function descriptiveName(draft: VaultItem): string {
 }
 
 export function namePlaceholder(draft: VaultItem): string {
-  if (draft.name.trim()) return "Name it";
-  return descriptiveName(draft) || "Name it";
+  const prompt =
+    draft.kind === "account"
+      ? "Enter a descriptive account name"
+      : "Enter a descriptive name";
+  return draft.name.trim() ? prompt : descriptiveName(draft) || prompt;
 }
 
 // Stored names are visible to metadata-only agents. Use the item's random

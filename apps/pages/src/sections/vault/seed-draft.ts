@@ -89,6 +89,22 @@ export type SeededDraft = {
   readonly kept?: { readonly folder: Folder | undefined };
 };
 
+/** Only an untouched, newly opened account can start the in-place tour. */
+export function freshAccount(
+  mode: "new" | "edit",
+  initial: SeededDraft,
+  draft: VaultItem,
+) {
+  return (
+    mode === "new" &&
+    draft === initial.item &&
+    !initial.kept &&
+    draft.kind === "account" &&
+    !draft.name &&
+    !draft.username
+  );
+}
+
 /**
  * `existing` is the record being edited, or null when creating. A creation
  * route names its own kind; a bare `/vault/new` does not, and must not invent
