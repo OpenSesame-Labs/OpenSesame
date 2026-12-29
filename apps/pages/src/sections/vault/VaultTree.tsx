@@ -17,6 +17,7 @@ import { openContextMenu } from "../../components/context-menu/menu-model.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { searchInCommandBar } from "../../lib/command-bar/focus.js";
+import { keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { focusRailListing, registerVaultKeymap } from "../../lib/keymap.js";
 import { pageSteps, viewportIndex } from "../../lib/tree-motion.js";
 import { useClaimedDrags } from "../../lib/use-claimed-drags.js";
@@ -118,7 +119,7 @@ export function VaultTree({
       if (!live) return;
       setCollapsed(new Set(saved));
       persistReadyRef.current = true;
-      treeRef.current?.focus({ preventScroll: true });
+      if (keyboardIsIdle()) landFocus(treeRef.current);
     });
     return () => {
       live = false;
