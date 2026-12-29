@@ -12,6 +12,8 @@ export function bindNavigation(kv: SealedKv) {
   const history = document.querySelector<HTMLElement>("#route-history");
   if (!form || !review || !history) return;
   let running: AbortController | undefined;
+  let pending: Promise<void> | undefined;
+  let saving: Promise<void> | undefined;
   function reset() {
     running?.abort();
     review?.replaceChildren();
@@ -25,8 +27,7 @@ export function bindNavigation(kv: SealedKv) {
     running = session;
     const { signal } = session;
     const data = new FormData(form);
-    const start = new URL(String(data.get("start"))).href;
-    const goal = new URL(String(data.get("goal"))).href;
+
     const mode = event.submitter?.getAttribute("name");
     let release: string | undefined;
     const button = (label: string, action: () => void) => {
@@ -36,15 +37,28 @@ export function bindNavigation(kv: SealedKv) {
       control.onclick = action;
       review.append(control);
     };
+    const previous = pending;
+    let done: (() => void) | undefined;
+    pending = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    const current = pending;
     try {
+      if (previous) await previous;
+      if (saving) await saving;
+      signal.throwIfAborted();
+      const start = new URL(String(data.get("start"))).href;
+      const goal = data.get("goal")
+        ? new URL(String(data.get("goal"))).href
+        : "";
       const origin = new URL(start).origin;
       if (
         !publicPage(start, origin) ||
-        !publicPage(goal, origin) ||
+        (goal && !publicPage(goal, origin)) ||
         start === goal
       ) {
         review.textContent =
-          "Enter two different permanent pages on the same HTTPS site, without query strings or fragments.";
+          "Enter a permanent HTTPS address. An optional destination must be a different page on the same site. Leave out queries and fragments.";
         return;
       }
       if (mode === "forget") {
@@ -61,7 +75,7 @@ export function bindNavigation(kv: SealedKv) {
       if (!(await existing)) release = pattern;
       signal.throwIfAborted();
       review.textContent = "Checking public pages…";
-      const save = await navigatePublic(
+      const { save, destination } = await navigatePublic(
         kv,
         start,
         goal,
@@ -99,25 +113,29 @@ export function bindNavigation(kv: SealedKv) {
       const finish = (text: string) => {
         review.textContent = text;
         const link = document.createElement("a");
-        link.href = goal;
+        link.href = destination;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = "Open sign-in page";
+        link.textContent = ` Open sign-in page at ${destination}`;
         review.append(link);
       };
       if (!save) return finish("Saved route checked. ");
-      review.textContent =
-        "Check the pages above. Remember this route on this device? ";
+      review.textContent = `Found a sign-in form at ${destination}. Check the pages above. Remember this route on this device? `;
       button("Confirm and save", () => {
         review.textContent = "Saving…";
-        void save().then(
-          () => {
-            if (!signal.aborted) finish("Route saved. ");
-          },
-          () => {
-            if (!signal.aborted) finish("Could not save. ");
-          },
-        );
+        if (signal.aborted) return;
+        saving = save()
+          .then(
+            () => {
+              if (!signal.aborted) finish("Route saved. ");
+            },
+            () => {
+              if (!signal.aborted) finish("Could not save. ");
+            },
+          )
+          .finally(() => {
+            saving = undefined;
+          });
       });
       button("Do not save", () => finish("Route discarded. "));
     } catch {
@@ -129,6 +147,8 @@ export function bindNavigation(kv: SealedKv) {
         await browser.permissions
           .remove({ origins: [release] })
           .catch(() => false);
+      if (pending === current) pending = undefined;
+      done?.();
     }
   };
 }
