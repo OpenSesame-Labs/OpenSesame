@@ -129,8 +129,9 @@ export async function makeMove(page, options) {
 }
 
 /** A move can close the screen that drew the tutorial, and the card with it. */
-export function arrivedAt(place) {
-  return place
+export async function arrivedAt(page, endsAt) {
+  if (!endsAt) return false;
+  return endsAt(page)
     .first()
     .waitFor({ timeout: 10000 })
     .then(

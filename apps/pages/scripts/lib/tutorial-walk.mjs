@@ -318,7 +318,7 @@ export async function walkSteps(
     const info = await readStep(page);
     if (!info) {
       check(
-        endsAt !== null && (await arrivedAt(endsAt(page))),
+        await arrivedAt(page, endsAt),
         `${id}: the tutorial ended without a closing card`,
       );
       return seen;
