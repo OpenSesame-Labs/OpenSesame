@@ -1,15 +1,13 @@
+/** @vitest-environment jsdom */
+
 import type { JsonObject } from "@opensesame/os-domain";
 import {
   type Folder,
   type VaultItem,
   createItem,
-  createTypedItem,
-  itemTypeRegistry,
-  newValues,
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-/** @vitest-environment jsdom */
 import { MemoryRouter, Route, Routes } from "react-router";
 import {
   afterAll,
@@ -20,6 +18,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { BANK_LOCKER, makeBoxItem } from "./section-items.test-support.js";
 
 /**
  * A plugin-defined type is a type like any other in the vault list (ADR 0087
@@ -43,6 +42,7 @@ const vault = vi.hoisted(
 );
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -51,54 +51,6 @@ Object.assign(vaultHooksSeams, {
 });
 
 import { VaultSection } from "../VaultSection.js";
-
-const SAFE_DEPOSIT = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "safe-deposit",
-    version: "1.0.0",
-    publisher: "https://community.test",
-  },
-  spec: {
-    title: "Safe deposit box",
-    plural: "Safe deposit boxes",
-    extension: ".box",
-    summary: "A box number and the branch that holds it.",
-    categories: ["finance"],
-    sections: [
-      {
-        id: "box",
-        title: "Box",
-        fields: [
-          { id: "branch", type: "string", label: "Branch" },
-          { id: "keyCode", type: "concealed", label: "Key code" },
-        ],
-      },
-    ],
-    native: {
-      secret: "keyCode",
-      trailer: [{ key: "branch", field: "branch" }],
-    },
-    cxf: { credential: "custom-fields" },
-    subtitle: ["branch"],
-    search: ["branch"],
-  },
-});
-
-function boxItem(id: string, branch: string): VaultItem {
-  const definition = itemTypeRegistry().get("safe-deposit");
-  if (definition === undefined)
-    throw new Error("safe-deposit is not installed");
-  return {
-    ...createTypedItem(
-      definition,
-      { ...newValues(definition), branch, keyCode: "8891" },
-      `Box ${branch}`,
-    ),
-    id,
-  };
-}
 
 function renderSection(initial = "/vault") {
   return render(
@@ -114,11 +66,11 @@ function renderSection(initial = "/vault") {
 }
 
 beforeEach(() => {
-  syncInstalledTypes({ "safe-deposit": SAFE_DEPOSIT });
+  syncInstalledTypes({ "safe-deposit": BANK_LOCKER });
   const login = createItem("account", "Webmail");
   login.id = "itm_login";
   vault.current = {
-    items: [login, boxItem("itm_box", "High Street")],
+    items: [login, makeBoxItem("Box High Street")],
     folders: [],
     header: null,
   };
