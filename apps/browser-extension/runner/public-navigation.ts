@@ -35,7 +35,11 @@ export function publicPage(value: string, origin: string) {
 
 // Detached template contents stay inert. Never attach provider markup to the
 // options document. No script execution, cookies, form data or redirects.
-export function readPublicLinks(html: string, page: string, terminal: boolean) {
+export function readPublicLinks(
+  html: string,
+  page: string,
+  terminal: boolean | "discover",
+) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const doc = template.content;
@@ -48,13 +52,35 @@ export function readPublicLinks(html: string, page: string, terminal: boolean) {
     )
   )
     throw Error("handoff");
-  if (terminal) return [];
+  // Only recognize the boundary. Never read a field value or operate a form.
+  if (terminal) {
+    const passwords = doc.querySelectorAll('input[type="password" i]');
+    const form = passwords[0]?.closest('form[method="post" i]');
+    if (
+      passwords.length === 1 &&
+      form &&
+      !form.querySelector('[autocomplete~="new-password"], [formaction]') &&
+      form.querySelector(
+        'input[type="email"],input[type="text"],input[autocomplete~="username"]',
+      ) &&
+      publicPage(
+        new URL(form.getAttribute("action") || page, page).href,
+        new URL(page).origin,
+      )
+    )
+      return [];
+    if (terminal === true) throw Error("handoff");
+  }
   if (
     doc.querySelector(
       "form,input,textarea,select,script,button,[contenteditable]",
     )
   )
     throw Error("handoff");
+  return checkedLinks(doc, page);
+}
+
+function checkedLinks(doc: DocumentFragment, page: string) {
   const links: Choice[] = [];
   for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (
@@ -82,7 +108,11 @@ export function readPublicLinks(html: string, page: string, terminal: boolean) {
   return links;
 }
 
-async function read(page: string, terminal: boolean, signal: AbortSignal) {
+async function read(
+  page: string,
+  terminal: boolean | "discover",
+  signal: AbortSignal,
+) {
   const response = await fetch(page, {
     credentials: "omit",
     referrerPolicy: "no-referrer",
@@ -90,6 +120,14 @@ async function read(page: string, terminal: boolean, signal: AbortSignal) {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
+  // Only an empty Gone response can retire an edge. A denial, redirect,
+  // challenge, transient failure or response containing a page always stops.
+  if (
+    response.status === 410 &&
+    response.url === page &&
+    (await response.text()) === ""
+  )
+    return null;
   if (
     !response.ok ||
     response.url !== page ||
@@ -130,47 +168,64 @@ export async function navigatePublic(
   signal: AbortSignal,
   report: (source: Source, url: string) => void,
 ) {
-  const origin = new URL(start).origin;
-  if (!publicPage(start, origin) || !publicPage(goal, origin) || start === goal)
-    throw Error("scope");
+  assertScope(start, goal);
   const key = await routeKey(start, goal);
-  const raw = await kv.getJson(key);
-  const saved = new Map<string, number>();
-  if (Array.isArray(raw))
-    for (const row of raw.slice(0, 64)) {
-      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
-      saved.set(row.slice(0, 64), Number(row.slice(65)));
-    }
+  const saved = await loadChoices(kv, key);
   const visited = new Set<string>();
   const updates = new Map<string, number>();
   let current = start;
-  while (current !== goal) {
-    if (visited.has(current) || visited.size >= 6) throw Error("loop");
-    visited.add(current);
-    const links = await read(current, false, signal);
+  const observe = (url: string) =>
+    read(url, goal ? url === goal : "discover", signal);
+  let links = await observe(start);
+  while (true) {
+    checkVisit(visited, current, links);
+    if (!links.length) {
+      await noteDestination(current, saved, updates);
+      break;
+    }
+    if (visited.size > 6) throw Error("depth");
     const fingerprint = await sha256Hex(JSON.stringify([current, links]));
     const known = saved.get(fingerprint);
-    let index = teach ? undefined : known;
-    let source: Source = "Saved";
-    if (!teach && (index === undefined || !links[index])) {
-      index = localChoice(links);
-      source = "Local model";
+    const cached = known === undefined ? undefined : links[known];
+    let available = links;
+    if (!teach && cached && !visited.has(cached.url)) {
+      report("Saved", cached.url);
+      const page = await observe(cached.url);
+      if (page) {
+        current = cached.url;
+        links = page;
+        continue;
+      }
+      // Only re-evaluate this menu once. Never try the retired URL twice.
+      available = links.filter((link) => link.url !== cached.url);
+      if (!available.length) throw Error("gone");
     }
-    if (index === undefined) {
-      index = await ask(current, links);
-      source = "Your choice";
-    }
+    const inferred = teach ? undefined : localChoice(available);
+    const index = inferred ?? (await ask(current, available));
     signal.throwIfAborted();
-    const next = links[index];
+    const next = available[index];
     if (!next || visited.has(next.url)) throw Error("loop");
-    if (source !== "Saved") updates.set(fingerprint, index);
+    updates.set(fingerprint, links.indexOf(next));
     current = next.url;
-    report(source, current);
+    report(inferred === undefined ? "Your choice" : "Local model", current);
+    links = await observe(current);
   }
-  await read(goal, true, signal);
+
   signal.throwIfAborted();
-  if (!updates.size) return null;
-  return async () => {
+  return {
+    destination: current,
+    save: pendingSave(kv, key, signal, saved, updates),
+  };
+}
+
+function pendingSave(
+  kv: SealedKv,
+  key: string,
+  signal: AbortSignal,
+  saved: Map<string, number>,
+  updates: Map<string, number>,
+) {
+  const save = async () => {
     signal.throwIfAborted();
     for (const [id, index] of updates) {
       saved.delete(id);
@@ -181,4 +236,44 @@ export async function navigatePublic(
       [...saved].slice(-64).map(([id, index]) => `${id}:${index}`),
     );
   };
+  return updates.size ? save : null;
+}
+
+function assertScope(start: string, goal: string) {
+  const origin = new URL(start).origin;
+  if (
+    !publicPage(start, origin) ||
+    (goal && !publicPage(goal, origin)) ||
+    start === goal
+  )
+    throw Error("scope");
+}
+
+async function loadChoices(kv: SealedKv, key: string) {
+  const raw = await kv.getJson(key);
+  const saved = new Map<string, number>();
+  if (Array.isArray(raw))
+    for (const row of raw.slice(0, 64)) {
+      if (!isString(row) || !/^[a-f0-9]{64}:\d{1,2}$/.test(row)) continue;
+      saved.set(row.slice(0, 64), Number(row.slice(65)));
+    }
+  return saved;
+}
+
+function checkVisit(
+  visited: Set<string>,
+  current: string,
+  links: Choice[] | null | undefined,
+): asserts links is Choice[] {
+  if (!links || visited.has(current) || visited.size > 6) throw Error("stop");
+  visited.add(current);
+}
+
+async function noteDestination(
+  current: string,
+  saved: ReadonlyMap<string, number>,
+  updates: Map<string, number>,
+) {
+  const terminal = await sha256Hex(JSON.stringify(["terminal", current]));
+  if (saved.get(terminal) !== 99) updates.set(terminal, 99);
 }

@@ -94,14 +94,34 @@ function generate(service, depth) {
     ...changed,
     [bridge]: `<h1>Verify you are human</h1>${menu(service.goal, "Login")}`,
   };
-  return { service, depth, start, initial, changed, challenge, label };
+  const retired = slug();
+  const identical = `${menu(retired, "Login")}<a href="${bridge}">${label}</a>`;
+  const live = {
+    ...changed,
+    [paths.at(-2)]: identical,
+    [retired]: menu(service.goal, "Login"),
+  };
+  const gone = { ...live, [retired]: null };
+  return {
+    service,
+    depth,
+    start,
+    initial,
+    changed,
+    challenge,
+    label,
+    live,
+    gone,
+  };
 }
 
 async function check(test, phase, expected, save = true) {
   const { service, start, label } = test;
   const { origin, goal, kind } = service;
   await page.getByLabel("Start page", { exact: true }).fill(origin + start);
-  await page.getByLabel("Sign-in page", { exact: true }).fill(origin + goal);
+  await page
+    .getByLabel(/^Sign-in page/)
+    .fill(process.env.PIN_GOAL ? origin + goal : "");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const review = page.locator("#route-review");
   const begin = performance.now();
@@ -171,6 +191,15 @@ try {
       const corrected = [...repeat(depth - 2), "ai", "human"];
       await check(test, "discard", corrected, false);
       await check(test, "correction", corrected);
+      await service.load(test.live);
+      await check(test, "before-retirement", [
+        ...repeat(depth - 2),
+        "ai",
+        "ai",
+      ]);
+      await service.load(test.gone);
+      await check(test, "retired", [...repeat(depth - 1), "human", "saved"]);
+      await check(test, "repaired", repeat(depth));
       const before = await service.load(test.challenge);
       await check(test, "challenge", repeat(depth - 1));
       const after = await service.load(test.initial);
@@ -184,6 +213,8 @@ try {
     const { service, depth } = test;
     await service.load(test.changed);
     await check(test, "restart", repeat(depth));
+    await service.load(test.gone);
+    await check(test, "repair-restart", repeat(depth));
     const stats = await service.load({});
     assert.equal(stats.unexpected + stats.cookies + stats.posts, 0);
   }
@@ -193,6 +224,7 @@ try {
       {
         scope:
           "Chrome MV3 public HTML only. Random local routes, stock sign-in views, simulated human choices, ms includes UI automation.",
+        pinned: Boolean(process.env.PIN_GOAL),
         results,
       },
       null,
