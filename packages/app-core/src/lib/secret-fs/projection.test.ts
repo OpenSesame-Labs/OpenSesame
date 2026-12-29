@@ -143,3 +143,81 @@ describe("writing a vault as documents", () => {
     expect((await read())?.body.items[0]?.notes).toBe("restored");
   });
 });
+
+async function committed() {
+  const { files, write, read, list, interrupt } = await fixture();
+  const first = await run(write(bodyOf(1, note())));
+  const item = first.items.get("a");
+  if (!item) throw new Error("Missing prior document");
+  const prior = `t/${item.file}`;
+  const update = (notes: string, store: SecretFiles = files) =>
+    write(bodyOf(2, edit(notes)), first, store);
+
+  async function refused(store: SecretFiles = files) {
+    const error = await failureOf(update("ours", store));
+    expect(error._tag).toBe("SecretFsConflict");
+  }
+
+  // Interleave one rival write at the selected boundary, then resume the guarded write.
+  async function race(
+    matches: (path: string) => boolean,
+    target: (path: string) => string,
+    bytes: Uint8Array,
+  ) {
+    let crossed = false;
+    await refused({
+      ...files,
+      write: (path, data, options) => {
+        if (crossed || !matches(path)) return files.write(path, data, options);
+        crossed = true;
+        return files
+          .write(target(path), bytes)
+          .pipe(Effect.andThen(files.write(path, data, options)));
+      },
+    });
+    expect(crossed).toBe(true);
+  }
+
+  async function staged() {
+    await interrupt(bodyOf(2, edit("direct")), first);
+    const orphan = (await list()).find((path) => path !== prior);
+    if (!orphan) throw new Error("Missing staged direct edit");
+    return (await run(files.read(orphan))).bytes;
+  }
+  return { files, read, update, prior, refused, race, staged };
+}
+
+describe("rejecting concurrent projection edits", () => {
+  it("will not replace a secret's document another writer has changed since it was read", async () => {
+    const { update, refused, read } = await committed();
+    await run(update("rival"));
+    await refused();
+    expect((await read())?.body.items[0]?.notes).toBe("rival");
+  });
+
+  it("refuses a document written over in the instant after the manifest check", async () => {
+    const { race } = await committed();
+    await race(
+      (path) => /\/x~v[0-9a-f]{32}\.note\.json$/u.test(path),
+      (path) => path,
+      new Uint8Array([1, 2, 3]),
+    );
+  });
+
+  it("detects and preserves a direct edit made while a replacement is staged", async () => {
+    const { files, race, prior } = await committed();
+    const changed = new Uint8Array([7, 8, 9]);
+    await race(
+      (path) => path.includes("/secrets/") && path !== prior,
+      () => prior,
+      changed,
+    );
+    expect((await run(files.read(prior))).bytes).toEqual(changed);
+  });
+
+  it("rolls the manifest back when a valid direct edit lands at commit", async () => {
+    const { race, prior, staged, read } = await committed();
+    await race(manifest, () => prior, await staged());
+    expect((await read())?.body.items[0]?.notes).toBe("direct");
+  });
+});

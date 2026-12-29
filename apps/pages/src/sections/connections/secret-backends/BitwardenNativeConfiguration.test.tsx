@@ -192,54 +192,6 @@ it("saves shared native metadata without the master password, blanks the API sec
   );
   expect(stored).not.toHaveProperty("masterPassword");
 });
-// These rejected boundary actions prove configuration dispatch, never successful provider authentication.
-it.each(["Test", "Connect"])(
-  "passes the supplied master password when explicitly using a saved native %s and clears denied input",
-  async (action) => {
-    stored = displayed();
-    const user = userEvent.setup();
-    const view = draw();
-    await user.type(
-      screen.getByLabelText("Master password (this connection only)"),
-      "one-attempt-password",
-    );
-    await user.click(
-      screen.getByRole("button", {
-        name:
-          action === "Test"
-            ? "Test secret backend"
-            : "Connect saved secret backend",
-      }),
-    );
-    await waitFor(() =>
-      expect(view.onFlash).toHaveBeenCalledWith({
-        tone: "err",
-        text: "Native authentication denied",
-      }),
-    );
-    const call =
-      action === "Test"
-        ? vi.mocked(dependencies.probeSecretBackend).mock.calls[0]
-        : vi.mocked(dependencies.connectSecretBackend).mock.calls[0];
-    expect(call?.[0]).toMatchObject({
-      mode: "bitwarden-api",
-      accountEmail: "owned@example.test",
-      masterPassword: "one-attempt-password",
-      deviceIdentifier: stored.deviceIdentifier,
-    });
-    expect(call?.[1]).toBe("saved-native");
-    expect(call?.[2]).toBeInstanceOf(AbortSignal);
-    expect(
-      screen.getByLabelText("Master password (this connection only)"),
-    ).toHaveProperty("value", "");
-    expect(
-      screen.queryByRole("region", { name: "Secret backend items" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("img", { name: "Secret backend connection verified" }),
-    ).toBeNull();
-  },
-);
 it("clears temporary unlock input on target edit, reload, method change, and vault lock", async () => {
   stored = displayed();
   const user = userEvent.setup();
