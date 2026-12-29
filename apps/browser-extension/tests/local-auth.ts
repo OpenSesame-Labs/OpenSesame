@@ -26,6 +26,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     "symfonycasts",
     "djoser",
     "rest-registration",
+    "rodauth",
   ][Math.floor((id - 234) / 2)];
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
@@ -43,6 +44,10 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         ...(lab
           ? {
               AUTH_PHP: process.env.AUTH_PHP,
+              AUTH_RUBY: process.env.AUTH_RUBY,
+              GEM_HOME: process.env.GEM_HOME,
+              GEM_PATH: process.env.GEM_PATH,
+              RUBYLIB: process.env.RUBYLIB,
               PYTHONPATH: process.env.AUTH_TEST_PACKAGES,
               AUTH_VENDOR: process.env.AUTH_VENDOR,
               PHPRC: process.env.PHPRC,

@@ -21,6 +21,8 @@ def broker(stack, root, name, initial):
     args = [os.environ.get("AUTH_PHP", "php"), "tests/brokers.php", name]
     if name in ("djoser", "rest-registration"):
         args = [sys.executable, "tests/django_brokers.py", name]
+    if name == "rodauth":
+        args = [os.environ.get("AUTH_RUBY", "ruby"), "tests/rodauth_lab.rb"]
     proc = stack.enter_context(subprocess.Popen(
         args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         env={**os.environ, "TMPDIR": root}))

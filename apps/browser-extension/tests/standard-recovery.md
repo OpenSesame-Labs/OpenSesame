@@ -88,3 +88,8 @@ the packages into the test environment or set AUTH_TEST_PACKAGES to the
 test-only package directory. Djoser uses its password reset email context,
 serializer and reset-confirm view. REST Registration uses its signer and
 password reset processor with one-time links enabled.
+
+Cases 244–245 use Rodauth 2.53.0's internal request API, native account
+creation, password reset key table and password checks. Use Ruby 3.3 with
+rodauth, bcrypt, sequel, sqlite3 and mail installed and set AUTH_RUBY to
+the Ruby executable. The test driver has no access to the provider's tables.
