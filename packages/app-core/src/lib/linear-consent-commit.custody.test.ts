@@ -1,9 +1,11 @@
 /** Real device seals/default KV; only OPFS delivery and provider responses are doubled. */
+
 import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { atRestReady } from "./at-rest/key.js";
 import { openOriginFile } from "./at-rest/origin-files.js";
@@ -38,13 +40,6 @@ const Ledger = z.record(
   z.string(),
   z.object({ secrets: z.record(z.string(), z.string()) }).nullable(),
 );
-function deferred() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
 function stagedConsent() {
   const entered = deferred();
   const resumed = deferred();
@@ -68,7 +63,7 @@ function stagedConsent() {
       captured = true;
       selected = true;
       staged = wire.data;
-      entered.release();
+      entered.resolve();
       await resumed.promise;
     };
     stream.close = async () => {
@@ -84,7 +79,7 @@ function stagedConsent() {
     delivery,
     counts,
     entered: entered.promise,
-    resume: resumed.release,
+    resume: resumed.resolve,
     arm(connectionId: string) {
       id = connectionId;
     },

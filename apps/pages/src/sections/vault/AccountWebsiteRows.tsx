@@ -15,12 +15,13 @@ export function AccountWebsiteRows({
     copy: (key: string, value: string) => Promise<void>;
   };
 }) {
-  if (item.uris.length === 0) return null;
+  const websites = item.uris.filter((entry) => entry.uri.trim());
+  if (websites.length === 0) return null;
   return (
     <>
       <section className="detail__group">
         <h2 className="detail__grouphead">Websites</h2>
-        {item.uris.map((uri) => {
+        {websites.map((uri) => {
           const href = loginWebsiteLink(uri);
           return (
             <FieldRow

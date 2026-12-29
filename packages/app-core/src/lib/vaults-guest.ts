@@ -1,9 +1,9 @@
 /** Guest rows and their protected on-device vaults. */
 import type { OrgVaultRef } from "@opensesame/os-domain";
 import { isGuestVaultId } from "./guest-vault-id.js";
-import { guestVaultLabel } from "./local-guest.js";
 import { headerCarriesGate } from "./vault/header-gate.js";
 import { GUEST_TOMB, readTombHeader, vaultStore } from "./vault/store.js";
+import { guestVaultLabel } from "./vaults-local-name.js";
 import { listTombs } from "./vfs.js";
 import { guestReservationPresent } from "./vfs-registry.js";
 
@@ -43,7 +43,7 @@ export function guestVault(state: DeviceVaultState = "empty"): DeviceVault {
   return {
     id: GUEST_TOMB,
     kind: "guest",
-    label: guestVaultLabel(),
+    label: state === "open" ? guestVaultLabel() : "session",
     named: true,
     sealedAt: null,
     state,
@@ -67,7 +67,12 @@ export function protectedGuests(): DeviceVault[] {
         {
           id,
           kind: "guest" as const,
-          label: id === GUEST_TOMB ? "guest" : `guest · ${id.slice(-4)}`,
+          label:
+            current.status === "unlocked" && current.tomb === id
+              ? guestVaultLabel(id)
+              : id === GUEST_TOMB
+                ? "session"
+                : `session · ${id.slice(-4)}`,
           named: false,
           sealedAt: header?.createdAt ?? null,
           state:

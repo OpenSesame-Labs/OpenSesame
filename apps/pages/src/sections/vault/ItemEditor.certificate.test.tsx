@@ -265,6 +265,21 @@ describe("ItemEditor certificates", () => {
     });
   });
 
+  it("refuses to erase an issued certificate's name", async () => {
+    vault.current = {
+      items: [
+        makeCertificate({ certificatePem: issuedCertificate.certificate }),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_cert/edit");
+    await userEvent.clear(screen.getByLabelText(/^Name$/i));
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await expectInTray("Give this item a name");
+    expect(saveItem).not.toHaveBeenCalled();
+    expect(issueCertificateFromHost).not.toHaveBeenCalled();
+  });
+
   it("edits issued metadata without reissuing or exposing PEM inputs", async () => {
     vault.current = {
       items: [

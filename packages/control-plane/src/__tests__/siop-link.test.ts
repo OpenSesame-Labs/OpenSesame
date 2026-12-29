@@ -12,10 +12,9 @@ import {
   createSiopLinkChallenge,
   linkVerifiedSiopSubject,
 } from "../services/siop-verify.js";
+import { provisional } from "./control-plane-fixture.js";
 
 const AUDIENCE = "https://id.example/siop-bridge";
-
-type App = ReturnType<typeof createControlPlane>["app"];
 
 async function es256Pair() {
   const { privateKey, publicKey } = await generateKeyPair("ES256", {
@@ -23,14 +22,6 @@ async function es256Pair() {
   });
   const publicJwk = await exportPublicEcP256Jwk(publicKey);
   return { privateKey, publicJwk };
-}
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
 }
 
 type SiopChallengeBody = {

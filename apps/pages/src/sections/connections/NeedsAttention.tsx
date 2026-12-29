@@ -23,7 +23,7 @@ import {
 import { useState } from "react";
 import { Link } from "react-router";
 import { IconKey } from "../../components/IconKey.js";
-import { IconArrowRight } from "../../components/Icons.js";
+import { IconArrowRight, IconInfo } from "../../components/Icons.js";
 import { StatusMark, statusTone } from "../../components/StatusMark.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { ConnectorMark } from "./ConnectorMark.js";
@@ -96,13 +96,15 @@ export function NeedsAttention({
                   onFinish={finish}
                 />
                 <Link
-                  className="btn btn--sm btn--ghost"
+                  className="icon-btn"
                   to={connectorPath(
                     connection.providerId,
                     connection.connectionId,
                   )}
+                  aria-label="Details"
+                  title="Details"
                 >
-                  Details
+                  <IconInfo size={17} />
                 </Link>
               </div>
             </li>

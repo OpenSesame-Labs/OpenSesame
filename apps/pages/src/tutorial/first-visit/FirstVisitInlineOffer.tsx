@@ -3,7 +3,7 @@ import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registr
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FormCommit } from "../../components/FormCommit.js";
-import { IconPlay } from "../../components/Icons.js";
+import { IconPlay, IconSkip, IconSkipAll } from "../../components/Icons.js";
 import { landFocus } from "../../lib/focus.js";
 
 export type InlineOffer = Readonly<{
@@ -49,7 +49,14 @@ export function FirstVisitInlineOffer({
   };
   return createPortal(
     <aside
-      className="panel"
+      className="panel tutorial-invite"
+      data-owns-escape=""
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        finish(offer.dismiss);
+      }}
       aria-label={`${offer.title} walkthrough`}
       onFocusCapture={(event) => {
         if (
@@ -60,33 +67,39 @@ export function FirstVisitInlineOffer({
       }}
     >
       <div className="panel__body">
-        <p>
-          <strong>{offer.title}</strong> · {body}
+        <p aria-live="polite" aria-atomic="true">
+          <strong>{offer.title}</strong> <span>· {body}</span>
         </p>
         <FormCommit
           label="Start tutorial"
           icon={<IconPlay size={18} />}
           onClick={() => finish(offer.start)}
         >
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={() => finish(offer.dismiss)}
-          >
-            Not now
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={() =>
-              finish(() => {
-                offer.dismiss();
-                setGuidanceMode("off");
-              })
-            }
-          >
-            Turn off tips
-          </button>
+          <div className="tutorial-invite__options">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => finish(offer.dismiss)}
+              aria-label="Not now"
+              title="Not now"
+            >
+              <IconSkip size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() =>
+                finish(() => {
+                  offer.dismiss();
+                  setGuidanceMode("off");
+                })
+              }
+              aria-label="Turn off tips"
+              title="Turn off tips"
+            >
+              <IconSkipAll size={17} />
+            </button>
+          </div>
         </FormCommit>
       </div>
     </aside>,

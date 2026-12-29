@@ -43,8 +43,6 @@ import {
   unregisterTomb,
 } from "./vfs.js";
 
-/** Sealed VFS path (within a tomb) holding this tomb's projects view. */
-export { PROJECTS_CONFIG_PATH };
 export {
   PERSONAL_PROJECT_ID,
   PROJECTS_KEY,
@@ -53,6 +51,8 @@ export {
   type PagesProjectKind,
   type ProjectsState,
 } from "./projects-state.js";
+/** Sealed VFS path (within a tomb) holding this tomb's projects view. */
+export { PROJECTS_CONFIG_PATH };
 
 /**
  * The pre-unlock view: tomb names from the plaintext registry (display names
@@ -78,6 +78,18 @@ export async function legacyVaultsAmong(
 type Listener = () => void;
 const listeners = new Set<Listener>();
 const session = new ProjectSession(emit, legacyVaultsAmong);
+
+export function localProjectName(tomb: string, owner: string): string {
+  return session.localName(tomb, owner);
+}
+
+export function setLocalProjectName(
+  tomb: string,
+  owner: string,
+  name: string,
+): Promise<void> {
+  return session.setLocalName(tomb, owner, name);
+}
 
 function projectsStateDefault(): ProjectsState {
   return session.state();
@@ -258,7 +270,7 @@ async function deleteProjectDefault(id: string): Promise<void> {
   ]);
   session.unsealedNames.delete(id);
   await writeState({
-    v: 1,
+    ...state,
     projects: state.projects.filter((project) => project.id !== id),
     activeId: state.activeId === id ? PERSONAL_PROJECT_ID : state.activeId,
   });
@@ -277,7 +289,7 @@ export async function forgetDepartedProjects(
   for (const id of departed) session.unsealedNames.delete(id);
   const state = projectsState();
   await writeState({
-    v: 1,
+    ...state,
     projects: state.projects.filter(
       (project) =>
         project.id === PERSONAL_PROJECT_ID || !departed.has(project.id),

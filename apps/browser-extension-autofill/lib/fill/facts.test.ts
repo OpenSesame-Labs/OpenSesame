@@ -56,7 +56,7 @@ describe("fieldKind", () => {
     expect(fieldKind(input({ type: "checkbox" }))).toBe("other");
     expect(
       fieldKind(input({ type: "text", autocomplete: "one-time-code" })),
-    ).toBe("other");
+    ).toBe("one_time_code");
   });
 });
 

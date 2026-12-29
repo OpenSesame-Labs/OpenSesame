@@ -1,8 +1,24 @@
+import { loadPack, packEntries } from "./packs.js";
+
+/** Load every pack, so a test sees the whole built-in corpus. */
+export async function loadEveryPack(): Promise<void> {
+  await Promise.all(packEntries().map((entry) => loadPack(entry.id)));
+}
+
 /** A minimal community definition the registry suites install and vary. */
 export function communityDefinition(
   id: string,
-  publisher: string,
-  version = "1.0.0",
+  {
+    publisher = "https://community.test",
+    version = "1.0.0",
+    ...fields
+  }: {
+    publisher?: string;
+    version?: string;
+    title?: string;
+    plural?: string;
+    extension?: string;
+  } = {},
 ): string {
   return JSON.stringify({
     apiVersion: "opensesame.dev/v1alpha1",
@@ -12,6 +28,7 @@ export function communityDefinition(
       title: "Community type",
       plural: "Community types",
       extension: ".ct",
+      ...fields,
       summary: "Installed at runtime, with no build.",
       categories: ["other"],
       sections: [

@@ -1,11 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 /** Independent HTTPS protocol authority; the finite captured route is a test port, not WASM proof. */
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { z } from "zod";
@@ -21,12 +18,13 @@ import {
   bindNativeProviderTransport,
   captureNativeProviderAuthority,
 } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
+import { oauthDraft } from "./native-oauth.test-support.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import {
   nativeOAuthGuard,
   requireNativeOAuthRecord,
 } from "./native-oauth-session.js";
-import { oauthDraft } from "./native-oauth.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import {
   deferred,
@@ -35,35 +33,6 @@ import {
 
 const callback = "https://selfhost.example/auth/native-connector.html";
 const token = "owned-public-oauth-issued-access";
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "public-oauth-owner-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
 type State = {
   hold: string;
   entered: ReturnType<typeof deferred<void>>;
@@ -222,7 +191,7 @@ function routePort(
   };
 }
 async function ownedListener(state: State) {
-  const tls = certificate();
+  const tls = loopbackCertificate("public-oauth-owner-");
 
   const server = createServer(tls, (request, response) => {
     void receive(request, response, state).catch(() => {

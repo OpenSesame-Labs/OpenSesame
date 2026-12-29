@@ -52,7 +52,6 @@ const status: StatusHolder = { current: "empty" };
 beforeEach(() => {
   Object.assign(projectSeams, {
     projectsState: () => state,
-    subscribeProjects: () => () => {},
     activeProject: () => state.projects[0],
   });
   Object.assign(vaultHooksSeams, {
@@ -73,6 +72,35 @@ afterEach(() => {
 });
 
 describe("Settings → Vaults", () => {
+  it("renames the open guest vault and restores its original name", async () => {
+    await vaultStore.createGuest();
+    try {
+      render(<VaultsPanel />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Rename session for me" }),
+      );
+      fireEvent.change(screen.getByLabelText("Local name"), {
+        target: { value: " Scratch " },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save local name" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Rename Scratch for me" }),
+      );
+      fireEvent.change(screen.getByLabelText("Local name"), {
+        target: { value: "" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Restore original name" }),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Rename session for me" }),
+      ).toBeTruthy();
+    } finally {
+      cleanup();
+      vaultStore.lock();
+    }
+  });
+
   it("lists the vaults and offers delete only where it is safe", () => {
     render(<VaultsPanel />);
     expect(

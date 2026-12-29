@@ -1,5 +1,14 @@
-import { createVault } from "@opensesame/vault-core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type VaultHeader, createVault } from "@opensesame/vault-core";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import { setGuestsAllowed } from "./guest-access.js";
 import { guestAuthSeams } from "./guest-auth.js";
 import { kvDelete, kvDeleteDurable, kvSet } from "./kv.js";
@@ -38,31 +47,41 @@ import {
 
 const PASSWORD = "correct horse battery staple";
 
+const unnamedId = "prj_1234abcd-0000-0000-0000-00000000f4a2";
+
+function onlyPersonal() {
+  Object.assign(projectSeams, {
+    projectsState: () => ({ ...state, projects: [state.projects[0]] }),
+  });
+}
+
+function project(
+  day: number,
+  id: string,
+  name = id,
+): ProjectsState["projects"][number] {
+  return {
+    id,
+    name,
+    kind: id === PERSONAL_PROJECT_ID ? "personal" : "standard",
+    createdAt: new Date(Date.UTC(2025, 0, day)).toISOString(),
+  };
+}
+
 const state: ProjectsState = {
   v: 1,
   projects: [
-    {
-      id: PERSONAL_PROJECT_ID,
-      name: "Personal",
-      kind: "personal",
-      createdAt: "2025-01-01T00:00:00Z",
-    },
-    // Pre-unlock: the boot view names a project by its id.
-    {
-      id: "prj_1234abcd-0000-0000-0000-00000000f4a2",
-      name: "prj_1234abcd-0000-0000-0000-00000000f4a2",
-      kind: "standard",
-      createdAt: "2025-01-02T00:00:00Z",
-    },
-    {
-      id: "prj_named",
-      name: "Work",
-      kind: "standard",
-      createdAt: "2025-01-03T00:00:00Z",
-    },
+    project(1, PERSONAL_PROJECT_ID, "Personal"),
+    project(2, unnamedId),
+    project(3, "prj_named", "Work"),
   ],
   activeId: PERSONAL_PROJECT_ID,
 };
+
+function disableGuests() {
+  onTestFinished(() => setGuestsAllowed(true));
+  return setGuestsAllowed(false);
+}
 
 const originalProjectSeams = { ...projectSeams };
 const originalGuestSeams = { ...guestAuthSeams };
@@ -81,6 +100,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  kvDelete(tombFileKey(unnamedId, HEADER_PATH));
   Object.assign(projectSeams, originalProjectSeams);
   Object.assign(guestAuthSeams, originalGuestSeams);
   vaultStore.lock();
@@ -92,19 +112,14 @@ describe("vaultLabel — honest before unlock", () => {
     expect(vaultLabel({ id: PERSONAL_PROJECT_ID, name: "Personal" })).toBe(
       "personal",
     );
-    expect(
-      vaultLabel({
-        id: "prj_1234abcd-0000-0000-0000-00000000f4a2",
-        name: "prj_1234abcd-0000-0000-0000-00000000f4a2",
-      }),
-    ).toBe("project · f4a2");
-    expect(vaultLabel({ id: "prj_named", name: "Work" })).toBe("Work");
-    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("guest");
+    expect(vaultLabel(state.projects[1])).toBe("project · f4a2");
+    expect(vaultLabel(state.projects[2])).toBe("Work");
+    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("session");
   });
 
-  it("uses the guest-N slug once a guest session exists", () => {
+  it("keeps the account slug out of the guest vault label", () => {
     mintGuestSessionPerson();
-    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("guest-1");
+    expect(vaultLabel({ id: GUEST_TOMB, name: GUEST_TOMB })).toBe("session");
   });
 });
 
@@ -118,15 +133,33 @@ describe("describeSealedAt", () => {
   });
 });
 
+type PublishedAddress = NonNullable<VaultHeader["publishedAddress"]>;
+
+function publish(
+  header: VaultHeader,
+  id: string,
+  publishedAddress: PublishedAddress,
+) {
+  kvSet(
+    tombFileKey(id, HEADER_PATH),
+    JSON.stringify({ ...header, publishedAddress }),
+  );
+}
+
+async function storeHeader(id: string) {
+  const { header } = await createVault(PASSWORD);
+  kvSet(tombFileKey(id, HEADER_PATH), JSON.stringify(header));
+  return header;
+}
+
 describe("listDeviceVaults", () => {
   it("lists only device vaults, not an unused guest session", async () => {
-    const { header } = await createVault(PASSWORD);
-    kvSet(tombFileKey("prj_named", HEADER_PATH), JSON.stringify(header));
+    const header = await storeHeader("prj_named");
 
     const vaults = listDeviceVaults();
     expect(vaults.map((vault) => vault.id)).toEqual([
       PERSONAL_PROJECT_ID,
-      "prj_1234abcd-0000-0000-0000-00000000f4a2",
+      unnamedId,
       "prj_named",
     ]);
     const [personal, unnamed, work] = vaults;
@@ -140,11 +173,8 @@ describe("listDeviceVaults", () => {
   });
 
   it("shows just the personal vault after it is sealed", async () => {
-    Object.assign(projectSeams, {
-      projectsState: () => ({ ...state, projects: [state.projects[0]] }),
-    });
-    const { header } = await createVault(PASSWORD);
-    kvSet(tombFileKey(PERSONAL_TOMB, HEADER_PATH), JSON.stringify(header));
+    onlyPersonal();
+    await storeHeader(PERSONAL_TOMB);
     expect(listDeviceVaults().map((vault) => vault.id)).toEqual([
       PERSONAL_PROJECT_ID,
     ]);
@@ -152,58 +182,42 @@ describe("listDeviceVaults", () => {
 
   it("shows owner/slug from the tomb header and keeps a sealed name", async () => {
     const { header } = await createVault(PASSWORD);
-    kvSet(
-      tombFileKey("prj_named", HEADER_PATH),
-      JSON.stringify({
-        ...header,
-        publishedAddress: {
-          ownerKind: "organization",
-          owner: "acme",
-          slug: "ledger",
-        },
-      }),
-    );
-    kvSet(
-      tombFileKey(PERSONAL_TOMB, HEADER_PATH),
-      JSON.stringify({
-        ...header,
-        publishedAddress: { ownerKind: "user", owner: "ada", slug: "personal" },
-      }),
-    );
+    const workAddress: PublishedAddress = {
+      ownerKind: "organization",
+      owner: "acme",
+      slug: "ledger",
+    };
+    const personalAddress: PublishedAddress = {
+      ownerKind: "user",
+      owner: "ada",
+      slug: "personal",
+    };
+    publish(header, "prj_named", workAddress);
+    publish(header, PERSONAL_TOMB, personalAddress);
     const vaults = listDeviceVaults();
     const personal = vaults.find((vault) => vault.id === PERSONAL_PROJECT_ID);
     const work = vaults.find((vault) => vault.id === "prj_named");
     const unnamed = vaults.find((vault) => vault.id.endsWith("f4a2"));
     expect(personal?.label).toBe("personal");
-    expect(personal?.address).toEqual({
-      ownerKind: "user",
-      owner: "ada",
-      slug: "personal",
-    });
+    expect(personal?.address).toEqual(personalAddress);
     expect(work?.label).toBe("Work");
-    expect(work?.address).toEqual({
-      ownerKind: "organization",
-      owner: "acme",
-      slug: "ledger",
-    });
+    expect(work?.address).toEqual(workAddress);
     expect(unnamed?.address).toBeNull();
     expect(unnamed?.label).toBe("project · f4a2");
     expect(JSON.stringify(work)).not.toContain(PASSWORD);
+    publish(header, unnamedId, workAddress);
+    expect(listDeviceVaults().find((row) => row.id === unnamedId)?.label).toBe(
+      "acme/ledger",
+    );
   });
 
   it("ignores a published address that does not parse", async () => {
     const { header } = await createVault(PASSWORD);
-    kvSet(
-      tombFileKey("prj_named", HEADER_PATH),
-      JSON.stringify({
-        ...header,
-        publishedAddress: {
-          ownerKind: "user",
-          owner: "Guest",
-          slug: "personal",
-        },
-      }),
-    );
+    publish(header, "prj_named", {
+      ownerKind: "user",
+      owner: "Guest",
+      slug: "personal",
+    });
     const work = listDeviceVaults().find((vault) => vault.id === "prj_named");
     expect(work?.address).toBeNull();
     expect(work?.label).toBe("Work");
@@ -219,44 +233,29 @@ describe("listDeviceVaults", () => {
   });
 
   it("keeps a sealed guest vault available after switching away", async () => {
-    Object.assign(projectSeams, {
-      projectsState: () => ({ ...state, projects: [state.projects[0]] }),
-    });
-    const { header } = await createVault(PASSWORD);
-    kvSet(tombFileKey(GUEST_TOMB, HEADER_PATH), JSON.stringify(header));
+    onlyPersonal();
+    const header = await storeHeader(GUEST_TOMB);
     await registerTomb(GUEST_TOMB);
-    try {
-      const guest = listDeviceVaults().find((vault) => vault.id === GUEST_TOMB);
-      expect(guest).toMatchObject({
-        state: "locked",
-        sealedAt: header.createdAt,
-        sharedKey: false,
-      });
-      expect(deviceHasSeveralVaults()).toBe(true);
-      await setGuestsAllowed(false);
-      try {
-        expect(
-          listDeviceVaults().some((vault) => vault.id === GUEST_TOMB),
-        ).toBe(false);
-        expect(deviceHasSeveralVaults()).toBe(false);
-      } finally {
-        await setGuestsAllowed(true);
-      }
-    } finally {
-      await unregisterTomb(GUEST_TOMB);
-    }
+    onTestFinished(() => unregisterTomb(GUEST_TOMB));
+    const guest = listDeviceVaults().find((vault) => vault.id === GUEST_TOMB);
+    expect(guest).toMatchObject({
+      state: "locked",
+      sealedAt: header.createdAt,
+      sharedKey: false,
+    });
+    expect(deviceHasSeveralVaults()).toBe(true);
+    await disableGuests();
+    expect(listDeviceVaults().some((vault) => vault.id === GUEST_TOMB)).toBe(
+      false,
+    );
+    expect(deviceHasSeveralVaults()).toBe(false);
   });
 
   it("notifies vault lists when guest access changes", async () => {
     const listener = vi.fn();
-    const unsubscribe = subscribeDeviceVaults(listener);
-    try {
-      await setGuestsAllowed(false);
-      expect(listener).toHaveBeenCalledOnce();
-    } finally {
-      unsubscribe();
-      await setGuestsAllowed(true);
-    }
+    onTestFinished(subscribeDeviceVaults(listener));
+    await disableGuests();
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("marks the guest row open while a guest session runs — never the tomb it borrows", async () => {
@@ -290,7 +289,7 @@ describe("a duress decoy in the list", () => {
   it("leaves an ordinary guest as the guest row", async () => {
     await vaultStore.createGuest();
     expect(vaultStore.getSnapshot().decoy).toBe(false);
-    expect(openVaultLabel()).toMatch(/^guest(?:-[1-9]\d*)?$/);
+    expect(openVaultLabel()).toBe("session");
     vaultStore.lock();
   });
 });
@@ -299,6 +298,7 @@ describe("switchVault", () => {
   it("returns to an existing guest vault using its enrolled PIN", async () => {
     await vaultStore.createGuest();
     const id = vaultStore.activeTomb();
+    onTestFinished(() => unregisterTomb(id));
     installTestPasskeys();
     await vaultStore.enrollPasskey();
     await vaultStore.enrollPin("24681357");
@@ -318,7 +318,7 @@ describe("switchVault", () => {
       tomb: id,
       status: "unlocked",
     });
-    expect(openVaultLabel()).toMatch(/^guest(?:-[1-9]\d*)?$/);
+    expect(openVaultLabel()).toBe("session");
   });
 
   it("the guest road locks the open vault and lands on guest Unlock", async () => {
@@ -339,10 +339,7 @@ describe("switchVault", () => {
   it("runs a second switch only after the first settles", async () => {
     let activeId = PERSONAL_PROJECT_ID;
     const order: string[] = [];
-    let releaseFirst!: () => void;
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const firstGate = deferred();
     let held = true;
     Object.assign(projectSeams, {
       activeProject: () =>
@@ -352,7 +349,7 @@ describe("switchVault", () => {
         order.push(`begin:${id}`);
         if (held) {
           held = false;
-          await firstGate;
+          await firstGate.promise;
         }
         activeId = id;
         order.push(`end:${id}`);
@@ -364,7 +361,7 @@ describe("switchVault", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(order).toEqual(["begin:prj_named"]);
-    releaseFirst();
+    firstGate.resolve();
     await expect(first).resolves.toBe("locked");
     await expect(second).resolves.toBe("locked");
     expect(order).toEqual([

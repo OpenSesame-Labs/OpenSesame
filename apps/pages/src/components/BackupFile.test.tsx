@@ -114,7 +114,7 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
   const copy = downloadButton();
   copy.focus();
   await withBodyWriteLock(PERSONAL_TOMB, async () => {
-    fireEvent.click(copy);
+    fireEvent.click(screen.getByText("Download encrypted copy"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(download).not.toHaveBeenCalled();
   });
@@ -193,7 +193,7 @@ it("offers a download and explicit opt-out when file access is unavailable", asy
   fireEvent.click(downloadButton());
   await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(done).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Skip external backup"));
+  fireEvent.click(screen.getByRole("button", { name: "Skip external backup" }));
   expect(done).toHaveBeenCalledOnce();
 });
 

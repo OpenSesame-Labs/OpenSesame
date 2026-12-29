@@ -16,6 +16,7 @@
 import {
   type DeviceVault,
   removeVault,
+  renameVaultForMe,
   sealNewVault,
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
@@ -24,11 +25,12 @@ import { useDeviceVaults } from "../../bindings/vaults.js";
 import { DeleteVaultSheet } from "../../components/DeleteVaultSheet.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconPlus, IconTrash } from "../../components/Icons.js";
+import { IconEdit, IconPlus, IconTrash } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { VaultList } from "../../components/VaultList.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { GuideTarget } from "../../tutorial/registry/react.jsx";
+import { LocalVaultNameSheet } from "./LocalVaultNameSheet.js";
 import { NewVaultSheet } from "./NewVaultSheet.js";
 
 export function VaultsPanel() {
@@ -39,6 +41,8 @@ export function VaultsPanel() {
     status === "unlocked" &&
     !guest &&
     Boolean(header?.unlocks?.passkey && !header.unlocks.pin && !header.wrap);
+  const [editing, setEditing] = useState<string | null>(null);
+  const target = vaults.find((v) => v.id === editing && v.state === "open");
   const [creating, setCreating] = useState(false);
   const [arming, setArming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +88,17 @@ export function VaultsPanel() {
             disabled={busy}
             onPick={(vault) => run(() => switchVault(vault.id))}
             trailing={(vault) =>
-              deletable(vault) ? (
+              vault.state === "open" ? (
+                <IconKey
+                  small
+                  label={`Rename ${vault.label} for me`}
+                  disabled={busy}
+                  aria-haspopup="dialog"
+                  onClick={() => setEditing(vault.id)}
+                >
+                  <IconEdit size={16} />
+                </IconKey>
+              ) : deletable(vault) ? (
                 <button
                   type="button"
                   className="icon-btn vault-row__delete"
@@ -100,6 +114,19 @@ export function VaultsPanel() {
           />
         </GuideTarget>
       </div>
+      {target ? (
+        <LocalVaultNameSheet
+          vault={target}
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSave={(name) =>
+            run(async () => {
+              await renameVaultForMe(target.id, name);
+              setEditing(null);
+            })
+          }
+        />
+      ) : null}
       {arming ? (
         <DeleteVaultSheet
           label={vaults.find((vault) => vault.id === arming)?.label ?? arming}

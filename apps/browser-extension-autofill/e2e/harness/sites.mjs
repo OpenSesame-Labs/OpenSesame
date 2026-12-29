@@ -92,6 +92,16 @@ const closedSlotPage = (style) =>
 /** Build the routes; `frameOrigin` is where the cross-origin frame comes from. */
 export function pages({ frameOrigin }) {
   return {
+    "/checkout": page(`<form>${USER}${PASS}</form>
+      <form><input id="otp" autocomplete="one-time-code" inputmode="numeric"></form>
+      <form>
+        <input id="holder" autocomplete="cc-name">
+        <input id="number" autocomplete="cc-number" inputmode="numeric">
+        <input id="month" autocomplete="cc-exp-month">
+        <input id="year" autocomplete="cc-exp-year">
+        <input id="expiry" autocomplete="cc-exp">
+        <input id="csc" autocomplete="cc-csc" type="password">
+      </form>`),
     "/plain": page(`<form>${USER}${PASS}</form>`),
     "/hostile": page(`<form>${USER}${PASS}</form>`, HOSTILE),
     // Two fields of the same kind, so a move of focus between them is not

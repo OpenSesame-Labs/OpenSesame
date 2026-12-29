@@ -5,28 +5,18 @@
  * that did not finish is a working credential this browser could not
  * exercise, and saying "failed" would send the person to add a second one.
  */
-import {
-  type BoundaryValue,
-  type JsonObject,
-  overlapCast,
-} from "@opensesame/os-domain";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import type { AuthenticatorPort } from "../ports.js";
 import { createTestHost } from "../test-host.js";
+import { jsonResponse as json } from "./__tests__/identity-session-support.js";
 import {
   ACCOUNT_PASSKEY_UNCHECKED_WORDS,
   type AccountFactorTransport,
   enrollAccountPasskey,
   hostAccountPasskeyAuthenticator,
 } from "./account-factors.js";
-
-function json(status: number, body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 type Call = { plane: "session" | "anonymous"; path: string; init: RequestInit };
 
@@ -103,8 +93,8 @@ function withAuthenticator(
 /** Registration options, then the register call, both accepted. */
 function registered(): Response[] {
   return [
-    json(200, { ok: true, options: CREATION }),
-    json(200, { ok: true, credentialId: "cred-1", principalId: "prn_1" }),
+    json({ ok: true, options: CREATION }),
+    json({ ok: true, credentialId: "cred-1", principalId: "prn_1" }),
   ];
 }
 
@@ -124,8 +114,8 @@ describe("a passkey added to the account is tried once", () => {
     const port = withAuthenticator(async () => assertion());
     const t = transport([
       ...registered(),
-      json(200, { ok: true, challenge: "YXNzZXJ0", options: REQUEST }),
-      json(200, { ok: true, principalId: "prn_1" }),
+      json({ ok: true, challenge: "YXNzZXJ0", options: REQUEST }),
+      json({ ok: true, principalId: "prn_1" }),
     ]);
     await expect(enroll(t)).resolves.toEqual({ kind: "verified" });
 
@@ -151,7 +141,7 @@ describe("a passkey added to the account is tried once", () => {
 
   it("keeps the registration when the check cannot start", async () => {
     const port = withAuthenticator(async () => assertion());
-    const t = transport([...registered(), json(500, {})]);
+    const t = transport([...registered(), json({}, 500)]);
     await expect(enroll(t)).resolves.toEqual({
       kind: "registered_unverified",
       reason: "assert_failed",
@@ -171,7 +161,7 @@ describe("a passkey added to the account is tried once", () => {
     });
     const t = transport([
       ...registered(),
-      json(200, { ok: true, options: REQUEST }),
+      json({ ok: true, options: REQUEST }),
     ]);
     await expect(enroll(t)).resolves.toEqual({
       kind: "registered_unverified",
@@ -182,7 +172,7 @@ describe("a passkey added to the account is tried once", () => {
     withAuthenticator(async () => null);
     const again = transport([
       ...registered(),
-      json(200, { ok: true, options: REQUEST }),
+      json({ ok: true, options: REQUEST }),
     ]);
     await expect(enroll(again)).resolves.toMatchObject({
       reason: "cancelled",
@@ -193,8 +183,8 @@ describe("a passkey added to the account is tried once", () => {
     withAuthenticator(async () => assertion());
     const refused = transport([
       ...registered(),
-      json(200, { ok: true, options: REQUEST }),
-      json(401, { ok: false }),
+      json({ ok: true, options: REQUEST }),
+      json({ ok: false }, 401),
     ]);
     await expect(enroll(refused)).resolves.toEqual({
       kind: "registered_unverified",
@@ -206,7 +196,7 @@ describe("a passkey added to the account is tried once", () => {
 
     const unreachable = transport([
       ...registered(),
-      json(200, { ok: true, options: REQUEST }),
+      json({ ok: true, options: REQUEST }),
     ]);
     await expect(enroll(unreachable)).resolves.toMatchObject({
       reason: "assert_failed",
@@ -214,8 +204,8 @@ describe("a passkey added to the account is tried once", () => {
 
     const limited = transport([
       ...registered(),
-      json(200, { ok: true, options: REQUEST }),
-      json(429, { ok: false, error: "rate_limited" }),
+      json({ ok: true, options: REQUEST }),
+      json({ ok: false, error: "rate_limited" }, 429),
     ]);
     await expect(enroll(limited)).resolves.toMatchObject({
       reason: "assert_failed",

@@ -19,6 +19,7 @@ import {
   createApprovedOrganization,
   seedApprovedOrganization,
 } from "./approved-organization-fixture.js";
+import { provisional } from "./control-plane-fixture.js";
 import { onFreePort } from "./free-port.js";
 
 /**
@@ -44,14 +45,6 @@ function testConfig(issuer: string) {
 
 function auth(token: string) {
   return { authorization: `Bearer ${token}` };
-}
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
 }
 
 async function verified(app: App, subject: string) {

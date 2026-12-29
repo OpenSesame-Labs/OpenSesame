@@ -47,7 +47,7 @@ fn the_sealed_store_answers_one_field_for_its_exact_origin() {
         Arc::new(gate::Fixed(true)),
     );
     let origin = WebOrigin::parse_request("https://example.com").unwrap();
-    let (names, truncated) = state.matches(&origin).unwrap();
+    let (names, truncated) = state.matches(&origin, None).unwrap();
     assert_eq!(
         (names, truncated),
         (vec!["Web/example.com".to_string()], false)

@@ -383,7 +383,7 @@
   height: 0.4rem;
   border-radius: 0;
   background: var(--accent);
-  animation: coach-breathe 1.6s ease-in-out infinite;
+  animation: coach-breathe 1.6s ease-in-out 2;
 }
 
 @keyframes coach-breathe {
@@ -398,29 +398,10 @@
   margin-left: auto;
 }
 
-/* A choice object, not a verb: where you are in a sequence. Next and Back
-   are navigation; Done and Replay say what the closing card offers. */
 .coach__btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
+  min-width: 2rem;
   min-height: 2rem;
-  padding: 0 0.7rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
-  transition:
-    background 140ms var(--ease),
-    border-color 140ms var(--ease);
+  padding: 0;
 }
 
 .coach__btn > svg {
@@ -448,10 +429,6 @@
 .coach__card--compact-row .coach__btn--back {
   min-width: 2.75rem;
   padding: 0;
-}
-
-.coach__card--compact-row .coach__btn--back span {
-  display: none;
 }
 
 /* A zoomed phone can leave room for only three touch targets side by side. */
@@ -492,11 +469,6 @@
 .coach__card--narrow .coach__btn {
   min-width: 2.75rem;
   padding: 0 0.25rem;
-}
-
-.coach__card--narrow .coach__btn--back span,
-.coach__card--narrow .coach__btn--go svg {
-  display: none;
 }
 
 /* Keep the same minimum touch size when the visible viewport is short. */
