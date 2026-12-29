@@ -4,6 +4,7 @@ import {
   parseDefinition,
 } from "@opensesame/vault-item-types";
 import { describe, expect, it } from "vitest";
+import { itemManifest } from "../../lib/item-kinds.test-support.js";
 import type { MarketplaceOffer } from "../../lib/item-type-marketplace/load.js";
 import {
   offerRank,
@@ -18,28 +19,13 @@ function manifest(
   publisher = "https://example.org",
   extension = ".mtest",
 ) {
-  return JSON.stringify({
-    apiVersion: "opensesame.dev/v1alpha1",
-    kind: "VaultItemType",
-    metadata: { id, version, publisher },
-    spec: {
-      title: "Model test",
-      plural: "Model tests",
-      extension,
-      summary: "A type for the model test.",
-      categories: [],
-      sections: [
-        {
-          id: "s",
-          title: "S",
-          fields: [{ id: "a", type: "string", label: "A" }],
-        },
-      ],
-      native: { secret: "a", trailer: [] },
-      cxf: { credential: "custom-fields" },
-      subtitle: [],
-      search: [],
-    },
+  return itemManifest({
+    id,
+    version,
+    publisher,
+    extension,
+    title: "Model test",
+    summary: "A type for the model test.",
   });
 }
 

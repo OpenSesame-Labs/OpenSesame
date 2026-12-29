@@ -10,6 +10,7 @@ import {
 } from "@opensesame/vault-core";
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
+import { itemManifest } from "../item-kinds.test-support.js";
 import { deliverToRp, parseBrokerRequest } from "../site-broker.js";
 import { PREFS, draft } from "./adv-fixtures.js";
 import { commitApproval } from "./approval-freshness.js";
@@ -23,35 +24,19 @@ import { parsePrefsSource, prefsToYaml } from "./prefs-document.js";
 import { exportRecipe, importRecipe } from "./recipes.js";
 import { SERVICE_ACCESS_TOKEN_MAX_SECONDS } from "./service-token-bound.js";
 
-const TICKET = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "adv-ticket",
-    version: "1.0.0",
-    publisher: "https://community.test",
-  },
-  spec: {
-    title: "Ticket",
-    plural: "Tickets",
-    extension: ".ticket",
-    summary: "A ticket.",
-    categories: ["documents"],
-    sections: [
-      {
-        id: "booking",
-        title: "Booking",
-        fields: [
-          { id: "event", type: "string", label: "Event" },
-          { id: "reference", type: "concealed", label: "Reference" },
-        ],
-      },
-    ],
-    native: { secret: "reference", trailer: [] },
-    cxf: { credential: "custom-fields" },
-    subtitle: ["event"],
-    search: ["event"],
-  },
+const TICKET = itemManifest({
+  id: "adv-ticket",
+  title: "Ticket",
+  extension: ".ticket",
+  summary: "A ticket.",
+  categories: ["documents"],
+  section: "booking",
+  fields: [
+    { id: "event", type: "string", label: "Event" },
+    { id: "reference", type: "concealed", label: "Reference" },
+  ],
+  native: { secret: "reference", trailer: [] },
+  subtitle: ["event"],
 });
 
 describe("ADV-19..36 against shipped functions", () => {

@@ -17,32 +17,7 @@ import {
   itemKindsSnapshot,
   withTypeDirectories,
 } from "./item-kinds.js";
-
-function community(id: string, title: string, plural: string, ext: string) {
-  return JSON.stringify({
-    apiVersion: "opensesame.dev/v1alpha1",
-    kind: "VaultItemType",
-    metadata: { id, version: "1.0.0", publisher: "https://community.test" },
-    spec: {
-      title,
-      plural,
-      extension: ext,
-      summary: "Installed at runtime.",
-      categories: ["other"],
-      sections: [
-        {
-          id: "main",
-          title: "Main",
-          fields: [{ id: "label", type: "string", label: "Label" }],
-        },
-      ],
-      native: { secret: null, trailer: [{ key: "label", field: "label" }] },
-      cxf: { credential: "custom-fields" },
-      subtitle: ["label"],
-      search: ["label"],
-    },
-  });
-}
+import { community } from "./item-kinds.test-support.js";
 
 const kinds = itemKindsFrom(
   LEGACY_ITEM_KINDS.map(({ kind, label, segment, order }) => ({

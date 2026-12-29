@@ -23,46 +23,9 @@ import {
 import { toNativeEntry } from "@opensesame/vault-item-types";
 import { beforeEach, describe, expect, it } from "vitest";
 import { typePassword } from "../account.test-support.js";
+import { RESIDENT_ID } from "../item-kinds.test-support.js";
 import { buildCxfExport } from "./export/cxf.js";
 import { entryToVaultItem, vaultItemToEntry } from "./store-sync.js";
-
-const RESIDENT_ID = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "resident-id",
-    version: "1.0.0",
-    publisher: "https://community.test",
-  },
-  spec: {
-    title: "Resident ID",
-    plural: "Resident IDs",
-    extension: ".rid",
-    summary: "A national residence permit.",
-    categories: ["identity"],
-    sections: [
-      {
-        id: "card",
-        title: "Card",
-        fields: [
-          { id: "country", type: "country", label: "Country", required: true },
-          { id: "permitNumber", type: "concealed", label: "Permit number" },
-          { id: "expiresAt", type: "date", label: "Expires" },
-        ],
-      },
-    ],
-    native: {
-      secret: "permitNumber",
-      trailer: [
-        { key: "country", field: "country" },
-        { key: "expires_at", field: "expiresAt" },
-      ],
-    },
-    cxf: { credential: "identity-document" },
-    subtitle: ["country", "expiresAt"],
-    search: ["country"],
-  },
-});
 
 function residentItem() {
   const definition = itemTypeRegistry().get("resident-id");

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   installItemType,
   mintVaultKey,
@@ -6,6 +7,7 @@ import {
   uninstallItemType,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { itemManifest } from "../../lib/item-kinds.test-support.js";
 import { DEFAULT_MARKETPLACES_FILE } from "../../lib/item-type-marketplace/marketplaces-file.js";
 import { lockAllTombs, unlockTomb } from "../../lib/vfs.js";
 import {
@@ -17,28 +19,13 @@ import {
 } from "./item-type-files.js";
 
 function manifest(id: string, version = "1.0.0") {
-  return JSON.stringify({
-    apiVersion: "opensesame.dev/v1alpha1",
-    kind: "VaultItemType",
-    metadata: { id, version, publisher: "https://example.org" },
-    spec: {
-      title: "File test",
-      plural: "File tests",
-      extension: ".ftest",
-      summary: "A type for the file test.",
-      categories: [],
-      sections: [
-        {
-          id: "s",
-          title: "S",
-          fields: [{ id: "a", type: "string", label: "A" }],
-        },
-      ],
-      native: { secret: "a", trailer: [] },
-      cxf: { credential: "custom-fields" },
-      subtitle: [],
-      search: [],
-    },
+  return itemManifest({
+    id,
+    version,
+    publisher: "https://example.org",
+    extension: ".ftest",
+    title: "File test",
+    summary: "A type for the file test.",
   });
 }
 
