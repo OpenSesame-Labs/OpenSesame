@@ -1,10 +1,18 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { InstallMark } from "../components/InstallMark.js";
 import { armInstall, installSeams, resetInstallForTest } from "./install.js";
 import { installViewSeams, useInstall } from "./use-install.js";
 
+const originalView = { ...installViewSeams };
 const originalSeams = { ...installSeams };
 
 function firePrompt(): void {
@@ -33,11 +41,7 @@ afterEach(() => {
   cleanup();
   resetInstallForTest();
   Object.assign(installSeams, originalSeams);
-  // In `afterEach`, never at the end of a test body: a failing assertion would
-  // skip an inline reset and leak the override into every test after it.
-  installViewSeams.state = null;
-  installViewSeams.persisted = null;
-  installViewSeams.install = null;
+  Object.assign(installViewSeams, originalView);
 });
 
 describe("useInstall", () => {
@@ -45,7 +49,7 @@ describe("useInstall", () => {
     render(<Probe />);
     expect(screen.getByText("unavailable/hidden")).toBeDefined();
 
-    act(() => firePrompt());
+    act(firePrompt);
     expect(screen.getByText("prompt/shown")).toBeDefined();
   });
 
@@ -67,22 +71,19 @@ describe("useInstall", () => {
     // The ceremony's heading and the card beneath it are separate components
     // reading this hook. If they could disagree, the heading would stand over
     // a body that had decided to render nothing.
-    function Pair() {
-      return (
-        <>
-          <Probe />
-          <Probe />
-        </>
-      );
-    }
-    render(<Pair />);
-    act(() => firePrompt());
+    render(
+      <>
+        <Probe />
+        <Probe />
+      </>,
+    );
+    act(firePrompt);
     expect(screen.getAllByText("prompt/shown")).toHaveLength(2);
   });
 
   it("follows the browser installing the app from anywhere", () => {
     render(<Probe />);
-    act(() => firePrompt());
+    act(firePrompt);
     act(() => {
       window.dispatchEvent(new Event("appinstalled"));
     });
@@ -94,7 +95,7 @@ describe("useInstall", () => {
     view.unmount();
     // No listener left to update a component that is gone: an announce after
     // unmount must not throw or warn.
-    act(() => firePrompt());
+    act(firePrompt);
     expect(document.body.textContent).toBe("");
   });
 });
@@ -114,5 +115,36 @@ describe("the test seam", () => {
     installViewSeams.state = "installed";
     view.rerender(<Probe />);
     expect(screen.getByText("installed/shown")).toBeDefined();
+  });
+});
+
+describe("InstallMark", () => {
+  const button = { name: "Install OpenSesame" };
+  function show(state: "prompt" | "installed") {
+    const install = vi.fn(async () => "accepted" as const);
+    Object.assign(installViewSeams, {
+      state,
+      persisted: state === "installed",
+      install,
+    });
+    render(<InstallMark />);
+    return install;
+  }
+
+  it("sits next to the wordmark when Chromium can prompt", () => {
+    show("prompt");
+    expect(screen.getByRole("button", button)).toBeTruthy();
+  });
+
+  it("withholds the control once the app is installed", () => {
+    show("installed");
+    expect(screen.queryByRole("button", button)).toBeNull();
+  });
+
+  it("opens the browser dialog from the gesture", () => {
+    const install = show("prompt");
+    expect(install).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", button));
+    expect(install).toHaveBeenCalledOnce();
   });
 });
