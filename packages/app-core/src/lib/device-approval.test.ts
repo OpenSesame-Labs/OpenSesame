@@ -1,5 +1,6 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "./__tests__/identity-session-support.js";
 import {
   DEVICE_APPROVAL_NOTICE,
   DEVICE_LINK_REFUSED,
@@ -12,6 +13,7 @@ import { clearNotices, listNotices } from "./notices.js";
 const identityFetch = vi.hoisted(() => vi.fn());
 
 import { identitySeams } from "./identity.js";
+
 Object.assign(identitySeams, {
   identityFetch,
   identityBase: () => "http://127.0.0.1:8788",
@@ -20,13 +22,6 @@ Object.assign(identitySeams, {
 // One view-model for `/device` and Identity › Devices (ADR 0140 plan step 7):
 // the request goes through `directory.ts` → ceremony-kit, and a failure's
 // words — ceremony-kit's `deviceApprovalWords` — land in the tray.
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 function sentBody(): string {
   const init: RequestInit = overlapCast(identityFetch.mock.calls.at(-1)?.[1]);

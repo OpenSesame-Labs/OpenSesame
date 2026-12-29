@@ -8,6 +8,7 @@ import {
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { forgetDeviceIdentityKeyInFlightForTests } from "../device-identity-key.js";
 import { kvDelete, kvGet } from "../kv.js";
 import {
@@ -31,13 +32,6 @@ const keys: Uint8Array[] = [];
 const tasks: Promise<unknown>[] = [];
 const releases: (() => void)[] = [];
 
-function deferred() {
-  let complete = () => {};
-  const promise = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
-  return { promise, release: () => complete() };
-}
 function track<T>(task: Promise<T>): Promise<T> {
   tasks.push(task.catch(() => undefined));
   return task;
@@ -45,12 +39,12 @@ function track<T>(task: Promise<T>): Promise<T> {
 function heldAction() {
   const gate = deferred();
   const seen = deferred();
-  releases.push(gate.release);
+  releases.push(gate.resolve);
   let entered = 0;
   let observed: string | Uint8Array | undefined;
   let options: ImportOptions | undefined;
   storeImportEntrySeams.load = vi.fn(async () => {
-    seen.release();
+    seen.resolve();
     await gate.promise;
     const actual = await originalLoad();
     return {
@@ -155,7 +149,7 @@ it("holds an immutable consuming raw-key request, then genuinely decrypts and pe
   raw.fill(91);
   await held.seen.promise;
   expect(target.getSnapshot().items).toEqual([]);
-  held.gate.release();
+  held.gate.resolve();
   await expect(pending).resolves.toBe(1);
   expect(target.getSnapshot().items.map((item) => item.name)).toEqual([
     "Held original backup",
@@ -186,7 +180,7 @@ it("captures the person's original restore option before the implementation load
   );
   await held.seen.promise;
   options.adoptIdentity = true;
-  held.gate.release();
+  held.gate.resolve();
   await expect(pending).resolves.toBe(1);
   expect(held.options()?.adoptIdentity).toBe(false);
 });
@@ -210,7 +204,7 @@ it("cannot replace the captured operation check with a permissive callback while
   const refused = expect(pending).rejects.toThrow(
     "Original restore request ended",
   );
-  held.gate.release();
+  held.gate.resolve();
   await refused;
   expect(held.entered()).toBe(0);
   expect(sealedState()).toBe(before);
@@ -226,7 +220,7 @@ it("denies a held restore after the real destination locks and opens a new sessi
   await target.unlockWithPasskey();
   const before = sealedState();
   const refused = expect(pending).rejects.toThrow();
-  held.gate.release();
+  held.gate.resolve();
   await refused;
   expect(held.entered()).toBe(0);
   expect(sealedState()).toBe(before);
@@ -260,7 +254,7 @@ it("clears its owned raw copy even when the actual decrypt/import implementation
   const refused = expect(pending).rejects.toThrow(
     "That file is not valid JSON",
   );
-  held.gate.release();
+  held.gate.resolve();
   await refused;
   expect(held.entered()).toBe(1);
   const consumed = held.secret();

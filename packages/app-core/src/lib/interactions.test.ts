@@ -5,15 +5,12 @@
  * (`interaction-approval.test.ts`).
  */
 import { InteractionStepUpError } from "@opensesame/ceremony-kit";
-import {
-  type BoundaryValue,
-  type JsonObject,
-  overlapCast,
-} from "@opensesame/os-domain";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import type { AuthenticatorPort } from "../ports.js";
 import { createTestHost } from "../test-host.js";
+import { jsonResponse as json } from "./__tests__/identity-session-support.js";
 import { deviceIdentitySeams } from "./device-identity.js";
 import { identitySeams } from "./identity.js";
 import {
@@ -24,13 +21,6 @@ import {
 
 const REF = "i_AbCdEfGhIjKlMnOpQr.0123456789abcdef";
 const DIGEST = "sha256:8f14e45fceea167a5a36dedd4bea2543";
-
-function json(status: number, body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 const SUMMARY = {
   kind: "device_authorization",
@@ -88,10 +78,10 @@ describe("identity transport", () => {
     deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
     identitySeams.currentSession = () => SESSION;
     const anonymous = vi.fn(async (_url: string, _init?: RequestInit) =>
-      json(200, SUMMARY),
+      json(SUMMARY),
     );
     vi.stubGlobal("fetch", anonymous);
-    const identityFetch = vi.fn(async () => json(200, DETAIL));
+    const identityFetch = vi.fn(async () => json(DETAIL));
     identitySeams.identityFetch = identityFetch;
 
     const step = await interactionApproval(REF, {
@@ -116,7 +106,7 @@ describe("identity transport", () => {
   it("asks for a sign-in when there is no Identity session", async () => {
     identitySeams.currentSession = () => null;
     expect(identityInteractionTransport.signedIn()).toBe(false);
-    vi.stubGlobal("fetch", async () => json(200, SUMMARY));
+    vi.stubGlobal("fetch", async () => json(SUMMARY));
     deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
     const identityFetch = vi.fn();
     identitySeams.identityFetch = identityFetch;

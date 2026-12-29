@@ -2,8 +2,8 @@
  * Settings › Notifications as a model: the honesty surface, ordering and
  * fan-out, a refused save, and destinations.
  */
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "../__tests__/identity-session-support.js";
 import { ASSURANCE_NOTE, channelRow, readChannels } from "./channels.js";
 import {
   addableChannels,
@@ -11,13 +11,6 @@ import {
   createNotificationRouting,
 } from "./routing.js";
 import type { RoutingTransport } from "./transport.js";
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 /** What the server says about a channel; its capabilities are ignored. */
 function listed(kind: string, configured: boolean) {

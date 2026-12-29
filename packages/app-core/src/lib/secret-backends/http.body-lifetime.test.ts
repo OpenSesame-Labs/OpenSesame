@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { deferred } from "../__tests__/deferred.js";
 import { createBackendHttp } from "./http.js";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -10,13 +11,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
   for (const close of cleanup.splice(0)) await close();
 });
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 async function heldResponse(body: Buffer) {
   const closed = deferred();
   const server = createServer((_request, response: ServerResponse) => {

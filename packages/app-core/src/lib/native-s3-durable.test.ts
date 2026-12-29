@@ -2,6 +2,7 @@ import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import {
@@ -10,14 +11,6 @@ import {
 } from "./device-connector-records.js";
 import { kvForgetAll, kvHydrate } from "./kv.js";
 import { configureNativeS3, verifyNativeS3 } from "./native-s3.js";
-
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 function stagedDisk() {
   const files = new Map<string, string>();

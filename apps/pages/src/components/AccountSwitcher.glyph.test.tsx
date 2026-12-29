@@ -40,23 +40,62 @@ import {
 } from "./context-menu/menu-model.js";
 
 function renderSwitcher() {
-  return render(
-    <MemoryRouter>
-      <AccountSwitcher />
-    </MemoryRouter>,
+  render(<AccountSwitcher />, { wrapper: MemoryRouter });
+  return toggle();
+}
+
+function toggle(): HTMLElement {
+  const element = document.querySelector<HTMLElement>(
+    ".account-switcher .prompt__seg",
   );
+  if (!element) throw new Error("account switcher toggle not rendered");
+  return element;
 }
 
-function openMenu() {
-  const toggle = document.querySelector(".account-switcher .prompt__seg");
-  if (!toggle) throw new Error("account switcher toggle not rendered");
-  fireEvent.click(toggle);
+function pointerDown(target: Element) {
+  const event = new MouseEvent("pointerdown", {
+    bubbles: true,
+    clientX: 4,
+    clientY: 4,
+  });
+  Object.defineProperty(event, "pointerType", { value: "touch" });
+  target.dispatchEvent(event);
 }
 
-function pointer(type: string, pointerType = "touch"): Event {
-  const event = new MouseEvent(type, { bubbles: true, clientX: 4, clientY: 4 });
-  Object.defineProperty(event, "pointerType", { value: pointerType });
-  return event;
+function hold() {
+  vi.useFakeTimers();
+  const seg = renderSwitcher();
+  act(() => {
+    pointerDown(seg);
+    vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
+  });
+  return seg;
+}
+
+function contextMenu(touch: boolean) {
+  stubPointer(touch);
+  const session = vi.fn();
+  render(
+    // biome-ignore lint/a11y/noStaticElementInteractions: observes bubbling to an ancestor, not an interactive control
+    <div onContextMenu={session}>
+      <AccountSwitcher />
+    </div>,
+    { wrapper: MemoryRouter },
+  );
+  const result = fireEvent.contextMenu(toggle());
+  expect(session).not.toHaveBeenCalled();
+  return result;
+}
+
+function expectAccountMenu(touch: boolean) {
+  contextMenu(touch);
+  const menu = contextMenuSnapshot();
+  expect(menu?.label).toBe("Account");
+  expect(menu?.groups.flat().map(({ label }) => label)).toEqual([
+    "User Settings",
+    "Explain",
+  ]);
+  expect(screen.queryByText("Accounts")).toBeNull();
 }
 
 /** The phone's top bar draws the glyph alone: `glyph.css` hides the name. */
@@ -67,32 +106,23 @@ function hideNames(): () => void {
   return () => style.remove();
 }
 
-describe("AccountSwitcher — the glyph a phone draws for the name", () => {
-  let showNames = () => {};
-  beforeEach(() => {
-    sessionStorage.clear();
-    setActiveOrgProfileId(GUEST_PROFILE_ID);
-    orgs.listOrgMemberships.mockReset();
-    identityHookSeams.useIdentitySession = () => null;
-    identitySeams.currentSession = () => null;
-    orgs.listOrgMemberships.mockResolvedValue([]);
-    showNames = hideNames();
-  });
-  afterEach(() => {
-    showNames();
-    cleanup();
-    closeContextMenu();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+beforeEach(() => {
+  sessionStorage.clear();
+  setActiveOrgProfileId(GUEST_PROFILE_ID);
+  orgs.listOrgMemberships.mockReset().mockResolvedValue([]);
+  identityHookSeams.useIdentitySession = () => null;
+  identitySeams.currentSession = () => null;
+});
 
-  function toggle(): HTMLElement {
-    const el = document.querySelector<HTMLElement>(
-      ".account-switcher .prompt__seg",
-    );
-    if (!el) throw new Error("account switcher toggle not rendered");
-    return el;
-  }
+afterEach(() => {
+  cleanup();
+  closeContextMenu();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("AccountSwitcher — the glyph a phone draws for the name", () => {
+  beforeEach(hideNames);
 
   it("opens User Settings by tapping the phone's account menu, without a context menu", () => {
     stubPointer(true);
@@ -113,8 +143,7 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("names the control for assistive tech and draws the person's dots beside the name", () => {
-    renderSwitcher();
-    const seg = toggle();
+    const seg = renderSwitcher();
     expect(seg.getAttribute("aria-label")).toBe(
       seg.querySelector(".prompt__name")?.textContent,
     );
@@ -123,7 +152,7 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("wears the organization's face while one is active, and the person's otherwise", async () => {
-    orgs.listOrgMemberships.mockResolvedValue([
+    const memberships = [
       {
         id: "org_acme",
         slug: "acme",
@@ -131,7 +160,14 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
         role: "member",
         state: "active",
       },
-    ]);
+    ];
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    orgs.listOrgMemberships
+      .mockResolvedValue(memberships)
+      .mockReturnValueOnce(pending.then(() => memberships));
     const session = {
       principalId: "prn_8f3c",
       accessToken: "tok",
@@ -142,29 +178,29 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
     const face = () => toggle().querySelector(".glyph__on")?.getAttribute("d");
     const person = face();
     act(() => setActiveOrgProfileId("org_acme"));
-    openMenu();
-    await waitFor(() =>
-      expect(
-        [...document.querySelectorAll(".account-switcher__item")].some(
-          (el) => el.textContent === "Acme",
-        ),
-      ).toBe(true),
-    );
-    const row = [...document.querySelectorAll(".account-switcher__item")].find(
-      (el) => el.textContent === "Acme",
-    );
+    // A reply for a closed menu must not change the prompt's face.
+    fireEvent.click(toggle());
+    expect(orgs.listOrgMemberships).toHaveBeenCalledTimes(1);
+    fireEvent.click(toggle());
+    await act(async () => {
+      release();
+      await pending;
+    });
+    expect(face()).toBe(person);
+    fireEvent.click(toggle());
+    const row = await waitFor(() => {
+      const item = [
+        ...document.querySelectorAll(".account-switcher__item"),
+      ].find((el) => el.textContent === "Acme");
+      expect(item).toBeDefined();
+      return item;
+    });
     expect(face()).not.toBe(person);
     expect(row?.querySelector(".glyph__on")?.getAttribute("d")).toBe(face());
   });
 
   it("a finger held on it opens the profiles by name, and the lift does not close them", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const seg = toggle();
-    act(() => {
-      seg.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    const seg = hold();
     expect(screen.getByText("Accounts")).toBeTruthy();
     fireEvent.click(seg);
     expect(screen.getByText("Accounts")).toBeTruthy();
@@ -173,81 +209,29 @@ describe("AccountSwitcher — the glyph a phone draws for the name", () => {
   });
 
   it("keeps the profiles open when the browser aims the lift's click at the backdrop that appeared under the finger", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const seg = toggle();
-    act(() => {
-      seg.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    hold();
     const backdrop = document.querySelector(".account-switcher__backdrop");
     if (!backdrop) throw new Error("no backdrop");
     fireEvent.click(backdrop);
     expect(screen.getByText("Accounts")).toBeTruthy();
-    act(() => {
-      backdrop.dispatchEvent(pointer("pointerdown"));
-    });
+    act(() => pointerDown(backdrop));
     fireEvent.click(backdrop);
     expect(screen.queryByText("Accounts")).toBeNull();
   });
 
   it("answers a touch long-press's own contextmenu with the profiles, not the session menu", () => {
-    stubPointer(true);
-    const session = vi.fn();
-    render(
-      <MemoryRouter>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: observes bubbling to an ancestor, not an interactive control */}
-        <div onContextMenu={session}>
-          <AccountSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    expect(fireEvent.contextMenu(toggle())).toBe(false);
-    expect(session).not.toHaveBeenCalled();
+    expect(contextMenu(true)).toBe(false);
     expect(screen.getByText("Accounts")).toBeTruthy();
   });
 
   it("opens User Settings from a mouse right-click without bubbling to the session menu", () => {
-    stubPointer(false);
-    const session = vi.fn();
-    render(
-      <MemoryRouter>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: observes bubbling to an ancestor, not an interactive control */}
-        <div onContextMenu={session}>
-          <AccountSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    fireEvent.contextMenu(toggle());
-    expect(session).not.toHaveBeenCalled();
-    expect(contextMenuSnapshot()?.label).toBe("Account");
-    expect(
-      contextMenuSnapshot()
-        ?.groups.flat()
-        .map(({ label }) => label),
-    ).toEqual(["User Settings", "Explain"]);
-    expect(screen.queryByText("Accounts")).toBeNull();
+    expectAccountMenu(false);
   });
 });
 
 describe("AccountSwitcher — where the name is drawn beside its glyph, nothing changes", () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    setActiveOrgProfileId(GUEST_PROFILE_ID);
-    orgs.listOrgMemberships.mockResolvedValue([]);
-    identityHookSeams.useIdentitySession = () => null;
-  });
-  afterEach(() => {
-    cleanup();
-    closeContextMenu();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
   it("draws the glyph and the name together, the mark first", () => {
-    renderSwitcher();
-    const seg = document.querySelector(".account-switcher .prompt__seg");
-    if (!seg) throw new Error("no segment");
+    const seg = renderSwitcher();
     expect(seg.children[0]?.getAttribute("class")).toContain("prompt__glyph");
     expect(seg.querySelector("svg.prompt__glyph")).not.toBeNull();
     const name = seg.querySelector(".prompt__name");
@@ -256,38 +240,11 @@ describe("AccountSwitcher — where the name is drawn beside its glyph, nothing 
   });
 
   it("opens User Settings from a touch contextmenu when the name is visible", () => {
-    stubPointer(true);
-    const session = vi.fn();
-    render(
-      <MemoryRouter>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: observes bubbling to an ancestor, not an interactive control */}
-        <div onContextMenu={session}>
-          <AccountSwitcher />
-        </div>
-      </MemoryRouter>,
-    );
-    const seg = document.querySelector(".account-switcher .prompt__seg");
-    if (!seg) throw new Error("no segment");
-    fireEvent.contextMenu(seg);
-    expect(session).not.toHaveBeenCalled();
-    expect(contextMenuSnapshot()?.label).toBe("Account");
-    expect(
-      contextMenuSnapshot()
-        ?.groups.flat()
-        .map(({ label }) => label),
-    ).toEqual(["User Settings", "Explain"]);
-    expect(screen.queryByText("Accounts")).toBeNull();
+    expectAccountMenu(true);
   });
 
   it("does not take a held finger for the switcher either", () => {
-    vi.useFakeTimers();
-    renderSwitcher();
-    const seg = document.querySelector(".account-switcher .prompt__seg");
-    if (!seg) throw new Error("no segment");
-    act(() => {
-      seg.dispatchEvent(pointer("pointerdown"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    const seg = hold();
     expect(screen.queryByText("Accounts")).toBeNull();
     fireEvent.click(seg);
     expect(screen.getByText("Accounts")).toBeTruthy();
