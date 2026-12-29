@@ -19,7 +19,26 @@ export function bindNavigation(kv: SealedKv) {
     review?.replaceChildren();
     history?.replaceChildren();
   }
-  form.oninput = reset;
+  // Firefox requires a fresh user gesture for a new grant. Check early
+  // and revalidate the hint on submit. A hint never confers authority.
+  let granted = "";
+  let revision = 0;
+  form.oninput = () => {
+    reset();
+    granted = "";
+    const current = ++revision;
+    const text = String(new FormData(form).get("start"));
+    if (!URL.canParse?.(text)) return;
+    const page = new URL(text);
+    if (!publicPage(page.href, page.origin)) return;
+    const pattern = matchPattern(page.origin);
+    void browser.permissions.contains({ origins: [pattern] }).then(
+      (ok) => {
+        if (ok && current === revision) granted = pattern;
+      },
+      () => {},
+    );
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
     reset();
@@ -63,9 +82,20 @@ export function bindNavigation(kv: SealedKv) {
       const pattern = matchPattern(origin);
       const access = { origins: [pattern] };
       const existing = browser.permissions.contains(access);
-      if (!(await browser.permissions.request(access)))
-        throw Error("permission");
-      if (!(await existing)) release = pattern;
+      if (granted === pattern) {
+        if (!(await existing)) {
+          granted = "";
+          review.textContent =
+            "Site access changed. Choose Check route again to request permission.";
+          return;
+        }
+      } else {
+        if (!(await browser.permissions.request(access))) {
+          review.textContent = "Site access declined. No route was checked.";
+          return;
+        }
+        if (!(await existing)) release = pattern;
+      }
       signal.throwIfAborted();
       review.textContent = "Checking public pages…";
       await showRoute(kv, start, goal, mode === "teach", signal, {

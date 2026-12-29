@@ -51,6 +51,12 @@ it.each([
     ).toThrow();
 });
 
+it("recognizes a username whose type defaults to text", () => {
+  const implicit = form.replace('type="text"', 'name="username"');
+  for (const mode of [true, "discover"] as const)
+    expect(readPublicLinks(implicit, start, mode)).toEqual([]);
+});
+
 it("does not mistake registration or a foreign POST for a sign-in", () => {
   for (const html of [
     form.replace("password", 'password" autocomplete="new-password'),
