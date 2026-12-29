@@ -1,68 +1,63 @@
 import { overlapCast } from "@opensesame/os-domain";
-import { isSealedAtRest } from "../lib/at-rest/cipher.js";
+import {
+  isSealedAtRest,
+  openAtRest,
+  sealAtRest,
+} from "../lib/at-rest/cipher.js";
+import { atRestSettled } from "../lib/at-rest/key.js";
+import { INDEX, STORE, openDatabase } from "../lib/encrypted-db/idb.js";
+import { type EdbKeys, deriveEdbKeys } from "../lib/encrypted-db/keys.js";
 import { haltedWriteError, storageWritesHalted } from "../lib/storage-halt.js";
 import {
   FILE_PARTS_DIRECTORY,
-  ORIGIN_FILES_DATABASE,
   ownsOriginFile,
 } from "../lib/storage-ownership.js";
 import { openOwnedDatabase } from "../ports.js";
 
-const files = "files";
-const parts = "parts";
+const files = "files",
+  parts = "parts";
 const missing = () => new DOMException("Missing local file", "NotFoundError");
-
-// The schema records the first backend atomically across tabs. An updated
-// browser must keep opening existing records, even when OPFS becomes available.
-function open(native?: boolean): Promise<IDBDatabase> {
+function identity() {
+  const device = atRestSettled();
+  if (!device?.durable || storageWritesHalted()) throw haltedWriteError();
+  return deriveEdbKeys(device.key, "origin-files");
+}
+function reopen(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (storageWritesHalted()) throw haltedWriteError();
-    const request = openOwnedDatabase(ORIGIN_FILES_DATABASE, 1);
-    let blocked = false;
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error("Local storage blocked"));
-    };
-    request.onupgradeneeded = () => {
-      if (native === undefined || blocked || storageWritesHalted()) {
-        request.transaction?.abort();
-        return;
-      }
-      const db = request.result;
-      if (native) db.createObjectStore("native");
-      else {
-        db.createObjectStore(files);
-        db.createObjectStore(parts);
-      }
-    };
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      if (blocked) request.result.close();
-      else resolve(request.result);
-    };
+    const req = openOwnedDatabase(name, 1);
+    req.onupgradeneeded = () => req.transaction?.abort();
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
   });
 }
-
-type RecordData = { id: string; body: string | ArrayBuffer };
+type RecordData = { id: string; body: string | ArrayBuffer; x: string[] };
 async function transact<T>(
-  store: string,
   mode: IDBTransactionMode,
-  start: (table: IDBObjectStore, finish: (value: T) => void) => void,
+  start: (
+    table: IDBObjectStore,
+    keys: EdbKeys,
+    finish: (value: T) => void,
+  ) => void,
 ): Promise<T> {
-  const db = await open();
+  const keys = identity();
   try {
-    if (storageWritesHalted()) throw haltedWriteError();
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(store, mode);
-      let value: T;
-      tx.oncomplete = () => resolve(value);
-      tx.onabort = () => reject(tx.error ?? missing());
-      start(tx.objectStore(store), (result) => {
-        value = result;
+    const db = await reopen(keys.databaseName);
+    try {
+      if (storageWritesHalted()) throw haltedWriteError();
+      return await new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(STORE, mode);
+        let value: T;
+        tx.oncomplete = () => resolve(value);
+        tx.onabort = () => reject(tx.error ?? missing());
+        start(tx.objectStore(STORE), keys, (result) => {
+          value = result;
+        });
       });
-    });
+    } finally {
+      db.close();
+    }
   } finally {
-    db.close();
+    keys.wipe();
   }
 }
 
@@ -75,10 +70,10 @@ function record(
 ) {
   const writing = create || body !== undefined;
   return transact<RecordData>(
-    store,
     writing ? "readwrite" : "readonly",
-    (table, finish) => {
-      const get: IDBRequest<RecordData | undefined> = table.get(name);
+    (table, keys, finish) => {
+      const slot = keys.rowId(store, name);
+      const get: IDBRequest<RecordData | undefined> = table.get(slot);
       get.onsuccess = () => {
         const row = get.result;
         if (
@@ -89,9 +84,13 @@ function record(
           table.transaction.abort();
           return;
         }
-        const next = row ?? { id: crypto.randomUUID(), body: "" };
+        const next = row ?? {
+          id: crypto.randomUUID(),
+          body: "",
+          x: [sealAtRest(keys.sealKey, keys.binding(slot), name)],
+        };
         if (body !== undefined) next.body = body;
-        if (!row || body !== undefined) table.put(next, name);
+        if (!row || body !== undefined) table.put(next, slot);
         finish(next);
       };
     },
@@ -157,15 +156,23 @@ function directory(store: string): FileSystemDirectoryHandle {
   async function* keys() {
     // Reset deletes the entire owned database, including every file part.
     if (storageWritesHalted()) return;
-    const names = await transact<IDBValidKey[]>(
-      store,
-      "readonly",
-      (table, finish) => {
-        const get = table.getAllKeys();
-        get.onsuccess = () => finish(get.result);
-      },
-    );
-    for (const name of names) if (typeof name === "string") yield name;
+    const names = await transact<string[]>("readonly", (table, k, finish) => {
+      const result: string[] = [];
+      const scan = table.index(INDEX).openKeyCursor();
+      scan.onsuccess = () => {
+        const c = scan.result;
+        if (!c) return finish(result);
+        const slot = String(c.primaryKey);
+        const name = openAtRest(k.sealKey, k.binding(slot), String(c.key));
+        if (!name) {
+          table.transaction.abort();
+          return;
+        }
+        if (k.rowId(store, name) === slot) result.push(name);
+        c.continue();
+      };
+    });
+    yield* names;
   }
   async function getFileHandle(
     name: string,
@@ -193,8 +200,8 @@ function directory(store: string): FileSystemDirectoryHandle {
       return directory(parts);
     },
     async removeEntry(name: string) {
-      await transact(store, "readwrite", (table, finish) => {
-        const remove = table.delete(name);
+      await transact("readwrite", (table, k, finish) => {
+        const remove = table.delete(k.rowId(store, name));
         remove.onsuccess = () => finish(undefined);
       });
     },
@@ -202,14 +209,12 @@ function directory(store: string): FileSystemDirectoryHandle {
   return Object.freeze(handle);
 }
 
-export async function indexedRoot(native: boolean) {
-  const db = await open(native);
+export async function indexedRoot() {
+  const keys = identity();
   try {
-    if (db.objectStoreNames.contains(files)) return directory(files);
-    if (!native || !db.objectStoreNames.contains("native"))
-      throw new Error("Restore browser file access to reopen this vault");
-    return null;
+    (await openDatabase(keys.databaseName)).close();
+    return directory(files);
   } finally {
-    db.close();
+    keys.wipe();
   }
 }

@@ -1,44 +1,34 @@
-import { storageWritesHalted } from "../lib/storage-halt.js";
+import { usesIndexedFiles } from "../lib/at-rest/idb-key-store.js";
+import { atRestSettled } from "../lib/at-rest/key.js";
 import { indexedRoot } from "./indexed-origin-files.js";
 
-/** One stable provider per StorageManager, method and database factory. */
+/** A stable original native provider for one unchanged StorageManager method. */
 const bindOriginal = Function.prototype.call.bind(Function.prototype.bind);
 export function createBrowserOriginFileProvider() {
   let manager: StorageManager | undefined;
   let method: StorageManager["getDirectory"] | undefined;
-  let factory: IDBFactory | undefined;
   let provider: (() => Promise<FileSystemDirectoryHandle>) | undefined;
+  let indexed: ReturnType<typeof indexedRoot> | undefined;
+  const fallback = () => (indexed ??= indexedRoot());
   return () => {
+    const device = atRestSettled();
+    if (device?.durable && usesIndexedFiles(device.key))
+      return typeof globalThis.navigator?.locks?.request === "function"
+        ? fallback
+        : undefined;
     const current = globalThis.navigator?.storage;
     const get = current?.getDirectory;
-    const database = globalThis.indexedDB;
-    if (!get && (!database || !globalThis.navigator?.locks?.request))
-      return undefined;
-    if (
-      !provider ||
-      current !== manager ||
-      get !== method ||
-      database !== factory
-    ) {
+    if (!current || !get) return undefined;
+    if (current !== manager || get !== method) {
       manager = current;
       method = get;
-      factory = database;
-      const fixed: typeof get = get && bindOriginal(get, current);
-      let selected: ReturnType<typeof indexedRoot> | undefined;
-      provider = async () => {
+      const fixed: typeof get = bindOriginal(get, current);
+      provider = () => {
         if (
           globalThis.navigator?.storage !== current ||
-          current?.getDirectory !== get ||
-          globalThis.indexedDB !== database
+          current.getDirectory !== get
         )
           throw new Error("Original browser storage provider changed.");
-        if (storageWritesHalted() && fixed) return fixed();
-        if (database) {
-          selected ??= indexedRoot(!!fixed);
-          const root = await selected;
-          if (root) return root;
-        }
-        if (!fixed) throw new Error("Local files unavailable");
         return fixed();
       };
     }
