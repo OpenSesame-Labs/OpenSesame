@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
+import { deferred } from "./__tests__/deferred.js";
 import { nativeApiHttp } from "./native-api-http.js";
 import { nativeOAuthHttp } from "./native-oauth-http.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
@@ -48,13 +49,6 @@ afterEach(async () => {
   for (const close of closes.splice(0)) await close();
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
-function deferred() {
-  let resolve: () => void = () => {};
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 async function fixture(write: (response: ServerResponse) => void) {
   const arrived = deferred();
   const closed = deferred();

@@ -2,15 +2,12 @@
  * The Identity account's factors in Pages: which calls each step makes, what
  * reaches the caller, and the sentence every refusal becomes.
  */
-import {
-  type BoundaryValue,
-  type JsonObject,
-  overlapCast,
-} from "@opensesame/os-domain";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import type { AuthenticatorPort } from "../ports.js";
 import { createTestHost } from "../test-host.js";
+import { jsonResponse as json } from "./__tests__/identity-session-support.js";
 import {
   ACCOUNT_FACTOR_WORDS,
   type AccountFactorTransport,
@@ -34,13 +31,6 @@ const CODE = { kind: "totp", code: "123456" } as const;
 
 function binding(t: AccountFactorTransport) {
   return { transport: t, authenticator: hostAccountPasskeyAuthenticator };
-}
-
-function json(status: number, body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
 }
 
 type Call = { path: string; init: RequestInit };
@@ -95,7 +85,7 @@ describe("when the rows are offered", () => {
   it("rides identityFetch", async () => {
     identitySeams.currentSession = () => SESSION;
     const identityFetch = vi.fn(async () =>
-      json(200, { ok: true, factors: [], enrollable: ["passkey"] }),
+      json({ ok: true, factors: [], enrollable: ["passkey"] }),
     );
     identitySeams.identityFetch = identityFetch;
     await expect(
@@ -110,7 +100,7 @@ describe("when the rows are offered", () => {
 describe("listAccountFactors", () => {
   it("returns only the parsed, display-safe list", async () => {
     const t = transport([
-      json(200, {
+      json({
         ok: true,
         factors: [
           { id: PK, kind: "passkey", publicKey: "AAAA" },
@@ -134,10 +124,10 @@ describe("listAccountFactors", () => {
       ACCOUNT_FACTOR_WORDS.unreachable,
     );
     await expect(
-      listAccountFactors(transport([json(401, { error: "unauthorized" })])),
+      listAccountFactors(transport([json({ error: "unauthorized" }, 401)])),
     ).rejects.toMatchObject({ code: "signed_out" });
     await expect(
-      listAccountFactors(transport([json(200, { factors: [{ id: "raw" }] })])),
+      listAccountFactors(transport([json({ factors: [{ id: "raw" }] })])),
     ).rejects.toMatchObject({ code: "invalid_response" });
     await expect(
       listAccountFactors(transport([new Response("<html>", { status: 502 })])),
@@ -184,8 +174,8 @@ describe("enrollAccountPasskey", () => {
       publicKeyCredential: publicKeyCredentialApi(),
     });
     const t = transport([
-      json(200, { ok: true, challenge: "Y2hhbGxlbmdl", options: OPTIONS }),
-      json(200, { ok: true, credentialId: "cred-1" }),
+      json({ ok: true, challenge: "Y2hhbGxlbmdl", options: OPTIONS }),
+      json({ ok: true, credentialId: "cred-1" }),
     ]);
     await enrollAccountPasskey({
       transport: t,
@@ -240,7 +230,7 @@ describe("enrollAccountPasskey", () => {
       },
       publicKeyCredential: publicKeyCredentialApi(),
     });
-    const t = transport([json(200, { ok: true, options: OPTIONS })]);
+    const t = transport([json({ ok: true, options: OPTIONS })]);
     await expect(
       enrollAccountPasskey({
         transport: t,
@@ -258,7 +248,7 @@ describe("enrollAccountPasskey", () => {
     });
     await expect(
       enrollAccountPasskey({
-        transport: transport([json(200, { options: { challenge: "!" } })]),
+        transport: transport([json({ options: { challenge: "!" } })]),
         authenticator: hostAccountPasskeyAuthenticator,
       }),
     ).rejects.toMatchObject({ code: "invalid_response" });
@@ -274,8 +264,8 @@ describe("enrollAccountPasskey", () => {
     await expect(
       enrollAccountPasskey({
         transport: transport([
-          json(200, { options: OPTIONS }),
-          json(401, { error: "registration_verification_failed" }),
+          json({ options: OPTIONS }),
+          json({ error: "registration_verification_failed" }, 401),
         ]),
         authenticator,
       }),
@@ -288,7 +278,7 @@ describe("enrollAccountPasskey", () => {
 describe("authenticator app", () => {
   it("returns only the otpauth link, never the base64 seed", async () => {
     const t = transport([
-      json(200, {
+      json({
         ok: true,
         secret: "c2VlZA==",
         otpauthUrl: "otpauth://totp/OpenSesame:prn_1?secret=ONSWKZA&issuer=x",
@@ -305,33 +295,33 @@ describe("authenticator app", () => {
 
   it("says where the service offers no authenticator codes", async () => {
     await expect(
-      beginAccountTotp(transport([json(403, { error: "totp_dev_only" })])),
+      beginAccountTotp(transport([json({ error: "totp_dev_only" }, 403)])),
     ).rejects.toThrow(ACCOUNT_FACTOR_WORDS.totp_unavailable);
     await expect(
-      beginAccountTotp(transport([json(200, { otpauthUrl: "https://x" })])),
+      beginAccountTotp(transport([json({ otpauthUrl: "https://x" })])),
     ).rejects.toMatchObject({ code: "invalid_response" });
   });
 
   it("tells a wrong code from an ended session", async () => {
-    const t = transport([json(200, { ok: true })]);
+    const t = transport([json({ ok: true })]);
     await confirmAccountTotp("123 456", t);
     expect(JSON.parse(String(t.calls[0]?.init.body))).toEqual({
       code: "123456",
     });
 
     await expect(
-      confirmAccountTotp("123456", transport([json(401, { ok: false })])),
+      confirmAccountTotp("123456", transport([json({ ok: false }, 401)])),
     ).rejects.toMatchObject({ code: "wrong_code" });
     await expect(
       confirmAccountTotp(
         "123456",
-        transport([json(401, { error: "unauthorized" })]),
+        transport([json({ error: "unauthorized" }, 401)]),
       ),
     ).rejects.toMatchObject({ code: "signed_out" });
     await expect(
       confirmAccountTotp(
         "123456",
-        transport([json(429, { ok: false, error: "too_many_attempts" })]),
+        transport([json({ ok: false, error: "too_many_attempts" }, 429)]),
       ),
     ).rejects.toMatchObject({ code: "too_many_attempts" });
     const none = transport([]);
@@ -342,7 +332,7 @@ describe("authenticator app", () => {
   });
 
   it("removes an abandoned setup, and one already gone is fine", async () => {
-    const t = transport([json(200, { ok: true })]);
+    const t = transport([json({ ok: true })]);
     await abandonAccountTotp(SETUP, t);
     expect(t.calls[0]).toMatchObject({
       path: "/v1/mfa/factors/totp",
@@ -353,14 +343,14 @@ describe("authenticator app", () => {
     expect(sent.proof).toMatchObject({ kind: "totp" });
     expect(sent.proof.code).toMatch(/^\d{6}$/);
     await expect(
-      abandonAccountTotp(SETUP, transport([json(404, { error: "not_found" })])),
+      abandonAccountTotp(SETUP, transport([json({ error: "not_found" }, 404)])),
     ).resolves.toBeUndefined();
   });
 });
 
 describe("removeAccountFactor", () => {
   it("deletes by handle, and refuses anything else before a call", async () => {
-    const t = transport([json(200, { ok: true })]);
+    const t = transport([json({ ok: true })]);
     await removeAccountFactor(PK, CODE, binding(t));
     expect(t.calls[0]?.path).toBe(`/v1/mfa/factors/${PK}`);
 
@@ -374,7 +364,7 @@ describe("removeAccountFactor", () => {
       removeAccountFactor(
         PK,
         CODE,
-        binding(transport([json(404, { error: "not_found" })])),
+        binding(transport([json({ error: "not_found" }, 404)])),
       ),
     ).rejects.toThrow(ACCOUNT_FACTOR_WORDS.not_found);
   });

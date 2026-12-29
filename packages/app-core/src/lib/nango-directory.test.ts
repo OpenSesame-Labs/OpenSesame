@@ -1,5 +1,6 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse as reply } from "./__tests__/identity-session-support.js";
 import { localNetworkFetchSeams } from "./local-network-fetch.js";
 import {
   DirectoryError,
@@ -11,13 +12,6 @@ import {
 
 type DirectoryFetch = typeof fetch;
 
-function reply(status: number, body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 function server(
   handlers: ReadonlyArray<readonly [string, () => Response]>,
 ): DirectoryFetch {
@@ -25,7 +19,7 @@ function server(
   const fn = vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(String(input)).pathname;
     const handler = routes.get(path);
-    if (!handler) return reply(404, { error: { code: "not_found" } });
+    if (!handler) return reply({ error: { code: "not_found" } }, 404);
     return handler();
   });
   return overlapCast(fn);
@@ -171,13 +165,12 @@ describe("the two calls", () => {
     const fetchImpl = server([
       [
         "/integrations",
-        () =>
-          reply(200, { data: [{ unique_key: "github", provider: "github" }] }),
+        () => reply({ data: [{ unique_key: "github", provider: "github" }] }),
       ],
       [
         "/connection",
         () =>
-          reply(200, {
+          reply({
             connections: [
               { connection_id: "c1", provider_config_key: "github" },
             ],
@@ -206,8 +199,8 @@ describe("the two calls", () => {
 
   it("sends no authorization header without a key", async () => {
     const fetchImpl = server([
-      ["/integrations", () => reply(200, { data: [] })],
-      ["/connections", () => reply(200, { connections: [] })],
+      ["/integrations", () => reply({ data: [] })],
+      ["/connections", () => reply({ connections: [] })],
     ]);
     await listDirectory("http://localhost:3003", "", fetchImpl);
     // SAFETY: checked invariant established at this contract boundary.
@@ -217,7 +210,7 @@ describe("the two calls", () => {
 
   it("says the key was refused, not that the endpoint is broken", async () => {
     const fetchImpl = server([
-      ["/integrations", () => reply(401, { error: { code: "unauthorized" } })],
+      ["/integrations", () => reply({ error: { code: "unauthorized" } }, 401)],
     ]);
     await expect(
       listDirectory("https://api.nango.dev", "bad", fetchImpl),
@@ -255,8 +248,8 @@ describe("the two calls", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     // https anywhere is not the local network.
     const hosted = server([
-      ["/integrations", () => reply(200, { data: [] })],
-      ["/connections", () => reply(200, { connections: [] })],
+      ["/integrations", () => reply({ data: [] })],
+      ["/connections", () => reply({ connections: [] })],
     ]);
     await expect(
       listDirectory("https://api.nango.dev", "k", hosted),

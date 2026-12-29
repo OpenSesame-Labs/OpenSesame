@@ -8,6 +8,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import {
   NOW,
   bootPersonalLocal,
@@ -28,14 +29,6 @@ const CORE_OP = "pages.items.list";
 const OPTIONAL_OP = "pages.items.passkey.create";
 
 beforeEach(freshRealm);
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
 
 describe("assertCurrentOperationAuthority", () => {
   it("admits a core operation under a current lease", async () => {
