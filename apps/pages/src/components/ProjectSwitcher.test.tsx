@@ -1,4 +1,12 @@
-import { overlapCast } from "@opensesame/os-domain";
+/** @vitest-environment jsdom */
+import { guestAuthSeams } from "@opensesame/app-core/lib/guest-auth.js";
+import { clearNotices } from "@opensesame/app-core/lib/notices.js";
+import {
+  type PagesProject,
+  type ProjectsState,
+  projectSeams,
+} from "@opensesame/app-core/lib/projects.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   cleanup,
   fireEvent,
@@ -7,71 +15,62 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-/** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const proj = vi.hoisted(() => ({
-  state: {
-    v: 1,
-    projects: [
-      {
-        id: "personal",
-        name: "Personal",
-        kind: "personal" as const,
-        createdAt: "2025-01-01T00:00:00Z",
-      },
-      {
-        id: "prj_work",
-        name: "Work",
-        kind: "standard" as const,
-        createdAt: "2025-01-02T00:00:00Z",
-      },
-    ],
-    activeId: "personal",
-  },
-  createProject: vi.fn(),
-  setActiveProject: vi.fn(),
-  afterProjectChange: vi.fn(),
-  continueAsGuest: vi.fn(),
-  unlocked: false,
-}));
-
-import { projectSeams } from "@opensesame/app-core/lib/projects.js";
-
-Object.assign(projectSeams, {
-  projectsState: () => proj.state,
-  subscribeProjects: () => () => {},
-  createProject: proj.createProject,
-  setActiveProject: proj.setActiveProject,
-});
-
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-
-vi.spyOn(vaultStore, "isUnlocked").mockImplementation(() => proj.unlocked);
-
-import { guestAuthSeams } from "@opensesame/app-core/lib/guest-auth.js";
-
-Object.assign(guestAuthSeams, { continueAsGuest: proj.continueAsGuest });
-
 import { ProjectSwitcher, projectSwitcherSeams } from "./ProjectSwitcher.js";
 import { expectInTray } from "./tray.test-support.js";
 
-Object.assign(projectSwitcherSeams, {
-  afterProjectChange: proj.afterProjectChange,
+function project(id: string, name: string, day: number): PagesProject {
+  return {
+    id,
+    name,
+    kind: id === "personal" ? "personal" : "standard",
+    createdAt: `2025-01-0${day}T00:00:00Z`,
+  };
+}
+const state: ProjectsState = { v: 1, projects: [], activeId: "personal" };
+const create = vi.fn<typeof projectSeams.createProject>();
+const activate = vi.fn<typeof projectSeams.setActiveProject>();
+const changed = vi.fn<typeof projectSwitcherSeams.afterProjectChange>();
+
+beforeEach(() => {
+  state.activeId = "personal";
+  state.projects = [
+    project("personal", "Personal", 1),
+    project("prj_work", "Work", 2),
+  ];
+  vi.spyOn(vaultStore, "isUnlocked").mockReturnValue(false);
+  vi.spyOn(projectSeams, "projectsState").mockReturnValue(state);
+  vi.spyOn(projectSeams, "subscribeProjects").mockReturnValue(() => {});
+  vi.spyOn(projectSeams, "createProject").mockImplementation(
+    create.mockReset(),
+  );
+  vi.spyOn(projectSeams, "setActiveProject").mockImplementation(
+    activate.mockReset(),
+  );
+  vi.spyOn(projectSwitcherSeams, "afterProjectChange").mockImplementation(
+    changed.mockReset().mockResolvedValue(undefined),
+  );
+  vi.spyOn(guestAuthSeams, "continueAsGuest").mockResolvedValue(undefined);
 });
+afterEach(() => {
+  cleanup();
+  clearNotices();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+const title = "Vaults on this device";
+const personal = () => screen.getByRole("button", { name: "personal" });
+const click = fireEvent.click;
 
 function renderSwitcher() {
-  return render(
-    <MemoryRouter>
-      <ProjectSwitcher />
-    </MemoryRouter>,
-  );
+  return render(<ProjectSwitcher />, { wrapper: MemoryRouter });
 }
 
 function openMenu() {
   const toggle = document.querySelector(".project-switcher .prompt__seg");
   if (!toggle) throw new Error("switcher toggle not rendered");
-  fireEvent.click(toggle);
+  click(toggle);
 }
 
 /** A vault row inside the open menu, by its label. */
@@ -79,27 +78,33 @@ function vaultRow(label: string): HTMLElement {
   const matches = [...document.querySelectorAll(".vault-row__body")].filter(
     (el) => el.querySelector(".vault-row__name")?.textContent === label,
   );
-  if (matches.length !== 1) throw new Error(`vault row ${label} not found`);
-  return overlapCast(matches[0]);
+  const [row] = matches;
+  if (matches.length !== 1 || !(row instanceof HTMLElement))
+    throw new Error(`missing row ${label}`);
+  return row;
 }
 
+function showMenu() {
+  const view = renderSwitcher();
+  openMenu();
+  return view;
+}
+function backdrop(root: ParentNode = document) {
+  const element = root.querySelector(".project-switcher__backdrop");
+  if (!element) throw new Error("no backdrop");
+  return element;
+}
+
+function submitName(value: string) {
+  const submit = screen.getByRole("button", { name: "Create a new vault" });
+  expect(submit).toHaveProperty("disabled", true);
+  fireEvent.change(screen.getByLabelText("New vault name"), {
+    target: { value },
+  });
+  expect(submit).toHaveProperty("disabled", false);
+  click(submit);
+}
 describe("ProjectSwitcher — the @tomb prompt", () => {
-  beforeEach(() => {
-    proj.state.activeId = "personal";
-    proj.unlocked = false;
-    proj.createProject.mockReset();
-    proj.setActiveProject.mockReset();
-    proj.afterProjectChange.mockReset();
-    proj.afterProjectChange.mockResolvedValue(undefined);
-    proj.continueAsGuest.mockReset();
-    proj.continueAsGuest.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
-
   it.each(["opener", "popup"] as const)(
     "Escape from the %s closes only the switcher and restores its opener",
     (source) => {
@@ -114,14 +119,14 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
       );
       const opener = screen.getByTitle("Switch vault");
       opener.focus();
-      fireEvent.click(opener);
+      click(opener);
       const popup = document.querySelector(".project-switcher__menu");
       const target =
         source === "opener" ? opener : popup?.querySelector("button");
       if (!target) throw new Error("switcher focus target missing");
       target.focus();
       fireEvent.keyDown(target, { key: "Escape" });
-      expect(screen.queryByLabelText("Vaults on this device")).toBeNull();
+      expect(screen.queryByLabelText(title)).toBeNull();
       expect(document.activeElement).toBe(opener);
       expect(outerEscape).not.toHaveBeenCalled();
       fireEvent.keyDown(opener, { key: "Escape" });
@@ -131,178 +136,116 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
 
   it("names the open vault and stays closed until asked", () => {
     renderSwitcher();
-    expect(screen.queryByText("Vaults on this device")).toBeNull();
-    expect(screen.getByRole("button", { name: "personal" })).toBeTruthy();
+    expect(screen.queryByText(title)).toBeNull();
+    expect(personal()).toBeTruthy();
     openMenu();
-    expect(screen.getByText("Vaults on this device")).toBeTruthy();
+    expect(screen.getByText(title)).toBeTruthy();
     // The cost of a switch is said where it is paid.
     expect(screen.getByText("switching locks this one")).toBeTruthy();
   });
 
   it("lists device vaults without an extra guest option", () => {
-    renderSwitcher();
-    openMenu();
+    showMenu();
     expect(vaultRow("personal")).toBeTruthy();
     expect(vaultRow("Work")).toBeTruthy();
     expect(screen.queryByText("guest")).toBeNull();
   });
 
   it("shows one row when personal is the only vault", () => {
-    const work = proj.state.projects.pop();
-    try {
-      renderSwitcher();
-      openMenu();
-      expect(vaultRow("personal")).toBeTruthy();
-      expect(document.querySelectorAll(".vault-row")).toHaveLength(1);
-    } finally {
-      if (work) proj.state.projects.push(work);
-    }
+    state.projects.pop();
+    showMenu();
+    expect(vaultRow("personal")).toBeTruthy();
+    expect(document.querySelectorAll(".vault-row")).toHaveLength(1);
   });
 
   it("switching vaults delegates to the store without reloading", async () => {
-    proj.setActiveProject.mockResolvedValue(undefined);
+    activate.mockResolvedValue(undefined);
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
-    renderSwitcher();
-    openMenu();
-    fireEvent.click(vaultRow("Work"));
+    showMenu();
+    click(vaultRow("Work"));
     // The menu closes only once the swap has finished: wait for that, not
     // for its first call, or a busy runner reads the menu still open.
-    await waitFor(() =>
-      expect(screen.queryByText("Vaults on this device")).toBeNull(),
-    );
-    expect(proj.setActiveProject).toHaveBeenCalledWith("prj_work");
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    expect(activate).toHaveBeenCalledWith("prj_work");
     // Nothing on this device shares a key, so the swap locks.
-    expect(proj.afterProjectChange).toHaveBeenCalledWith(false);
+    expect(changed).toHaveBeenCalledWith(false);
     expect(reload).not.toHaveBeenCalled();
   });
 
   it("surfaces swap failures instead of reloading", async () => {
-    proj.setActiveProject.mockRejectedValue(new Error("vault busy"));
-    renderSwitcher();
-    openMenu();
-    fireEvent.click(vaultRow("Work"));
+    activate.mockRejectedValue(new Error("vault busy"));
+    showMenu();
+    click(vaultRow("Work"));
     await expectInTray("vault busy");
   });
 
   it("Escape and the backdrop both close the menu", () => {
-    const { unmount } = renderSwitcher();
-    openMenu();
-    fireEvent.keyDown(screen.getByLabelText("Vaults on this device"), {
-      key: "Escape",
-    });
-    expect(screen.queryByText("Vaults on this device")).toBeNull();
+    const { unmount } = showMenu();
+    fireEvent.keyDown(screen.getByLabelText(title), { key: "Escape" });
+    expect(screen.queryByText(title)).toBeNull();
     unmount();
-
-    const second = renderSwitcher();
-    openMenu();
-    fireEvent.click(
-      overlapCast(
-        second.container.querySelector(".project-switcher__backdrop"),
-      ),
-    );
-    expect(screen.queryByText("Vaults on this device")).toBeNull();
+    click(backdrop(showMenu().container));
+    expect(screen.queryByText(title)).toBeNull();
   });
 
-  it("seals a new vault from the draft name and activates it", async () => {
-    proj.createProject.mockResolvedValue({
-      id: "prj_side",
-      name: "Side quest",
-      kind: "standard",
-      createdAt: "2025-01-03T00:00:00Z",
-    });
-    proj.setActiveProject.mockResolvedValue(undefined);
-    renderSwitcher();
-    openMenu();
-
-    const submit = screen.getByRole("button", { name: "Create a new vault" });
-    expect(overlapCast(submit).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("New vault name"), {
-      target: { value: "Side quest" },
-    });
-    expect(overlapCast(submit).disabled).toBe(false);
-    fireEvent.click(submit);
-    // Each step waits on the one before it; wait for the last.
-    await waitFor(() =>
-      expect(proj.afterProjectChange).toHaveBeenCalledWith(false),
-    );
-    expect(proj.createProject).toHaveBeenCalledWith("Side quest");
-    expect(proj.setActiveProject).toHaveBeenCalledWith("prj_side");
-  });
-
-  it("carries an open vault's key into a new one instead of reauthenticating", async () => {
-    proj.unlocked = true;
-    proj.createProject.mockResolvedValue({
-      id: "prj_side",
-      name: "Side quest",
-      kind: "standard",
-      createdAt: "2025-01-03T00:00:00Z",
-    });
-    proj.setActiveProject.mockResolvedValue(undefined);
-    renderSwitcher();
-    openMenu();
-    fireEvent.change(screen.getByLabelText("New vault name"), {
-      target: { value: "Side quest" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
-    await waitFor(() =>
-      expect(proj.afterProjectChange).toHaveBeenCalledWith(true),
-    );
+  it.each([
+    ["seals a new vault from the draft name and activates it", false],
+    [
+      "carries an open vault's key into a new one instead of reauthenticating",
+      true,
+    ],
+  ] as const)("%s", async (_, unlocked) => {
+    vi.mocked(vaultStore.isUnlocked).mockReturnValue(unlocked);
+    create.mockResolvedValue(project("prj_side", "Side quest", 3));
+    activate.mockResolvedValue(undefined);
+    showMenu();
+    submitName("Side quest");
+    await waitFor(() => expect(changed).toHaveBeenCalledWith(unlocked));
+    expect(create).toHaveBeenCalledWith("Side quest");
+    expect(activate).toHaveBeenCalledWith("prj_side");
   });
 
   it("reports create failures inline", async () => {
-    proj.createProject.mockRejectedValue(new Error("name taken"));
-    renderSwitcher();
-    openMenu();
-    fireEvent.change(screen.getByLabelText("New vault name"), {
-      target: { value: "Personal" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
+    create.mockRejectedValue(new Error("name taken"));
+    showMenu();
+    submitName("Personal");
     await expectInTray("name taken");
   });
 
   it("never deletes from the prompt — that lives in Settings → Vaults", () => {
-    renderSwitcher();
-    openMenu();
+    showMenu();
     expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Manage" })).toBeTruthy();
   });
 
-  it("falls back to the first vault when the active id is unknown", () => {
-    proj.state.activeId = "ghost";
+  it.each([
+    ["falls back to the first vault when the active id is unknown", false],
+    [
+      "falls back to the personal label when there are no projects at all",
+      true,
+    ],
+  ] as const)("%s", (_, empty) => {
+    if (empty) state.projects = [];
+    state.activeId = "ghost";
     renderSwitcher();
-    expect(screen.getByRole("button", { name: "personal" })).toBeTruthy();
+    expect(personal()).toBeTruthy();
   });
-
-  it("falls back to the personal label when there are no projects at all", () => {
-    const projects = proj.state.projects;
-    proj.state.projects = [];
-    proj.state.activeId = "ghost";
-    renderSwitcher();
-    expect(screen.getByRole("button", { name: "personal" })).toBeTruthy();
-    proj.state.projects = projects;
-  });
-
   it("clicking the toggle again closes the menu", () => {
-    renderSwitcher();
+    showMenu();
+    expect(screen.getByText(title)).toBeTruthy();
     openMenu();
-    expect(screen.getByText("Vaults on this device")).toBeTruthy();
-    openMenu();
-    expect(screen.queryByText("Vaults on this device")).toBeNull();
+    expect(screen.queryByText(title)).toBeNull();
   });
 
   it("stringifies non-Error failures from swap and create", async () => {
-    proj.setActiveProject.mockRejectedValue("plain string failure");
-    renderSwitcher();
-    openMenu();
-    fireEvent.click(vaultRow("Work"));
+    activate.mockRejectedValue("plain string failure");
+    showMenu();
+    click(vaultRow("Work"));
     await expectInTray("plain string failure");
 
-    proj.createProject.mockRejectedValue("create blew up");
-    fireEvent.change(screen.getByLabelText("New vault name"), {
-      target: { value: "X" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
+    create.mockRejectedValue("create blew up");
+    submitName("X");
     await expectInTray("create blew up");
   });
 });

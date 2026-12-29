@@ -2,19 +2,25 @@ import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
+import { configureNativeS3 } from "@opensesame/app-core/lib/native-s3.js";
 /** @vitest-environment jsdom */
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
-import { catalogConnectorAction } from "../catalog-connector-action.js";
+import {
+  catalogConnectorAction,
+  preferredCatalogConnection,
+} from "../catalog-connector-action.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { mountConnectorSettings } from "./connector-mount.test-support.js";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
 import {
   connectorIntegration,
   installConnectorIntegration,
 } from "./native-connector-integration.test-support.js";
+import { nativeS3Descriptor } from "./native-s3-descriptor.js";
 
 declareConnectionsTutorial();
 installConnectorIntegration();
@@ -177,4 +183,99 @@ it("says a refused key is refused, saves nothing, and never echoes what AWS wrot
   expect(shown).toContain("authorization was refused");
   expect(shown).not.toContain("secret-owner");
   expect(headers(0).get("x-amz-target")).toBe("AmazonSSM.DescribeParameters");
+});
+
+const provider = aws("s3");
+const xml =
+  '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>test-bucket</Name><Prefix/><IsTruncated>false</IsTruncated><Contents><Key>sealed/document</Key></Contents></ListBucketResult>';
+
+it("offers S3's compiled road before its runtime driver activates", () => {
+  // The descriptor built with an explicit refusal keeps its unavailable shape.
+  const descriptor = nativeS3Descriptor(provider, false);
+  expect(descriptor.methods[0]).toMatchObject({
+    id: "api-key",
+    available: false,
+  });
+  // The catalog card reads the compiled contract, not the driver's
+  // registration state: a fresh session offers the road this device can take.
+  expect(catalogConnectorAction(provider, null)).toMatchObject({
+    kind: "connect",
+    glyph: "plus",
+    method: "api-key",
+  });
+  mountConnectorSettings(provider);
+  expect(screen.getByLabelText("S3 HTTPS service origin")).toBeTruthy();
+  expect(screen.getByLabelText("Bucket")).toBeTruthy();
+  expect(
+    screen.queryByRole("img", {
+      name: `${provider.displayName} has no supported browser connection method.`,
+    }),
+  ).toBeNull();
+});
+
+it("disables provider operations for a saved S3 binding after its driver is deactivated", async () => {
+  const fixture = connectorIntegration();
+  fixture.route.respond = async () => new Response(xml);
+  const saved = await configureNativeS3({
+    providerId: "s3",
+    displayName: "Verified bucket",
+    parameters: {
+      endpoint: "https://minio.example.test",
+      region: "us-east-1",
+      bucket: "test-bucket",
+      access_key_id: "public-key-id",
+    },
+    credentials: { secret_access_key: "private-signing-key" },
+  });
+  const connection = deviceConnection(saved.connectionId);
+  if (!connection) throw new Error("Verified bucket required");
+  fixture.activation.dispose();
+  mount(provider, connection);
+  expect(button("Verify S3-compatible bucket access")).toHaveProperty(
+    "disabled",
+    true,
+  );
+  for (const name of [
+    "Check S3-compatible bucket access",
+    "List object keys",
+  ]) {
+    await open(name);
+    expect(button(name)).toHaveProperty("disabled", true);
+  }
+  expect(fixture.requests).toHaveLength(1);
+});
+
+it("uses a signed bucket permission check and prefers its verified binding over a legacy saved row", async () => {
+  const { refused, headers, disk } = setup(
+    "s3",
+    new Response("denied", { status: 403 }),
+    new Response(xml),
+    new Response(xml),
+  );
+  expect(screen.queryByLabelText("Connector name")).toBeNull();
+  await field("S3 HTTPS service origin", "https://minio.example.test");
+  await field("Bucket", "test-bucket");
+  await verify("S3-compatible bucket", "private-signing-key", "public-key-id");
+  await refused();
+  await userEvent.click(button("Verify and connect S3-compatible bucket"));
+  const connection = await verified("bucket");
+  expect(headers(1).get("Authorization")).toMatch(/^AWS4-HMAC-SHA256 /);
+  await open("List object keys");
+  await userEvent.click(button("List object keys"));
+  expect(await screen.findByText("sealed/document")).toBeTruthy();
+  const legacy = {
+    ...connection,
+    connectionId: "s3_legacy_configuration",
+    connectionRef: "s3://configured",
+  };
+  expect(catalogConnectorAction(provider, legacy).kind).not.toBe("configure");
+  expect(preferredCatalogConnection(provider, [legacy, connection])).toBe(
+    connection,
+  );
+  expect(catalogConnectorAction(provider, connection)).toMatchObject({
+    kind: "configure",
+    glyph: "ellipsis",
+    connectionId: connection.connectionId,
+  });
+  expect(disk()).not.toContain("private-signing-key");
 });

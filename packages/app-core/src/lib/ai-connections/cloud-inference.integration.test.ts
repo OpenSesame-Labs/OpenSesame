@@ -1,7 +1,17 @@
 import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import type { HostedModelInput } from "../hosted-model-protocol.js";
 import { gcpKeyFile, installGcpKey } from "../native-gcp.test-support.js";
+import {
+  BEDROCK_CREDENTIAL,
+  bedrockFixture,
+} from "./bedrock-http.test-support.js";
+import { inferBedrockAi } from "./bedrock-inference.js";
+import {
+  type BedrockAiDraft,
+  BedrockAiTargetSchema,
+} from "./bedrock-target.js";
 import { TOKEN, vertexFixture } from "./vertex-http.test-support.js";
 import { inferVertexAi } from "./vertex-inference.js";
 import {
@@ -14,33 +24,42 @@ import {
 installGcpKey();
 afterEach(() => vi.restoreAllMocks());
 
-type Http = Awaited<ReturnType<typeof vertexFixture>>;
-function question(model: string) {
+type Http = Awaited<ReturnType<typeof vertexFixture | typeof bedrockFixture>>;
+function question(
+  model: string,
+  system = "Stay concise.",
+  user = "Actual question.",
+  maxOutputTokens = 32,
+) {
   return {
     model,
     messages: [
-      { role: "system" as const, content: "Stay concise." },
-      { role: "user" as const, content: "Actual question." },
+      { role: "system" as const, content: system },
+      { role: "user" as const, content: user },
     ],
-    maxOutputTokens: 32,
+    maxOutputTokens,
   };
 }
-function inference(http: Http, draft: VertexAiDraft) {
+function inference<D extends { model: string }>(
+  http: Http,
+  draft: D,
+  invoke: (
+    draft: D,
+    input: HostedModelInput,
+    port: Http["port"],
+    check: () => void,
+    onText?: (text: string) => void,
+  ) => ReturnType<typeof inferVertexAi>,
+) {
   onTestFinished(http.close);
   const onText = vi.fn();
   const { port, records } = http;
   const input = question(draft.model);
   const run = (
-    change: Partial<VertexAiDraft> = {},
+    change: Partial<D> = {},
     notify?: (text: string) => void,
-  ) =>
-    inferVertexAi(
-      { ...draft, ...change },
-      input,
-      port,
-      port.assertCurrent,
-      notify,
-    );
+    query: HostedModelInput = input,
+  ) => invoke({ ...draft, ...change }, query, port, port.assertCurrent, notify);
   async function refuse(mode: string) {
     http.setMode(mode);
     await expect(run({}, onText)).rejects.toThrow();
@@ -81,7 +100,7 @@ async function vertex(credential?: VertexAiDraft["vertex"]["credential"]) {
   const http = await vertexFixture();
   const draft = vertexDraft(credential);
   return {
-    ...inference(http, draft),
+    ...inference(http, draft, inferVertexAi),
     draft,
     faults: http.faults,
   };
@@ -164,4 +183,119 @@ it("refuses foreign provider/family/mode, unknown public fields and native endpo
   expect(
     vertexConnectionTarget({ ...missing, providerId: "byo-ai" }),
   ).toBeNull();
+});
+function bedrockDraft(): BedrockAiDraft {
+  return {
+    providerId: "aws-bedrock",
+    name: "Bedrock",
+    family: "bedrock_converse",
+    baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com/",
+    model: "anthropic.claude-3-haiku-20240307-v1:0",
+    authentication: "api-key",
+    apiKey: JSON.stringify(BEDROCK_CREDENTIAL),
+    tokenParameter: "max_tokens",
+    bedrock: { region: "us-east-1", credential: "sigv4" },
+  };
+}
+
+async function bedrock(withSession = true, tls = false) {
+  const http = await bedrockFixture(withSession, tls);
+  const draft = bedrockDraft();
+  if (!withSession) {
+    const { accessKeyId, secretAccessKey } = BEDROCK_CREDENTIAL;
+    draft.apiKey = JSON.stringify({ accessKeyId, secretAccessKey });
+  }
+  return {
+    ...inference(http, draft, inferBedrockAi),
+    draft,
+    origin: http.origin,
+  };
+}
+it.each([
+  { providerId: "aws-bedrock", tls: false, withSession: true },
+  { providerId: "byo-ai", tls: false, withSession: true },
+  { providerId: "aws-bedrock", tls: true, withSession: true },
+  { providerId: "aws-bedrock", tls: true, withSession: false },
+])(
+  "executes genuine $providerId Converse and independently verified SigV4 (TLS=$tls, session=$withSession)",
+  async ({ providerId, tls, withSession }) => {
+    const { draft, records, input, origin, run, onText } = await bedrock(
+      withSession,
+      tls,
+    );
+    const configured = { ...draft, providerId };
+    const selectedInput = tls
+      ? question(
+          "amazon.nova-lite-v1:0",
+          "Keep it short.",
+          "Real signed TLS question.",
+          17,
+        )
+      : input;
+    configured.model = selectedInput.model;
+    const ambient = tls
+      ? vi
+          .spyOn(globalThis, "fetch")
+          .mockRejectedValue(new Error("No ambient transport"))
+      : null;
+    expect(origin.startsWith("https:")).toBe(tls);
+    if (providerId === "byo-ai")
+      configured.baseUrl = "http://localhost:41999/custom/bedrock";
+
+    await expect(run(configured, onText, selectedInput)).resolves.toEqual({
+      providerId,
+      model: selectedInput.model,
+      answer: "Exact Bedrock answer.",
+    });
+    if (ambient) expect(ambient).not.toHaveBeenCalled();
+    expect(records).toHaveLength(1);
+    const call = records[0];
+    expect(call).toMatchObject({ authenticated: true, ended: true });
+    expect(call?.path).toBe(
+      `${providerId === "byo-ai" ? "/custom/bedrock" : ""}/model/${encodeURIComponent(configured.model)}/converse`,
+    );
+    expect(JSON.parse(call?.body ?? "null")).toEqual({
+      messages: [
+        {
+          role: "user",
+          content: [{ text: selectedInput.messages[1].content }],
+        },
+      ],
+      system: [{ text: selectedInput.messages[0].content }],
+      inferenceConfig: { maxTokens: selectedInput.maxOutputTokens },
+    });
+    expect(call?.body).not.toContain(BEDROCK_CREDENTIAL.secretAccessKey);
+    expect(onText).toHaveBeenCalledExactlyOnceWith("Exact Bedrock answer.");
+  },
+);
+it.each(["unauthorized", "malformed", "echo", "tool-use"])(
+  "rejects actual %s response without a published answer",
+  async (mode) => (await bedrock()).refuse(mode),
+);
+it.each([false, true])(
+  "physically aborts a held actual response on original owner withdrawal (TLS=%s)",
+  async (tls) => (await bedrock(true, tls)).withdraw("held"),
+);
+it("fails before egress for invalid public target, credential, conversation and model binding", async () => {
+  const { draft, run, input, records } = await bedrock();
+  expect(
+    BedrockAiTargetSchema.safeParse({
+      ...draft.bedrock,
+      secretAccessKey: BEDROCK_CREDENTIAL.secretAccessKey,
+    }).success,
+  ).toBe(false);
+  for (const change of [
+    { providerId: "openai" },
+    { baseUrl: "https://evil.example/" },
+    { model: "../other" },
+    { apiKey: "{}" },
+  ])
+    await expect(run(change)).rejects.toThrow();
+  await expect(
+    run({}, undefined, {
+      ...input,
+      messages: [{ role: "system", content: "Only a system message." }],
+    }),
+  ).rejects.toThrow();
+  expect(records).toEqual([]);
 });

@@ -1,11 +1,16 @@
 import { createItem } from "@opensesame/vault-core";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { connectPlan } from "./connect-plan.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "./device-connector-records.js";
 import { kvFileName, kvFlush, kvForgetFiles, kvHydrate } from "./kv.js";
-import { configureNativeApiConnector as configureGitlab } from "./native-api-connectors.js";
+import { nativeCatalogResources } from "./native-api-catalog-resources.js";
+import {
+  configureNativeApiConnector as configureGitlab,
+  invokeNativeApiConnector,
+} from "./native-api-connectors.js";
 import {
   configureNativeBrowserOAuthConnector as configureCodeberg,
   verifyNativeBrowserOAuthConnector,
@@ -17,7 +22,10 @@ import {
   codebergBackupTarget as repo,
 } from "./native-codeberg-backup.test-support.js";
 import { nativeCodebergBackupTarget as parseCodeberg } from "./native-codeberg-backup-target.js";
-import { readNativeConnector as read } from "./native-connector-store.js";
+import {
+  readNativeConnector as read,
+  loadNativeConnectorRecord as record,
+} from "./native-connector-store.js";
 import { bindNativeProviderTransport as bind } from "./native-connector-transport.js";
 import { openNativeGitlabBackup as gitlab } from "./native-gitlab-backup.js";
 import {
@@ -25,6 +33,7 @@ import {
   nativeGitlabBackupFixture,
   gitlabBackupTarget as project,
 } from "./native-gitlab-backup.test-support.js";
+import { nativeGitlabBackupTarget as parseGitlab } from "./native-gitlab-backup-target.js";
 import {
   type SecretBackendBackupHandle as Handle,
   backUpVaultToSecretBackend as backup,
@@ -258,6 +267,22 @@ for (const method of ["POST", "PUT"]) {
     },
   );
 }
+it("refreshes an expired real grant on the same captured route before opening, without adopting or exposing a fake API key", async () => {
+  const { id, state, open } = await setup("Codeberg");
+  const expiry = record(id)?.privateState.grants.user?.expiresAt;
+  if (!expiry || !("refreshes" in state)) throw Error("Expected issued expiry");
+  vi.spyOn(Date, "now").mockReturnValue(expiry + 1);
+  expect(await backup(await open(), "Refreshed backup")).toHaveProperty("id");
+  const rotated = record(id);
+  expect(state.refreshes).toBe(1);
+  expect(rotated?.privateState.credentials).toEqual({});
+  expect(rotated?.privateState.recovery).toEqual([]);
+  expect(rotated?.privateState.grants.user).toMatchObject({
+    accessToken: state.token,
+    refreshToken: state.refresh,
+  });
+  expect(rotated?.configuration.requestedScopes.user).toEqual([]);
+});
 it("refuses an absent branch while opening instead of returning a usable backup handle", async () => {
   const { draft, transport, id, options } = await setup("Codeberg");
   if (!("method" in draft)) throw Error("Expected OAuth");
@@ -268,4 +293,98 @@ it("refuses an absent branch while opening instead of returning a usable backup 
   await expect(
     codeberg(id, { ...repo, branch: "missing" }, options),
   ).rejects.toMatchObject({ code: "not-found" });
+});
+const client = { client_id: "public-browser-client" };
+it.each<Record<string, string>>([
+  { backup_owner: "owned-user" },
+  {
+    backup_owner: "owned-user",
+    backup_repo: "sealed-vault",
+    backup_branch: "../bad",
+  },
+  { endpoint: "https://foreign.example" },
+])("refuses invalid target input before HTTP: %o", async (parameters) => {
+  const { configure, offline } = await setup("Codeberg");
+  await offline(() => configure({ ...client, ...parameters }));
+});
+it.each<Record<string, string>>([
+  { backup_project: "owned/project" },
+  { backup_project: "owned/project", backup_branch: "../bad" },
+  { backup_project: "https://foreign.example/project", backup_branch: "main" },
+  { endpoint: "https://foreign.example" },
+])("refuses invalid target before HTTP: %o", async (parameters) => {
+  const { configure, offline } = await setup("GitLab");
+  await offline(() => configure(parameters));
+});
+it("preserves account-only configurations without enabling a fabricated backup target", async () => {
+  const { configure, options } = await setup("Codeberg");
+  const view = await configure(client);
+  expect(parseCodeberg(view.configuration.parameters)).toBeNull();
+  await expect(codeberg(view.connectionId, repo, options)).rejects.toThrow();
+});
+it("preserves the account-only /user verification and membership-project read with both fields explicitly optional", async () => {
+  const { configure, transport, state, options } = await setup("GitLab");
+  const method = connectPlan("gitlab")?.methods.find(
+    (m) => m.kind === "api-key",
+  );
+  if (method?.kind !== "api-key") throw Error("Missing API-key method");
+  const fields = ["backup_project", "backup_branch"].map((name) =>
+    expect.objectContaining({ name, required: false, secret: false }),
+  );
+  expect(method.preset?.templateParams).toEqual(expect.arrayContaining(fields));
+  const start = state.requests.length;
+  const view = await configure({});
+  const { connectionId: id } = view;
+  expect(state.requests.slice(start).map((row) => row.url)).toEqual([
+    "/api/v4/user",
+  ]);
+  expect(parseGitlab(view.configuration.parameters)).toBeNull();
+  await expect(
+    invokeNativeApiConnector(id, "provider.read", {}, transport),
+  ).resolves.toHaveProperty("label", "owned-user");
+  const resource = nativeCatalogResources.find(
+    (row) => row.providerId === "gitlab",
+  );
+  if (!resource) throw Error("Missing project resource");
+  await expect(resource.read(id, {}, transport)).resolves.toMatchObject({
+    items: [{ id: "842", label: "Sealed vault" }],
+  });
+  await expect(gitlab(id, project, options)).rejects.toThrow();
+});
+async function corruptTarget(corrupt: string) {
+  const { state, id, draft, transport } = await setup("GitLab");
+  const saved = read(id);
+  state.corrupt = corrupt;
+  const input = { ...draft, connectionId: id, revision: saved?.revision };
+  return { id, saved, pending: configureGitlab(input, transport) };
+}
+it.each(["project", "archived", "readonly", "ref"])(
+  "refuses a provider's %s target proof without changing the saved connection",
+  async (corrupt) => {
+    const { id, saved, pending } = await corruptTarget(corrupt);
+    await expect(pending).rejects.toThrow();
+    expect(read(id)).toEqual(saved);
+  },
+);
+it("sanitizes credential-reflecting target parser failures", async () => {
+  const { pending } = await corruptTarget("reflection");
+  await expect(pending).rejects.toMatchObject({ code: "response" });
+  await expect(pending).rejects.not.toThrow(gitlabBackupToken);
+});
+it("does not mistake read-only API access for a successful backup or expose a reflected provider error", async () => {
+  const { id, state, open } = await setup("GitLab");
+  const handle = await open();
+  if (!("writeDeny" in state)) throw Error("Expected GitLab");
+  state.writeDeny = 403;
+  const write = backup(handle, "Read-only token backup");
+  await expect(write).rejects.toMatchObject({ code: "response" });
+  await expect(write).rejects.not.toThrow(gitlabBackupToken);
+  expect(state.files.size).toBe(0);
+  expect(read(id)?.status).toBe("connected");
+});
+it("invalidates a refused original credential during the initial account probe", async () => {
+  const { id, state, open } = await setup("GitLab");
+  state.deny = 401;
+  await expect(open()).rejects.toMatchObject({ code: "authorization" });
+  expect(read(id)?.status).not.toBe("connected");
 });

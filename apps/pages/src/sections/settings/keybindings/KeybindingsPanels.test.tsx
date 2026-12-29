@@ -183,11 +183,8 @@ describe("Settings › Keybindings › Macros", () => {
     fireEvent.change(editor.getByLabelText("Runs when"), {
       target: { value: "unlock" },
     });
-    click(
-      editor.getByRole("button", {
-        name: "Record steps by pressing keys",
-      }),
-    );
+    const name = "Record steps by pressing keys";
+    click(editor.getByRole("button", { name }));
     press("g", "g", "3", "j", "y", "Enter");
     // `y` copies a secret: an event may never run it, so it was left out.
     expect(
@@ -253,5 +250,149 @@ describe("Unavailable bindings", () => {
   it("is absent when nothing is unavailable", () => {
     renderPanels();
     expect(screen.queryByRole("heading", { name: "Unavailable" })).toBeNull();
+  });
+});
+
+// Scope-specific keymaps (ADR 0156 §6).
+const select = (name: string, value: string) =>
+  fireEvent.change(role("combobox", name), { target: { value } });
+const chooseScope = (scope: string) => select("Keys that hold", scope);
+
+const inVault = " in the vault list";
+const vaultEdit = { vault: { w: "item.edit" } };
+function withVaultEdit(globalEdit = false) {
+  const bindings = globalEdit ? { W: "item.edit" } : {};
+  saveKeymapData({ bindings, macros: {}, contexts: vaultEdit });
+  renderPanels();
+}
+function expectNoW(label: string) {
+  const command = within(row(label));
+  expect(command.queryByRole("button", { name: /Change w for/ })).toBeNull();
+}
+const changeW = (label: string) =>
+  button(label, `Change w for ${label}${inVault}`);
+describe("Keymap scope", () => {
+  it("offers everywhere, the vault list and the rail, beside the view filter", () => {
+    renderPanels();
+    const scope = role("combobox", "Keys that hold");
+    expect(scope.className).toContain("head-filter");
+    const options = within(scope).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "everywhere",
+      "in the vault list",
+      "in the rail",
+    ]);
+    expect(role("combobox", "Show")).toBeTruthy();
+  });
+
+  it("records a key into the chosen scope only, marked as scoped", () => {
+    timedPanels();
+    chooseScope("vault");
+    add("Edit", inVault);
+    capture("w");
+    expect(loadKeymap().bindings).toEqual({});
+    expect(loadKeymap().contexts).toEqual(vaultEdit);
+    const cap = changeW("Edit");
+    expect(cap.className).toContain("keycap-btn--scoped");
+    expect(cap.getAttribute("title")).toContain("in the vault list");
+    for (const scope of ["everywhere", "rail"]) {
+      chooseScope(scope);
+      expectNoW("Edit");
+    }
+  });
+
+  it("shows global keys in a scope, and a key struck there as struck", () => {
+    renderPanels();
+    chooseScope("rail");
+    const key = button("Next row", "Change j for Next row");
+    expect(key).toBeTruthy();
+    click(key);
+    remove(/^Remove j from Next row/);
+    expect(loadKeymap().contexts).toEqual({ rail: { j: "nop" } });
+    expect(loadKeymap().bindings).toEqual({});
+    const struck = button("Next row", "Restore j for Next row in the rail");
+    expect(struck.className).toContain("keycap-btn--removed");
+    click(struck);
+    expect(loadKeymap().contexts).toBeUndefined();
+  });
+
+  it("finds a conflict against the scope's own keymap, and swaps within it", () => {
+    vi.useFakeTimers();
+    withVaultEdit();
+    chooseScope("vault");
+    add("Next row", inVault);
+    capture("w");
+    const prompt = role("group", "w is taken by Edit");
+    click(within(prompt).getByRole("button", { name: /Replace|Take/ }));
+    expect(loadKeymap().contexts?.vault).toEqual({ w: "listing.next" });
+    expect(loadKeymap().bindings).toEqual({});
+  });
+
+  it("does not see a vault-only key as a conflict in the rail", () => {
+    vi.useFakeTimers();
+    withVaultEdit();
+    chooseScope("rail");
+    add("Next row", " in the rail");
+    capture("w");
+    expect(screen.queryByRole("group", { name: /is taken by/ })).toBeNull();
+    expect(loadKeymap().contexts).toEqual({
+      ...vaultEdit,
+      rail: { w: "listing.next" },
+    });
+  });
+
+  it("resets one command in the scope it is shown in", () => {
+    withVaultEdit(true);
+    chooseScope("vault");
+    click(button("Edit", "Reset Edit to its default keys"));
+    expect(loadKeymap().contexts).toBeUndefined();
+    expect(loadKeymap().bindings).toEqual({ W: "item.edit" });
+  });
+
+  it("filters to what changed in the chosen scope", () => {
+    withVaultEdit();
+    select("Show", "changed");
+    expect(
+      screen.queryByText("Edit", { selector: ".kb-row__label" }),
+    ).toBeNull();
+    chooseScope("vault");
+    expect(row("Edit").hasAttribute("data-changed")).toBe(true);
+  });
+});
+
+describe("Macro keys by scope", () => {
+  function renderMacro() {
+    saveKeymapData({
+      bindings: {},
+      macros: { triage: { steps: ["listing.next"] } },
+      contexts: { vault: { w: "macro.triage" } },
+    });
+
+    renderPanels();
+  }
+
+  it("shows a key a listing binds to a macro in that listing, not everywhere", () => {
+    renderMacro();
+    expectNoW("@triage");
+    chooseScope("vault");
+    expect(changeW("@triage").className).toContain("keycap-btn--scoped");
+    chooseScope("rail");
+    expectNoW("@triage");
+  });
+
+  it("edits the scoped key of a macro and records new ones into the scope", () => {
+    vi.useFakeTimers();
+    renderMacro();
+    chooseScope("vault");
+    add("@triage", inVault);
+    capture("Z");
+    expect(loadKeymap().contexts?.vault).toEqual({
+      w: "macro.triage",
+      Z: "macro.triage",
+    });
+    expect(loadKeymap().bindings).toEqual({});
+    click(changeW("@triage"));
+    remove(/^Remove w from @triage/);
+    expect(loadKeymap().contexts?.vault).toEqual({ Z: "macro.triage" });
   });
 });
