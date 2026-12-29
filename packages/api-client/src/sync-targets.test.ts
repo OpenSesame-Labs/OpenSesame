@@ -1,6 +1,6 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./index.js";
+import { json, jsonClient } from "./json-client.test-support.js";
 
 const syncTarget = {
   id: "synctarget_01J",
@@ -30,30 +30,10 @@ const outcome = {
   error: null,
 };
 
-function jsonClient(handler: (url: string, init?: RequestInit) => Response) {
-  const calls: { url: string; method: string; body: string }[] = [];
-  const client = createApiClient({
-    baseUrl: "https://host.test:8787",
-    fetchImpl: async (input, init) => {
-      calls.push({
-        url: String(input),
-        method: String(init?.method ?? "GET"),
-        body: String(init?.body ?? ""),
-      });
-      return handler(String(input), init);
-    },
-  });
-  return { calls, client };
-}
-
-function ok(body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), { status: 200 });
-}
-
 describe("api-client sync targets", () => {
   it("lists sync targets with and without filters", async () => {
     const { client, calls } = jsonClient(() =>
-      ok({ sync_targets: [syncTarget] }),
+      json({ sync_targets: [syncTarget] }),
     );
 
     await client.listSyncTargets();
@@ -80,7 +60,7 @@ describe("api-client sync targets", () => {
     const { client, calls } = jsonClient((_url, init) =>
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
-        : ok(syncTarget),
+        : json(syncTarget),
     );
 
     const created = await client.createSyncTarget({
@@ -100,11 +80,8 @@ describe("api-client sync targets", () => {
   });
 
   it("surfaces delete failures with the broker error code", async () => {
-    const { client } = jsonClient(
-      () =>
-        new Response(JSON.stringify({ error: "sync_target_busy" }), {
-          status: 409,
-        }),
+    const { client } = jsonClient(() =>
+      json({ error: "sync_target_busy" }, 409),
     );
     await expect(client.deleteSyncTarget("synctarget_01J")).rejects.toThrow(
       "sync_target_delete_failed:409:sync_target_busy",
@@ -112,7 +89,7 @@ describe("api-client sync targets", () => {
   });
 
   it("syncs one target, defaulting to an empty request body", async () => {
-    const { client, calls } = jsonClient(() => ok(outcome));
+    const { client, calls } = jsonClient(() => json(outcome));
 
     const res = await client.syncTarget("synctarget_01J");
     const named = await client.syncTarget("synctarget_01J", {
@@ -129,7 +106,7 @@ describe("api-client sync targets", () => {
   });
 
   it("syncs every target of a config", async () => {
-    const { client, calls } = jsonClient(() => ok({ outcomes: [outcome] }));
+    const { client, calls } = jsonClient(() => json({ outcomes: [outcome] }));
     const res = await client.syncAllTargets("config_01J");
     expect(res.outcomes).toHaveLength(1);
     expect(calls[0]?.url).toBe(
@@ -140,7 +117,7 @@ describe("api-client sync targets", () => {
 
   it("rejects sync-target responses that carry unexpected fields", async () => {
     const { client } = jsonClient(() =>
-      ok({ sync_targets: [{ ...syncTarget, secret_values: ["k_live"] }] }),
+      json({ sync_targets: [{ ...syncTarget, secret_values: ["k_live"] }] }),
     );
     await expect(client.listSyncTargets()).rejects.toThrow();
   });
@@ -148,7 +125,7 @@ describe("api-client sync targets", () => {
 
 describe("api-client invoke and E2EE sync", () => {
   it("invokes with defaults and explicit level/input", async () => {
-    const { client, calls } = jsonClient(() => ok({ echoed: true }));
+    const { client, calls } = jsonClient(() => json({ echoed: true }));
 
     await client.invoke({
       connectionRef: "conn://acme/web/github/main",
@@ -190,7 +167,7 @@ describe("api-client invoke and E2EE sync", () => {
   });
 
   it("pushes blobs as byte arrays decoded from base64", async () => {
-    const { client, calls } = jsonClient(() => ok({ accepted: 1 }));
+    const { client, calls } = jsonClient(() => json({ accepted: 1 }));
     // base64 for bytes [1, 2, 3, 255]
     const ciphertextB64 = btoa(String.fromCharCode(1, 2, 3, 255));
     await client.syncPush([{ id: "blob_01J", epoch: 4, ciphertextB64 }]);

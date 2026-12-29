@@ -2,10 +2,10 @@ import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import {
   RunnerApiError,
-  createApiClient,
   decodeAgentRun,
   decodeRunnerStepRequest,
 } from "./index.js";
+import { json, jsonClient } from "./json-client.test-support.js";
 
 const run = {
   id: "run:1",
@@ -29,24 +29,8 @@ const run = {
 };
 
 function harness(handler: (url: string, init?: RequestInit) => Response) {
-  const calls: { url: string; method: string; body: string }[] = [];
-  const client = createApiClient({
-    baseUrl: "https://host.test:8787",
-    accessToken: "token",
-    fetchImpl: async (input, init) => {
-      calls.push({
-        url: String(input),
-        method: String(init?.method ?? "GET"),
-        body: String(init?.body ?? ""),
-      });
-      return handler(String(input), init);
-    },
-  });
-  return { client, calls };
+  return jsonClient(handler, { accessToken: "token" });
 }
-
-const json = (body: BoundaryValue, status = 200) =>
-  new Response(JSON.stringify(body), { status });
 
 describe("api-client agent runs", () => {
   it("lists the caller's runs and drops rows that are not runs", async () => {
