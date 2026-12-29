@@ -30,6 +30,7 @@
     "verify:static": "node scripts/verify-static-origin.mjs",
     "verify:first-vault": "node scripts/verify-first-vault.mjs",
     "verify:startup": "node scripts/verify-startup.mjs",
+    "verify:secret-editors": "node scripts/verify-secret-editors.mjs",
     "verify:self-hosted-connectors": "node scripts/verify-self-hosted-connectors.mjs",
     "verify:auth": "node scripts/verify-auth-flow.mjs",
     "verify:device-identity": "node scripts/verify-device-identity.mjs",
