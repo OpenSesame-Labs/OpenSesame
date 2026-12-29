@@ -31,12 +31,17 @@ import {
   remountedResources,
   serviceInventories,
 } from "./native-api-inventory-cases.test-support.js";
-import { plivoContracts } from "./native-api-plivo.test-support.js";
+import {
+  invalidNumbers,
+  plivoContracts,
+  plivoSubaccount,
+} from "./native-api-plivo.test-support.js";
 import {
   type PrimaryContract,
   primaryContracts,
   primaryKey,
   primaryOracle,
+  savedResource as saved,
 } from "./native-api-primary.test-support.js";
 
 const inventories = [...messagingInventories, ...serviceInventories];
@@ -59,24 +64,12 @@ async function oracle(contract: PrimaryContract) {
   fixtures.push(result);
   return result;
 }
-async function saved(contract: PrimaryContract) {
-  const view = await configureNativeApiConnector({
-    providerId: contract.id,
-    displayName: "Owned product resources",
-    parameters: contract.parameters,
-    credentials: { api_key: primaryKey },
-  });
-  const driver = nativeConnectorDriver("api-key", contract.id);
-  return {
-    view,
-    read: (signal?: AbortSignal) =>
-      driver.invoke(view.connectionId, contract.operation, {}, signal),
-  };
-}
-async function closedWithin(pending: Promise<void>) {
-  const closed = vi.fn();
-  void pending.then(closed);
-  await waitFor(() => expect(closed).toHaveBeenCalledOnce(), { timeout: 2000 });
+async function closedWithin(closed: Promise<void>) {
+  const state = await Promise.race([
+    closed.then(() => "closed"),
+    delay(2000, "timeout", { ref: false }),
+  ]);
+  expect(state).toBe("closed");
 }
 it.each(catalogContracts)(
   "$id reaches real common configuration, native TLS resource action and sealed cold reload",
@@ -181,6 +174,24 @@ it.each(catalogContracts)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
+async function expectInvalidResult(
+  contract: PrimaryContract,
+  connectionId: string,
+) {
+  const page = mount(contract, connectionId);
+  await userEvent.click(
+    await screen.findByRole("button", { name: contract.action }),
+  );
+  await screen.findByRole("img", {
+    name: /Provider did not return the expected response/,
+  });
+  expect(
+    screen.queryByRole("region", { name: contract.resultLabel }),
+  ).toBeNull();
+  expect(readNativeConnector(connectionId)?.status).toBe("connected");
+  expect(document.body.textContent).not.toContain(primaryKey);
+  expect(JSON.stringify(page.onFlash.mock.calls)).not.toContain(primaryKey);
+}
 it.each([
   ...catalogContracts.map((contract) => ({ contract, kind: "malformed" })),
   ...messagingInventories.map((contract) => ({
@@ -198,18 +209,7 @@ it.each([
         throw new Error("Expected collection object");
       o.reply({ ...contract.reply, error: { message: primaryKey } });
     }
-    mount(contract, s.view.connectionId);
-    await userEvent.click(
-      await screen.findByRole("button", { name: contract.action }),
-    );
-    await screen.findByRole("img", {
-      name: /Provider did not return the expected response/,
-    });
-    expect(
-      screen.queryByRole("region", { name: contract.resultLabel }),
-    ).toBeNull();
-    expect(readNativeConnector(s.view.connectionId)?.status).toBe("connected");
-    expect(document.body.textContent).not.toContain(primaryKey);
+    await expectInvalidResult(contract, s.view.connectionId);
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
@@ -325,6 +325,75 @@ it.each(inventories)(
     await refused;
     expect(capture).toHaveBeenCalledOnce();
     expect(o.requests).toHaveLength(1);
+    expect(o.browser).not.toHaveBeenCalled();
+  },
+);
+
+it("retains blank credentials only for the same saved account and rejects target/SQL overrides", async () => {
+  const c = plivoContracts[0];
+  const o = await oracle(c);
+  const s = await saved(c);
+  const row = readNativeConnector(s.view.connectionId);
+  if (!row) throw new Error("Missing saved Plivo account");
+  const draft = {
+    providerId: c.id,
+    connectionId: row.connectionId,
+    revision: row.revision,
+    parameters: c.parameters,
+    credentials: { api_key: "" },
+  };
+  const renamed = await configureNativeApiConnector({
+    ...draft,
+    displayName: "Renamed",
+  });
+  expect(renamed.connectionId).toBe(row.connectionId);
+  const count = o.requests.length;
+  await expect(
+    configureNativeApiConnector({
+      ...draft,
+      revision: renamed.revision,
+      displayName: "Other",
+      parameters: { auth_id: "SAOTHER" },
+    }),
+  ).rejects.toThrow(/credentials/);
+  await expect(
+    s.driver.invoke(row.connectionId, c.operation, { auth_id: "SAOTHER" }),
+  ).rejects.toThrow(/overrides/);
+  await expect(
+    configureNativeApiConnector({
+      ...draft,
+      displayName: "Stale",
+      credentials: { api_key: primaryKey },
+    }),
+  ).rejects.toThrow();
+  expect(o.requests).toHaveLength(count);
+  expect(await s.read()).toMatchObject({ label: c.resultLabel });
+});
+it("preserves subaccount Basic username and read path instead of substituting a main account", async () => {
+  const c = plivoSubaccount;
+  const o = await oracle(c);
+  const s = await saved(c);
+  expect(await s.read()).toMatchObject({ label: c.resultLabel });
+  expect(
+    o.requests.every((request) => request.authorized && request.emptyBody),
+  ).toBe(true);
+  expect(o.requests.map((request) => request.path)).toEqual([
+    c.verifyPath,
+    c.readPath,
+  ]);
+  expect(o.browser).not.toHaveBeenCalled();
+});
+
+it.each(["credential", "response-limit"])(
+  "rejects real TLS %s data without rendering a success",
+  async (kind) => {
+    const c = plivoContracts[0];
+    const o = await oracle(c);
+    const s = await saved(c);
+    o.reply(
+      invalidNumbers(kind === "credential" ? primaryKey : "x".repeat(270000)),
+    );
+    await expectInvalidResult(c, s.view.connectionId);
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
