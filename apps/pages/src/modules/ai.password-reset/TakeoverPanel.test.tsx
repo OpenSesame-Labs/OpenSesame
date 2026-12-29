@@ -112,6 +112,11 @@ describe("TakeoverPanel", () => {
         outcome: "done",
       }),
     );
+    expect(
+      screen
+        .getByText(/Never send a code or password/)
+        .classList.contains("hint"),
+    ).toBe(false);
     const release = await screen.findByRole("button", {
       name: "Hand back & resume",
     });
