@@ -80,6 +80,9 @@ export default {
     },
   },
   test: {
+    // Vitest's module cache is not keyed by the mutation, so a cached module
+    // would hide it.
+    fsModuleCache: false,
     environment: "node",
     include: [
       "spec/formal/guest/guest-conformance.test.ts",
