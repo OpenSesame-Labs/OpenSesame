@@ -13,7 +13,7 @@ export function bindNavigation(kv: SealedKv) {
   if (!form || !review || !history) return;
   let running: AbortController | undefined;
   let pending: Promise<void> | undefined;
-  let saving: Promise<void> | undefined;
+  const state: SaveState = {};
   function reset() {
     running?.abort();
     review?.replaceChildren();
@@ -45,22 +45,15 @@ export function bindNavigation(kv: SealedKv) {
     const current = pending;
     try {
       if (previous) await previous;
-      if (saving) await saving;
+      if (state.saving) await state.saving;
       signal.throwIfAborted();
-      const start = new URL(String(data.get("start"))).href;
-      const goal = data.get("goal")
-        ? new URL(String(data.get("goal"))).href
-        : "";
-      const origin = new URL(start).origin;
-      if (
-        !publicPage(start, origin) ||
-        (goal && !publicPage(goal, origin)) ||
-        start === goal
-      ) {
+      const pages = validatedPages(data);
+      if (!pages) {
         review.textContent =
           "Enter a permanent HTTPS address. An optional destination must be a different page on the same site. Leave out queries and fragments.";
         return;
       }
+      const { start, goal, origin } = pages;
       if (mode === "forget") {
         await kv.remove(await routeKey(start, goal));
         if (!signal.aborted)
@@ -75,69 +68,13 @@ export function bindNavigation(kv: SealedKv) {
       if (!(await existing)) release = pattern;
       signal.throwIfAborted();
       review.textContent = "Checking public pages…";
-      const { save, destination } = await navigatePublic(
-        kv,
-        start,
-        goal,
-        mode === "teach",
-        async (page, links) => {
-          signal.throwIfAborted();
-          review.textContent =
-            mode === "teach"
-              ? "Choose the next public page."
-              : "The local model needs your help. Choose the next public page.";
-          const line = document.createElement("p");
-          line.textContent = page;
-          review.append(line);
-          return new Promise<number>((resolve, reject) => {
-            signal.addEventListener("abort", () => reject(Error("cancel")), {
-              once: true,
-            });
-            links.forEach((link, i) => {
-              button(`${link.label} — ${link.url}`, () => {
-                review.textContent = "Checking your choice…";
-                resolve(i);
-              });
-            });
-            button("Cancel", reset);
-          });
-        },
-        signal,
-        (source, url) => {
-          signal.throwIfAborted();
-          const row = document.createElement("li");
-          row.textContent = `${source} → ${url}`;
-          history.append(row);
-        },
-      );
-      const finish = (text: string) => {
-        review.textContent = text;
-        const link = document.createElement("a");
-        link.href = destination;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = ` Open sign-in page at ${destination}`;
-        review.append(link);
-      };
-      if (!save) return finish("Saved route checked. ");
-      review.textContent = `Found a sign-in form at ${destination}. Check the pages above. Remember this route on this device? `;
-      button("Confirm and save", () => {
-        review.textContent = "Saving…";
-        if (signal.aborted) return;
-        saving = save()
-          .then(
-            () => {
-              if (!signal.aborted) finish("Route saved. ");
-            },
-            () => {
-              if (!signal.aborted) finish("Could not save. ");
-            },
-          )
-          .finally(() => {
-            saving = undefined;
-          });
+      await showRoute(kv, start, goal, mode === "teach", signal, {
+        review,
+        history,
+        button,
+        reset,
+        state,
       });
-      button("Do not save", () => finish("Route discarded. "));
     } catch {
       if (!signal.aborted)
         review.textContent =
@@ -151,4 +88,100 @@ export function bindNavigation(kv: SealedKv) {
       done?.();
     }
   };
+}
+
+type SaveState = { saving?: Promise<void> };
+type RouteUI = {
+  review: HTMLElement;
+  history: HTMLElement;
+  button: (label: string, action: () => void) => void;
+  reset: () => void;
+  state: SaveState;
+};
+
+async function showRoute(
+  kv: SealedKv,
+  start: string,
+  goal: string,
+  teach: boolean,
+  signal: AbortSignal,
+  ui: RouteUI,
+) {
+  const { review, history, button, reset, state } = ui;
+  const { save, destination } = await navigatePublic(
+    kv,
+    start,
+    goal,
+    teach,
+    async (page, links) => {
+      signal.throwIfAborted();
+      review.textContent = teach
+        ? "Choose the next public page."
+        : "The local model needs your help. Choose the next public page.";
+      const line = document.createElement("p");
+      line.textContent = page;
+      review.append(line);
+      return new Promise<number>((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(Error("cancel")), {
+          once: true,
+        });
+        links.forEach((link, i) => {
+          button(`${link.label} — ${link.url}`, () => {
+            review.textContent = "Checking your choice…";
+            resolve(i);
+          });
+        });
+        button("Cancel", reset);
+      });
+    },
+    signal,
+    (source, url) => {
+      signal.throwIfAborted();
+      const row = document.createElement("li");
+      row.textContent = `${source} → ${url}`;
+      history.append(row);
+    },
+  );
+  const finish = (text: string) => {
+    review.textContent = text;
+    const link = document.createElement("a");
+    link.href = destination;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = ` Open sign-in page at ${destination}`;
+    review.append(link);
+  };
+  if (!save) return finish("Saved route checked. ");
+  review.textContent = `Found a sign-in form at ${destination}. Check the pages above. Remember this route on this device? `;
+  button("Confirm and save", () => {
+    review.textContent = "Saving…";
+    if (signal.aborted) return;
+    state.saving = save()
+      .then(
+        () => {
+          if (!signal.aborted) finish("Route saved. ");
+        },
+        () => {
+          if (!signal.aborted) finish("Could not save. ");
+        },
+      )
+      .finally(() => {
+        state.saving = undefined;
+      });
+  });
+  button("Do not save", () => finish("Route discarded. "));
+}
+
+function validatedPages(data: FormData) {
+  const start = new URL(String(data.get("start"))).href;
+  const goal = data.get("goal") ? new URL(String(data.get("goal"))).href : "";
+  const origin = new URL(start).origin;
+  if (
+    !publicPage(start, origin) ||
+    (goal && !publicPage(goal, origin)) ||
+    start === goal
+  ) {
+    return null;
+  }
+  return { start, goal, origin };
 }
