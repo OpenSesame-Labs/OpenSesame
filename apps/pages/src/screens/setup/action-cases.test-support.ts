@@ -1,5 +1,36 @@
 export const failingActions = [
   {
+    rule: "action-symbol",
+    file: "missing-glyph.tsx",
+    why: "a named key without a symbol",
+    text: '<button className="icon-btn" aria-label="Open vault doors" title="Open vault doors" />',
+  },
+  {
+    rule: "icon-key-text",
+    file: "nested-key.tsx",
+    why: "a label nested in a commit link",
+    text: '<a className="go" aria-label="Open" title="Open"><IconExternal/><span>{label}</span></a>',
+  },
+  {
+    rule: "action-symbol",
+    file: "printer.tsx",
+    why: "a download symbol for printing",
+    text: '<IconKey label="Print"><IconDownload/></IconKey>',
+  },
+  {
+    rule: "empty-detail-group",
+    file: "wrapped.tsx",
+    why: "a wrapped editing field under a permanent heading",
+    text: '<div className="detail__group"><span className="detail__grouphead">Setup</span><div>{props.isEditing && <Field/>}</div></div>',
+  },
+  {
+    rule: "empty-detail-group",
+    file: "hidden.tsx",
+    why: "a hidden field with an editor shortcut",
+    text: '<section className="detail__group"><h2>Setup</h2><div hidden>Field</div><div><Link to="/items/2/edit"><IconEdit/></Link></div></section>',
+  },
+
+  {
     rule: "word-verb-button",
     file: "misclassified.tsx",
     why: "a command disguised as a choice",

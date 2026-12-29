@@ -275,17 +275,11 @@ describe("RotationPanel", () => {
     expect(screen.queryByText(/no relay is configured/iu)).toBeNull();
   });
 
-  it("offers to add a website instead of requesting an unavailable rotation", () => {
-    const item = createItem("account", "Private mail");
-    renderPanel(item);
-    expect(
-      screen.getByText(/Add a website address starting with https/u),
-    ).toBeTruthy();
-    const edit = screen.getByRole("link", { name: "Add website" });
-    expect(edit.getAttribute("href")).toBe(`/vault/${item.id}/edit`);
-    expect(edit.title).toBe("Add website");
-    expect(edit.textContent).toBe("");
-    expect(edit.querySelector("svg")).toBeTruthy();
+  it("omits rotation and its edit shortcut when a website is required", () => {
+    renderPanel(createItem("account", "Private mail"));
+    expect(screen.queryByRole("region", { name: "Rotation" })).toBeNull();
+    expect(screen.queryByText("Rotation")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add website" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Automatic rotation" }),
     ).toBeNull();

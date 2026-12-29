@@ -15,10 +15,10 @@
  * own — so it is cheap enough to run on every edit.
  */
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkActions } from "./design-lint-actions.mjs";
+import { checkActions, standalone } from "./design-lint-actions.mjs";
 import { checkCopy } from "./design-lint-copy.mjs";
 import { checkCorners } from "./design-lint-corners.mjs";
 import { checkFailureCss, checkInPageErrors } from "./design-lint-failures.mjs";
@@ -80,11 +80,14 @@ function targets(argv) {
   if (argv.length === 0) {
     const out = [];
     for (const dir of ROOTS) walk(join(root, dir), out);
+    for (const file of standalone)
+      if (existsSync(join(root, file))) out.push(join(root, file));
     return out;
   }
   return argv
     .map((file) => resolve(root, file))
     .filter((file) => {
+      if (standalone.includes(relative(root, file))) return true;
       if (!/\.(tsx|ts|css|html)$/.test(file) || isSpec(file)) return false;
       const rel = relative(root, file);
       return ROOTS.some((dir) => rel.startsWith(dir));
@@ -368,8 +371,9 @@ for (const file of files) {
   const source = readFileSync(file, "utf8");
   if (file.endsWith(".css")) {
     checkCss(file, source);
-  } else if (file.endsWith(".html")) {
+  } else if (/\.(html|jsx)$/.test(file)) {
     checkWordVerbs(file, source);
+    if (file.endsWith(".jsx")) checkActions(file, source, report, lineOf);
   } else if (file.endsWith(".tsx")) {
     checkTsx(file, source);
     checkProse(file, source, report);

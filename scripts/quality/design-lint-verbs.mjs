@@ -14,7 +14,7 @@
 
 /** The verbs of an action that executes. */
 const EXECUTING =
-  /^(Back|Choose|Clear|Continue|Details|Done|End|Erase|Go to|Join|Leave|Look up|Manage|New|Next|Not now|Open|Remember|Remind|Replay|Set up|Sign out|Skip|Turn|Visit|Walk me|Accept|Add|Allow|Apply|Approve|Authorize|Block|Cancel|Change|Check|Close|Confirm|Connect|Copy|Create|Decline|Delete|Deny|Detect|Disable|Discard|Disconnect|Dismiss|Download|Edit|Email|Enable|Enroll|Export|Finish|Forget|Generate|Grant|Import|Install|Issue|Keep|Link|Load|Lock|Mint|Move|Pause|Pin|Print|Prove|Publish|Refresh|Register|Reload|Remove|Rename|Renew|Replace|Request|Re-authorize|Reset|Restart|Restore|Resume|Retry|Review|Revoke|Rotate|Run|Save|Scan|Seal|Send|Share|Show|Start|Stop|Submit|Suggest|Switch|Sync|Test|Try|Undo|Unlink|Unlock|Unpin|Update|Upload|Use|Verify|View|Wipe|Withdraw)\b/i;
+  /^(Play|Back|Choose|Clear|Continue|Details|Done|End|Erase|Go to|Join|Leave|Look up|Manage|New|Next|Not now|Open|Remember|Remind|Replay|Set up|Sign out|Skip|Turn|Visit|Walk me|Accept|Add|Allow|Apply|Approve|Authorize|Block|Cancel|Change|Check|Close|Confirm|Connect|Copy|Create|Decline|Delete|Deny|Detect|Disable|Discard|Disconnect|Dismiss|Download|Edit|Email|Enable|Enroll|Export|Finish|Forget|Generate|Grant|Import|Install|Issue|Keep|Link|Load|Lock|Mint|Move|Pause|Pin|Print|Prove|Publish|Refresh|Register|Reload|Remove|Rename|Renew|Replace|Request|Re-authorize|Reset|Restart|Restore|Resume|Retry|Review|Revoke|Rotate|Run|Save|Scan|Seal|Send|Share|Show|Start|Stop|Submit|Suggest|Switch|Sync|Test|Try|Undo|Unlink|Unlock|Unpin|Update|Upload|Use|Verify|View|Wipe|Withdraw)\b/i;
 
 /** Role-based choices, menu entries and names supplied by a choice list. */
 const CHOICE_ROLE =
@@ -123,11 +123,6 @@ export function wordVerbHits(source, { path = "" } = {}) {
     )
       continue;
     if (NOTICE_DISMISS_HOMES.has(path) && noticeDismiss(tag, face)) continue;
-    if (
-      path === "apps/pages/src/components/RecoveryKeyOffer.tsx" &&
-      /^(Print|Download)$/.test(face.trim())
-    )
-      continue;
     if (
       faces(face).some(
         (word) => EXECUTING.test(word) && !NAMED_CHOICE.test(word),
