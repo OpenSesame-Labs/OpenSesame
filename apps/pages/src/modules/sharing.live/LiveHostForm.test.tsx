@@ -6,6 +6,7 @@ import {
   bindConnectionPort,
 } from "@opensesame/app-core/lib/live/connection-port.js";
 import { DeviceBroker } from "@opensesame/app-core/lib/live/device-broker.js";
+import { deferred } from "@opensesame/app-core/lib/live/live-clock.fixture.js";
 import { FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
 import type { CarrierFactory } from "@opensesame/app-core/lib/live/rendezvous.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
@@ -26,6 +27,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -42,7 +44,12 @@ import { withPassword } from "../../sections/vault/account.test-support.js";
 import { LiveSharePanel } from "./LiveSharePanel.js";
 import { clearJoinDraft, liveUiSeams } from "./live-hooks.js";
 import { liveItemPickerCheckboxName } from "./live-item-picker-test.js";
-import { transportSeams } from "./live-transport-hooks.js";
+import { withCarrier, withoutCarrier } from "./live-transport-edits.js";
+import {
+  type Edit,
+  transportSeams,
+  useLiveTransport,
+} from "./live-transport-hooks.js";
 
 const github = createItem("account", "GitHub");
 github.username = "octo";
@@ -54,6 +61,7 @@ const carriers: CarrierFactory = (spec) => {
   return new Promise<never>(() => undefined);
 };
 
+let seal: Promise<void> | undefined;
 const files = new Map<string, Uint8Array>();
 const memory = {
   refresh: async () => undefined,
@@ -66,6 +74,7 @@ const memory = {
     return bytes;
   },
   write: async (tomb: string, bytes: Uint8Array) => {
+    await seal;
     files.set(tomb, bytes);
   },
 };
@@ -91,6 +100,7 @@ function replace<T extends object>(seam: T, change: Partial<T>) {
 }
 beforeEach(() => {
   files.clear();
+  seal = undefined;
   opened.length = 0;
 
   replace(transportSeams, { tomb: () => "personal" });
@@ -142,7 +152,7 @@ const choose = (panel: Panel, label: string, option: string) => {
 const startKey = (panel: Panel) =>
   panel.getByRole("button", { name: "Share this vault" });
 
-async function start(panel: Panel) {
+async function start(panel: Panel, release?: () => void) {
   type Host = NonNullable<ReturnType<typeof currentHost>>;
   const started = new Promise<Host>((resolve) => {
     const stop = onLiveSessionChange(() => {
@@ -156,7 +166,7 @@ async function start(panel: Panel) {
   });
   await act(async () => {
     fireEvent.click(startKey(panel));
-
+    release?.();
     await started;
   });
   return started;
@@ -222,6 +232,58 @@ describe("a session started right after a route was added", () => {
     relay: false,
     carriers: [{ kind: "ntfy", url: "https://ntfy.sh" }],
   };
+
+  const nostr = { kind: "nostr", url: "wss://relay.example.com" } as const;
+  const mqtt = { kind: "mqtt", url: "wss://broker.example.com" } as const;
+  const add: Edit = (now) => withCarrier(now, nostr);
+  const remove: Edit = (now) => withoutCarrier(now, nostr);
+  const another: Edit = (now) => withCarrier(now, mqtt);
+
+  it.each([
+    [
+      "starts with the carrier, though the seal behind the Routes panel is still out",
+      [add],
+      [nostr],
+    ],
+    [
+      "starts with every route when more than one edit is queued behind the seal",
+      [add, another],
+      [nostr, mqtt],
+    ],
+    [
+      "waits for clearing the last carrier and never substitutes another relay",
+      [remove],
+      [],
+    ],
+  ] as const)("%s", async (_, edits, expected) => {
+    const panel = await withItem();
+    const { result } = renderHook(() => useLiveTransport());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    if (!expected.length)
+      await act(async () => {
+        await result.current.change(add);
+      });
+    const gate = deferred();
+    seal = gate.promise;
+    onTestFinished(gate.release);
+    const writes: Promise<string | null>[] = [];
+    act(() => {
+      for (const edit of edits) writes.push(result.current.change(edit));
+    });
+    expect(result.current.transport.carriers).toEqual(expected);
+    if (expected.length) expect(files.size).toBe(0);
+    const host = await start(panel, gate.release);
+    await Promise.all(writes);
+    if (!expected.length) expect(linkRoutes(host.link)).toEqual(direct);
+    expect(
+      currentHostCarriers()?.states.map((state) => state.spec) ?? [],
+    ).toEqual(expected);
+    await waitFor(() =>
+      expect(opened.slice().sort()).toEqual(
+        expected.map((c) => `${c.kind} ${c.url}`).sort(),
+      ),
+    );
+  });
 
   it.each([false, true])(
     "starts direct with manual codes when no carrier is configured (saved=%s)",
