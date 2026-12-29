@@ -17,6 +17,7 @@ a{color:inherit;text-underline-offset:.25rem}
 p,details{font:1rem/1.5 system-ui,sans-serif;color:#4d4d4d}
 summary{font:1rem/1.5 ui-monospace,monospace;cursor:pointer;text-decoration:underline}
 button,select{font:inherit;min-height:44px;padding:.5rem .75rem;border:1px solid #bdbdbd;color:inherit;background:white;cursor:pointer;max-width:100%}
+button[aria-label]{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;vertical-align:middle}
 button:hover{background:#f0f0f0}button[aria-pressed=true],button.primary{background:#171717;color:white}
 button:disabled{color:#666;background:#f0f0f0;cursor:default}
 :focus-visible{outline:2px solid #171717;outline-offset:2px}
@@ -40,13 +41,13 @@ ol li{display:grid;grid-template-columns:5rem 1fr 1fr;gap:.5rem;padding:.7rem;bo
 li[aria-current]{background:#171717;color:white}
 @media(max-width:700px){main{grid-template-columns:1fr}aside{max-height:14rem;overflow:auto}.header-actions{width:100%;justify-content:space-between}}
 </style>
-<header><div><small>OPENSESAME / OPERATIONS</small><h1>Relay dashboard</h1></div><div class="header-actions"><a href="#replay">Session replay ↓</a><button id="refresh" disabled>Refresh</button></div></header>
+<header><div><small>OPENSESAME / OPERATIONS</small><h1>Relay dashboard</h1></div><div class="header-actions"><a href="#replay">Session replay ↓</a><button id="refresh" aria-label="Refresh" title="Refresh" disabled><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M20 4v6h-6M20 10a8 8 0 1 0 0 5"/></svg></button></div></header>
 <div id="dashboard"></div>
 <h2 id="replay" tabindex="-1">Session replay</h2>
 <p>Screen types and events only. Playback caps pauses at two seconds.</p>
 <main><aside><h2>Recent sessions</h2><div id="sessions" aria-live="polite"></div></aside>
 <section><h2 id="title">Select a session</h2><p id="summary"></p>
-<nav><button class="primary" id="play" disabled>Play</button><button id="restart" disabled>Restart</button>
+<nav><button class="primary" id="play" aria-label="Play" title="Play" disabled><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg></button><button id="restart" aria-label="Restart" title="Restart" disabled><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button>
 <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></nav>
 <ol id="events"></ol></section></main>
 <script type="module" src="/viewer.js"></script></html>

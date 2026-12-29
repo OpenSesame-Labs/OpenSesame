@@ -88,7 +88,9 @@ try {
     );
     await page.getByLabel("Site start address").fill(`${origin}/member`);
     const pending = context.waitForEvent("page", { timeout: 8000 });
-    await page.getByText("Start guide", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "Start guide", exact: true })
+      .click();
     const target = await pending;
     for (const label of ["My account", "Settings", "Security"]) {
       if (label === "Security" && challenge) {
@@ -106,7 +108,9 @@ try {
           (await review.innerText()).includes(`Saved suggests ${label}`),
         );
       await choice.click();
-      await review.getByText("Check next page").waitFor();
+      await review
+        .getByRole("button", { name: "Check next page", exact: true })
+        .waitFor();
       const control = target.getByRole("button", { name: label });
       assert.ok(
         await control.evaluate((el) => el.getAnimations().length === 1),
@@ -114,10 +118,14 @@ try {
       // Only the simulated person operates the site's interactive controls.
       await control.click();
       await page.bringToFront();
-      await review.getByText("Check next page").click();
+      await review
+        .getByRole("button", { name: "Check next page", exact: true })
+        .click();
     }
     if (!challenge) {
-      await review.getByText("Remember these steps").click();
+      await review
+        .getByRole("button", { name: "Remember these steps", exact: true })
+        .click();
       await review.getByText(/Route saved/).waitFor();
     }
     await target.close();

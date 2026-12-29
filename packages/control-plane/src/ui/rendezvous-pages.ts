@@ -1,5 +1,6 @@
 import type { Continuation } from "../interactions/rendezvous.js";
 import { escapeHtml } from "../middleware/security-headers.js";
+import { actionIcon } from "./action-key.js";
 import { sharedStyles } from "./interaction-pages.js";
 
 /**
@@ -60,7 +61,7 @@ function continuationBlock(continuation: Continuation): string {
     const href = escapeHtml(continuation.url);
     return `<div class="panel">
        <p>Continue on this device to see what is being asked and answer it.</p>
-       <p><a class="btn btn-primary" href="${href}">Open in OpenSesame</a></p>
+       <p class="go-row"><a class="go btn btn-primary" href="${href}" aria-label="Open in OpenSesame" title="Open in OpenSesame">${actionIcon("open")}</a><span aria-hidden="true">Open in OpenSesame</span></p>
        <p class="note">Opening OpenSesame carries only this reference — never the request.</p>
      </div>`;
   }

@@ -42,9 +42,15 @@ it("can retry after the worker fails to answer without reloading the popup", asy
   sendMessage.mockRejectedValueOnce(new Error("worker unavailable"));
   await import("../../entrypoints/popup/main");
   await vi.waitFor(() =>
-    expect(document.activeElement?.textContent).toBe("Retry"),
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Retry"),
   );
-  document.querySelector("button")?.click();
+  const retry = document.querySelector("button");
+  expect(retry?.title).toBe("Retry");
+  expect(retry?.textContent).toBe("");
+  expect(
+    retry?.querySelector('svg[aria-hidden="true"] path')?.getAttribute("d"),
+  ).toContain("a9 9");
+  retry?.click();
   await vi.waitFor(() =>
     expect(document.activeElement?.getAttribute("role")).toBe("switch"),
   );

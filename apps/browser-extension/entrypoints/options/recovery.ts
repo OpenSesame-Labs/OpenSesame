@@ -1,3 +1,4 @@
+import { actionKey } from "../../runner/action-key";
 import { browserGrants } from "../../runner/browser";
 import { drivable, withinOrigin } from "../../runner/origin";
 import { RunnerSettings } from "../../runner/settings";
@@ -143,10 +144,11 @@ function confirmAccess(
   );
   allow.type = cancel.type = "button";
   cancel.className = "secondary";
-  allow.textContent = requestSite
-    ? "Allow site access"
-    : "I verified the account";
-  cancel.textContent = "Cancel";
+  actionKey(
+    allow,
+    requestSite ? "Allow site access" : "I verified the account",
+  );
+  actionKey(cancel, "Cancel");
   dialog.append(
     requestSite
       ? `Request a reset email from ${origin}? You need access to your inbox.`
