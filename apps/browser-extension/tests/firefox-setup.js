@@ -16,7 +16,7 @@
     $("host").value = config.base;
     $("host").dispatchEvent(new Event("input"));
     $("save").click();
-    await wait(() => $("status").textContent.includes(config.base));
+    await wait(() => $("save-hint").textContent === "Address saved.");
     location.assign("options.html");
     return;
   }
