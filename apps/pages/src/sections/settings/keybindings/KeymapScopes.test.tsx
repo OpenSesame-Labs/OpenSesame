@@ -9,43 +9,17 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keymapSeams } from "../../../lib/keymap.js";
-import { KeybindingsPanels } from "./KeybindingsPanels.js";
-
-function renderPanels() {
-  return render(
-    <MemoryRouter initialEntries={["/settings/keybindings"]}>
-      <KeybindingsPanels />
-    </MemoryRouter>,
-  );
-}
-
-function row(label: string): HTMLElement {
-  const name = screen.getAllByText(label, { selector: ".kb-row__label" })[0];
-  const found = name?.closest("li");
-  if (!(found instanceof HTMLElement)) throw new Error(`no row ${label}`);
-  return found;
-}
+import { press, renderPanels, row } from "./keybindings-test-kit.js";
 
 function chooseScope(label: string) {
   fireEvent.change(screen.getByRole("combobox", { name: "Keys that hold" }), {
     target: { value: label },
   });
-}
-
-function press(...keys: string[]) {
-  for (const key of keys) {
-    fireEvent.keyDown(document.activeElement ?? document.body, {
-      key,
-      ctrlKey: false,
-    });
-  }
 }
 
 function record(label: string, key: string, where = "") {
@@ -250,61 +224,5 @@ describe("Macro keys by scope", () => {
       screen.getByRole("button", { name: /^Remove w from @triage/ }),
     );
     expect(loadKeymap().contexts?.vault).toEqual({ Z: "macro.triage" });
-  });
-});
-
-describe("Unavailable bindings", () => {
-  it("lists a key for a command this plan lacks, before Fixed", () => {
-    saveKeymapData({
-      bindings: { "g c": "section.connections" },
-      macros: {},
-      contexts: { vault: { z: "section.connections" } },
-    });
-    renderPanels();
-    const heading = screen.getByRole("heading", { name: "Unavailable" });
-    const group = heading.closest("section");
-    if (!group) throw new Error("no group");
-    expect(within(group).getAllByText("section.connections")).toHaveLength(2);
-    expect(
-      within(group).getAllByRole("img", {
-        name: "section.connections is not available on this plan",
-      }),
-    ).toHaveLength(2);
-    expect(
-      within(group).getByRole("img", { name: /^z .*in the vault list$/ }),
-    ).toBeTruthy();
-    const headings = screen
-      .getAllByRole("heading", { level: 3 })
-      .map((item) => item.textContent);
-    expect(headings.indexOf("Unavailable")).toBe(headings.length - 2);
-    expect(headings.at(-1)).toBe("Fixed");
-  });
-
-  it("removes one with its icon key, and the group goes with the last", () => {
-    saveKeymapData({
-      bindings: { "g c": "section.connections" },
-      macros: {},
-      contexts: { vault: { z: "section.connections" } },
-    });
-    renderPanels();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^Remove z .*in the vault list from section.connections/,
-      }),
-    );
-    expect(loadKeymap().contexts).toBeUndefined();
-    expect(loadKeymap().bindings).toEqual({ "g c": "section.connections" });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^Remove g .*c from section.connections/,
-      }),
-    );
-    expect(loadKeymap().bindings).toEqual({});
-    expect(screen.queryByRole("heading", { name: "Unavailable" })).toBeNull();
-  });
-
-  it("is absent when nothing is unavailable", () => {
-    renderPanels();
-    expect(screen.queryByRole("heading", { name: "Unavailable" })).toBeNull();
   });
 });
