@@ -10,6 +10,7 @@ import type {
   NotificationCallbackAdapter,
   NotificationCallbackAdapters,
 } from "../services/notification-callbacks.js";
+import { provisional as principal } from "./control-plane-fixture.js";
 
 /**
  * Provider callbacks (ADR 0084).
@@ -63,14 +64,6 @@ function plane(options?: PlaneOptions) {
 }
 
 type App = ReturnType<typeof createControlPlane>["app"];
-
-async function principal(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
 
 function authed(token: string) {
   return {

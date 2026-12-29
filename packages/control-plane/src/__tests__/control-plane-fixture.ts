@@ -1,3 +1,5 @@
+import { overlapCast } from "@opensesame/os-domain";
+import { expect } from "vitest";
 import {
   type ControlPlane,
   type CreateControlPlaneOptions,
@@ -21,4 +23,12 @@ export function createTestControlPlane(
     },
     ...options,
   });
+}
+
+export async function provisional(app: App) {
+  const res = await app.request("/v1/principals/provisional", {
+    method: "POST",
+  });
+  expect(res.status).toBe(201);
+  return overlapCast(await res.json());
 }

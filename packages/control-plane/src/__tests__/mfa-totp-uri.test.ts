@@ -2,15 +2,10 @@ import { overlapCast } from "@opensesame/os-domain";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { base32Encode } from "../routes/mfa.js";
-import { type App, createTestControlPlane } from "./control-plane-fixture.js";
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
+import {
+  createTestControlPlane,
+  provisional,
+} from "./control-plane-fixture.js";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 

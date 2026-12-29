@@ -1,6 +1,7 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { provisional as principal } from "./control-plane-fixture.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
 
@@ -12,14 +13,6 @@ function plane() {
       issuer: "http://127.0.0.1:8788",
     },
   });
-}
-
-async function principal(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
 }
 
 let seq = 0;
