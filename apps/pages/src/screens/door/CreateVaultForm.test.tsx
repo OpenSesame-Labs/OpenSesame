@@ -132,15 +132,25 @@ describe("the create form", () => {
     expect(create).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
   });
 
-  it("offers a next step without exposing the passkey diagnostic", async () => {
-    create.mockRejectedValueOnce(
-      new PrfCeremonyError("prf_missing_output", "Missing WebAuthn PRF result"),
-    );
-    press();
-    await screen.findAllByText(/Try another device or security key/);
-    expect(document.body.textContent).not.toMatch(/WebAuthn|PRF/);
-    expect(offerKey).not.toHaveBeenCalled();
-  });
+  it.each(["prf_missing_output", "prf_enabled_without_output"] as const)(
+    "guides a retry after %s without completing setup",
+    async (code) => {
+      create.mockRejectedValueOnce(
+        new PrfCeremonyError(code, "Missing WebAuthn PRF result"),
+      );
+      press();
+      await screen.findAllByText(/Use your device or hardware key.*Just once/);
+      expect(document.body.textContent).not.toMatch(/WebAuthn|PRF/);
+      expect(completeSetup).not.toHaveBeenCalled();
+      expect(offerKey).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(1);
+
+      press();
+      await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(/Use your device or hardware key/)).toBeNull();
+    },
+  );
 
   it("has no typed fallback after a cancelled prompt", async () => {
     create.mockRejectedValueOnce(
