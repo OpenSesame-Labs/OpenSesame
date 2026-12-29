@@ -4,7 +4,7 @@
  * messages to these; every step takes the shared `Flow`.
  */
 import { type SenderFacts, webOriginOf } from "./admit";
-import type { Trigger } from "./guard";
+import type { FillField, Trigger } from "./guard";
 import { type Flow, type Page, type RuntimeSender, codeOf } from "./ports";
 import { ARM_MESSAGE } from "./protocol";
 import type {
@@ -43,22 +43,22 @@ async function arm(
   flow: Flow,
   here: Page,
   trigger: Trigger,
-  reference: string | null,
+  target: { reference: string; field: FillField } | null,
 ): Promise<GuardReply> {
   const message: ArmMessage = {
     type: ARM_MESSAGE,
-    mode: reference === null ? "probe" : "fill",
+    mode: target === null ? "probe" : "fill",
     nonce: flow.ports.nonce(),
     origin: here.origin,
     trigger,
     armedAt: flow.ports.now(),
   };
-  if (reference !== null) {
+  if (target !== null) {
     flow.ledger.arm({
       nonce: message.nonce,
       tabId: here.tab.id,
       origin: here.origin,
-      reference,
+      ...target,
       trigger,
       armedAt: message.armedAt,
     });
@@ -73,16 +73,17 @@ async function arm(
 async function chooseReference(
   flow: Flow,
   origin: string,
+  field: FillField,
   chosen: string | undefined,
 ): Promise<string> {
   const { daemon, choices } = flow.ports;
-  const references = await daemon.match(origin);
+  const references = await daemon.match(origin, field);
   if (chosen !== undefined) {
     if (!references.includes(chosen)) return "no_match";
-    await choices.set(`${CHOICE_PREFIX}${origin}`, chosen);
+    await choices.set(`${CHOICE_PREFIX}${origin}:${field}`, chosen);
     return chosen;
   }
-  const remembered = await choices.get(`${CHOICE_PREFIX}${origin}`);
+  const remembered = await choices.get(`${CHOICE_PREFIX}${origin}:${field}`);
   if (remembered !== undefined && references.includes(remembered)) {
     return remembered;
   }
@@ -98,9 +99,21 @@ export async function status(flow: Flow): Promise<FillStatus> {
   if (!(await flow.ports.sites.isEnabled(here.origin))) {
     return { origin: here.origin, ...off };
   }
-  const passkey = (await arm(flow, here, "popup", null)).passkey === true;
+  const probe = await arm(flow, here, "popup", null);
+  const passkey = probe.passkey === true;
+  if (!probe.field) {
+    const empty = {
+      origin: here.origin,
+      enabled: true,
+      references: [],
+      passkey,
+    };
+    return probe.outcome ? { ...empty, error: probe.outcome } : empty;
+  }
   try {
-    const references = [...(await flow.ports.daemon.match(here.origin))];
+    const references = [
+      ...(await flow.ports.daemon.match(here.origin, probe.field)),
+    ];
     return { origin: here.origin, enabled: true, references, passkey };
   } catch (cause) {
     const error = codeOf(cause);
@@ -125,16 +138,24 @@ export async function trigger(
   if (!(await flow.ports.sites.isEnabled(here.origin))) {
     return { outcome: "site_off" };
   }
+  const probe = await arm(flow, here, how, null);
+  const field = probe.field;
+  if (!field)
+    return {
+      outcome: probe.passkey
+        ? "passkey_offered"
+        : (probe.outcome ?? "guard_unavailable"),
+    };
   let reference: string;
   try {
-    reference = await chooseReference(flow, here.origin, chosen);
+    reference = await chooseReference(flow, here.origin, field, chosen);
   } catch (cause) {
     return { outcome: codeOf(cause) };
   }
   if (reference === "no_match" || reference === "choose_in_popup") {
     return { outcome: reference };
   }
-  const reply = await arm(flow, here, how, reference);
+  const reply = await arm(flow, here, how, { reference, field });
   return { outcome: reply.outcome ?? "guard_unavailable" };
 }
 
@@ -147,7 +168,8 @@ export async function value(
   const facts: SenderFacts = { ...sender, tabId: sender.tab?.id };
   const admission = flow.ledger.take(request.nonce, facts, flow.ports.now());
   if (!admission.ok) return { refusal: admission.refusal };
-  const { reference, origin } = admission.record;
+  const { reference, origin, field } = admission.record;
+  if (field !== request.field) return { refusal: "focus_moved" };
   if (!(await flow.ports.sites.isEnabled(origin))) {
     return { refusal: "site_off" };
   }
