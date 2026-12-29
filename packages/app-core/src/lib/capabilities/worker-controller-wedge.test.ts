@@ -13,10 +13,10 @@ import {
   FakeStore,
   PUSH_URL,
   arm,
+  bootPush,
   env,
   installSeams,
   plan,
-  receipt,
   restoreSeams,
   selection,
 } from "./worker/test-harness.js";
@@ -25,24 +25,20 @@ import { workerStatus } from "./worker-controller.js";
 beforeEach(installSeams);
 afterEach(restoreSeams);
 
-const pushPlan = plan({
-  requiredWorkerVariant: "push",
-  approvedCapabilities: ["notifications.web-push"],
-  approvedModules: ["notifications.web-push/worker"],
-});
-
-const approved = () => ({
-  plan: pushPlan,
-  selection: selection("shell-only"),
-  receipt: receipt("notifications.web-push"),
-});
-
 /** Let the controller reach its next wait, then let the nudge interval pass. */
 async function pump(rounds: number): Promise<void> {
   for (let i = 0; i < rounds; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     env.elapse(5_000);
   }
+}
+
+async function expire(settled: () => Promise<void>) {
+  const done = settled();
+  await pump(4);
+  env.elapse();
+  await pump(2);
+  await done;
 }
 
 const coreOnly = () => ({
@@ -53,10 +49,7 @@ const coreOnly = () => ({
 
 describe("a replacement the browser leaves waiting (another tab restarted the old worker)", () => {
   it("is asked for again under a fresh URL, and then holds the scope", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 1;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({ wedges: 1 });
     const done = settled();
     await pump(3);
     await done;
@@ -71,10 +64,7 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("keeps asking, a new URL each time, until one activates", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 3;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({ wedges: 3 });
     const done = settled();
     await pump(8);
     await done;
@@ -88,10 +78,7 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("does not ask again while the worker is merely slow to install", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.installOutcome = "hang";
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({ installOutcome: "hang" });
     const done = settled();
     await pump(3);
     expect(container.registered).toHaveLength(1);
@@ -101,26 +88,18 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("gives up at the bound, leaving the worker in charge, if it never activates", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 1000;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
-    const done = settled();
-    await pump(4);
-    env.elapse();
-    await pump(2);
-    await done;
+    const { container, settled } = bootPush({ wedges: 1000 });
+    await expire(settled);
     expect(container.activeScript).toBe(CORE_URL);
     expect(workerStatus().variant).toBe("core-only");
     expect(workerStatus().diagnostics).toContain("WORKER_INSTALL_FAILED");
   });
 
   it("is not held past the bound by a script fetch that never answers", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 1000;
-    container.hangRegisterFrom = 2;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({
+      wedges: 1000,
+      hangRegisterFrom: 2,
+    });
     const done = settled();
     await pump(2);
     expect(container.registered).toHaveLength(2);
@@ -133,22 +112,15 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("comes back to a replacement it gave up on, fresh, and then holds the scope", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 1000;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
-    let done = settled();
-    await pump(4);
-    env.elapse();
-    await pump(2);
-    await done;
+    const { container, settled } = bootPush({ wedges: 1000 });
+    await expire(settled);
     expect(container.activeScript).toBe(CORE_URL);
     const gaveUp = container.registered.length;
     const last = container.registered[gaveUp - 1]?.url ?? "";
     // The browser is well again; the page was never reloaded, nor the plan changed.
     container.wedges = 0;
     env.elapse();
-    done = settled();
+    const done = settled();
     await pump(2);
     await done;
     expect(container.registered).toHaveLength(gaveUp + 1);
@@ -161,15 +133,8 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("comes back a bounded number of times, and never in a tight loop", async () => {
-    const container = new FakeContainer(CORE_URL);
-    container.wedges = 1_000_000;
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
-    let done = settled();
-    await pump(4);
-    env.elapse();
-    await pump(2);
-    await done;
+    const { container, settled } = bootPush({ wedges: 1_000_000 });
+    await expire(settled);
     let counted = container.registered.length;
     const registrations: number[] = [];
     for (let round = 0; round < 6; round += 1) {
@@ -177,11 +142,7 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
       await pump(2);
       expect(container.registered).toHaveLength(counted);
       env.elapse();
-      done = settled();
-      await pump(4);
-      env.elapse();
-      await pump(2);
-      await done;
+      await expire(settled);
       registrations.push(container.registered.length - counted);
       counted = container.registered.length;
     }
@@ -192,9 +153,7 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
   });
 
   it("counts a script asked for again as the same variant, and registers nothing at the next boot", async () => {
-    const container = new FakeContainer(`${PUSH_URL}?r=2`);
-    const store = new FakeStore(approved());
-    const { settled } = arm(container, store);
+    const { container, settled } = bootPush({}, `${PUSH_URL}?r=2`);
     await settled();
     expect(container.registered).toEqual([]);
     expect(workerStatus().variant).toBe("push");
@@ -202,13 +161,13 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
 });
 
 describe("an ordinary release the browser leaves waiting", () => {
-  const start = async (container: FakeContainer) => {
+  const start = async (container = new FakeContainer(CORE_URL)) => {
     await arm(container, new FakeStore(coreOnly())).settled();
+    return container;
   };
 
   it("is asked for again under a fresh URL, and then holds the scope", async () => {
-    const container = new FakeContainer(CORE_URL);
-    await start(container);
+    const container = await start();
     expect(container.registered).toEqual([]);
     const wedged = container.releaseArrives("installed");
     await pump(3);
@@ -228,8 +187,7 @@ describe("an ordinary release the browser leaves waiting", () => {
   });
 
   it("is left alone when it activates by itself, however slowly it installs", async () => {
-    const container = new FakeContainer(CORE_URL);
-    await start(container);
+    const container = await start();
     container.releaseArrives("installing");
     await pump(3);
     expect(container.registered).toEqual([]);
@@ -239,8 +197,7 @@ describe("an ordinary release the browser leaves waiting", () => {
   });
 
   it("keeps the release that runs when the new one fails to install", async () => {
-    const container = new FakeContainer(CORE_URL);
-    await start(container);
+    const container = await start();
     container.releaseArrives("installing");
     await pump(1);
     container.finishInstall("redundant");
@@ -252,8 +209,7 @@ describe("an ordinary release the browser leaves waiting", () => {
   });
 
   it("follows the next release after one has landed", async () => {
-    const container = new FakeContainer(CORE_URL);
-    await start(container);
+    const container = await start();
     container.releaseArrives("installed");
     await pump(3);
     container.releaseArrives("installed");
@@ -265,8 +221,7 @@ describe("an ordinary release the browser leaves waiting", () => {
   });
 
   it("is come back to a bounded number of times when it never activates", async () => {
-    const container = new FakeContainer(CORE_URL);
-    await start(container);
+    const container = await start();
     container.wedges = 1_000_000;
     container.releaseArrives("installed");
     let counted = 0;

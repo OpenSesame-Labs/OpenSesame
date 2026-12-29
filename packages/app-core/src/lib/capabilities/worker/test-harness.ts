@@ -13,8 +13,8 @@ import {
 import {
   FakeStore,
   FakeWorker,
-  type HarnessEnv,
   type InstallOutcome,
+  env,
 } from "./fake-worker.js";
 import { workerControllerSeams } from "./seams.js";
 import { resetWorkerController } from "./state.js";
@@ -311,18 +311,6 @@ export class FakeContainer {
 
 const original = { ...workerControllerSeams };
 
-export const env: HarnessEnv = {
-  reloads: 0,
-  timers: [],
-  elapse(upToMs = Number.POSITIVE_INFINITY) {
-    for (const timer of [...env.timers]) {
-      if (!timer.live || timer.ms > upToMs) continue;
-      timer.live = false;
-      timer.run();
-    }
-  },
-};
-
 /** Fresh controller state and fresh seams; call from `beforeEach`. */
 export function installSeams(): void {
   resetWorkerController();
@@ -362,7 +350,7 @@ export function arm(
   return { stop, settled: workerControllerSettled };
 }
 
-export { FakeStore };
+export { FakeStore, env };
 
 type BootOptions = Partial<
   Pick<
@@ -390,3 +378,20 @@ export function bootWorker(
     ...arm(container, store, distribution, offlineReady),
   };
 }
+
+export const approvedPush = (
+  offline: "shell-only" | "selected-only" = "shell-only",
+  planDigest = "sha256:plan1",
+) => ({
+  plan: plan({
+    requiredWorkerVariant: "push",
+    approvedCapabilities: ["notifications.web-push"],
+    approvedModules: ["notifications.web-push/worker"],
+    planDigest,
+  }),
+  selection: selection(offline),
+  receipt: receipt("notifications.web-push"),
+});
+
+export const bootPush = (options: BootOptions = {}, activeScript = CORE_URL) =>
+  bootWorker(approvedPush(), activeScript, options);
