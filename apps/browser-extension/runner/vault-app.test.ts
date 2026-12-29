@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { vaultSecurityPage } from "./vault-app";
+import { vaultMailPage, vaultSecurityPage } from "./vault-app";
+
 it("opens only the configured vault base without carrying credentials", () => {
   expect(vaultSecurityPage("https://vault.example/OpenSesame/")).toBe(
     "https://vault.example/OpenSesame/settings/security#retired-passwords",
@@ -16,4 +17,14 @@ it.each([
   "https://vault.example/#secret",
 ])("refuses unsafe vault navigation %s", (value) => {
   expect(() => vaultSecurityPage(value)).toThrow();
+});
+it("keeps the requested site out of the app request and respects its base", () => {
+  const page = new URL(
+    vaultMailPage("https://vault.example/app", "https://account.example", 125),
+  );
+  expect(page.pathname).toBe("/app/settings/features/password-reset");
+  expect(page.search).toBe("");
+  expect(new URLSearchParams(page.hash.slice(1)).get("site")).toBe(
+    "https://account.example",
+  );
 });

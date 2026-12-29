@@ -7,10 +7,10 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { awaitCapabilitySections } from "../../apps/pages/scripts/lib/always-on.mjs";
-import { openSettingsCategory } from "../../apps/pages/scripts/lib/pages-journey.mjs";
-import { enterVault } from "../../apps/pages/scripts/lib/verification-checklist-setup.mjs";
-import { visibleClick } from "../../apps/pages/scripts/lib/verification-checklist-shot.mjs";
+import { awaitCapabilitySections } from "@opensesame/pages/scripts/lib/always-on.mjs";
+import { openSettingsCategory } from "@opensesame/pages/scripts/lib/pages-journey.mjs";
+import { enterVault } from "@opensesame/pages/scripts/lib/verification-checklist-setup.mjs";
+import { visibleClick } from "@opensesame/pages/scripts/lib/verification-checklist-shot.mjs";
 import { isString } from "../lib/json-boundary.mjs";
 import {
   readImageWidth,
@@ -45,7 +45,7 @@ function textOf(texts, step) {
 
 function requireCeremony(texts) {
   const ceremony = textOf(texts, "setup-capabilities");
-  if (ceremony.includes("Use the minimal configuration")) return;
+  if (ceremony.includes("Use only the basics")) return;
   throw new Error(
     `custom capabilities ceremony missing; saw: ${ceremony.slice(0, 500)}`,
   );

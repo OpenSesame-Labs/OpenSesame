@@ -24,16 +24,25 @@ export function connectorMount(providerId: string) {
 }
 
 /** Render a bundled settings panel, including providers without a separate connect route. */
-export function mountConnectorSettings(provider: Provider, id?: string) {
+export function mountConnectorSettings(
+  provider: Provider,
+  id?: string,
+  {
+    path = `/settings/connections/${provider.id}`,
+    includeSelected = false,
+  } = {},
+) {
+  const connection = id ? deviceConnection(id) : null;
   const onFlash = vi.fn();
+  const onChanged = vi.fn();
   return {
     ...render(
-      <MemoryRouter initialEntries={[`/settings/connections/${provider.id}`]}>
+      <MemoryRouter initialEntries={[path]}>
         <ConnectorSettingsPage
           provider={provider}
           providerId={provider.id}
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
+          connection={connection}
+          connections={includeSelected && connection ? [connection] : []}
           loading={false}
           online
           canConfigure
@@ -42,11 +51,12 @@ export function mountConnectorSettings(provider: Provider, id?: string) {
           rememberOffer={null}
           onFlash={onFlash}
           onRememberOffer={() => {}}
-          onChanged={() => {}}
+          onChanged={onChanged}
         />
       </MemoryRouter>,
     ),
     onFlash,
+    onChanged,
   };
 }
 

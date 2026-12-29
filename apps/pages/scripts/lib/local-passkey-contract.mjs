@@ -29,7 +29,7 @@ export async function localPasskeyContract(page, panel, tabTo) {
     await page.keyboard.press("Enter");
     await expect(
       panel.getByRole("status", { name: "Passkey status" }),
-    ).toContainText("Passkey enrolled.");
+    ).toContainText("Passkey added.");
     await tabTo(
       page,
       panel.getByRole("button", { name: "Sign in locally", exact: true }),

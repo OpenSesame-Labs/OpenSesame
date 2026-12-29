@@ -19,9 +19,7 @@ import { useSecretBackendAction } from "./useSecretBackendAction.js";
 async function officialSaveElement(item: SecretBackendItem) {
   if (item.kind !== "login") throw new Error("Choose a login item.");
   if (item.url && new URL(item.url).origin !== window.location.origin)
-    throw new Error(
-      "The 1Password save button saves logins for this browser origin. Choose a login for this origin.",
-    );
+    throw new Error("Choose a login for this site to save in 1Password.");
   const sdk = await import("@1password/save-button");
   // SAFETY: checked the SDK declaration contract: AutofillType.Username is exactly "username".
   const username = "username" as SaveRequestField["autocomplete"];

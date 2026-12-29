@@ -38,7 +38,7 @@ export async function unlockIfAsked(page) {
     exact: true,
   });
   const reached = page.getByRole("heading", {
-    name: /Self-issued sign-in to|Invalid Self-Issued/,
+    name: /Self-issued sign-in to|This sign-in request is invalid/,
   });
   await Promise.race([
     passkey.waitFor({ state: "visible", timeout: 30_000 }),

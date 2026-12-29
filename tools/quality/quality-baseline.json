@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 431,
-    "violations": 684,
-    "oversizedLines": 204505
+    "files": 428,
+    "violations": 681,
+    "oversizedLines": 203898
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -89,13 +89,10 @@
       "complexity": 1
     },
     "apps/pages/src/lib/install.ts": {
-      "max-lines": 495
+      "max-lines": 493
     },
     "apps/pages/src/lib/keymap.coverage.test.ts": {
       "max-lines": 623
-    },
-    "apps/pages/src/modules/ai.password-reset/scan.ts": {
-      "max-lines-per-function": 1
     },
     "apps/pages/src/modules/sharing.live/live-join-route-parts.tsx": {
       "complexity": 1
@@ -144,10 +141,10 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/sections/IdentitySection.test.tsx": {
-      "max-lines": 815
+      "max-lines": 814
     },
     "apps/pages/src/sections/IdentitySection.tsx": {
-      "max-lines": 804,
+      "max-lines": 802,
       "max-lines-per-function": 2
     },
     "apps/pages/src/sections/SettingsSection.tsx": {
@@ -212,7 +209,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/sections/vault/ItemDetail.test.tsx": {
-      "max-lines": 587
+      "max-lines": 586
     },
     "apps/pages/src/sections/vault/ItemEditor.test.tsx": {
       "max-lines": 466
@@ -229,9 +226,6 @@
     },
     "apps/pages/src/tutorial/__tests__/a11y/stylesheet-contract.test.ts": {
       "max-nested-callbacks": 1
-    },
-    "apps/pages/src/tutorial/coach/CoachHud.tsx": {
-      "complexity": 1
     },
     "apps/pages/src/tutorial/first-visit/FirstVisitOffer.tsx": {
       "max-lines-per-function": 1
@@ -704,10 +698,10 @@
       "max-lines-per-function": 1
     },
     "packages/app-core/src/lib/vault/store.test.ts": {
-      "max-lines": 462
+      "max-lines": 461
     },
     "packages/app-core/src/lib/vault/store.ts": {
-      "max-lines": 1650
+      "max-lines": 1645
     },
     "packages/app-core/src/lib/vault/unlock-methods-extra.test.ts": {
       "max-lines": 404
@@ -1151,7 +1145,7 @@
       "max-statements": 1
     },
     "packages/guide-runtime/src/runtime.test.ts": {
-      "max-lines": 984
+      "max-lines": 979
     },
     "packages/guide-runtime/src/runtime.ts": {
       "max-lines-per-function": 1
@@ -1183,9 +1177,6 @@
     },
     "packages/mcp-host/src/tools-act.ts": {
       "max-lines-per-function": 1
-    },
-    "packages/mcp-host/src/tools-handlers.test.ts": {
-      "max-lines": 587
     },
     "packages/mcp-host/src/tools.ts": {
       "max-lines-per-function": 1

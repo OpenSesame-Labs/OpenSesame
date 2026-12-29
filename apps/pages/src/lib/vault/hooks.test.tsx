@@ -1,156 +1,180 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render, renderHook } from "@testing-library/react";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-const endSession = vi.hoisted(() => vi.fn());
-const clearStagedClaimTokens = vi.hoisted(() => vi.fn());
-const hostFetch = vi.hoisted(() => vi.fn());
+import * as documentLifecycle from "@opensesame/app-core/lib/document-lifecycle.js";
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
-const originalIdentitySeams = { ...identitySeams };
-Object.assign(identitySeams, {
-  endSession,
-  clearStagedClaimTokens,
-  hostFetch,
-  ensureHostSession: vi.fn().mockResolvedValue(undefined),
-  hostLocalSessionEligible: () => false,
-});
-afterAll(() => Object.assign(identitySeams, originalIdentitySeams));
 import { queueSeams } from "@opensesame/app-core/lib/queue.js";
-const originalQueueSeams = { ...queueSeams };
-Object.assign(queueSeams, { clearStagedClaimTokens });
-afterAll(() => Object.assign(queueSeams, originalQueueSeams));
-
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { useSessionGuards, useVault, useVaultStore } from "./hooks.js";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  useSessionGuards,
+  useTheme,
+  useVault,
+  useVaultStore,
+} from "./hooks.js";
 
-function setVisibility(state: DocumentVisibilityState): void {
-  Object.defineProperty(document, "visibilityState", {
-    value: state,
-    configurable: true,
-  });
-}
-
+const endSession = vi.fn();
+const clearStagedClaimTokens = vi.fn();
 beforeEach(() => {
   vi.useRealTimers();
-  endSession.mockReset();
-  clearStagedClaimTokens.mockReset();
+  const identity = { ...identitySeams };
+  const queue = { ...queueSeams };
+  const prefs = vaultStore.getSnapshot().prefs;
+  Object.assign(identitySeams, {
+    endSession,
+    clearStagedClaimTokens,
+    hostFetch: vi.fn(),
+    ensureHostSession: vi.fn().mockResolvedValue(undefined),
+    hostLocalSessionEligible: () => false,
+  });
+  Object.assign(queueSeams, { clearStagedClaimTokens });
+  return () => {
+    Object.assign(identitySeams, identity);
+    Object.assign(queueSeams, queue);
+    if (vaultStore.getSnapshot().prefs !== prefs) vaultStore.setPrefs(prefs);
+  };
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
 describe("useVault / useVaultStore", () => {
   it("exposes the store snapshot and re-renders on change", () => {
-    const seen: string[] = [];
-    function Probe() {
-      const state = useVault();
-      seen.push(state.status);
-      return null;
-    }
-    render(<Probe />);
-    expect(seen.at(-1)).toBe(vaultStore.getSnapshot().status);
-
-    act(() => {
-      vaultStore.setPrefs({ theme: "dark" });
-    });
+    const { result } = renderHook(useVault);
+    expect(result.current.status).toBe(vaultStore.getSnapshot().status);
+    act(() => vaultStore.setPrefs({ theme: "dark" }));
     expect(vaultStore.getSnapshot().prefs.theme).toBe("dark");
-    act(() => {
-      vaultStore.setPrefs({ theme: "system" });
-    });
+    expect(result.current.prefs.theme).toBe("dark");
+    act(() => vaultStore.setPrefs({ theme: "system" }));
   });
 
   it("hands back the singleton store", () => {
-    const { result } = renderHook(() => useVaultStore());
-    expect(result.current).toBe(vaultStore);
+    expect(renderHook(useVaultStore).result.current).toBe(vaultStore);
   });
 });
 
+const guard = () => renderHook(useSessionGuards);
+const lockVault = () => act(() => vaultStore.lock());
+
+function unlocked(lockOnHide = vaultStore.getSnapshot().prefs.lockOnHide) {
+  const snapshot = vaultStore.getSnapshot();
+  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+    ...snapshot,
+    status: "unlocked",
+    prefs: { ...snapshot.prefs, lockOnHide },
+  });
+  guard();
+}
+function visibility(state: DocumentVisibilityState) {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
 describe("useSessionGuards", () => {
   it("wipes the clipboard and staged claims on lock", () => {
-    renderHook(() => useSessionGuards());
-    act(() => {
-      vaultStore.lock();
-    });
+    guard();
+    lockVault();
     expect(clearStagedClaimTokens).toHaveBeenCalled();
     expect(endSession).not.toHaveBeenCalled();
   });
 
   it("also ends the identity session when the operator opted in", () => {
-    act(() => {
-      vaultStore.setPrefs({ signOutOnLock: true });
-    });
-    renderHook(() => useSessionGuards());
-    act(() => {
-      vaultStore.lock();
-    });
+    act(() => vaultStore.setPrefs({ signOutOnLock: true }));
+    guard();
+    lockVault();
     expect(endSession).toHaveBeenCalled();
-    act(() => {
-      vaultStore.setPrefs({ signOutOnLock: false });
-    });
+    act(() => vaultStore.setPrefs({ signOutOnLock: false }));
   });
 
   it("stops listening once unmounted", () => {
-    const { unmount } = renderHook(() => useSessionGuards());
-    unmount();
+    guard().unmount();
     clearStagedClaimTokens.mockClear();
-    act(() => {
-      vaultStore.lock();
-    });
+    lockVault();
     expect(clearStagedClaimTokens).not.toHaveBeenCalled();
   });
 
-  it("counts activity events while unlocked", () => {
-    const snapshot = vaultStore.getSnapshot();
+  function monitorActivity() {
     const touch = vi.spyOn(vaultStore, "touch").mockImplementation(() => {});
-    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-      ...snapshot,
-      status: "unlocked",
-    });
+    unlocked();
+    return touch;
+  }
 
-    renderHook(() => useSessionGuards());
+  it("counts activity events while unlocked", () => {
+    const touch = monitorActivity();
     act(() => {
       window.dispatchEvent(new Event("keydown"));
     });
     expect(touch).toHaveBeenCalled();
-
-    setVisibility("visible");
     touch.mockClear();
-    act(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
+    visibility("visible");
     expect(touch).toHaveBeenCalled();
   });
 
   it("throttles pointermove so a sweeping mouse is not a busy loop", () => {
     vi.useFakeTimers();
-    const snapshot = vaultStore.getSnapshot();
-    const touch = vi.spyOn(vaultStore, "touch").mockImplementation(() => {});
-    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-      ...snapshot,
-      status: "unlocked",
-    });
-
-    renderHook(() => useSessionGuards());
+    const touch = monitorActivity();
     act(() => {
       window.dispatchEvent(new Event("pointermove"));
       window.dispatchEvent(new Event("pointermove"));
     });
     expect(touch).toHaveBeenCalledTimes(1);
-
     act(() => {
       vi.advanceTimersByTime(15_000);
       window.dispatchEvent(new Event("pointermove"));
     });
     expect(touch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useSessionGuards lock on hide", () => {
+  function hide(lockOnHide: boolean) {
+    const lock = vi.spyOn(vaultStore, "lock").mockImplementation(() => {});
+    unlocked(lockOnHide);
+    visibility("hidden");
+    return lock;
+  }
+  it.each([
+    ["does not lock when a script dispatches visibilitychange", true],
+    ["does not lock on hide when the operator left lock-on-hide off", false],
+  ] as const)("%s", (_name, lockOnHide) => {
+    expect(hide(lockOnHide)).not.toHaveBeenCalled();
+  });
+  it("locks when the hide decision retires, and a visible return does not", () => {
+    const decide = vi
+      .spyOn(documentLifecycle, "trustedHideRetires")
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    const lock = hide(true);
+    expect(decide).toHaveBeenCalledWith({
+      trusted: false,
+      hidden: true,
+      lockOnHide: true,
+      unlocked: true,
+    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    lock.mockClear();
+    visibility("visible");
+    expect(lock).not.toHaveBeenCalled();
+  });
+});
+
+describe("useTheme", () => {
+  it("applies the theme attribute and removes it for system", async () => {
+    const { setTheme } = await import("../theme.js");
+    const { rerender } = renderHook(useTheme);
+    const root = document.documentElement;
+    act(() => setTheme("dark"));
+    expect(root.getAttribute("data-theme")).toBe("dark");
+    act(() => setTheme("light"));
+    rerender();
+    expect(root.getAttribute("data-theme")).toBe("light");
+    act(() => setTheme("system"));
+    rerender();
+    expect(root.hasAttribute("data-theme")).toBe(false);
   });
 });

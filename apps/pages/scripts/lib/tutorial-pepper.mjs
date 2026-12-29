@@ -16,10 +16,11 @@ export async function preparePepperPosition(page) {
   const after = process.env.TUTORIALS_PEPPER_AFTER_GENERATE === "1";
   if (!position && !after && !failure) return;
   await page.getByRole("button", { name: "Password options" }).first().click();
-  if (position || after) await page.getByLabel("Include pepper").check();
+  if (position || after)
+    await page.getByLabel("Type part of the password yourself").check();
   if (!position) return;
   await page
-    .getByRole("textbox", { name: "Pepper goes", exact: true })
+    .getByRole("textbox", { name: "Where to type your part", exact: true })
     .fill(position === "empty" ? "0:" : position);
 }
 
@@ -43,15 +44,15 @@ export async function recoverEmptyGeneration(
   await generate.click();
   const recovery = await step("editor.pepper-options", first + 3);
   check(
-    recovery.text.includes("Set the pepper position to end") &&
+    recovery.text.includes("Set the position to end") &&
       (await page
-        .getByRole("img", { name: /Set the pepper position to end/ })
+        .getByRole("img", { name: /Set the position to end/ })
         .isVisible()),
     `${label}: an empty pepper slice explains how to recover`,
   );
   await captureTutorialState(page, "pepper-generation-recovery");
   const position = page.getByRole("textbox", {
-    name: "Pepper goes",
+    name: "Where to type your part",
     exact: true,
   });
   await position.click();
@@ -64,7 +65,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   if (process.env.TUTORIALS_PEPPER_AFTER_GENERATE !== "1") return;
   await page.getByRole("button", { name: "Password options" }).first().click();
   await page
-    .getByRole("textbox", { name: "Pepper goes", exact: true })
+    .getByRole("textbox", { name: "Where to type your part", exact: true })
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
   const detail = await step("item.edit", first + 4);
@@ -77,12 +78,12 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   const editor = await step("editor.pepper-options", first + 4);
   check(
-    editor.text.includes("Set the pepper position to end"),
+    editor.text.includes("Set the position to end"),
     `${label}: the editor explains how to restore a copyable password`,
   );
   await captureTutorialState(page, "pepper-editor-recovery");
   const position = page.getByRole("textbox", {
-    name: "Pepper goes",
+    name: "Where to type your part",
     exact: true,
   });
   await position.click();
@@ -233,7 +234,7 @@ async function passwordOptionsPass({
     .click();
   await step("editor.pepper-options", 5);
   check(
-    await page.getByLabel("Include pepper").isChecked(),
+    await page.getByLabel("Type part of the password yourself").isChecked(),
     `${label}: pepper stays at its default`,
   );
   await page.locator(".coach__btn--go").click();

@@ -18,13 +18,15 @@ import {
 import type { EffectivePlan } from "@opensesame/capability-composition";
 import { overlapCast } from "@opensesame/os-domain";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useSyncExternalStore } from "react";
+import { createRef, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type AppSlots } from "./App.js";
 import { planSettlingSeams } from "./bindings/capabilities.js";
 import { shellReadySeams, useShellReady } from "./bindings/shell-ready.js";
 import { unlockCeremonyStore } from "./lib/unlock-ceremony-store.js";
+import { stubScreen } from "./lib/use-narrow.test-support.js";
+import { UnlockLockV5 } from "./screens/unlock/UnlockLockV5.js";
 
 const realSeams = { ...shellReadySeams };
 const realSettling = { ...planSettlingSeams };
@@ -340,4 +342,26 @@ describe("a path nothing answers", () => {
     publish({ activated: 2 });
     await waitFor(() => expect(at()).toBe("/vault"));
   });
+});
+
+it("holds a phone's gate until the vault opens, then releases without animation", () => {
+  stubScreen({ narrow: true, coarse: true });
+  unlockCeremonyStore.begin();
+  const props = {
+    paneRef: createRef<HTMLDivElement>(),
+    cardRef: createRef<HTMLDivElement>(),
+    notesRef: createRef<HTMLElement>(),
+    ceremonyToken: 1,
+  };
+  try {
+    const gate = render(<UnlockLockV5 {...props} vaultUnlocked={false} />);
+    expect(unlockCeremonyStore.getSnapshot()).toBe(true);
+    gate.rerender(<UnlockLockV5 {...props} vaultUnlocked />);
+    expect(unlockCeremonyStore.getSnapshot()).toBe(false);
+    expect(gate.container.querySelector(".vault-doors")).toBeNull();
+  } finally {
+    cleanup();
+    unlockCeremonyStore.reset();
+    vi.unstubAllGlobals();
+  }
 });

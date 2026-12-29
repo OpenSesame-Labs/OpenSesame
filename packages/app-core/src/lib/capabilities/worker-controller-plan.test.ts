@@ -14,164 +14,167 @@ import { workerStatus } from "./worker-controller.js";
 beforeEach(installSeams);
 afterEach(restoreSeams);
 
-describe("plan assets and offline status", () => {
-  const richPlan = plan({
-    approvedModules: [
-      "connectors.external/runtime",
-      "notifications.web-push/worker",
-    ],
-  });
+const releaseId = "r1abc";
+const planDigest = "sha256:plan1";
+const connector = "connectors.external/runtime";
+const modules = [connector, "vault.passkey-records/runtime"];
+const richPlan = plan({
+  approvedModules: [connector, "notifications.web-push/worker"],
+});
+const hello = [{ type: "WORKER_HELLO" }];
+const info = { type: "WORKER_INFO", releaseId };
+const fullInfo = { ...info, variant: "core-only", scopePath: "/OpenSesame/" };
+const ready = { type: "OFFLINE_READY", releaseId, planDigest };
+const partial = { ...ready, type: "OFFLINE_PARTIAL" };
 
+function snapshot(
+  current = richPlan,
+  mode: Parameters<typeof selection>[0] = "selected-only",
+) {
+  return { plan: current, selection: selection(mode), receipt: null };
+}
+
+async function start(current = snapshot(), gate?: Promise<void>) {
+  const container = new FakeContainer(CORE_URL);
+  const store = new FakeStore(current);
+  const { settled } = arm(container, store, undefined, gate);
+  await settled();
+  expect(container.posted).toEqual(hello);
+  const message = (data: Parameters<FakeContainer["emit"]>[1]) =>
+    container.emit("message", data);
+  return { posted: container.posted, store, settled, message };
+}
+
+describe("plan assets and offline status", () => {
   it("checks the release immediately and saves only the latest plan on demand", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const current = {
-      plan: richPlan,
-      selection: selection("selected-only"),
-      receipt: null,
-    };
-    const store = new FakeStore(current);
-    let start = () => {};
-    const ready = new Promise<void>((resolve) => {
-      start = () => resolve();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    const { settled } = arm(container, store, undefined, ready);
+    const { posted, message, store, settled } = await start(snapshot(), gate);
+    message(info);
+    store.set(snapshot(plan({ planDigest: "sha256:next" })));
     await settled();
-    container.emit("message", { type: "WORKER_INFO", releaseId: "r1abc" });
-    store.set({ ...current, plan: plan({ planDigest: "sha256:next" }) });
-    await settled();
-    expect(container.posted).toEqual([{ type: "WORKER_HELLO" }]);
-    start();
-    await ready;
-    expect(container.posted).toHaveLength(2);
-    expect(container.posted[1]).toMatchObject({
+    expect(posted).toEqual(hello);
+    release();
+    await gate;
+    expect(posted).toHaveLength(2);
+    expect(posted[1]).toMatchObject({
       type: "PLAN_ASSETS",
       planDigest: "sha256:next",
     });
   });
-
   it("posts only the hello that names the release when the selection is shell-only: no plan, no module ids", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore({
-      plan: richPlan,
-      selection: selection("shell-only"),
-      receipt: null,
-    });
-    const { settled } = arm(container, store);
-    await settled();
-    expect(container.posted).toEqual([{ type: "WORKER_HELLO" }]);
-    container.emit("message", { type: "WORKER_INFO", releaseId: "r1abc" });
-    expect(container.posted.map((m) => m.type)).toEqual(["WORKER_HELLO"]);
+    const { posted, message } = await start(snapshot(richPlan, "shell-only"));
+    message(info);
+    expect(posted.map((m) => m.type)).toEqual(["WORKER_HELLO"]);
     expect(workerStatus().offlineStatus).toBe("online-only");
   });
-
   it("asks the worker who it is, then posts module ids only — never a URL or a worker unit", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore({
-      plan: richPlan,
-      selection: selection("selected-only"),
-      receipt: null,
-    });
-    const { settled } = arm(container, store);
-    await settled();
-    expect(container.posted).toEqual([{ type: "WORKER_HELLO" }]);
-    container.emit("message", {
-      type: "WORKER_INFO",
-      releaseId: "r1abc",
-      variant: "core-only",
-      scopePath: "/OpenSesame/",
-    });
-    expect(container.posted[1]).toEqual({
+    const { posted, message, store, settled } = await start();
+    message(fullInfo);
+    expect(posted[1]).toEqual({
       type: "PLAN_ASSETS",
-      releaseId: "r1abc",
-      planDigest: "sha256:plan1",
+      releaseId,
+      planDigest,
       moduleIds: ["connectors.external/runtime"],
     });
-    expect(JSON.stringify(container.posted)).not.toMatch(/https?:|\.js/);
+    expect(JSON.stringify(posted)).not.toMatch(/https?:|\.js/);
     expect(workerStatus()).toMatchObject({
-      releaseId: "r1abc",
+      releaseId,
       offlineStatus: "saving",
     });
-
-    container.emit("message", {
-      type: "OFFLINE_READY",
-      releaseId: "r1abc",
-      planDigest: "sha256:plan1",
-    });
+    message(ready);
     expect(workerStatus().offlineStatus).toBe("saved");
 
-    // The same plan again is not re-posted; a changed one is.
-    store.set({
-      plan: richPlan,
-      selection: selection("selected-only"),
-      receipt: null,
-    });
+    // Only a changed plan triggers another post.
+    store.set(snapshot());
     await settled();
-    expect(container.posted).toHaveLength(2);
-    store.set({
-      plan: plan({ approvedModules: [], planDigest: "sha256:plan2" }),
-      selection: selection("selected-only"),
-      receipt: null,
-    });
+    expect(posted).toHaveLength(2);
+    const changed = plan({ approvedModules: [], planDigest: "sha256:plan2" });
+    store.set(snapshot(changed));
     await settled();
-    expect(container.posted[2]).toMatchObject({
+    expect(posted[2]).toMatchObject({
       type: "PLAN_ASSETS",
       planDigest: "sha256:plan2",
       moduleIds: [],
     });
   });
-
   it("reports partial and storage-unavailable outcomes, and re-asks after a release mismatch", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore({
-      plan: richPlan,
-      selection: selection("selected-only"),
-      receipt: null,
-    });
-    const { settled } = arm(container, store);
-    await settled();
-    container.emit("message", {
-      type: "WORKER_INFO",
-      releaseId: "r1abc",
-      variant: "core-only",
-      scopePath: "/OpenSesame/",
-    });
-    container.emit("message", {
-      type: "OFFLINE_PARTIAL",
-      releaseId: "r1abc",
-      planDigest: "sha256:plan1",
-      missing: 2,
-    });
+    const { posted, message } = await start();
+    message(fullInfo);
+    message({ ...partial, missing: 2 });
     expect(workerStatus().offlineStatus).toBe("partial");
-    container.emit("message", {
-      type: "OFFLINE_STORAGE_UNAVAILABLE",
-      releaseId: "r1abc",
-      planDigest: "sha256:plan1",
-    });
+    message({ ...ready, type: "OFFLINE_STORAGE_UNAVAILABLE" });
     expect(workerStatus().offlineStatus).toBe("storage-unavailable");
-
-    container.emit("message", {
-      type: "PLAN_REJECTED",
-      reason: "release-mismatch",
-    });
+    message({ type: "PLAN_REJECTED", reason: "release-mismatch" });
     expect(workerStatus().offlineStatus).toBe("online-only");
     expect(workerStatus().diagnostics).toContain(
       "PLAN_REJECTED:release-mismatch",
     );
-    expect(container.posted.at(-1)).toEqual({ type: "WORKER_HELLO" });
+    expect(posted.at(-1)).toEqual(hello[0]);
   });
-
   it("ignores messages that are not from the worker vocabulary", async () => {
-    const container = new FakeContainer(CORE_URL);
-    const store = new FakeStore({
-      plan: richPlan,
-      selection: selection("selected-only"),
-      receipt: null,
-    });
-    const { settled } = arm(container, store);
-    await settled();
-    container.emit("message", { type: "DELETE_EVERYTHING" });
-    container.emit("message", { type: "WORKER_INFO" });
+    const { posted, message } = await start();
+    message({ type: "DELETE_EVERYTHING" });
+    message({ type: "WORKER_INFO" });
     expect(workerStatus().releaseId).toBe(null);
-    expect(container.posted).toEqual([{ type: "WORKER_HELLO" }]);
+    expect(posted).toEqual(hello);
+  });
+});
+
+// A worker stages every module or none. Only readiness for the posted
+// release and plan lets the store report the modules as cached offline.
+async function saving() {
+  const worker = await start(snapshot(plan({ approvedModules: modules })));
+  worker.message(fullInfo);
+  return worker;
+}
+
+describe("saved module ids", () => {
+  const next = { ...fullInfo, releaseId: "r2def" };
+  it("are the posted plan's modules once the worker says that plan is ready", async () => {
+    const { message, store } = await saving();
+    expect(workerStatus().savedModuleIds).toEqual([]);
+    message(ready);
+    expect(workerStatus().savedModuleIds).toEqual(modules);
+    expect(store.savedReports.at(-1)).toEqual(modules);
+  });
+  it("a readiness for another plan saves nothing new, and a partial save saves nothing", async () => {
+    const { message, store } = await saving();
+    message({ ...partial, missing: 1 });
+    message({ ...ready, planDigest: "sha256:some-other-plan" });
+    expect(workerStatus().offlineStatus).toBe("saved");
+    expect(workerStatus().savedModuleIds).toEqual([]);
+    expect(store.savedReports.every((r) => r.length === 0)).toBe(true);
+  });
+  it("another release starts from nothing saved", async () => {
+    const { message } = await saving();
+    message(ready);
+    message(next);
+    expect(workerStatus().savedModuleIds).toEqual([]);
+  });
+  it("a late readiness from the release that stopped controlling saves nothing", async () => {
+    const { message, posted } = await saving();
+    message(next);
+    expect(posted.at(-1)).toMatchObject({
+      type: "PLAN_ASSETS",
+      releaseId: "r2def",
+    });
+    message(ready);
+    expect(workerStatus().savedModuleIds).toEqual([]);
+    message({ ...ready, releaseId: "r2def" });
+    expect(workerStatus().savedModuleIds).toEqual(modules);
+  });
+  it("switching delivery to shell-only claims nothing saved", async () => {
+    const { message, store, settled } = await saving();
+    message(ready);
+    store.set(snapshot(plan({ approvedModules: modules }), "shell-only"));
+    await settled();
+    expect(workerStatus()).toMatchObject({
+      offlineStatus: "online-only",
+      savedModuleIds: [],
+    });
+    expect(store.savedReports.at(-1)).toEqual([]);
   });
 });

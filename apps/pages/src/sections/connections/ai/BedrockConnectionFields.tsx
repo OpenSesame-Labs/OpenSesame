@@ -87,16 +87,12 @@ export function BedrockConnectionHelp() {
     <details className="conn-client-alt">
       <summary>Connection setup</summary>
       <p>
-        Choose a model that supports text Converse in this AWS region. Enter
-        your AWS access key ID and secret access key. Temporary credentials also
-        need a session token. Credentials stay sealed in the owning vault;
-        requests use the approved PWA network transport.
+        Choose a model that supports text Converse in this region. Your AWS key
+        needs permission to run it. Temporary keys also need a session token.
       </p>
       <p>
-        Credentials need permission to invoke this model. Testing and saving
-        send a short prompt with up to 16 output tokens. Changing the endpoint,
-        region or model requires entering the credential again. Answers appear
-        when the Converse request completes.
+        Your vault stores the keys. Enter them again if you change the address,
+        region or model.
       </p>
     </details>
   );

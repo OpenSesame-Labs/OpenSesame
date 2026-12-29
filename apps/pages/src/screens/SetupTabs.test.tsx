@@ -32,7 +32,7 @@ afterEach(cleanup);
 describe("the tabs and their skips (ADR 0114)", () => {
   it("walks from capabilities to the last registered panel as steps are skipped, recording each", async () => {
     const onDone = openSetup(vi.fn());
-    for (const tab of ["capabilities", "connectors", "identity", "mfa"]) {
+    for (const tab of ["Features", "connectors", "identity", "mfa"]) {
       expect(selectedTab()).toBe(tab);
       fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
     }
@@ -72,7 +72,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next step" }));
     expect(selectedTab()).toBe("connectors");
     fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
-    expect(selectedTab()).toBe("capabilities");
+    expect(selectedTab()).toBe("Features");
     expect(completeSetup).not.toHaveBeenCalled();
     expect(
       // SAFETY: fixture constructed in this test matches the declared contract.
@@ -105,7 +105,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     setupScreenDependencies.useSetupPanels = () => [];
     openSetup();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "capabilities",
+      "Features",
     ]);
     expect(screen.queryByRole("button", { name: "Next step" })).toBeNull();
     expect(screen.getByTestId("capability-setup")).toBeTruthy();
@@ -125,9 +125,9 @@ describe("the tabs and their skips (ADR 0114)", () => {
 
   it("orders contributed panels by `order`, then id, and lands on an unknown step at the top", () => {
     render(<SetupScreen step="nothing-like-this" onDone={vi.fn()} />);
-    expect(selectedTab()).toBe("capabilities");
+    expect(selectedTab()).toBe("Features");
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "capabilities",
+      "Features",
       "connectors",
       "identity",
       "mfa",

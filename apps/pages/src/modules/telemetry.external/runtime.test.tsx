@@ -1,31 +1,28 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setTimelineSharing } from "../../host/telemetry-relay.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("telemetry.external runtime", () => {
   afterEach(() => {
+    setTimelineSharing(false);
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("telemetry.external");
-  });
+  const getRuntime = testRuntimeImport(
+    "telemetry.external",
+    () => import("./runtime.js"),
+  );
 
   it("registers nothing: a prohibited id must still resolve", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "telemetry.external",
       kinds: [],
       count: 0,
@@ -34,17 +31,36 @@ describe("telemetry.external runtime", () => {
 
   it("reaches no network on activation", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.egressCalls).toEqual([]);
     expect(t.hydrated).toEqual([]);
     await handle.dispose();
     await handle.dispose();
   });
-  it("drops text, URLs and error details and stops on lease abort", async () => {
+  it("requires fresh approval even for an existing active lease", async () => {
     vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
     const t = createTestContext();
     const send = vi.spyOn(t.ctx.egress, "fetch");
-    await runtime.capabilityRuntime.activate(t.ctx);
+    await getRuntime().capabilityRuntime.activate(t.ctx);
+    t.entries("background-job")[0].start(new AbortController().signal);
+    window.dispatchEvent(new Event("click"));
+    expect(send).not.toHaveBeenCalled();
+    setTimelineSharing(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    setTimelineSharing(false);
+    expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    window.dispatchEvent(new Event("error"));
+    expect(send).toHaveBeenCalledTimes(1);
+    t.abort();
+    setTimelineSharing(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("drops text, URLs and error details and stops on lease abort", async () => {
+    vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    setTimelineSharing(true);
+    const t = createTestContext();
+    const send = vi.spyOn(t.ctx.egress, "fetch");
+    await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(send).not.toHaveBeenCalled();
     t.entries("background-job")[0].start(new AbortController().signal);
     history.replaceState(
@@ -83,10 +99,11 @@ describe("telemetry.external runtime", () => {
   });
   it("rotates the session after 30 minutes without recycling the previous identifier", async () => {
     vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    setTimelineSharing(true);
     const t = createTestContext();
     const send = vi.spyOn(t.ctx.egress, "fetch");
     const clock = vi.spyOn(performance, "now").mockReturnValue(100);
-    await runtime.capabilityRuntime.activate(t.ctx);
+    await getRuntime().capabilityRuntime.activate(t.ctx);
     t.entries("background-job")[0].start(new AbortController().signal);
     clock.mockReturnValue(1800100);
     window.dispatchEvent(new Event("error"));
@@ -104,7 +121,7 @@ describe("telemetry.external runtime", () => {
   ])("ignores %s", async (value) => {
     vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", value);
     const t = createTestContext();
-    await runtime.capabilityRuntime.activate(t.ctx);
+    await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.live()).toEqual([]);
   });
 });

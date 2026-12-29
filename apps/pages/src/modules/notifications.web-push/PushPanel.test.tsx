@@ -156,7 +156,7 @@ describe("Push on this device", () => {
     expect(fetchFn).not.toHaveBeenCalled();
     expect(
       listNotices().find((notice) => notice.id === "push-on-this-device")?.body,
-    ).toMatch(/not told/);
+    ).toMatch(/wasn’t notified and may still list this device/);
   });
 
   it("says nothing when the service was told", async () => {

@@ -25,7 +25,7 @@ export const ALWAYS_ON_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "vault.passkey-records",
     "Passkey records",
-    "Keep passkeys as vault items: the passkey kind, its editor fields and its WebAuthn-backed ceremonies.",
+    "Save and manage passkeys in your vault.",
     {
       browserPermissions: ["webauthn"],
       keyAccess: "item-plaintext",
@@ -164,13 +164,13 @@ export const ALWAYS_ON_DESCRIPTORS: readonly AuthoredDescriptor[] = [
       ],
       browserPermissions: ["webauthn"],
       offlineLimits:
-        "Local grants, requests and policies work offline; Host sessions, delegations and receipts need the Host.",
+        "Local requests, permissions and rules work offline. Connect to your server for sessions, delegated access and receipts.",
     },
   ),
   optional(
     "identity.federation",
     "Operator identity providers",
-    "Sign in through operator-registered OpenID providers, bring-your-own issuers and the Identity API's directory: the Providers tab, the setup identity and MFA tabs, and the account's own passkeys and authenticator app as rows in Settings › Security.",
+    "Choose how to sign in and manage your account’s passkeys and authenticator app in Settings › Security.",
     {
       operationIds: [
         "identity.account_factors.list",
@@ -210,7 +210,7 @@ export const ALWAYS_ON_DESCRIPTORS: readonly AuthoredDescriptor[] = [
       browserPermissions: ["webauthn"],
       requiresService: true,
       offlineLimits:
-        "The routes open and show what their link carried offline; approving a device or a request, accepting a claim or opening a drop needs the claim host.",
+        "Review links offline. Connect to approve a device or request, accept a shared item or open a delivery.",
     },
   ),
   optional(

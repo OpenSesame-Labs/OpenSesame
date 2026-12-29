@@ -8,18 +8,18 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkExploration,
   switchCoverage,
   tabsCoverage,
-} from "../../apps/pages/scripts/lib/ui-property-trace.mjs";
+} from "@opensesame/pages/scripts/lib/ui-property-trace.mjs";
 import {
   checkModelDirectories,
   checkModels,
   discoverModels,
   validateJar,
-} from "../../apps/pages/scripts/verify-ui-model.mjs";
+} from "@opensesame/pages/scripts/verify-ui-model.mjs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { repoRootFromHere } from "./ci-changed-areas.mjs";
 
 const { parse } = createRequire(
@@ -160,15 +160,9 @@ describe("UI behavior qualifies each candidate", () => {
     expect(steps).toContain("roving-tabs-model-fault.test.mjs");
     expect(steps).toContain("provisional-session-counterexample.test.mjs");
     expect(steps).toContain("native-oidc-evidence-counterexample.test.mjs");
-    expect(steps).toContain("webauthn-model-fault.test.mjs");
-    expect(steps).toContain("device-model-fault.test.mjs");
-    expect(steps).toContain("agent-registration-model-fault.test.mjs");
-    expect(steps).toContain("claim-lifecycle-model-fault.test.mjs");
-    expect(steps).toContain("saml-replay-model-fault.test.mjs");
-    expect(steps).toContain("passkey-race-model-fault.test.mjs");
-    expect(steps).toContain("issuer-trust-model-fault.test.mjs");
-    expect(steps).toContain("federated-pending-model-fault.test.mjs");
-    expect(steps).toContain("federated-trust-model-fault.test.mjs");
+    expect(steps).toContain("protocol-model-fault.test.mjs");
+    expect(steps).toContain("registration-flows-model-fault.test.mjs");
+    expect(steps).toContain("federation-model-fault.test.mjs");
     expect(steps).toContain("leanprover/lean4/releases/download/v4.24.0/");
     expect(steps).toContain(
       "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec",

@@ -14,15 +14,11 @@ import {
 import { editorDraftError } from "../../sections/vault/item-editor-persist.js";
 import { TypedFieldInputs } from "../../sections/vault/TypedFields.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 const KIND = {
   kind: "environment",
@@ -62,14 +58,13 @@ afterEach(() => {
 });
 
 describe("vault.environments runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "vault.environments",
+    () => import("./runtime.js"),
+  );
 
   it("adds the Environment item kind and no vault key, route, notice job or settings panel", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "vault.environments",
       kinds: ["item-kind"],
       count: 1,
@@ -78,7 +73,7 @@ describe("vault.environments runtime", () => {
 
   it("registers the kind the type picker and vault rail read", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("item-kind")).toEqual([
       {
         kind: "environment",

@@ -7,7 +7,11 @@ export type JourneyUser = ReturnType<typeof userEvent.setup>;
 
 export async function openSupport(user: JourneyUser): Promise<HTMLElement> {
   await user.click(await screen.findByRole("button", { name: "Support" }));
-  return screen.findByRole("dialog", { name: "Support" }, { timeout: 10_000 });
+  return screen.findByRole(
+    "dialog",
+    { name: "Support", busy: false },
+    { timeout: 10_000 },
+  );
 }
 
 /** What the statusline mark says while a tutorial is running. */
@@ -19,7 +23,7 @@ export const TOURING = "Support — tutorial in progress";
  */
 export async function reopenSupport(user: JourneyUser): Promise<HTMLElement> {
   await user.click(await screen.findByRole("button", { name: TOURING }));
-  return screen.findByRole("dialog", { name: "Support" });
+  return screen.findByRole("dialog", { name: "Support", busy: false });
 }
 
 /** The tutorial card: its name is "Tutorial: <the tutorial's title>". */

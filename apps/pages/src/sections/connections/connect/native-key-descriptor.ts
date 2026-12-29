@@ -30,7 +30,7 @@ export function nativeKeyDescriptor(
         id: "api-key",
         label: ui.methodLabel,
         available,
-        unavailableReason: `${provider.displayName} signing is unavailable in this browser runtime.`,
+        unavailableReason: `${provider.displayName} signing is unavailable in this browser.`,
         instructions: ui.instructions,
         fields: ui.fields,
         scopeGroups: [],

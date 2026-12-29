@@ -3,6 +3,7 @@ import type { AiConnectionDraft } from "@opensesame/app-core/lib/ai-connections/
 import { useId } from "react";
 import { FieldShell } from "../../../components/FieldShell.js";
 import type { AiConnectionFormProps } from "./AiConnectionForm.js";
+
 type Fields = Pick<AiConnectionFormProps, "draft" | "busy" | "onChange">;
 export function VertexEndpointChoice({ draft, busy, onChange }: Fields) {
   const id = useId();
@@ -122,18 +123,13 @@ export function VertexConnectionHelp({ draft }: { draft: AiConnectionDraft }) {
     <details className="conn-client-alt">
       <summary>Connection setup</summary>
       <p>
-        The project, location and Gemini model are added under the API prefix.
-        Responses appear when the request completes.
-      </p>
-      <p>
         {draft.vertex?.credential === "service-account"
-          ? "The private key stays in this browser and signs a short-lived assertion for Google's token endpoint. Only the issued access token reaches the configured model endpoint."
-          : "Supply a Google access token with Vertex permissions. The supplied token is not refreshed by this form."}
+          ? "Your private key stays in this browser. Only the Google access token goes to the model."
+          : "Use a Google access token with Vertex permissions. Replace it when it expires."}
       </p>
       <p>
-        Testing and saving send a short prompt with up to 16 output tokens. The
-        write-only credential is saved in the owning vault. Changing project,
-        location, model, endpoint or authentication requires entering it again.
+        Your vault stores the key or token. Enter it again if you change
+        project, location, model, address or sign-in method.
       </p>
     </details>
   );

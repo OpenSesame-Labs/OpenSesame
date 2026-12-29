@@ -261,10 +261,17 @@ items the vault already has, and where each item will land.
 
 ## Backing up to a local file
 
-After sealing a new vault, choose how to back it up. In supported browsers,
-**Sync to file** is the default. Pick a dedicated file and grant write access.
+On unlock and after changes, OpenSesame automatically updates an encrypted
+copy in the browser’s private file system (OPFS). This works without a file
+picker, including on the shared Pages site. It requires durable device storage
+and Web Locks. The browser can deny protection against storage eviction.
+Clearing site data, resetting the browser or deleting the vault removes the
+local copy. If storage is session-only, download a copy before leaving.
+
+For a separate file outside the browser, choose **Sync to file** where
+available. Pick a dedicated file and grant write access.
 If you cancel, deny access, or cannot use file sync, you can download a snapshot,
-open provider settings, or explicitly continue without a backup. You can revisit
+open provider settings, or choose **Skip external backup**. You can revisit
 the choice in **Settings › Integrations › Backups** or from the reminder after
 saving an item without a backup.
 
@@ -274,7 +281,7 @@ the file handle in IndexedDB for this vault.
 After a reload or restart, unlock the vault to resume sync automatically if
 the browser still grants write access. On the shared GitHub Pages demo or
 without durable browser storage, the selection lasts for this tab only. **Stop sync** forgets the handle and leaves
-the last copy on disk.
+the last copy on disk. The browser-private copy continues to update.
 
 If the browser asks for permission again, select **Resume sync** to authorize
 the saved file. Automatic checks never prompt. If another app changes the file,

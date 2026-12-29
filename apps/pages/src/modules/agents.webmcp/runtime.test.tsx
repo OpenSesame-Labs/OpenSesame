@@ -14,16 +14,12 @@ import {
 } from "vitest";
 import { type ContextWithPorts, readOperationIds } from "../ports-b.js";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
 import { registerWebMcpScope, webMcpSdkSeams } from "./registrar.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 // The SDK is exclusive to this capability and must not be touched unless
 // the capability is activated. The seam stands in for it and records any
@@ -59,12 +55,10 @@ describe("agents.webmcp runtime", () => {
     resetContributionsForTest();
   });
 
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-    expect(runtime.capabilityRuntime.capability).toBe("agents.webmcp");
-  });
+  const getRuntime = testRuntimeImport(
+    "agents.webmcp",
+    () => import("./runtime.js"),
+  );
 
   it("never touches the WebMCP SDK on import", () => {
     expect(sdk.load).not.toHaveBeenCalled();
@@ -73,7 +67,7 @@ describe("agents.webmcp runtime", () => {
   });
 
   it("registers the boot tools and the job, and disposes them (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "agents.webmcp",
       kinds: ["background-job", "shell-wrapper", "webmcp-tool"],
       // three boot tools, the core's ten (vault metadata, password workflows and the reveal
@@ -85,7 +79,7 @@ describe("agents.webmcp runtime", () => {
 
   it("tags each boot tool and leaves the SDK alone until the job starts", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const tools = t.entries("webmcp-tool");
     // The three that describe the app itself, then the core's own — which
     // have no module of their own to be contributed from, and had no
@@ -133,7 +127,7 @@ describe("agents.webmcp runtime", () => {
     const navigate = vi.fn();
     const t = createTestContext();
     const ctx: ContextWithPorts = { ...t.ctx, navigate };
-    const handle = await runtime.capabilityRuntime.activate(ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(ctx);
     const [job] = t.entries("background-job");
     const controller = new AbortController();
     job?.start(controller.signal);
@@ -147,7 +141,7 @@ describe("agents.webmcp runtime", () => {
 
   it("contributes the session binding as a shell wrapper and revokes it", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const record = t.registered.find((entry) => entry.kind === "shell-wrapper");
     expect(record?.entry).toMatchObject({ id: "webmcp-session", order: 20 });
     expect(t.liveKinds()).toContain("shell-wrapper");
@@ -172,7 +166,7 @@ describe("agents.webmcp runtime", () => {
       },
     });
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(sdkLoads).not.toHaveBeenCalled();
     const controller = new AbortController();
     const off = await registerWebMcpScope(

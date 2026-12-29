@@ -1,6 +1,10 @@
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { GUIDE_GOALS } from "@opensesame/app-core/tutorial/registry/goals.js";
 import {
+  IDENTITY_GOALS,
+  IDENTITY_HELP,
+} from "@opensesame/app-core/tutorial/registry/identity-goals.js";
+import {
   noteWebMcpAccepted,
   noteWebMcpRegistered,
   resetWebMcpRegistrationForTests,
@@ -36,6 +40,7 @@ import {
   resetSupport,
   showQuestions,
   supportLifecycleSeams,
+  waitForPanelToClose,
 } from "./support-test-harness.js";
 
 afterEach(() => {
@@ -50,9 +55,7 @@ describe("support panel", () => {
     const { affordance, panel } = await openPanel(user);
 
     await user.click(within(panel).getByRole("button", { name: "Close" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-    );
+    await waitForPanelToClose();
     expect(document.activeElement).toBe(affordance);
   });
 
@@ -87,12 +90,9 @@ describe("support panel", () => {
     try {
       mount(fakeAgentAnswering("Anything."));
       await openPanel(user);
-      fireEvent.keyDown(document.activeElement ?? document.body, {
-        key: "Escape",
-      });
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-      );
+      const focused = document.activeElement ?? document.body;
+      fireEvent.keyDown(focused, { key: "Escape" });
+      await waitForPanelToClose();
       // The keymap bails while a modal dialog is up, so Escape never reached
       // the vault — no search closed, and nothing locked.
       expect(acted).toEqual([]);
@@ -178,11 +178,17 @@ describe("support panel", () => {
     await waitFor(() => expect(field.disabled).toBe(false));
   });
 
+  const topic = IDENTITY_HELP.find(
+    (item) => item.id === "help.identity.account.add",
+  );
+  const walkthrough = IDENTITY_GOALS.find((goal) => goal.id === topic?.goal);
+  if (!topic || !walkthrough) throw new Error("Missing account help");
+
   it("labels an answer with the written help it cited and offers its walkthrough", async () => {
     const user = userEvent.setup();
     mount(
       fakeAgentAnswering(
-        "Identity, then Providers, then Register an IdP.\nsources: help.identity.account.add",
+        "Identity, then Providers, then Add a sign-in provider.\nsources: help.identity.account.add",
       ),
     );
     await openPanel(user);
@@ -190,17 +196,15 @@ describe("support panel", () => {
 
     expect(
       await screen.findByText(
-        "Identity, then Providers, then Register an IdP.",
+        "Identity, then Providers, then Add a sign-in provider.",
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        "Drawn from the written help: “How do I add someone to this deployment?”.",
-      ),
+      screen.getByText(`Drawn from the written help: “${topic.title}”.`),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Show me: Add an account to this deployment",
+        name: `Show me: ${walkthrough.title}`,
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/sources:/)).toBeNull();
@@ -216,14 +220,14 @@ describe("support panel", () => {
     await openPanel(user);
     await ask(user, "how do I add a user?");
 
-    const note = await screen.findByText(/cited nothing from the written help/);
-    expect(note.textContent).toContain(
-      "“How do I add someone to this deployment?”",
+    const note = await screen.findByText(
+      /Check this reply against the written help/,
     );
-    expect(note.textContent).toContain("Register an IdP");
+    expect(note.textContent).toContain(`“${topic.title}”`);
+    expect(note.textContent).toContain(topic.answer);
     expect(
       screen.getByRole("button", {
-        name: "Show me: Add an account to this deployment",
+        name: `Show me: ${walkthrough.title}`,
       }),
     ).toBeTruthy();
   });
@@ -234,9 +238,7 @@ describe("support panel", () => {
     await openPanel(user);
     await ask(user, "zzyzx quux?");
     expect(
-      await screen.findByText(
-        /it is unverified: a control it names may not exist/,
-      ),
+      await screen.findByText(/written help couldn’t confirm this answer/),
     ).toBeTruthy();
   });
 
@@ -295,7 +297,7 @@ describe("support panel", () => {
     await ask(user, "how do I add a connection");
 
     expect(await screen.findByText("Connections is the place.")).toBeTruthy();
-    await expectInTray(/refused before anything ran/i);
+    await expectInTray(/walkthrough couldn’t start. Nothing ran/i);
     // Nothing was drawn: a program that does not compile never reaches a run.
     expect(built.renderer.calls).toHaveLength(0);
   });
@@ -325,7 +327,7 @@ describe("support panel", () => {
       ).toBeTruthy(),
     );
     const notice = listNotices().find((n) => n.id === "support.failure");
-    expect(notice?.body).toContain("did not arrive in one piece");
+    expect(notice?.body).toContain("was incomplete");
     // No code, no stack, nothing internal.
     expect(notice?.body).not.toContain("AGENT_PROTOCOL_ERROR");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -424,9 +426,7 @@ describe("support panel", () => {
 
     lockTheVault();
 
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-    );
+    await waitForPanelToClose();
     expect(built.destroyed()).toBe(true);
     // The agent session went with it, and so did every overlay it drew.
     expect(built.agent.destroyed()).toBe(true);

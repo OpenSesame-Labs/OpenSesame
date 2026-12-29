@@ -72,9 +72,7 @@ export function useLocalAudioInput() {
           setSampleLabel(file.name);
         } catch {
           if (turn === epoch.current)
-            setSampleFailure(
-              "Choose a recognized local audio file within the 1 MiB recording/upload bound.",
-            );
+            setSampleFailure("Choose a supported audio file up to 1 MiB.");
         } finally {
           if (reader.current === current) reader.current = null;
         }

@@ -64,9 +64,6 @@ export function SettingsPageHeader({
   docs: DocLink | null;
   canForgetApp: boolean;
 }) {
-  const githubRef = useOptionalGuideTarget<HTMLDivElement>(
-    provider.id === "github" ? "connections.github.backup" : undefined,
-  );
   const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
   // The status line is the page's own word that the connection is made; a
   // tour that walks connecting waits for it.
@@ -81,7 +78,7 @@ export function SettingsPageHeader({
         size={44}
       />
       <div className="conn-settings__title">
-        <div className="conn-settings__name" ref={githubRef}>
+        <div className="conn-settings__name">
           <h1>{provider.displayName}</h1>
           <StatusMark {...status} />
           {canBackupEnable(provider.id) ? (
@@ -89,6 +86,11 @@ export function SettingsPageHeader({
               providerId={provider.id}
               displayName={provider.displayName}
               showSetupHint={provider.id === "github"}
+              guideTarget={
+                provider.id === "github"
+                  ? "connections.github.backup"
+                  : undefined
+              }
             />
           ) : null}
           {canForgetApp ? <GithubAppForgetButton /> : null}

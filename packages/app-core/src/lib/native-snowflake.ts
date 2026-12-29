@@ -102,7 +102,7 @@ export function nativeSnowflakeUi(): NativeKeyUi {
     name: "Snowflake",
     methodLabel: "Snowflake token",
     instructions:
-      "Copy the HTTPS Server URL from Snowsight Account Details. Supply a restricted programmatic access token or an already-issued OAuth access token. Verification runs SHOW TERSE DATABASES LIMIT 20 without a warehouse. Requests use this account only, through the approved browser or configured native HTTP route. Polling is bounded; authority loss stops local requests. Snowflake's 15-second statement timeout bounds the read-only job; this connection does not remotely cancel it.",
+      "Use the server URL from Snowsight Account Details and a restricted access token. Verification lists up to 20 databases. Closing this page won’t stop the query. It expires after 15 seconds.",
     fields: [
       {
         id: "account_url",

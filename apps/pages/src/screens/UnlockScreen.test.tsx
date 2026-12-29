@@ -42,10 +42,11 @@ import {
 
 beforeEach(resetUnlockHarness);
 
-function renderSignIn(): void {
+function renderFirstRun(open: () => void): void {
   render(<UnlockScreen />);
-  goFirstRunSignIn();
+  open();
 }
+const renderSignIn = () => renderFirstRun(goFirstRunSignIn);
 
 const federatedButton = () =>
   screen.findByRole("button", { name: FEDERATED_BUTTON });
@@ -77,8 +78,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("seals with a passkey without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
@@ -97,11 +97,10 @@ describe("UnlockScreen — first run", () => {
   it("fails closed when WebAuthn cannot run", () => {
     v.host = {
       ok: false,
-      reason: "Passkeys need a DNS hostname.",
+      reason: "Passkeys won’t work at this address.",
       fixUrl: "http://localhost:5180/",
     };
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByLabelText("Device PIN")).toBeNull();
@@ -121,8 +120,7 @@ describe("UnlockScreen — first run", () => {
           );
         }),
     );
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
@@ -134,8 +132,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("never offers a master password to seal a new vault", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
@@ -147,15 +144,13 @@ describe("UnlockScreen — first run", () => {
     v.store.createWithPasskey.mockRejectedValue(
       new Error("storage quota exceeded"),
     );
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     fireEvent.click(submitButton());
     await expectSaidOnForm("storage quota exceeded");
   });
 
   it("never silently creates a vault on first run as the local seal", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     expect(screen.queryByLabelText("Device PIN")).toBeNull();
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
     expect(v.store.createWithPin).not.toHaveBeenCalled();
@@ -169,8 +164,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("drops the guest link on the local-only road and beside an existing vault", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRun(goLocalOnly);
     expect(
       screen.queryByRole("button", {
         name: "Try it without saving",
@@ -800,19 +794,21 @@ describe("UnlockScreen — password unlock", () => {
     v.preferred = "passkey";
     v.host = {
       ok: false,
-      reason: "Passkeys need a DNS hostname.",
+      reason: "Passkeys won’t work at this address.",
       fixUrl: "http://localhost:5180/",
     };
     render(<UnlockScreen />);
     // The passkey pane is the default tab, so the host problem is the first
     // thing the screen says.
-    expect(screen.getByText(/Passkeys need a DNS hostname/)).toBeTruthy();
+    expect(
+      screen.getByText(/Passkeys won’t work at this address/),
+    ).toBeTruthy();
     // A button, not an anchor — the same in-place repair the Settings twin
     // uses, so the two surfaces stop disagreeing about how to fix the host.
     const move = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign: move });
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue on localhost" }),
+      screen.getByRole("button", { name: "Open the correct address" }),
     );
     expect(move).toHaveBeenCalledWith("http://localhost:5180/");
     vi.unstubAllGlobals();
@@ -954,13 +950,17 @@ describe("UnlockScreen — passkey unlock", () => {
   it("warns instead of prompting on a host where WebAuthn cannot work", async () => {
     v.host = {
       ok: false,
-      reason: "Passkeys need a DNS hostname.",
+      reason: "Passkeys won’t work at this address.",
       fixUrl: null,
     };
     v.store.unlockWithPasskey.mockResolvedValue(undefined);
     render(<UnlockScreen />);
-    expect(screen.getByText(/Passkeys need a DNS hostname/)).toBeTruthy();
-    expect(screen.getByText(/Open this app on a DNS hostname/)).toBeTruthy();
+    expect(
+      screen.getByText(/Passkeys won’t work at this address/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Open the site by name instead of its numeric address/),
+    ).toBeTruthy();
     expect(v.store.unlockWithPasskey).not.toHaveBeenCalled();
     expect(submitButton().disabled).toBe(true);
   });
@@ -968,7 +968,7 @@ describe("UnlockScreen — passkey unlock", () => {
   it("links to the localhost equivalent when one exists", async () => {
     v.host = {
       ok: false,
-      reason: "Passkeys need a DNS hostname.",
+      reason: "Passkeys won’t work at this address.",
       fixUrl: "http://localhost:5180/",
     };
     v.store.unlockWithPasskey.mockResolvedValue(undefined);
@@ -976,7 +976,7 @@ describe("UnlockScreen — passkey unlock", () => {
     const move = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign: move });
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue on localhost" }),
+      screen.getByRole("button", { name: "Open the correct address" }),
     );
     expect(move).toHaveBeenCalledWith("http://localhost:5180/");
     expect(v.store.unlockWithPasskey).not.toHaveBeenCalled();

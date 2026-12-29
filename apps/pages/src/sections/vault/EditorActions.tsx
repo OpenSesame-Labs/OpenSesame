@@ -23,11 +23,7 @@ import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { useIntegrationsDrawn } from "../settings/use-integrations-drawn.js";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 
-/**
- * Render after all fields so keyboard and visual order agree. The save is the
- * shared \`.go\` square with its verb beside it, so the row that ends the
- * editor names what it does instead of being two bare glyphs on a line.
- */
+/** Render after all fields so keyboard and visual order agree. */
 export function EditorActions({
   busy,
   label,
@@ -45,9 +41,12 @@ export function EditorActions({
    */
   onAnother?: () => void;
 }) {
-  // A walkthrough may point at Save; it never presses it.
-  const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save");
   const password = item.kind === "account" ? passwordMethod(item) : undefined;
+  // The existing-password walkthrough needs a replacement for the suggestion.
+  const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save", {
+    activation: "manual",
+    ready: password?.generator.id === "manual" && Boolean(password.secret),
+  });
   const pepperEmpty =
     password !== undefined && hasNoGeneratedPassword(password);
   return (
@@ -148,12 +147,9 @@ export function NoBackupNote({ busy = false }: { busy?: boolean }) {
   return (
     <output className="note note--warn" data-testid="no-backup-note">
       <span>
-        <strong>No backup is set up.</strong> This item will be kept only in
-        this browser. If this site's data is cleared or this device is lost, it
-        is gone forever, with no way to recover it.{" "}
-        {drawn
-          ? "Save it, then set up a backup to keep a copy."
-          : "Export an encrypted copy of the vault to keep it safe."}
+        <strong>No backup is set up.</strong> If you lose this device or clear
+        this site’s data, this item is gone forever.{" "}
+        {!drawn && "Export an encrypted copy of your vault."}
       </span>
       {drawn ? (
         // Not a link: leaving the editor would drop the unsaved draft it

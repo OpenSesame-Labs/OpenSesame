@@ -85,7 +85,7 @@ export function assertUsablePrfOutput(prfOutput: ArrayBuffer): void {
   if (prfOutput.byteLength < MIN_PRF_OUTPUT_BYTES) {
     throw new PrfCeremonyError(
       "prf_output_too_short",
-      `WebAuthn PRF output must be at least ${MIN_PRF_OUTPUT_BYTES} bytes before it can wrap a vault key.`,
+      `This passkey can’t protect the vault. Try another device or security key.`,
     );
   }
 }
@@ -99,12 +99,12 @@ export function requirePrfOutputFromExtension(
     if (prf?.enabled) {
       throw new PrfCeremonyError(
         "prf_enabled_without_output",
-        "This authenticator reported PRF enabled but returned no output. Try another passkey that supports PRF.",
+        "This passkey didn’t work. Try another device or security key.",
       );
     }
     throw new PrfCeremonyError(
       "prf_missing_output",
-      "This authenticator did not return a WebAuthn PRF result. Use a passkey that supports PRF.",
+      "This passkey didn’t work. Try another device or security key.",
     );
   }
   assertUsablePrfOutput(first);

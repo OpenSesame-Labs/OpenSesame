@@ -205,9 +205,7 @@ it.each(["empty", "oversized", "magic", "MIME"])(
     fireEvent.change(screen.getByLabelText("Verification audio"), {
       target: { files: [file] },
     });
-    await screen.findByLabelText(
-      "Choose a recognized local audio file within the 1 MiB recording/upload bound.",
-    );
+    await screen.findByLabelText("Choose a supported audio file up to 1 MiB.");
     expect(ui.button("Test AI connection")).toHaveProperty("disabled", true);
     expect(ui.button("Save AI connection")).toHaveProperty("disabled", true);
     expect(f.http.records).toEqual([]);

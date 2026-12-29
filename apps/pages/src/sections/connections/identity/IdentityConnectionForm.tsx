@@ -149,7 +149,7 @@ export function IdentityConnectionForm(props: Props) {
         <summary>Setup guide</summary>
         <p>
           {draft.protocol === "saml"
-            ? "Register this service provider entity ID and ACS URL with your IdP. Use its metadata URL or paste its metadata XML. Enable HTTP-POST responses with RSA-SHA256 signatures. If the IdP requires signed requests, supply your SP signing key and matching certificate under SAML options. Testing checks configuration; complete sign-in to authenticate. Your existing vault still uses its normal unlock method."
+            ? "Register the entity ID and ACS URL with your identity provider. Enable HTTP-POST with RSA-SHA256. Add signing keys under SAML options if required. Sign in to finish."
             : isNativeOidcConfiguration(draft)
               ? NATIVE_OIDC_SETUP
               : preset.setup}

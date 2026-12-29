@@ -110,23 +110,23 @@ describe("Settings → Vaults", () => {
   it("keeps the creation form off the page until the head's key opens it", () => {
     render(<VaultsPanel />);
     expect(screen.queryByLabelText("Name")).toBeNull();
-    const key = screen.getByRole("button", { name: "Seal a new vault" });
+    const key = screen.getByRole("button", { name: "Create a new vault" });
     expect(key.closest(".panel__head")).not.toBeNull();
     fireEvent.click(key);
     expect(
-      screen.getByRole("dialog", { name: "Seal a new vault" }),
+      screen.getByRole("dialog", { name: "Create a new vault" }),
     ).toBeTruthy();
     expect(screen.getByLabelText("Name")).toBeTruthy();
   });
 
   it("seals a new vault with its own key while nothing is open", async () => {
     render(<VaultsPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     expect(screen.queryByRole("radiogroup", { name: "Key" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Side" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Seal vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
     await waitFor(() =>
       expect(sealNewVault).toHaveBeenCalledWith("Side", { shareKey: false }),
     );
@@ -146,7 +146,7 @@ describe("Settings → Vaults", () => {
       }),
     });
     render(<VaultsPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     expect(screen.queryByRole("radiogroup", { name: "Key" })).toBeNull();
   });
   it("offers to share a passkey-only vault's key", async () => {
@@ -159,7 +159,7 @@ describe("Settings → Vaults", () => {
     });
     status.current = "unlocked";
     render(<VaultsPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     expect(
       screen.getByText("with this vault's key, no extra prompt"),
     ).toBeTruthy();
@@ -169,7 +169,7 @@ describe("Settings → Vaults", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Side" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Seal vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
     await waitFor(() =>
       expect(sealNewVault).toHaveBeenCalledWith("Side", { shareKey: true }),
     );

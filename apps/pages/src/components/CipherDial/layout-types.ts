@@ -26,7 +26,12 @@ export type RingSpec = {
   rand: () => number;
   alpha: number;
   dirty: boolean;
-  atlas?: Map<string, HTMLCanvasElement>;
+  atlas?: {
+    sheet: HTMLCanvasElement;
+    offsets: Map<string, number>;
+    cell: number;
+    dpr: number;
+  };
   /** RGB key the atlas was baked with — rebuild when theme ink changes. */
   atlasInk?: string;
   spin?: (u: number) => number;

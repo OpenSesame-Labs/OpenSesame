@@ -137,7 +137,7 @@ it.each([
     expect(screen.getAllByRole("form")).toHaveLength(1);
     expect(screen.queryByLabelText("Prompt")).toBeNull();
     expect(screen.getByRole("form").textContent).toContain(
-      "processing or charges stopped",
+      "Processing and charges can continue even after deletion.",
     );
     const ambient = vi
       .spyOn(globalThis, "fetch")

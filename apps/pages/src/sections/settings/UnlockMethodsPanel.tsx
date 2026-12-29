@@ -110,9 +110,9 @@ export function UnlockMethodsPanel() {
           caught instanceof RemoteCodeError ||
           caught instanceof AccountFactorError
             ? caught.message
-            : describeWebauthnError(
-                caught instanceof Error ? caught : "Unknown WebAuthn error",
-              ),
+            : caught instanceof Error
+              ? describeWebauthnError(caught)
+              : "Couldn’t change your unlock methods. Try again.",
       });
     } finally {
       setBusy(false);
@@ -207,7 +207,7 @@ export function UnlockMethodsPanel() {
             // against the first row (DESIGN.md: no in-page note box).
             <p
               className="hint"
-              title={`Until this vault has a key it is not kept on this device. Start with a passkey.`}
+              title={`Add a passkey to keep this vault on this device.`}
             >
               You are a guest.
             </p>
@@ -246,7 +246,7 @@ export function UnlockMethodsPanel() {
             on={totpOn}
             sub={
               enrolled.length === 0
-                ? "After a key. Add sets the key first, then scans."
+                ? "Add an unlock method first, then scan the code."
                 : totpOn
                   ? "Codes from the app on your phone."
                   : "Codes from an app on your phone."

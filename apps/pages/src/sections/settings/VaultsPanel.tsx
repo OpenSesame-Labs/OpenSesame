@@ -68,7 +68,7 @@ export function VaultsPanel() {
           <FailureNotice id="settings:vaults" title="Vaults" message={error} />
           <IconKey
             small
-            label="Seal a new vault"
+            label="Create a new vault"
             disabled={busy}
             aria-haspopup="dialog"
             onClick={() => setCreating(true)}

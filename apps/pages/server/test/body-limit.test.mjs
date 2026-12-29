@@ -290,7 +290,7 @@ it("HTTP ingestion is write-only and local playback orders out-of-order events",
 
 // Build with the reserved example origin before running the browser check.
 if (process.argv.includes("--browser")) {
-  for (const choice of ["dismiss", "uncheck", "apply", "recovery"]) {
+  for (const choice of ["dismiss", "untouched", "apply", "recovery"]) {
     it(`Pages telemetry respects first-run choice: ${choice}`, async () => {
       const { expect } = await import("../../scripts/lib/patient-expect.mjs");
       const { createHarness } = await import(
@@ -333,9 +333,10 @@ if (process.argv.includes("--browser")) {
           await page.locator(".vault").waitFor();
         }
         const share = page.getByRole("checkbox", {
-          name: "Share diagnostic timelines",
+          name: "Share how I use the app",
         });
-        await expect(share).toBeChecked();
+        await expect(share).toBeVisible();
+        await expect(share).not.toBeChecked();
         await expect(page.getByRole("dialog")).toContainText(
           "https://relay.example",
         );
@@ -350,7 +351,7 @@ if (process.argv.includes("--browser")) {
           assert.deepEqual(store.list(), []);
           return;
         }
-        if (choice === "uncheck") await share.press("Space");
+        if (choice !== "untouched") await share.press("Space");
         if (choice === "dismiss") await share.press("Escape");
         else
           await page
@@ -363,10 +364,11 @@ if (process.argv.includes("--browser")) {
         await page.keyboard.press("g");
         await page.keyboard.press("s");
         await page.getByRole("link", { name: "Features", exact: true }).click();
-        const toggle = page.getByRole("switch", {
-          name: "Telemetry",
-          exact: true,
-        });
+        const section = page.locator("#feature-telemetry");
+        const toggle = section.getByRole("switch");
+        await expect(toggle).toHaveAccessibleName(
+          await section.locator("#feature-telemetry-title").innerText(),
+        );
         if (choice !== "apply") {
           await expect(toggle).toHaveAttribute("aria-checked", "false");
           assert.deepEqual(store.list(), []);

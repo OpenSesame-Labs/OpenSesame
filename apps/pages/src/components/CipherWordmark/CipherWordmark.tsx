@@ -17,6 +17,7 @@ import { prefersReducedMotion, useCipherPaint } from "./use-cipher-paint.js";
 
 export type CipherWordmarkProps = {
   text?: string;
+  lightweight?: boolean;
   /** Em height for plate layout; when unset, derived from computed font-size. */
   size?: number;
   animateOnMount?: boolean;
@@ -153,7 +154,7 @@ export const CipherWordmark = forwardRef<
 >(function CipherWordmark(props, ref) {
   const ready = useArtworkReady();
   if (
-    !ready &&
+    (!ready || props.lightweight) &&
     props.includeMark !== false &&
     (props.text ?? DISPLAY_WORD) === DISPLAY_WORD
   ) {

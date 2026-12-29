@@ -3,12 +3,15 @@ import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-his
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router";
 import {
-  backupFile,
+  awaitingPicker,
   canSyncFile,
+  onBackupReturn,
+  waitForPicker,
+} from "../lib/backup-access.js";
+import {
+  backupFile,
   fileScope,
   observeBackupFile,
-  pauseReason,
-  rememberFile,
   syncLabel,
   syncPaused,
 } from "../lib/backup-file-sync.js";
@@ -16,6 +19,7 @@ import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
 import { useNarrow } from "../lib/use-narrow.js";
 import { useVault } from "../lib/vault/hooks.js";
+import { FileStatus, LocalStatus, accessNotice } from "./BackupFileStatus.js";
 import { FormCommit } from "./FormCommit.js";
 import { RoadButton } from "./GateTools.js";
 import { IconKey } from "./IconKey.js";
@@ -30,39 +34,6 @@ import {
 function useFileState(scope: string) {
   return useSyncExternalStore(backupFile.subscribe, () =>
     backupFile.state(scope),
-  );
-}
-
-const accessNotice = () =>
-  rememberFile()
-    ? "If your browser remembers file access, sync resumes when you unlock this vault."
-    : "On this shared site, reconnect the file after reloading or closing this tab.";
-
-function FileStatus({
-  state,
-  reminder,
-}: {
-  state: ReturnType<typeof useFileState>;
-  reminder: boolean;
-}) {
-  const synced = state === "synced";
-  const failed = syncPaused(state);
-  const supported = canSyncFile();
-  return (
-    <>
-      {supported && <p>{accessNotice()}</p>}
-      {failed && <p>{pauseReason(state)}</p>}
-      {!synced && !failed && reminder && (
-        <p>Clearing browser data can erase this vault.</p>
-      )}
-      {supported && !reminder && (
-        <p>
-          {synced
-            ? "Changes update the encrypted file. Stopping sync leaves the file on your device."
-            : "Choose a file to keep an encrypted copy up to date after each change."}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -95,7 +66,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
   const [error, setError] = useState(false);
   const synced = state === "synced";
   const failed = syncPaused(state);
-  const supported = canSyncFile();
+  const supported = useSyncExternalStore(onBackupReturn, canSyncFile);
   const { syncButton, stopButton, busy, changeFile } = useFileChoice(
     scope,
     dismiss,
@@ -125,6 +96,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
           </IconKey>
         )}
       </div>
+      <LocalStatus scope={scope} />
       <FileStatus state={state} reminder={!!dismiss} />
       {!dismiss && <p>Download a one-time encrypted copy to import later.</p>}
       {error && <p>Download failed. Try exporting from the vault.</p>}
@@ -188,6 +160,10 @@ export function BackupFileSettings() {
   ) : null;
 }
 
+function offerFileSync() {
+  return canSyncFile() && awaitingPicker() && !persistenceProvided();
+}
+
 function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
   const state = useFileState(scope);
   const location = useLocation();
@@ -219,12 +195,13 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     }
   }, [state]);
   const failed = syncPaused(state);
+  const upgrade = state === "off" && offerFileSync();
   const before = useRef<Element | null>(null);
   const closed =
     inEditor ||
     location.pathname === "/settings/integrations" ||
-    hidden ||
-    (!failed && (!saved || state !== "off"));
+    (hidden && !upgrade) ||
+    (!upgrade && !failed && (!saved || state !== "off"));
   useEffect(() => {
     if (!closed) return;
     if (keyboardIsIdle()) landFocus(before.current);
@@ -236,8 +213,22 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     if (from instanceof Element && !event.currentTarget.contains(from))
       before.current = from;
   };
-  const dismiss = () => setHidden(true);
-  const choices = <Options scope={scope} dismiss={dismiss} />;
+  const dismiss = () => {
+    if (upgrade) waitForPicker(false);
+    setHidden(true);
+    setSaved(false);
+  };
+  const choices = (
+    <>
+      {upgrade && (
+        <p>
+          Your browser can now update an encrypted file on this device. Choose a
+          new file to keep a backup if you clear site data.
+        </p>
+      )}
+      <Options scope={scope} dismiss={dismiss} />
+    </>
+  );
   if (narrow)
     return (
       <details
@@ -245,7 +236,13 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
         aria-label="Vault backup"
         onFocusCapture={remember}
       >
-        <summary>{failed ? "File sync paused" : "Back up your vault"}</summary>
+        <summary>
+          {failed
+            ? "File sync paused"
+            : upgrade
+              ? "File backup now available"
+              : "Back up your vault"}
+        </summary>
         <div className="notice-card">{choices}</div>
       </details>
     );
@@ -274,7 +271,7 @@ function useBackupSetup(done: () => void) {
   const scope = fileScope(useVault());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const supported = canSyncFile();
+  const supported = useSyncExternalStore(onBackupReturn, canSyncFile);
   async function choose() {
     if (!scope || busy) return;
     setBusy(true);
@@ -285,9 +282,11 @@ function useBackupSetup(done: () => void) {
     }
     setBusy(false);
     setMessage(
-      outcome === "cancelled"
-        ? "File access wasn’t granted. Try again or choose another option."
-        : "File sync couldn’t start. Check write access or choose another option.",
+      outcome === "changed"
+        ? "That file already has data. Choose a new file to keep both copies."
+        : outcome === "cancelled"
+          ? "File access wasn’t granted. Try again or choose another option."
+          : "File sync couldn’t start. Check write access or choose another option.",
     );
   }
 
@@ -332,19 +331,16 @@ export function BackupSetup({ done }: { done: () => void }) {
               Back up your vault
             </h2>
             <p className="door__lede">
-              Clearing browser data can erase your vault. An encrypted file
-              stays on your device and can be imported later.
+              Keep a separate backup so you can restore your vault if you clear
+              site data.
             </p>
           </header>
+          {scope && <LocalStatus scope={scope} />}
           <output>
             {busy
               ? "Waiting for file access and the first backup…"
               : message ||
-                (!scope
-                  ? "This vault can’t be exported yet."
-                  : !supported
-                    ? "This browser doesn’t support automatic file updates."
-                    : "Choose a dedicated file and allow OpenSesame to update it after each change.")}
+                (!scope ? "This vault can’t be exported yet." : null)}
           </output>
           {supported && <p>{accessNotice()}</p>}
           <fieldset
@@ -357,17 +353,17 @@ export function BackupSetup({ done }: { done: () => void }) {
                 className="road road--lead"
                 name="Sync to file"
                 descriptionId="sync-file"
-                description="Keep one encrypted copy up to date"
+                description="Update a dedicated encrypted file after each change"
                 onClick={choose}
                 icon={<IconRefresh size={20} />}
               />
             )}
             {scope && (
               <RoadButton
-                className="road"
+                className={supported ? "road" : "road road--lead"}
                 name="Download encrypted copy"
                 descriptionId="once-file"
-                description="One snapshot of the vault as it is now"
+                description="Save a new copy after each change"
                 onClick={download}
                 icon={<IconDownload size={20} />}
               />
@@ -376,7 +372,7 @@ export function BackupSetup({ done }: { done: () => void }) {
               className="road"
               name="Other backup options"
               descriptionId="other-file"
-              description="Connect a provider in Settings"
+              description="Choose a backup service in Settings"
               onClick={() => {
                 navigate("/settings/integrations#integration-backups");
                 done();
@@ -390,7 +386,7 @@ export function BackupSetup({ done }: { done: () => void }) {
             disabled={busy}
             onClick={done}
           >
-            Continue without a backup
+            Skip external backup
           </button>
         </div>
       </div>

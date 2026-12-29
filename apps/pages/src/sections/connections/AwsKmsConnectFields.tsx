@@ -146,7 +146,7 @@ function CredentialFields({
           spellCheck={false}
           placeholder={
             configured
-              ? "Leave blank to keep sealed secret"
+              ? "Leave blank to keep saved secret"
               : secretHelp.placeholder
           }
           title={secretHelp.help}

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubScreen } from "../lib/use-narrow.test-support.js";
 import {
   WORDMARK,
   WORDMARK_CIPHER,
@@ -46,6 +47,25 @@ describe("fitEm", () => {
 describe("Wordmark", () => {
   beforeEach(() => {
     wordmarkSeams.revealed = false;
+  });
+
+  it("paints a settled phone header after artwork loads without an animation loop", async () => {
+    stubScreen({ narrow: true, coarse: true });
+    try {
+      const frame = vi.spyOn(window, "requestAnimationFrame");
+      const { container } = render(<Wordmark />);
+      await waitFor(
+        () => {
+          expect(
+            container.querySelector(".cipher-wordmark--settled canvas"),
+          ).toBeTruthy();
+        },
+        { timeout: 3000 },
+      );
+      expect(frame).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("settles at once on a second mount in the same session", () => {

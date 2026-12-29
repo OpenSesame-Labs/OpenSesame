@@ -3,6 +3,7 @@
 import {
   forgetGuidanceAnswers,
   guidanceSeams,
+  loadGuidance,
 } from "@opensesame/app-core/lib/guidance.js";
 import * as notices from "@opensesame/app-core/lib/notices.js";
 import {
@@ -11,264 +12,202 @@ import {
   queueTutorial,
   resumeTutorialFromNotice,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
+import type {
+  GuideOutcome,
+  GuideRuntimeSnapshot,
+} from "@opensesame/guide-runtime";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import type { SupportEngine } from "./engine.js";
 import { createSupportController } from "./session-controller.js";
-import { stubQueuedResumeEngine } from "./session-controller.queue-resume.test-support.js";
+import {
+  QUEUED_RESUME_PROGRAM,
+  stubQueuedResumeEngine,
+} from "./session-controller.queue-resume.test-support.js";
 import { QUEUED_RESUME_ROUTE_SETTLE_MS } from "./session-queued-resume.js";
 
+const originalGuidance = { ...guidanceSeams };
+let stored: string | null = null;
+
+beforeEach(() => {
+  stored = null;
+  guidanceSeams.read = () => stored;
+  guidanceSeams.write = (value) => {
+    stored = value;
+  };
+  forgetGuidanceAnswers();
+});
+
+afterEach(() => {
+  for (const item of listQueuedTutorials()) dequeueTutorial(item.goalId);
+  vi.restoreAllMocks();
+  forgetGuidanceAnswers();
+  Object.assign(guidanceSeams, originalGuidance);
+});
+
+const lock = "vault.lock";
+const danger = "settings.danger.review";
+function queued(
+  goal: typeof lock | typeof danger,
+  loadEngine: () => Promise<SupportEngine>,
+  route = "/vault",
+) {
+  const controller = createSupportController({
+    loadEngine,
+    onLock: () => () => {},
+    clearTargets: () => {},
+  });
+  onTestFinished(() => controller.destroy());
+  controller.setRoute(route);
+  queueTutorial(goal, { title: goal === lock ? "Lock the vault" : "Danger" });
+  return controller;
+}
+
 describe("resumeQueuedWalkthrough", () => {
-  const originalGuidance = { ...guidanceSeams };
-  let stored: string | null = null;
+  function pendingEngine() {
+    let resolve!: (engine: SupportEngine) => void;
+    const pending = new Promise<SupportEngine>((ready) => {
+      resolve = ready;
+    });
+    return { load: () => pending, resolve };
+  }
 
-  beforeEach(() => {
-    stored = null;
-    guidanceSeams.read = () => stored;
-    guidanceSeams.write = (value) => {
-      stored = value;
-    };
-    forgetGuidanceAnswers();
-  });
-
-  afterEach(() => {
-    for (const item of listQueuedTutorials()) dequeueTutorial(item.goalId);
-    forgetGuidanceAnswers();
-    Object.assign(guidanceSeams, originalGuidance);
-  });
+  function resumeSettings(completedGoal = danger) {
+    const engine = stubQueuedResumeEngine(false);
+    const run = vi
+      .fn<SupportEngine["runGuide"]>()
+      .mockResolvedValue({ kind: "completed", goal: completedGoal });
+    engine.runGuide = run;
+    const controller = queued(danger, () => Promise.resolve(engine));
+    controller.setNavigator(() => true);
+    expect(
+      controller.resumeQueuedWalkthrough(danger, "guide", "/settings"),
+    ).toBe(true);
+    return { controller, run };
+  }
 
   it("rejects route-less resumes on gate overlay routes", () => {
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(stubQueuedResumeEngine(false)),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/unlock");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    expect(controller.resumeQueuedWalkthrough("vault.lock", "guide", "")).toBe(
-      false,
+    const controller = queued(
+      lock,
+      () => Promise.resolve(stubQueuedResumeEngine(false)),
+      "/unlock",
     );
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    controller.destroy();
+    expect(controller.resumeQueuedWalkthrough(lock, "guide", "")).toBe(false);
+    expect(listQueuedTutorials()).toEqual([{ goalId: lock }]);
   });
 
   it("rejects while another walkthrough is running", async () => {
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(stubQueuedResumeEngine(true)),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("settings.danger.review", { title: "Danger" });
+    const controller = queued(danger, () =>
+      Promise.resolve(stubQueuedResumeEngine(true)),
+    );
     await controller.open("tutorials");
     await Promise.resolve();
     expect(
-      controller.resumeQueuedWalkthrough(
-        "settings.danger.review",
-        "guide",
-        "/settings",
-      ),
+      controller.resumeQueuedWalkthrough(danger, "guide", "/settings"),
     ).toBe(false);
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
-    controller.destroy();
+    expect(listQueuedTutorials()).toEqual([{ goalId: danger }]);
   });
 
   it("clears queued resume loading when navigation leaves the tour home route", async () => {
-    let runs = 0;
-    const engine = stubQueuedResumeEngine(false);
-    engine.runGuide = () => {
-      runs += 1;
-      return Promise.resolve({ kind: "completed", goal: "other-tour" });
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    controller.setNavigator(() => true);
-    queueTutorial("settings.danger.review", { title: "Danger" });
-    expect(
-      controller.resumeQueuedWalkthrough(
-        "settings.danger.review",
-        "guide",
-        "/settings",
-      ),
-    ).toBe(true);
+    const { controller, run } = resumeSettings("other-tour");
     controller.setRoute("/vault/item");
     await Promise.resolve();
     await controller.startGuide("other-tour", "authored");
-    expect(runs).toBe(1);
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
-    controller.destroy();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(listQueuedTutorials()).toEqual([{ goalId: danger }]);
   });
 
   it("retains a reminder if the route changes while Resume loads", async () => {
-    let resolver: (engine: SupportEngine) => void = () => {};
-    const pending = new Promise<SupportEngine>((resolve) => {
-      resolver = resolve;
-    });
-    const controller = createSupportController({
-      loadEngine: () => pending,
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
+    const { load, resolve } = pendingEngine();
+    const controller = queued(danger, load);
     controller.setNavigator(() => true);
-    queueTutorial("settings.danger.review", { title: "Danger" });
     controller.bindTutorialResume((id, guide, home) =>
       controller.resumeQueuedWalkthrough(id, guide, home),
     );
-    expect(resumeTutorialFromNotice("settings.danger.review")).toBe(true);
+    expect(resumeTutorialFromNotice(danger)).toBe(true);
     controller.setRoute("/vault/item");
-    resolver(stubQueuedResumeEngine(false));
+    resolve(stubQueuedResumeEngine(false));
     await Promise.resolve();
     await Promise.resolve();
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
-    controller.destroy();
+    expect(listQueuedTutorials()).toEqual([{ goalId: danger }]);
   });
 
   it("does not post agent unavailable when lock cancels a pending engine load", async () => {
-    let resolver: (engine: SupportEngine) => void = () => {};
-    const pending = new Promise<SupportEngine>((resolve) => {
-      resolver = resolve;
-    });
+    const { load, resolve } = pendingEngine();
     const noticeSpy = vi.spyOn(notices, "setStatusNotice");
-    const controller = createSupportController({
-      loadEngine: () => pending,
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    expect(
-      controller.resumeQueuedWalkthrough("vault.lock", "guide", "/vault"),
-    ).toBe(true);
+    const controller = queued(lock, load);
+    expect(controller.resumeQueuedWalkthrough(lock, "guide", "/vault")).toBe(
+      true,
+    );
     const engine = stubQueuedResumeEngine(false);
     controller.lock();
-    resolver(engine);
+    resolve(engine);
     await Promise.resolve();
     await Promise.resolve();
     const failureNotices = noticeSpy.mock.calls.filter(
       ([notice]) => notice.id === "support.failure",
     );
     expect(failureNotices).toEqual([]);
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    noticeSpy.mockRestore();
-    controller.destroy();
+    expect(listQueuedTutorials()).toEqual([{ goalId: lock }]);
   });
 
   it("refuses startGuide while a queued resume waits on the engine", async () => {
-    let runGuideCalls = 0;
-    let resolver: (engine: SupportEngine) => void = () => {};
-    const pending = new Promise<SupportEngine>((resolve) => {
-      resolver = resolve;
-    });
-    const controller = createSupportController({
-      loadEngine: () => pending,
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
+    const { load, resolve } = pendingEngine();
+    const controller = queued(lock, load);
     const engine = stubQueuedResumeEngine(false);
-    engine.runGuide = () => {
-      runGuideCalls += 1;
-      return Promise.resolve({ kind: "completed", goal: "vault.lock" });
-    };
-    controller.setRoute("/vault");
-    queueTutorial("vault.lock", { title: "Lock the vault" });
-    expect(
-      controller.resumeQueuedWalkthrough("vault.lock", "guide", "/vault"),
-    ).toBe(true);
+    const run = vi.spyOn(engine, "runGuide");
+    const started = new Promise<void>((start) => {
+      run.mockImplementation(() => {
+        start();
+        return Promise.resolve({ kind: "completed", goal: lock });
+      });
+    });
+    expect(controller.resumeQueuedWalkthrough(lock, "guide", "/vault")).toBe(
+      true,
+    );
     await controller.startGuide("other-tour", "authored");
-    expect(runGuideCalls).toBe(0);
-    resolver(engine);
-    await vi.waitFor(() => expect(runGuideCalls).toBe(1));
+    expect(run).not.toHaveBeenCalled();
+    resolve(engine);
+    await started;
+    expect(run).toHaveBeenCalledTimes(1);
     expect(listQueuedTutorials()).toEqual([]);
-    controller.destroy();
   });
 
   it("does not start a stale resume on a later visit to its home", async () => {
-    let runs = 0;
-    const engine = stubQueuedResumeEngine(false);
-    engine.runGuide = () => {
-      runs += 1;
-      return Promise.resolve({
-        kind: "completed",
-        goal: "settings.danger.review",
-      });
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    controller.setNavigator(() => true);
-    queueTutorial("settings.danger.review", { title: "Danger" });
-    expect(
-      controller.resumeQueuedWalkthrough(
-        "settings.danger.review",
-        "guide",
-        "/settings",
-      ),
-    ).toBe(true);
+    const { controller, run } = resumeSettings();
     controller.setRoute("/vault/item");
     await Promise.resolve();
     controller.setRoute("/settings");
     await Promise.resolve();
     await Promise.resolve();
-    expect(runs).toBe(0);
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
-    controller.destroy();
+    expect(run).toHaveBeenCalledTimes(0);
+    expect(listQueuedTutorials()).toEqual([{ goalId: danger }]);
   });
 
   it("holds an off-route resume until route sync settles", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      let runs = 0;
-      const engine = stubQueuedResumeEngine(false);
-      engine.runGuide = () => {
-        runs += 1;
-        return Promise.resolve({
-          kind: "completed",
-          goal: "settings.danger.review",
-        });
-      };
-      const controller = createSupportController({
-        loadEngine: () => Promise.resolve(engine),
-        onLock: () => () => {},
-        clearTargets: () => {},
-      });
-      controller.setRoute("/vault");
-      controller.setNavigator(() => true);
-      queueTutorial("settings.danger.review", { title: "Danger" });
-      expect(
-        controller.resumeQueuedWalkthrough(
-          "settings.danger.review",
-          "guide",
-          "/settings",
-        ),
-      ).toBe(true);
+      const { controller, run } = resumeSettings();
       await Promise.resolve();
       await Promise.resolve();
       vi.advanceTimersByTime(QUEUED_RESUME_ROUTE_SETTLE_MS - 1);
-      expect(runs).toBe(0);
+      expect(run).toHaveBeenCalledTimes(0);
       await controller.startGuide("other-tour", "authored");
-      expect(runs).toBe(0);
+      expect(run).toHaveBeenCalledTimes(0);
       controller.setRoute("/settings");
       await Promise.resolve();
-      expect(runs).toBe(1);
+      expect(run).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(1);
-      expect(runs).toBe(1);
+      expect(run).toHaveBeenCalledTimes(1);
       expect(listQueuedTutorials()).toEqual([]);
-      controller.destroy();
     } finally {
       vi.useRealTimers();
     }
@@ -277,77 +216,145 @@ describe("resumeQueuedWalkthrough", () => {
   it("abandons a resume when navigation never updates the route", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      let runs = 0;
-      const engine = stubQueuedResumeEngine(false);
-      engine.runGuide = () => {
-        runs += 1;
-        return Promise.resolve({ kind: "completed", goal: "other-tour" });
-      };
-      const controller = createSupportController({
-        loadEngine: () => Promise.resolve(engine),
-        onLock: () => () => {},
-        clearTargets: () => {},
-      });
-      controller.setRoute("/vault");
-      controller.setNavigator(() => true);
-      queueTutorial("settings.danger.review", { title: "Danger" });
-      expect(
-        controller.resumeQueuedWalkthrough(
-          "settings.danger.review",
-          "guide",
-          "/settings",
-        ),
-      ).toBe(true);
+      const { controller, run } = resumeSettings("other-tour");
       await Promise.resolve();
       await Promise.resolve();
       vi.advanceTimersByTime(QUEUED_RESUME_ROUTE_SETTLE_MS);
-      expect(runs).toBe(0);
+      expect(run).toHaveBeenCalledTimes(0);
       controller.setRoute("/settings");
       await Promise.resolve();
-      expect(runs).toBe(0);
-      expect(listQueuedTutorials()).toEqual([
-        { goalId: "settings.danger.review" },
-      ]);
+      expect(run).toHaveBeenCalledTimes(0);
+      expect(listQueuedTutorials()).toEqual([{ goalId: danger }]);
       await controller.startGuide("other-tour", "authored");
-      expect(runs).toBe(1);
-      controller.destroy();
+      expect(run).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("starts a resume when home arrives after the engine is ready", async () => {
-    let runs = 0;
-    const engine = stubQueuedResumeEngine(false);
-    engine.runGuide = () => {
-      runs += 1;
-      return Promise.resolve({
-        kind: "completed",
-        goal: "settings.danger.review",
-      });
-    };
-    const controller = createSupportController({
-      loadEngine: () => Promise.resolve(engine),
-      onLock: () => () => {},
-      clearTargets: () => {},
-    });
-    controller.setRoute("/vault");
-    controller.setNavigator(() => true);
-    queueTutorial("settings.danger.review", { title: "Danger" });
-    expect(
-      controller.resumeQueuedWalkthrough(
-        "settings.danger.review",
-        "guide",
-        "/settings",
-      ),
-    ).toBe(true);
+    const { controller, run } = resumeSettings();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(runs).toBe(0);
+    expect(run).toHaveBeenCalledTimes(0);
     controller.setRoute("/settings");
     await Promise.resolve();
-    expect(runs).toBe(1);
-    controller.destroy();
+    expect(run).toHaveBeenCalledTimes(1);
   });
+});
+
+/** The lock tour, held on its button. `action` means the wait is still open. */
+function lockStepSnapshot(action: boolean): GuideRuntimeSnapshot {
+  return {
+    status: "waiting",
+    goal: "vault.lock",
+    index: 2,
+    total: 4,
+    runId: 1,
+    message: null,
+    error: null,
+    tour: {
+      step: 2,
+      count: 3,
+      kind: "point",
+      message: "This is the lock.",
+      target: "shell.lock",
+      side: "top",
+      action,
+      degraded: false,
+      canBack: true,
+    },
+  };
+}
+
+describe("queued walkthrough completion", () => {
+  for (const [title, goal, finish, action, answered] of [
+    [
+      "records a library walkthrough as answered when it completes",
+      lock,
+      "complete",
+      "none",
+      true,
+    ],
+    [
+      "records a completed walkthrough after lock clears the engine",
+      danger,
+      "completeAfterLock",
+      "none",
+      true,
+    ],
+    [
+      "records the lock walkthrough when its button drove the lock",
+      lock,
+      "cancel",
+      "click",
+      true,
+    ],
+    [
+      "keeps the lock walkthrough queued when an incidental lock cancels it",
+      lock,
+      "cancel",
+      "incidental",
+      false,
+    ],
+    [
+      "does not record the lock walkthrough when its step is not waiting on the button",
+      lock,
+      "cancel",
+      "notWaiting",
+      false,
+    ],
+    [
+      "does not record a different tour when lock cancels it",
+      danger,
+      "cancel",
+      "none",
+      false,
+    ],
+  ] as const) {
+    it(title, async () => {
+      const engine = stubQueuedResumeEngine(false);
+      engine.compileAuthored = () => ({ ...QUEUED_RESUME_PROGRAM, goal });
+      let feed: (snapshot: GuideRuntimeSnapshot) => void = () => {};
+      engine.subscribeGuide = (listener) => {
+        feed = listener;
+        return () => {};
+      };
+      const controller = queued(
+        goal,
+        () => Promise.resolve(engine),
+        goal === lock ? "/vault" : "/settings",
+      );
+
+      let resolveRun: (outcome: GuideOutcome) => void = () => {};
+      const started = new Promise<void>((start) => {
+        engine.runGuide = () => {
+          // Earlier snapshots would represent an already running tour.
+          if (action !== "none")
+            feed(lockStepSnapshot(action !== "notWaiting"));
+          start();
+          return new Promise((resolve) => {
+            resolveRun = resolve;
+          });
+        };
+      });
+      if (finish === "cancel") {
+        engine.cancelGuide = (reason) =>
+          resolveRun({ kind: "cancelled", goal, reason });
+      }
+      const running = controller.startGuide("guide", "authored");
+      await started;
+      const reminder = [{ goalId: goal }];
+      expect(listQueuedTutorials()).toEqual(reminder);
+      expect(loadGuidance().tours).toEqual([]);
+      if (action === "click" || action === "notWaiting")
+        reportGuideActivation("shell.lock");
+      if (finish !== "complete") controller.lock();
+      if (finish !== "cancel") resolveRun({ kind: "completed", goal });
+      await running;
+      expect(loadGuidance().tours).toEqual(answered ? [goal] : []);
+      expect(listQueuedTutorials()).toEqual(answered ? [] : reminder);
+    });
+  }
 });

@@ -202,7 +202,7 @@ describe("account editor: methods and generators", () => {
     ).toBeNull();
   });
 
-  it("offers Include pepper on the generation form for every generator it lists, and the earlier Sphinx is not among them", async () => {
+  it("offers Type part of the password yourself on the generation form for every generator it lists, and the earlier Sphinx is not among them", async () => {
     open("/vault/new/account");
     const password = block("Password");
     await showOptions(password);
@@ -213,7 +213,9 @@ describe("account editor: methods and generators", () => {
     expect(offered).toEqual(["derived", "rules", "passphrase", "manual"]);
     for (const id of offered) {
       await userEvent.selectOptions(select, id);
-      expect(password.getByLabelText("Include pepper")).toBeTruthy();
+      expect(
+        password.getByLabelText("Type part of the password yourself"),
+      ).toBeTruthy();
     }
   });
 
@@ -261,7 +263,9 @@ describe("account editor: methods and generators", () => {
       password.getByRole("button", { name: "Show password" }),
     );
     const before = input("Password").value;
-    await userEvent.click(password.getByLabelText("Include pepper"));
+    await userEvent.click(
+      password.getByLabelText("Type part of the password yourself"),
+    );
     expect(input("Password").value).toBe(before);
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());

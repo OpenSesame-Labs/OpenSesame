@@ -106,7 +106,7 @@ export const capabilityRuntime: CapabilityRuntime = {
       icon: "card",
       order: 50,
       explain:
-        "Budgets, payment methods and spending passes that an agent may spend against with your approval.",
+        "Manage budgets, payment methods and spending you approve for agents.",
       Tree: WalletTree,
     });
     activation.register("route", {

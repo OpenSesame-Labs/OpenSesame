@@ -178,7 +178,7 @@ function PrimaryKey({ primary }: { primary: CeremonyPrimary }) {
   // Inside a connector's commit scope, the primary key is what connects
   // (never a destructive one).
   const danger = primary.tone === "danger";
-  const guideRef = useGuideCommitRef();
+  const guideRef = useGuideCommitRef(!primary.disabled && !primary.busy);
   const { keyRef } = primary;
   const ref = useCallback(
     (element: HTMLButtonElement | null) => {

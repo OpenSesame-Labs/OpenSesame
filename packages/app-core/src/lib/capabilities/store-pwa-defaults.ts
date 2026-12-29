@@ -27,7 +27,6 @@ export function needsPersonalLocalPwaDefaults(
 
 export async function applyPersonalLocalPwaDefaults(
   store: CompositionStore,
-  relayConfigured = false,
 ): Promise<void> {
   const snap = store.getSnapshot();
   const catalog = store.catalog();
@@ -36,17 +35,6 @@ export async function applyPersonalLocalPwaDefaults(
   }
   const plan = snap.plan;
   if (!plan) return;
-  const telemetry = plan.capabilities["telemetry.external"];
-  const selectedOptional = ["access.authority", "identity.local-iam"];
-  if (
-    relayConfigured &&
-    telemetry?.distributed &&
-    telemetry.permitted &&
-    telemetry.runtimeSupported &&
-    plan.network.externalServices === "allow"
-  ) {
-    selectedOptional.push("telemetry.external");
-  }
   const at = storeSeams.now();
   const id = plan.identity;
   const draft: InstallationCapabilitySelection = {
@@ -57,7 +45,7 @@ export async function applyPersonalLocalPwaDefaults(
     basePolicyRevision: id.policyRevision,
     revision: `p${at}`,
     acceptedRequired: [],
-    selectedOptional,
+    selectedOptional: ["access.authority", "identity.local-iam"],
     chosenAlternatives: {},
     delivery: { prefetch: "selected", offlineCache: "selected-only" },
   };
