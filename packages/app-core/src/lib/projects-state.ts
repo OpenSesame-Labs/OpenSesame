@@ -132,11 +132,9 @@ export function onDeviceView(
     { ...boot, projects: boot.projects.filter((p) => !known.has(p.id)) },
     sealed,
   );
-  return {
-    ...boot,
-    ...(sealed.aliases ? { aliases: sealed.aliases } : {}),
-    projects: [...kept, ...rest.projects],
-  };
+  const view = { ...boot, projects: [...kept, ...rest.projects] };
+  if (sealed.aliases) view.aliases = sealed.aliases;
+  return view;
 }
 
 /**

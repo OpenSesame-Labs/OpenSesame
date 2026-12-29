@@ -270,7 +270,7 @@ async function deleteProjectDefault(id: string): Promise<void> {
   ]);
   session.unsealedNames.delete(id);
   await writeState({
-    v: 1,
+    ...state,
     projects: state.projects.filter((project) => project.id !== id),
     activeId: state.activeId === id ? PERSONAL_PROJECT_ID : state.activeId,
   });
@@ -289,7 +289,7 @@ export async function forgetDepartedProjects(
   for (const id of departed) session.unsealedNames.delete(id);
   const state = projectsState();
   await writeState({
-    v: 1,
+    ...state,
     projects: state.projects.filter(
       (project) =>
         project.id === PERSONAL_PROJECT_ID || !departed.has(project.id),

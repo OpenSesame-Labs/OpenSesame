@@ -1,6 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { identitySeams } from "./identity.js";
-import { activeProject } from "./projects.js";
+import {
+  activeProject,
+  createProject,
+  deleteProject,
+  forgetDepartedProjects,
+} from "./projects.js";
 import { sealTestVault } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import {
@@ -18,6 +23,12 @@ it("seals a personal alias, keeps the original name and restores it on reset", a
   expect(listDeviceVaults()[0]?.label).toBe("Home");
   expect(activeProject().name).toBe("Personal");
   expect(vaultLabel(activeProject())).toBe("personal");
+  const other = await createProject("Other vault");
+  await deleteProject(other.id);
+  expect(openVaultLabel()).toBe("Home");
+  const traveling = await createProject("Travel");
+  await forgetDepartedProjects([traveling.id]);
+  expect(openVaultLabel()).toBe("Home");
   const user = vi.spyOn(identitySeams, "currentSession").mockReturnValue({
     principalId: "another",
     issuerOrigin: "https://test.invalid",
