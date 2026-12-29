@@ -1,16 +1,12 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, expect, it, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import type {
   HistoryRowStore,
   ProvisionalHistoryAccount,
 } from "./history-backup-types.js";
-function deferred() {
-  let complete: () => void = () => {};
-  const promise = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
-  return { promise, release: () => complete() };
-}
+
 const account = (): ProvisionalHistoryAccount => ({
   id: "history-original",
   providerId: "neon",
@@ -51,7 +47,7 @@ async function setup() {
   const originalLoad = idb.historyActionLoading.load;
   idb.historyActionLoading.load = async () => {
     loads += 1;
-    seen.release();
+    seen.resolve();
     await gate.promise;
     const actual = await originalLoad();
     return {
@@ -84,7 +80,7 @@ async function setup() {
   return state;
 }
 afterEach(async () => {
-  active?.gate.release();
+  active?.gate.resolve();
   await Promise.allSettled(tasks.splice(0));
   active?.idb.installHistoryRowStore(null);
   active?.idb.resetHistoryBackupMemory();
@@ -135,7 +131,7 @@ it("an actual successful guest link captures its original claim store before the
   state.idb.installHistoryRowStore(later.store);
   const original = first.written.get("history-original");
   if (original) original.anonToken = "changed-while-code-was-held";
-  state.gate.release();
+  state.gate.resolve();
   await pending;
   expect(first.written.get("history-original")).toMatchObject({
     claimState: "claimed",
@@ -181,7 +177,7 @@ it("a held legacy write retains its selected store and credential bytes, then co
   await state.seen.promise;
   const later = installed();
   state.idb.installHistoryRowStore(later.store);
-  state.gate.release();
+  state.gate.resolve();
   await put;
   expect(later.store.putAccount).not.toHaveBeenCalled();
   const sealed = rawRows(databases, HISTORY_BACKUP_DATABASE, "accounts");
@@ -212,7 +208,7 @@ it("reset during an actual held implementation load denies late writes rather th
   const refused = expect(put).rejects.toThrow(
     "history storage operation ended",
   );
-  state.gate.release();
+  state.gate.resolve();
   await refused;
   expect(await state.idb.listHistoryAccounts()).toEqual([]);
 });
@@ -226,7 +222,7 @@ it("a different at-rest key cannot be adopted while an original legacy request w
   const refused = expect(put).rejects.toThrow(
     "history storage operation ended",
   );
-  state.gate.release();
+  state.gate.resolve();
   await refused;
 });
 
@@ -242,7 +238,7 @@ it("a held legacy load cannot write its original credentials into a replacement 
   const refused = expect(put).rejects.toThrow(
     "history storage operation ended",
   );
-  state.gate.release();
+  state.gate.resolve();
   await refused;
   expect(first.databases.size).toBe(0);
   expect(later.databases.size).toBe(0);
@@ -276,7 +272,7 @@ it.each(["reset", "key", "database"] as const)(
     const refused = expect(task).rejects.toThrow(
       "history storage operation ended",
     );
-    state.gate.release();
+    state.gate.resolve();
     await refused;
     expect(
       rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),

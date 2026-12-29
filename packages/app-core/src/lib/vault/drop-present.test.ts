@@ -10,11 +10,12 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "../__tests__/identity-session-support.js";
+import { deviceIdentitySeams } from "../device-identity.js";
 import {
   deviceIdentityFetch,
   resetDeviceIdentitySessionsForTests,
 } from "../device-identity-host.js";
-import { deviceIdentitySeams } from "../device-identity.js";
 import { identitySeams } from "../identity.js";
 import { dropSeams, openDrop, presentDrop, sealDrop } from "./drop.js";
 import {
@@ -43,13 +44,6 @@ afterEach(() => {
   Object.assign(identitySeams, original);
   Object.assign(dropSeams, originalDrop);
 });
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 const TEXT = { kind: "text" as const, name: "Deploy token", text: "s3cr3t" };
 

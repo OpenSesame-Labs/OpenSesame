@@ -1,35 +1,11 @@
-import {
-  type BoundaryValue,
-  type JsonObject,
-  isString,
-  overlapCast,
-} from "@opensesame/os-domain";
+import { type JsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   accessTokenHash,
   createApiClient,
   createDpopKeyPair,
 } from "./index.js";
-
-function jsonClient(handler: (url: string, init?: RequestInit) => Response) {
-  const calls: { url: string; method: string; body: string }[] = [];
-  const client = createApiClient({
-    baseUrl: "https://host.test:8787",
-    fetchImpl: async (input, init) => {
-      calls.push({
-        url: String(input),
-        method: String(init?.method ?? "GET"),
-        body: String(init?.body ?? ""),
-      });
-      return handler(String(input), init);
-    },
-  });
-  return { calls, client };
-}
-
-function ok(body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), { status: 200 });
-}
+import { json, jsonClient } from "./json-client.test-support.js";
 
 function proofClaims(proof: string): JsonObject {
   return overlapCast(
@@ -45,20 +21,15 @@ afterEach(() => {
 
 describe("api-client error surfacing", () => {
   it("ignores an error body whose error field is not a string", async () => {
-    const { client } = jsonClient(
-      () => new Response(JSON.stringify({ error: 42 }), { status: 500 }),
-    );
+    const { client } = jsonClient(() => json({ error: 42 }, 500));
     await expect(client.listProviders()).rejects.toThrow(
       "providers_failed:500",
     );
   });
 
   it("fails integration delete with the broker error code", async () => {
-    const { client } = jsonClient(
-      () =>
-        new Response(JSON.stringify({ error: "integration_in_use" }), {
-          status: 409,
-        }),
+    const { client } = jsonClient(() =>
+      json({ error: "integration_in_use" }, 409),
     );
     await expect(client.deleteIntegration("integration_01J")).rejects.toThrow(
       "integration_delete_failed:409:integration_in_use",
@@ -70,7 +41,7 @@ describe("api-client discovery", () => {
   it("parses a minimal protected-resource document", async () => {
     const { client } = jsonClient((url) =>
       url.includes("oauth-protected-resource")
-        ? ok({ dpop_bound_access_tokens_required: true })
+        ? json({ dpop_bound_access_tokens_required: true })
         : new Response("no", { status: 404 }),
     );
     const d = await client.discover();
@@ -100,7 +71,7 @@ describe("api-client discovery", () => {
 
 describe("api-client daemon probe", () => {
   it("reports health when the local daemon answers", async () => {
-    const { client } = jsonClient(() => ok({ version: "0.1.0" }));
+    const { client } = jsonClient(() => json({ version: "0.1.0" }));
     const probe = await client.probeDaemon();
     expect(probe.available).toBe(true);
     expect(probe.url).toBe("http://127.0.0.1:18790");

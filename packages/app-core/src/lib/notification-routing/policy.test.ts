@@ -5,18 +5,12 @@
  */
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { jsonResponse as json } from "../__tests__/identity-session-support.js";
 import { readEffectiveRoute } from "./channels.js";
 import { addChannel, emptyRoutingDocument } from "./document.js";
 import { admitsRefusedChannel, policyAllows } from "./policy.js";
 import { addableChannels, createNotificationRouting } from "./routing.js";
 import type { RoutingTransport } from "./transport.js";
-
-function json(body: BoundaryValue, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 /** Push is allowed for security events, refused for authorization requests. */
 const ROUTES = {
