@@ -13,7 +13,7 @@ import { standardSite } from "./standard-site";
 function range(mode: string | undefined) {
   switch (mode) {
     case "services":
-      return [200, 228] as const;
+      return [200, 232] as const;
     case "held-out":
       return [160, 172] as const;
     case "architectures":
