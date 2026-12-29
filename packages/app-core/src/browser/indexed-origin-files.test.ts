@@ -89,6 +89,10 @@ it("rejects plaintext and stale closes after deletion and recreation", async () 
   const file = await directory.getFileHandle(name);
   const writable = await file.createWritable();
   await expect(writable.write("plaintext")).rejects.toThrow();
+  await expect(
+    writable.write(new DataView(new ArrayBuffer(8))),
+  ).rejects.toThrow();
+  await expect(writable.write(new Blob(["not sealed"]))).rejects.toThrow();
   await writable.write(await (await file.getFile()).text());
   await directory.removeEntry(name);
   await kv.kvSetDurable(key, "replacement");

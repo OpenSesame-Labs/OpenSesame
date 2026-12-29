@@ -117,17 +117,18 @@ function fileHandle(store: string, name: string, id: string) {
       let closed = false;
       // Internal callers publish one complete sealed record per close.
       return overlapCast({
-        async write(data: FileSystemWriteChunkType) {
+        async write(data: string | ArrayBuffer | ArrayBufferView) {
           if (closed || pending !== undefined)
             throw new Error("Invalid local write");
-          if (store === files && isString(data) && isSealedAtRest(data))
-            pending = data;
-          else if (store === parts && data instanceof ArrayBuffer)
-            pending = data.slice(0);
-          else if (store === parts && ArrayBuffer.isView(data))
+          if (ArrayBuffer.isView(data)) {
+            if (store !== parts) throw new Error("Expected a sealed record");
             pending = new Uint8Array(
               new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
             ).buffer;
+          } else if (store === parts && data instanceof ArrayBuffer)
+            pending = data.slice(0);
+          else if (store === files && isString(data) && isSealedAtRest(data))
+            pending = data;
           else throw new Error("Expected an encrypted local record");
         },
         async abort() {
