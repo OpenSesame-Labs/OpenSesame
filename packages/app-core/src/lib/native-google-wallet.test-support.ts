@@ -1,15 +1,14 @@
 /** Independent RSA/JWT and CA-verified HTTPS oracle, never a mocked Wallet success. */
-import { execFileSync } from "node:child_process";
+
 import { generateKeyPairSync, verify } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type BoundaryValue, isJsonObject } from "@opensesame/os-domain";
 import { z } from "zod";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { deferred } from "./secret-backends/runtime.test-support.js";
 export const walletIssuer = "3388000000022125777";
@@ -23,27 +22,6 @@ type Stage = "token" | "class";
 type Reply = { body: BoundaryValue; status: number };
 function keys() {
   return generateKeyPairSync("rsa", { modulusLength: 2048 });
-}
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "google-wallet-native-"));
-  const key = join(directory, "key.pem");
-  const cert = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return { directory, key: readFileSync(key), cert: readFileSync(cert) };
 }
 function jwt(value: string, pair: ReturnType<typeof keys>) {
   const parts = value.split(".");
@@ -147,7 +125,7 @@ function ownedTransport(
 }
 export async function walletOracle() {
   const pair = keys();
-  const tls = certificate();
+  const tls = loopbackCertificate("google-wallet-native-");
   const owner = new AbortController();
   const account = JSON.stringify({
     type: "service_account",

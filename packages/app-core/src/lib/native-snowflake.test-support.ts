@@ -1,13 +1,12 @@
 /** Independent Snowflake SQL API oracle over real owned CA-verified TLS. */
-import { execFileSync } from "node:child_process";
+
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { deferred } from "./secret-backends/runtime.test-support.js";
 
@@ -136,29 +135,8 @@ function oracleTransport(
   };
   return transport;
 }
-function oracleCertificate() {
-  const directory = mkdtempSync(join(tmpdir(), "snowflake-sql-"));
-  const key = join(directory, "key.pem");
-  const cert = join(directory, "cert.pem");
-  execFileSync(
-    "openssl",
-    [
-      ..."req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost".split(
-        " ",
-      ),
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore", timeout: 10000 },
-  );
-  return { directory, key, cert };
-}
 export async function snowflakeOracle(mode = "PROGRAMMATIC_ACCESS_TOKEN") {
-  const { directory, key, cert } = oracleCertificate();
+  const { directory, key, cert } = loopbackCertificate("snowflake-sql-");
   const owner = new AbortController();
   const requests: {
     path: string;
@@ -177,49 +155,41 @@ export async function snowflakeOracle(mode = "PROGRAMMATIC_ACCESS_TOKEN") {
         closed: ReturnType<typeof deferred<void>>;
       }
     | undefined;
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    async (request, response) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const body = Buffer.concat(chunks).toString();
-      const url = new URL(request.url ?? "/", "https://oracle.test");
-      const validBody = validStatementBody(request.method, body);
-      const { route, requestId } = validStatementRoute(
-        request.method,
-        url,
-        ids,
-      );
-      if (requestId) ids.add(requestId);
-      const authorized =
-        route && validBody && hasExpectedHeaders(request, mode);
-      requests.push({
-        path: request.url ?? "",
-        method: request.method ?? "",
-        body,
-        authorized,
-      });
-      response.setHeader("content-type", "application/json");
-      if (!authorized) {
-        response.writeHead(401);
-        response.end(JSON.stringify({ error: snowflakeToken }));
-        return;
-      }
-      if (held && held.method === request.method) {
-        const hold = held;
-        held = undefined;
-        response.once("close", () => hold.closed.resolve());
-        response.writeHead(200);
-        response.write('{"code":');
-        hold.arrived.resolve();
-        return;
-      }
-      handler(request, response);
-    },
-  );
+  const server = createServer({ key, cert }, async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString();
+    const url = new URL(request.url ?? "/", "https://oracle.test");
+    const validBody = validStatementBody(request.method, body);
+    const { route, requestId } = validStatementRoute(request.method, url, ids);
+    if (requestId) ids.add(requestId);
+    const authorized = route && validBody && hasExpectedHeaders(request, mode);
+    requests.push({
+      path: request.url ?? "",
+      method: request.method ?? "",
+      body,
+      authorized,
+    });
+    response.setHeader("content-type", "application/json");
+    if (!authorized) {
+      response.writeHead(401);
+      response.end(JSON.stringify({ error: snowflakeToken }));
+      return;
+    }
+    if (held && held.method === request.method) {
+      const hold = held;
+      held = undefined;
+      response.once("close", () => hold.closed.resolve());
+      response.writeHead(200);
+      response.write('{"code":');
+      hold.arrived.resolve();
+      return;
+    }
+    handler(request, response);
+  });
   await once(server.listen(0, "127.0.0.1"), "listening");
   const { port } = z.object({ port: z.number() }).parse(server.address());
-  const transport = oracleTransport(owner, origins, port, readFileSync(cert));
+  const transport = oracleTransport(owner, origins, port, cert);
   return {
     transport,
     owner,
