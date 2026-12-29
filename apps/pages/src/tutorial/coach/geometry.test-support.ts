@@ -1,6 +1,13 @@
-import { act, renderHook } from "@testing-library/react";
-import { onTestFinished, vi } from "vitest";
+import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, onTestFinished, vi } from "vitest";
 import { useLiveRect } from "./use-geometry.js";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 export function manualFrames() {
   let nextFrame: FrameRequestCallback = () => {};
@@ -32,34 +39,42 @@ type TargetBox = {
   revealAfter?: number;
 };
 
+export function appendNode<K extends keyof HTMLElementTagNameMap>(tag: K) {
+  const node = document.createElement(tag);
+  document.body.append(node);
+  onTestFinished(() => node.remove());
+  return node;
+}
+
+// Some cases detach a target mid-step. The registry permits a second unbind.
+export function bindTarget(...args: Parameters<typeof mountGuideTarget>) {
+  const unbind = mountGuideTarget(...args);
+  onTestFinished(unbind);
+  return unbind;
+}
+
 export function scrollTarget(kind: "button" | "input", box: TargetBox) {
-  const node = document.createElement(kind);
-  const {
-    left = 10,
-    width = 100,
-    height = 44,
-    revealTop,
-    revealAfter = 1,
-  } = box;
+  const node = appendNode(kind);
+  const { left = 10, width = 100, height = 44 } = box;
+  const { revealTop, revealAfter = 1 } = box;
   node.getBoundingClientRect = () => new DOMRect(left, box.top, width, height);
   const scroll = vi.fn(() => {
     if (revealTop !== undefined && scroll.mock.calls.length >= revealAfter)
       box.top = revealTop;
   });
   node.scrollIntoView = scroll;
-  document.body.append(node);
-  onTestFinished(() => node.remove());
   return { node, box, scroll };
 }
 
 export function trackRect(target: HTMLElement | null, step = "step") {
   const frame = manualFrames();
-  const { rerender } = renderHook(
+  const { result, rerender } = renderHook(
     (key: string) => useLiveRect(() => target, key),
     { initialProps: step },
   );
   return {
     frame,
+    result,
     rerender,
     setTarget(next: HTMLElement | null) {
       target = next;
