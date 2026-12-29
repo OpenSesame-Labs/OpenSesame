@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useNarrow } from "../lib/use-narrow.js";
 import {
   CipherWordmark,
   type CipherWordmarkHandle,
@@ -34,11 +35,11 @@ export const WORDMARK = "open-sesame";
 export const WORDMARK_CIPHER = "0123456789ABCDEF";
 
 export {
-  cipherReel,
   DISPLAY_WORD as WORDMARK_DISPLAY,
   FRAME_MS as WORDMARK_FRAME_MS,
-  MIN_STEPS as WORDMARK_MIN_STEPS,
   MAX_STEPS as WORDMARK_MAX_STEPS,
+  MIN_STEPS as WORDMARK_MIN_STEPS,
+  cipherReel,
 };
 
 export type WordmarkHandle = {
@@ -109,6 +110,7 @@ export const Wordmark = forwardRef<
   const cipherRef = useRef<CipherWordmarkHandle>(null);
   const [animate] = useState(() => (replay ? true : !wordmarkSeams.revealed));
   const [settled] = useState(() => (replay ? false : wordmarkSeams.revealed));
+  const narrow = useNarrow();
   const fitted = useFitEm(rootRef, fit);
 
   useImperativeHandle(
@@ -143,6 +145,7 @@ export const Wordmark = forwardRef<
           ref={cipherRef}
           text={DISPLAY_WORD}
           size={fit ? fitted : size}
+          reducedMotion={narrow || undefined}
           animateOnMount={animate}
           replay={replay}
           static={settled && !replay}
