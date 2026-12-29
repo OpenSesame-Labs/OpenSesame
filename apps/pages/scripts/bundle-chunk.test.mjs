@@ -10,94 +10,65 @@ import {
   sharedEntryGroup,
 } from "./lib/code-splitting.mjs";
 
+const lib = "/x/packages/app-core/src/lib";
+const vendor = "/x/node_modules";
+
+function placed(expected, ...files) {
+  for (const file of files) {
+    assert.equal(bundleChunk(file), expected, file);
+    const windows = file.replaceAll("/", "\\");
+    assert.equal(bundleChunk(windows), expected, windows);
+  }
+}
+
 test("schema initialization remains an evaluated dependency without workers", () => {
-  const file = "/x/packages/app-core/src/lib/zod-jitless.ts";
-  assert.equal(bundleChunk(file), "schema-csp");
-  assert.equal(bundleChunk(file.replaceAll("/", "\\")), "schema-csp");
-  assert.equal(bundleChunk(`${file}x`), undefined);
+  const file = `${lib}/zod-jitless.ts`;
+  placed("schema-csp", file);
+  placed(undefined, `${file}x`);
 });
 
 test("local inference stays separate from vault bootstrap", () => {
-  for (const name of ["model-provider", "browser-inference"]) {
-    assert.equal(
-      bundleChunk(`/x/packages/app-core/src/lib/${name}.ts`),
-      "local-inference",
-    );
-  }
+  placed(
+    "local-inference",
+    `${lib}/model-provider.ts`,
+    `${lib}/browser-inference.ts`,
+  );
 });
 
 test("renderer and router keep their own chunks", () => {
-  assert.equal(bundleChunk("/x/node_modules/react-dom/client.js"), "react-dom");
-  assert.equal(bundleChunk("/x/node_modules/react/index.js"), "react-dom");
-  assert.equal(
-    bundleChunk("/x/node_modules/preact/compat/dist/compat.mjs"),
+  placed(
     "react-dom",
+    `${vendor}/react-dom/client.js`,
+    `${vendor}/react/index.js`,
+    `${vendor}/preact/compat/dist/compat.mjs`,
+    `${vendor}/preact/hooks/dist/hooks.mjs`,
   );
-  assert.equal(
-    bundleChunk("/x/node_modules/preact/hooks/dist/hooks.mjs"),
-    "react-dom",
-  );
-  assert.equal(
-    bundleChunk("/x/node_modules/react-router/dist/index.js"),
-    "react-router",
-  );
+  placed("react-router", `${vendor}/react-router/dist/index.js`);
 });
 
 test("named lazy chunks stay addressable by file name", () => {
-  assert.equal(
-    bundleChunk("/x/packages/app-core/src/lib/device-identity-host.ts"),
-    "device-identity-host",
-  );
-  assert.equal(
-    bundleChunk("/x/node_modules/@noble/curves/ed25519.js"),
-    "noble-crypto",
-  );
-  // Hashes used by bootstrap stay outside the optional curves chunk, for
-  // both the legacy /esm/ layout and v2 package-root exports.
-  for (const module of ["esm/sha256.js", "sha2.js", "sha3.js", "utils.js"]) {
-    assert.equal(
-      bundleChunk(`/x/node_modules/@noble/hashes/${module}`),
-      undefined,
-    );
-  }
+  placed("device-identity-host", `${lib}/device-identity-host.ts`);
+  placed("noble-crypto", `${vendor}/@noble/curves/ed25519.js`);
+  // Bootstrap hashes stay outside the lazy chunk in both legacy and v2 layouts.
+  for (const module of ["esm/sha256.js", "sha2.js", "sha3.js", "utils.js"])
+    placed(undefined, `${vendor}/@noble/hashes/${module}`);
 });
 
 test("peer-trust modules shared by live and sharing graphs share one chunk", () => {
-  for (const name of ["handshake", "webcrypto", "peers"]) {
-    assert.equal(
-      bundleChunk(`/x/packages/app-core/src/lib/peer-trust/${name}.ts`),
-      "peer-trust",
-    );
-  }
-  // Bootstrap-imported peer-trust modules are not pulled into the lazy chunk.
-  assert.equal(
-    bundleChunk("/x/packages/app-core/src/lib/peer-trust/db.ts"),
-    undefined,
-  );
+  for (const name of ["handshake", "webcrypto", "peers"])
+    placed("peer-trust", `${lib}/peer-trust/${name}.ts`);
+  placed(undefined, `${lib}/peer-trust/db.ts`);
 });
 
 test("reflect-metadata stays a chunk x509 can import before tsyringe", () => {
-  assert.equal(
-    bundleChunk("/x/node_modules/reflect-metadata/ReflectLite.js"),
+  const reflect = `${vendor}/reflect-metadata`;
+  placed(
     "reflect-metadata",
-  );
-  assert.equal(
-    bundleChunk("/x/node_modules/reflect-metadata/Reflect.js"),
-    "reflect-metadata",
-  );
-  assert.equal(
-    bundleChunk(
-      "\0/x/node_modules/reflect-metadata/ReflectLite.js?commonjs-module",
-    ),
-    "reflect-metadata",
-  );
-  assert.equal(
-    bundleChunk("/x/node_modules/@peculiar/x509/build/x509.es.js"),
-    "reflect-metadata",
-  );
-  assert.equal(
-    bundleChunk("/x/node_modules/tsyringe/dist/esm2015/index.js"),
-    "reflect-metadata",
+    `${reflect}/ReflectLite.js`,
+    `${reflect}/Reflect.js`,
+    `\0${reflect}/ReflectLite.js?commonjs-module`,
+    `${vendor}/@peculiar/x509/build/x509.es.js`,
+    `${vendor}/tsyringe/dist/esm2015/index.js`,
   );
 });
 
@@ -237,12 +208,6 @@ test("only the shared document and gate sheets join their own group", () => {
 });
 
 test("the backup factory does not share its adapter with a lazy form", () => {
-  assert.equal(
-    bundleChunk("/x/packages/app-core/src/lib/native-azure-secrets-backup.ts"),
-    "azure-backup-adapter",
-  );
-  assert.equal(
-    bundleChunk("/x/apps/pages/src/sections/ConnectionsSection.tsx"),
-    undefined,
-  );
+  placed("azure-backup-adapter", `${lib}/native-azure-secrets-backup.ts`);
+  placed(undefined, "/x/apps/pages/src/sections/ConnectionsSection.tsx");
 });
