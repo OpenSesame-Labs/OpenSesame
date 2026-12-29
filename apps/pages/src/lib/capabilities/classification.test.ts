@@ -174,13 +174,11 @@ describe("SOURCE_CLASSIFICATION (S02-A)", () => {
         capability: "vault.derived-records",
       },
     );
-    expect(classify("src/lib/test/native-s3-backup-fixtures.ts")).toMatchObject(
-      {
-        pattern: "src/lib/test/native-s3-backup-fixtures.ts",
-        classification: "optional",
-        capability: "connectors.external",
-      },
-    );
+    expect(classify("src/lib/native-s3-backup.test-support.ts")).toMatchObject({
+      pattern: "src/lib/native-s3-backup.test-support.ts",
+      classification: "optional",
+      capability: "connectors.external",
+    });
     for (const path of [
       "src/lib/pwa-offer-passwords-onboarding-helper.ts",
       "src/lib/pwa-offer-passwords-onboardings.ts",

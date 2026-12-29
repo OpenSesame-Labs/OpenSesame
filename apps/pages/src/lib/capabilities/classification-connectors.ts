@@ -31,7 +31,7 @@ const CONNECTOR_FILES = [
 
 export const CONNECTOR_LIB_RULES = [
   optional(
-    `${L}test/native-s3-backup-fixtures.ts`,
+    `${L}native-s3-backup.test-support.ts`,
     CONNECTORS,
     "test-only TLS fixture for native S3 encrypted vault backup",
   ),
