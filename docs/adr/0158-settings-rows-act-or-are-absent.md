@@ -176,15 +176,15 @@ was fixed at its root:
 ## Proposed amendment — Pages diagnostic timelines
 
 On a fresh personal-local installation with a configured HTTPS relay and
-an eligible plan, offer telemetry checked by default after unlock. Only include it in
+an eligible plan, offer telemetry unchecked after unlock. Only include it in
 the receipt after the user applies the checked choice. Dismissal declines.
-Existing choices and managed policies stand.
+A saved selection alone cannot start sharing. Require fresh approval after reload. Managed policies still apply.
 
 The optional module observes only coarse categories under a revocable lease.
 It sends no DOM, field values, routes, user identifiers, error strings, stack
 traces, or authorization material. A random identifier groups one short
 timeline. The receiver enforces the vocabulary independently. Playback prints
-events and never executes actions. The relay holds events only in memory and
+events and never executes actions. The local relay holds events only in memory and
 offers no network read path. See the [operator guide](../../apps/pages/server/README.md#telemetry-relay).
 
 ### Consequences
@@ -192,4 +192,4 @@ offers no network read path. See the [operator guide](../../apps/pages/server/RE
 Operators can correlate navigation, errors and slow tasks without seeing what
 a person entered. Timelines are incomplete during offline use or overload.
 Even coarse activity and arrival times can be sensitive. Limit console access,
-disable request logging and disclose the collection and opt-out before use.
+disable request logging and require informed opt-in before any external collection.

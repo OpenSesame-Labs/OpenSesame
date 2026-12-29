@@ -251,7 +251,8 @@ export async function joinerAsks(
   const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) await apply.click();
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
-  if (code) await page.getByLabel("Code").fill(code.toLowerCase());
+  if (code)
+    await page.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await page.getByLabel("Your name").fill(name);
   await equipPasskey(page);
   if (peerTrust || routes !== null) {

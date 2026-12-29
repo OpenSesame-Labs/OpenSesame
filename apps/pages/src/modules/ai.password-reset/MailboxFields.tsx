@@ -97,6 +97,29 @@ function ServerFields({
 }) {
   return (
     <>
+      <p>
+        Connect a JMAP mailbox over HTTPS. For Fastmail, use a mail access token
+        with the username blank. Other JMAP servers can use a username and app
+        password.
+      </p>
+      {!savedPassword ? (
+        <button
+          className="btn mail-action"
+          type="button"
+          onClick={() =>
+            onChange({
+              host: "api.fastmail.com",
+              port: "443",
+              security: "tls",
+              protocol: "jmap",
+              username: "",
+              password: "",
+            })
+          }
+        >
+          Use Fastmail settings
+        </button>
+      ) : null}
       <TextField
         id={`${id}-host`}
         label="Mail server"

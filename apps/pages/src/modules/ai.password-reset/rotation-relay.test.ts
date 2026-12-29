@@ -23,7 +23,7 @@ it("validates Host rotation receipts while preserving accepted and failed respon
     .mockResolvedValueOnce(
       new Response(JSON.stringify({ id: 19 }), { status: 200 }),
     )
-    .mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+    .mockResolvedValueOnce(new Response("unavailable", { status: 500 }));
   const restore = installPasswordResetRotationRelay({
     readiness: async () => ({ ok: true }),
   });
@@ -133,8 +133,7 @@ it("does not complete the tracked job from a mismatched Host job response", asyn
     createHostResetRunNoticeBridge().start(controller.signal);
     await vi.waitFor(() => expect(readReceipt).toHaveBeenCalledOnce());
     const read = readReceipt.mock.results[0];
-    if (!read || read.type !== "return")
-      throw new Error("Missing Host receipt");
+    if (read?.type !== "return") throw new Error("Missing Host receipt");
     await read.value;
     await Promise.resolve();
     expect(vaultResetRunFor("personal", "item-1")?.phase).toBe("in-progress");
@@ -143,5 +142,33 @@ it("does not complete the tracked job from a mismatched Host job response", asyn
     fetch.mockRestore();
     clearVaultResetRunsForTest();
     clearNotices();
+  }
+});
+
+it("backs off across status routes when the Host requests a delay", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  const runs = "/api/v1/agent/runs";
+  const job = "/api/v1/rotations/job-1";
+  const headers = { "Retry-After": "120" };
+  const send = vi
+    .spyOn(identitySeams, "hostFetch")
+    .mockResolvedValueOnce(new Response(null, { status: 503, headers }))
+    .mockResolvedValueOnce(new Response("{}"))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  try {
+    const { resetHostFetch: read } = await import("./reset-host.js");
+    await expect(read(job)).rejects.toThrow();
+    vi.setSystemTime(119_999);
+    await expect(read(runs)).rejects.toThrow();
+    vi.setSystemTime(120_000);
+    await read(runs);
+    await expect(read(job)).rejects.toThrow();
+    vi.setSystemTime(179_999);
+    await expect(read(runs)).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(3);
+  } finally {
+    send.mockRestore();
+    vi.useRealTimers();
   }
 });
