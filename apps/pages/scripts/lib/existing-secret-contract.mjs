@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-
 import { isDeepStrictEqual } from "node:util";
 import { equipPasskey, remindMeLater } from "./front-door.mjs";
 import { expectInTray } from "./tray-contract.mjs";
@@ -8,7 +7,7 @@ import { expectInTray } from "./tray-contract.mjs";
 // complete serialized records, including credentials held outside accounts.
 // Never print a value or include one in an assertion failure.
 const modules = new WeakMap();
-async function snapshot(page, base) {
+export async function readTestVault(page, base, raw = false) {
   if (!modules.has(page))
     modules.set(
       page,
@@ -27,21 +26,29 @@ async function snapshot(page, base) {
         throw Error("No vault store chunk");
       }, base),
     );
-  return page.evaluate(async (url) => {
-    const store = Object.values(await import(url)).find(
-      (v) => v?.getSnapshot && v?.applyManifestMerge,
-    );
-    await store.flushPendingWrites();
-    const { rawItems: items, folders } = store.getSnapshot();
-    return JSON.parse(
-      JSON.stringify({
-        items: items
-          .map(({ updatedAt, fieldTimes, ...item }) => item)
-          .sort((a, b) => a.id.localeCompare(b.id)),
-        folders,
-      }),
-    );
-  }, modules.get(page));
+  return page.evaluate(
+    async ({ url, raw }) => {
+      const store = Object.values(await import(url)).find(
+        (v) => v?.getSnapshot && v?.applyManifestMerge,
+      );
+      await store.flushPendingWrites();
+      const { rawItems, items, folders } = store.getSnapshot();
+      if (!raw) return { items, folders };
+      return JSON.parse(
+        JSON.stringify({
+          items: rawItems
+            .map(({ updatedAt, fieldTimes, ...item }) => item)
+            .sort((a, b) => a.id.localeCompare(b.id)),
+          folders,
+        }),
+      );
+    },
+    { url: modules.get(page), raw },
+  );
+}
+
+function snapshot(page, base) {
+  return readTestVault(page, base, true);
 }
 
 function same(actual, expected, phase) {
@@ -63,7 +70,7 @@ export async function checkExisting(
   page,
   base,
   title,
-  { legacy = false, editCheck } = {},
+  { unscoped = false, editCheck } = {},
 ) {
   const form = page.locator("form.editor");
   const name = form.getByLabel("Name", { exact: true });
@@ -76,7 +83,7 @@ export async function checkExisting(
   const open = async () => {
     await edit.click();
     await name.waitFor();
-    const target = legacy
+    const target = unscoped
       ? form.getByLabel("Address 1", { exact: true })
       : name;
     assert.ok(
@@ -94,7 +101,7 @@ export async function checkExisting(
     if (fields)
       assert.ok(isDeepStrictEqual(current, fields), `${title} editor values`);
     else fields = current;
-    if (legacy) {
+    if (unscoped) {
       assert.equal(await form.locator("#username").inputValue(), "");
       assert.equal(await target.inputValue(), "");
       assert.equal(await target.getAttribute("placeholder"), "All domains");
@@ -160,17 +167,32 @@ export async function checkReload(page, base) {
   console.log("RELOAD PASS");
 }
 
-// Existing pre-wildcard login and a read-only drop, imported through the UI.
-export async function checkLegacyRecords(page, base) {
+// Existing unscoped account and a read-only drop, imported through the UI.
+export async function checkUnscopedRecords(page, base) {
   const entries = [
     {
-      path: "Legacy",
+      path: "Unscoped",
       secret: crypto.randomUUID(),
       trailer: JSON.stringify({
-        kind: "login",
+        v: 2,
+        kind: "account",
         username: "",
-        totp: "JBSWY3DPEHPK3PXP",
-        notes: "Legacy details",
+        uris: [],
+        uriMatches: [],
+        values: {
+          methods: [
+            {
+              id: "password",
+              type: "password",
+              secret: "",
+              pepper: false,
+              generator: { id: "manual" },
+              changedAt: "2025-01-01T00:00:00Z",
+            },
+            { id: "otp", type: "authenticator", secret: "JBSWY3DPEHPK3PXP" },
+          ],
+        },
+        notes: "Unscoped details",
       }),
     },
     {
@@ -216,7 +238,7 @@ export async function checkLegacyRecords(page, base) {
   );
   same(await snapshot(page, base), before, "read-only drop");
   console.log("EDIT PASS read-only drop");
-  await page.locator(".vtree__name", { hasText: "Legacy" }).click();
-  await page.getByRole("heading", { name: "Legacy", exact: true }).waitFor();
-  await checkExisting(page, base, "Legacy", { legacy: true });
+  await page.locator(".vtree__name", { hasText: "Unscoped" }).click();
+  await page.getByRole("heading", { name: "Unscoped", exact: true }).waitFor();
+  await checkExisting(page, base, "Unscoped", { unscoped: true });
 }
