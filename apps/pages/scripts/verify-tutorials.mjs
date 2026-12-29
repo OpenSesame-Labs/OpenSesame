@@ -68,7 +68,7 @@ import {
   resetToVault,
   unlockIfLocked,
 } from "./lib/tutorial-walk.mjs";
-import { createWalker } from "./lib/tutorial-walker.mjs";
+import { createWalker, freshShell } from "./lib/tutorial-walker.mjs";
 
 const devUrl = process.env.TUTORIALS_DEV_URL ?? "";
 const origin = devUrl || "https://opensesame-labs.github.io";
@@ -299,7 +299,7 @@ async function walkEntries(page, entries, { phone, width }) {
       await page
         .screenshot({ path: `${out}/${width}-${entry.id}-error.png` })
         .catch(() => {});
-      await page.keyboard.press("Escape").catch(() => {});
+      await freshShell(page, base);
     }
     timings.push({ id: `${width}px ${entry.id}`, ms: Date.now() - began });
     if (failures.length > 0 && process.env.TUTORIALS_BAIL === "1") break;

@@ -4,11 +4,17 @@
  * sheet's library, taken through with Next alone (mouse on one step, keyboard
  * on the next), then Back, Replay and Done with focus checked on the way out.
  *
+ * A tutorial that waits for the person's move changes the screen it is on: it
+ * opens a menu, saves an item or locks the vault. That one is walked twice from
+ * a fresh load instead, by pointer to Done and by keyboard to Replay.
+ *
  * It does not know which screen it is on. The shell pass resets to the vault
  * before each tutorial; a gate has no vault to return to, so its pass leaves
  * `reset` off and stands each tutorial on the screen it was listed from.
  */
 
+import { hasUsableFocus } from "./tutorial-focus.mjs";
+import { waitsForMove } from "./tutorial-moves.mjs";
 import {
   advancedFrom,
   reachedStep,
@@ -20,42 +26,11 @@ import {
   walkSteps,
 } from "./tutorial-walk.mjs";
 
-/** The returned focus must be a rendered control, not the page or a hidden node. */
-export function hasUsableFocus() {
-  function concealed(node) {
-    const style = getComputedStyle(node);
-    return (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      style.visibility === "collapse" ||
-      style.opacity === "0" ||
-      node.hidden ||
-      node.hasAttribute("inert") ||
-      node.getAttribute("aria-hidden") === "true"
-    );
-  }
-  function centerHits(node) {
-    const box = node.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return false;
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
-    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
-    const hit = document.elementFromPoint(x, y);
-    return hit !== null && (node.contains(hit) || hit.contains(node));
-  }
-  const element = document.activeElement;
-  if (
-    !(element instanceof HTMLElement) ||
-    element === document.body ||
-    element === document.documentElement ||
-    !element.isConnected
-  )
-    return false;
-  for (let node = element; node; node = node.parentElement) {
-    if (concealed(node)) return false;
-  }
-  return centerHits(element);
-}
+/** Its move locks the vault, which takes the closing card with the shell. */
+const ENDS_AT = {
+  "vault.lock": (page) =>
+    page.getByRole("button", { name: "Unlock with passkey", exact: true }),
+};
 
 /** Back goes back, and Replay begins again; then Done, and where focus went. */
 async function finishTour(ctx, page, id, phone, total, shot) {
@@ -78,6 +53,11 @@ async function finishTour(ctx, page, id, phone, total, shot) {
     `${id}: the replay reaches the closing card again`,
   );
   if (shot) await page.screenshot({ path: `${out}/${shot}-close.png` });
+  await closeWithDone(ctx, page, id);
+}
+
+/** Done closes the card and hands focus to something the person can see. */
+async function closeWithDone({ check }, page, id) {
   await page.getByRole("button", { name: "Done" }).click();
   await tutorialDialog(page)
     .waitFor({ state: "detached", timeout: 5000 })
@@ -165,6 +145,44 @@ async function openedCard(ctx, page, entry) {
   return first;
 }
 
+/** Loads the shell again, so nothing a move opened is still there. */
+export async function freshShell(page, base) {
+  await page.goto(new URL(`${base}vault`, page.url()).href, {
+    waitUntil: "domcontentloaded",
+  });
+  await unlockIfLocked(page);
+  await resetToVault(page, base);
+}
+
+/** The second walk of a tutorial that waits for a move, by keyboard. */
+async function walkMovesByKeyboard(ctx, page, entry, { phone, endsAt }) {
+  const { check, base } = ctx;
+  const { id } = entry;
+  await freshShell(page, base);
+  const first = await openedCard(ctx, page, entry);
+  if (!first) return;
+  const seen = await walkSteps(page, {
+    id: `${id} (replay)`,
+    check,
+    phone,
+    total: entry.steps,
+    press: "keyboard",
+    endsAt,
+  });
+  if (!endsAt) {
+    check(
+      seen.at(-1)?.kind === "close",
+      `${id}: the keyboard walk reaches the closing card`,
+    );
+    await page.getByRole("button", { name: "Replay" }).click();
+    check(
+      await reachedStep(page, first.step),
+      `${id}: Replay returns to the first step`,
+    );
+  }
+  await freshShell(page, base);
+}
+
 /** `reset` returns the shell to its first screen; a gate passes `false`. */
 async function walkOne(ctx, page, entry, { phone, width, reset = true }) {
   const { check, setWhere, base, out, keepShots } = ctx;
@@ -176,25 +194,32 @@ async function walkOne(ctx, page, entry, { phone, width, reset = true }) {
   }
   const first = await openedCard(ctx, page, entry);
   if (!first) return;
-  await backAndForth(ctx, page, id, first);
+  if (!waitsForMove(first)) await backAndForth(ctx, page, id, first);
   const shots = keepShots
     ? async (_info, index) =>
         page.screenshot({
           path: `${out}/${width}-${id.replace(/[^a-z0-9]+/gi, "_")}-${index}.png`,
         })
     : null;
+  const endsAt = ENDS_AT[id];
   const seen = await walkSteps(page, {
     id,
     check,
     phone,
     total: entry.steps,
     snap: shots,
+    endsAt,
   });
+  if (endsAt) return walkMovesByKeyboard(ctx, page, entry, { phone, endsAt });
   const closed = seen.at(-1)?.kind === "close";
   check(closed, `${id}: reaches its closing card`);
   if (!closed) {
     await page.keyboard.press("Escape");
     return;
+  }
+  if (reset && seen.some(waitsForMove)) {
+    await closeWithDone(ctx, page, id);
+    return walkMovesByKeyboard(ctx, page, entry, { phone, endsAt });
   }
   await finishTour(
     ctx,
