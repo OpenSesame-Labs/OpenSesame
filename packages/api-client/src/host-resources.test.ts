@@ -1,35 +1,14 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./index.js";
-
-function jsonClient(handler: (url: string, init?: RequestInit) => Response) {
-  const calls: { url: string; method: string; body: string }[] = [];
-  const client = createApiClient({
-    baseUrl: "https://host.test:8787",
-    fetchImpl: async (input, init) => {
-      calls.push({
-        url: String(input),
-        method: String(init?.method ?? "GET"),
-        body: String(init?.body ?? ""),
-      });
-      return handler(String(input), init);
-    },
-  });
-  return { calls, client };
-}
-
-function ok(body: BoundaryValue): Response {
-  return new Response(JSON.stringify(body), { status: 200 });
-}
+import { json, jsonClient } from "./json-client.test-support.js";
 
 function refused(code: string, status: number): Response {
-  return new Response(JSON.stringify({ error: code }), { status });
+  return json({ error: code }, status);
 }
 
 describe("api-client tasks", () => {
   it("lists, reads, starts and terminates task runs", async () => {
     const { client, calls } = jsonClient(() =>
-      ok({ task_run_id: "taskrun_01J", state_version: 1 }),
+      json({ task_run_id: "taskrun_01J", state_version: 1 }),
     );
 
     await client.listTasks();
@@ -59,7 +38,7 @@ describe("api-client tasks", () => {
 
   it("freezes and spends task intents by digest", async () => {
     const { client, calls } = jsonClient(() =>
-      ok({ intent_id: "intent_01J", intent_digest: "digest_01J" }),
+      json({ intent_id: "intent_01J", intent_digest: "digest_01J" }),
     );
 
     await client.createTaskIntent({
@@ -103,7 +82,7 @@ describe("api-client tasks", () => {
 
 describe("api-client receipts", () => {
   it("reads, verifies and lists keys", async () => {
-    const { client, calls } = jsonClient(() => ok({ valid: true }));
+    const { client, calls } = jsonClient(() => json({ valid: true }));
 
     await client.getReceipt("receipt/01J");
     await client.verifyReceipt("receipt_01J");
@@ -129,7 +108,7 @@ describe("api-client receipts", () => {
 
 describe("api-client delegations", () => {
   it("lists, narrows and revokes delegations and offers", async () => {
-    const { client, calls } = jsonClient(() => ok({ delegations: [] }));
+    const { client, calls } = jsonClient(() => json({ delegations: [] }));
 
     await client.listDelegations();
     await client.listOffers();
@@ -167,7 +146,7 @@ describe("api-client delegations", () => {
 
 describe("api-client relay", () => {
   it("reads the pending inbox and a single request", async () => {
-    const { client, calls } = jsonClient(() => ok({ requests: [] }));
+    const { client, calls } = jsonClient(() => json({ requests: [] }));
 
     await client.listPendingRelayRequests();
     await client.getRelayRequest("relayreq/01J");
@@ -190,7 +169,7 @@ describe("api-client relay", () => {
 
 describe("api-client certs", () => {
   it("lists issued certs, issues, and fetches the CA", async () => {
-    const { client, calls } = jsonClient(() => ok({ certs: [] }));
+    const { client, calls } = jsonClient(() => json({ certs: [] }));
 
     await client.listCerts();
     await client.issueCert({
@@ -216,7 +195,7 @@ describe("api-client certs", () => {
 
 describe("api-client rotations", () => {
   it("lists, enqueues, reads jobs and lists policies", async () => {
-    const { client, calls } = jsonClient(() => ok({ rotations: [] }));
+    const { client, calls } = jsonClient(() => json({ rotations: [] }));
 
     await client.listRotations();
     await client.createRotation({
@@ -248,7 +227,7 @@ describe("api-client rotations", () => {
 
 describe("api-client changelog and backup", () => {
   it("reads the project changelog with and without a cursor", async () => {
-    const { client, calls } = jsonClient(() => ok({ events: [] }));
+    const { client, calls } = jsonClient(() => json({ events: [] }));
 
     await client.projectChangelog("project/01J");
     await client.projectChangelog("project_01J", { limit: 10, beforeSeq: 40 });
@@ -262,7 +241,7 @@ describe("api-client changelog and backup", () => {
   });
 
   it("reads the backup target and maps refusals", async () => {
-    const { client, calls } = jsonClient(() => ok({ configured: false }));
+    const { client, calls } = jsonClient(() => json({ configured: false }));
     await client.getBackupTarget();
     expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/backup/target");
 
