@@ -11,7 +11,7 @@ import type {
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import type { ContributionKind } from "@opensesame/capability-composition";
-import { expect, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { type TestContextOptions, createTestContext } from "./test-context.js";
 
 export type ImportSideEffects = Readonly<{
@@ -120,6 +120,25 @@ export async function importUnderSpies<T extends object>(
   }
 }
 
+/** Keep one cold module graph per file. Filtering or shuffling tests must
+ * never let an activation run before the import is observed. */
+export function testRuntimeImport<T extends Partial<CapabilityModule>>(
+  capability: string,
+  load: () => Promise<T>,
+): () => T {
+  let loaded: SpiedImport<T>;
+  beforeAll(async () => {
+    loaded = await importUnderSpies(load);
+  });
+
+  it("imports with no fetch, timer, DOM or storage side effect", () => {
+    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
+    expect(runtimeOf(loaded.module).capability).toBe(capability);
+  });
+
+  return () => loaded.module;
+}
+
 export function runtimeOf(
   module: Partial<CapabilityModule>,
 ): CapabilityRuntime {
@@ -209,4 +228,50 @@ export async function activateForTest(
     for (const revoke of revokes) revoke();
     void handle.dispose();
   };
+}
+
+/** Registering an observer is inert until the loader starts its job. */
+export async function expectObserverJob(
+  runtime: CapabilityRuntime,
+  id: string,
+  onAbort?: () => void,
+) {
+  const interval = vi.spyOn(globalThis, "setInterval");
+  const clear = vi.spyOn(globalThis, "clearInterval");
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  const t = createTestContext();
+  const handle = await runtime.activate(t.ctx);
+  const jobs = new AbortController();
+  try {
+    const [job] = t.entries("background-job");
+    expect(job?.id).toBe(id);
+    expect(interval).not.toHaveBeenCalled();
+    job?.start(jobs.signal);
+    expect(interval).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    jobs.abort("plan change");
+    expect(clear).toHaveBeenCalledTimes(1);
+    onAbort?.();
+  } finally {
+    jobs.abort();
+    await handle.dispose();
+  }
+  await handle.dispose();
+  expect(interval).toHaveBeenCalledTimes(1);
+}
+
+export function testStaleJob(getRuntime: () => CapabilityModule) {
+  it("starts nothing when the job signal is already aborted", async () => {
+    const interval = vi.spyOn(globalThis, "setInterval");
+    const t = createTestContext();
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
+    try {
+      const [job] = t.entries("background-job");
+      expect(job).toBeDefined();
+      job?.start(AbortSignal.abort("superseded"));
+      expect(interval).not.toHaveBeenCalled();
+    } finally {
+      await handle.dispose();
+    }
+  });
 }

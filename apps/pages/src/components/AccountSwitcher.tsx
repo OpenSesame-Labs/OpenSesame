@@ -35,14 +35,20 @@ import {
   signOut,
   switchAccount,
 } from "@opensesame/app-core/lib/session-exit.js";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate } from "react-router";
 import { useAccount } from "../bindings/account.js";
 import { useIdentitySession } from "../bindings/identity.js";
 import { isTouchPointer } from "../lib/gestures.js";
 import { useVault } from "../lib/vault/hooks.js";
-import { brandFor } from "../screens/unlock/ProviderBrand.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
+import { AccountWho } from "./AccountWho.js";
 import { AddOrganization } from "./AddOrganization.js";
 import { openContextMenu } from "./context-menu/menu-model.js";
 import { GlyphMark } from "./GlyphMark.js";
@@ -91,6 +97,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
     activeOrgProfileId,
   );
   const [open, setOpen] = useState(false);
+  const menuId = useId();
   const openUserSettings = useUserSettingsAction(() => setOpen(false));
   const [memberships, setMemberships] = useState<OrgMembership[]>([]);
 
@@ -149,7 +156,6 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
     (ownVault ? "you" : (account?.name ?? guestVaultLabel()));
   // The prompt's first segment: the org profile when one is active.
   const label = activeOrg?.displayName ?? person;
-  const brand = account?.providerId ? brandFor(account.providerId) : null;
   // What the prompt wears in place of the name on a phone: the organization's
   // face while one is active, else the person's.
   const personId = personGlyphId(session);
@@ -199,6 +205,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
         className="prompt__seg prompt__seg--glyph"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-label={label}
         title="Switch account"
         onClick={() => {
@@ -246,20 +253,12 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
             }}
             aria-hidden="true"
           />
-          <section className="account-switcher__menu" aria-label="Accounts">
-            {account ? (
-              <div className="account-switcher__who">
-                <span className="who__mark" aria-hidden="true">
-                  {brand ? <brand.Icon size={16} /> : <IconUser size={16} />}
-                </span>
-                <span className="who__body">
-                  <span className="who__name">{person}</span>
-                  <span className="who__sub">
-                    {vouched ? account.detail : "Temporary account"}
-                  </span>
-                </span>
-              </div>
-            ) : null}
+          <section
+            id={menuId}
+            className="account-switcher__menu"
+            aria-label="Accounts"
+          >
+            {account ? <AccountWho account={account} person={person} /> : null}
             <p className="account-switcher__label">Accounts</p>
             <button
               type="button"

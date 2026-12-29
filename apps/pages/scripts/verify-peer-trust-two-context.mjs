@@ -264,7 +264,9 @@ async function changedKey(browser, session) {
     "joiner trust store holds a different fingerprint",
   );
   if (session.code)
-    await page.getByLabel("Code").fill(session.code.toLowerCase());
+    await page
+      .getByLabel("Code", { exact: true })
+      .fill(session.code.toLowerCase());
   await page.getByLabel("Your name").fill("Casey");
   await equipPasskey(page);
   const advanced = page.locator("details.live-advanced").filter({

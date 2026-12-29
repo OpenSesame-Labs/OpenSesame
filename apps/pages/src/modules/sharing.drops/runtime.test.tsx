@@ -4,25 +4,20 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { DropItem } from "@opensesame/vault-core";
 import { describe, expect, it, vi } from "vitest";
 import {
-  NO_SIDE_EFFECTS,
   expectLifecycle,
-  importUnderSpies,
   runtimeOf,
+  testRuntimeImport,
 } from "../runtime-test-kit.js";
 import { createTestContext } from "../test-context.js";
-import type * as Runtime from "./runtime.js";
-
-let runtime: typeof Runtime;
 
 describe("sharing.drops runtime", () => {
-  it("imports with no fetch, timer, DOM or storage side effect", async () => {
-    const loaded = await importUnderSpies(() => import("./runtime.js"));
-    runtime = loaded.module;
-    expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
-  });
+  const getRuntime = testRuntimeImport(
+    "sharing.drops",
+    () => import("./runtime.js"),
+  );
 
   it("registers the legacy record, the share offer and the sweep (LOAD-09)", async () => {
-    await expectLifecycle(runtimeOf(runtime), {
+    await expectLifecycle(runtimeOf(getRuntime()), {
       capability: "sharing.drops",
       kinds: [
         "item-kind",
@@ -37,7 +32,7 @@ describe("sharing.drops runtime", () => {
 
   it("shares any item and does not offer a drop to create", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     const [kind] = t.entries("item-kind");
     expect(kind?.creatable).toBe(false);
     expect(kind?.Record).toBeTypeOf("function");
@@ -49,7 +44,7 @@ describe("sharing.drops runtime", () => {
 
   it("serves no route: opening a drop at /claim is identity.ceremonies' (ADR 0140 D2)", async () => {
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     expect(t.entries("route")).toEqual([]);
     expect(t.entries("item-kind").map((k) => [k.kind, k.creatable])).toEqual([
       ["drop", false],
@@ -60,14 +55,14 @@ describe("sharing.drops runtime", () => {
   it("hydrates the claim plane's own kv keys, which the core boot no longer pulls", async () => {
     const { CORE_BOOT_KEYS } = await import("../../bootstrap/core-keys.js");
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
-    expect(t.hydrated).toEqual([[...runtime.HYDRATE_KEYS]]);
-    expect(runtime.HYDRATE_KEYS).toEqual([
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
+    expect(t.hydrated).toEqual([[...getRuntime().HYDRATE_KEYS]]);
+    expect(getRuntime().HYDRATE_KEYS).toEqual([
       "opensesame.local-drop-claims.v1",
       "opensesame.local-drop-pepper.v1",
       "opensesame.outbound-drops.v1",
     ]);
-    for (const key of runtime.HYDRATE_KEYS) {
+    for (const key of getRuntime().HYDRATE_KEYS) {
       expect(CORE_BOOT_KEYS).not.toContain(key);
     }
     expect(t.egressCalls).toEqual([]);
@@ -80,7 +75,7 @@ describe("sharing.drops runtime", () => {
       setTimeout(resolve, 0);
     });
     const ctx = { ...t.ctx, hydrate: () => slowHydrate };
-    const pending = runtime.capabilityRuntime.activate(ctx);
+    const pending = getRuntime().capabilityRuntime.activate(ctx);
     t.abort("lock");
     const handle = await pending;
     expect(t.registered).toHaveLength(0);
@@ -112,7 +107,7 @@ describe("sharing.drops runtime", () => {
     const previous = dropSeams.pollClaim;
     Object.assign(dropSeams, { pollClaim: poll });
     const t = createTestContext();
-    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
     try {
       const [sweep] = t.entries("unlock-effect");
       await sweep?.run({

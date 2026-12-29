@@ -5,7 +5,7 @@
  */
 
 import { type Connection, listConnections } from "../connections.js";
-import { catalogProvider } from "../connector-catalog.js";
+import { catalogField } from "../connector-catalog.js";
 import {
   type ConnectorSetting,
   connectionSettingKey,
@@ -58,7 +58,7 @@ export async function passwordResetRuntimeConfigured(
   const saved = listed.filter(
     (row) =>
       row.status !== "revoked" &&
-      catalogProvider(row.providerId)?.category === "cua_runtime",
+      catalogField(row.providerId, "category") === "cua_runtime",
   );
   if (saved.some((row) => !providerOff(row.providerId) && !rowOff(row)))
     return true;

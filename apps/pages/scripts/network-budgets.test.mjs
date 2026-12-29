@@ -8,6 +8,11 @@ import {
 } from "@opensesame/app-core/lib/network-transport.js";
 import { expect, it, vi } from "vitest";
 import {
+  checkMobileBudget,
+  mobileBudgets,
+  percentile,
+} from "./lib/mobile-budgets.mjs";
+import {
   checkBudget,
   journeys,
   monitorTransport,
@@ -191,4 +196,20 @@ it.each([
   }
   if (failure) expect(() => budgets.finish()).toThrow(failure);
   else budgets.finish();
+});
+
+it("checks every mobile ceiling and rejects missing samples", () => {
+  for (const [name, [goal, limit]] of Object.entries(mobileBudgets)) {
+    checkMobileBudget(name, goal, true);
+    checkMobileBudget(name, limit);
+    expect(() => checkMobileBudget(name, goal + 1, true)).toThrow(
+      /over budget/,
+    );
+    expect(() => checkMobileBudget(name, limit + 1)).toThrow(/over budget/);
+    expect(() => checkMobileBudget(name, Number.NaN)).toThrow(/Missing/);
+  }
+  const samples = [8, 10, 1, 7, 4, 3, 2, 5, 6, 9];
+  expect(percentile(samples, 0.9)).toBe(9);
+  expect(percentile([12, 2, 7], 0.5)).toBe(7);
+  expect(percentile([], 0.5)).toBeUndefined();
 });

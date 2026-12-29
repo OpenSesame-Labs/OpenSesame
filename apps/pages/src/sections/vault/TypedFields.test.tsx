@@ -2,10 +2,7 @@ import { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   type Folder,
   type VaultItem,
-  createTypedItem,
   generateItemFormat,
-  itemTypeRegistry,
-  newValues,
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import {
@@ -26,6 +23,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { BANK_LOCKER, makeBoxItem } from "./section-items.test-support.js";
 
 /**
  * The generic ceremony, end to end (ADR 0087).
@@ -47,6 +45,7 @@ const store = new VaultStore();
 const saveItemSpy = vi.spyOn(store, "saveItem").mockImplementation(saveItem);
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -58,65 +57,6 @@ import { expectInTray } from "../../components/tray.test-support.js";
 import { ItemDetail } from "./ItemDetail.js";
 import { ItemEditor } from "./ItemEditor.js";
 import { listedKeys } from "./path-field.test-support.js";
-
-const BANK_LOCKER = JSON.stringify({
-  apiVersion: "opensesame.dev/v1alpha1",
-  kind: "VaultItemType",
-  metadata: {
-    id: "safe-deposit",
-    version: "1.0.0",
-    publisher: "https://community.test",
-  },
-  spec: {
-    title: "Safe deposit box",
-    plural: "Safe deposit boxes",
-    extension: ".box",
-    summary: "A box number, the branch that holds it, and the key code.",
-    categories: ["finance"],
-    sections: [
-      {
-        id: "box",
-        title: "Box",
-        fields: [
-          { id: "branch", type: "string", label: "Branch", required: true },
-          { id: "boxNumber", type: "string", label: "Box number" },
-          { id: "keyCode", type: "concealed", label: "Key code" },
-          { id: "aliases", type: "string", label: "Alias", multiple: true },
-          { id: "host", type: "host-port", label: "Endpoint" },
-        ],
-      },
-    ],
-    native: {
-      secret: "keyCode",
-      trailer: [
-        { key: "branch", field: "branch" },
-        { key: "box_number", field: "boxNumber" },
-      ],
-    },
-    cxf: { credential: "custom-fields" },
-    subtitle: ["branch", "boxNumber"],
-    search: ["branch"],
-  },
-});
-
-function makeBoxItem(): VaultItem {
-  const definition = itemTypeRegistry().get("safe-deposit");
-  if (definition === undefined)
-    throw new Error("safe-deposit is not installed");
-  return {
-    ...createTypedItem(
-      definition,
-      {
-        ...newValues(definition),
-        branch: "High Street",
-        boxNumber: "114",
-        keyCode: "8891",
-      },
-      "Deposit box",
-    ),
-    id: "itm_box",
-  };
-}
 
 function renderEditor(path: string) {
   return render(

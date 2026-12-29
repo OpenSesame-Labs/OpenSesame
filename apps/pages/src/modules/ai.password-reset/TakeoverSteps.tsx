@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { IconCheck, IconRefresh, IconX } from "../../components/Icons.js";
 import {
   type AgentRun,
@@ -25,6 +25,17 @@ const steps = new Map([
   ["capture_download", "Save the download"],
 ]);
 
+export function useExpiry(deadline?: string | null) {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!deadline) return;
+    const delay = Date.parse(deadline) - Date.now();
+    if (!(delay > 0) || delay > 2_147_483_647) return;
+    const timer = setTimeout(redraw, delay);
+    return () => clearTimeout(timer);
+  }, [deadline]);
+}
+
 function ClaimedStepCard(props: {
   step: ClaimedStep;
   busy: boolean;
@@ -32,6 +43,7 @@ function ClaimedStepCard(props: {
   reacquire: () => void;
 }) {
   const expected = expectedOutcome(props.step.request.step);
+  useExpiry(props.step.claim_expires_at);
   const expired = claimExpired(props.step);
   return (
     <div>
@@ -53,7 +65,7 @@ function ClaimedStepCard(props: {
             className="icon-btn"
             aria-label="I did this"
             title="I did this"
-            disabled={props.busy}
+            disabled={props.busy || expired}
             onClick={() => props.settle({ outcome: "done" })}
           >
             <IconCheck size={18} />
@@ -64,7 +76,7 @@ function ClaimedStepCard(props: {
           className="icon-btn"
           aria-label="I can't do this"
           title="I can't do this"
-          disabled={props.busy}
+          disabled={props.busy || expired}
           onClick={() =>
             props.settle({ outcome: "failed", error: "challenge" })
           }
@@ -102,11 +114,8 @@ export function HumanDriving(props: {
   const [step, setStep] = useState<ClaimedStep | null>(null);
   const { act, client, runId } = props;
   return (
-    <>
-      <p>
-        The agent is paused. Complete the challenge, then return control. Your
-        actions are recorded. Passwords are never shown or stored here.
-      </p>
+    <details>
+      <summary>Additional steps</summary>
       {step === null ? (
         <button
           type="button"
@@ -135,6 +144,6 @@ export function HumanDriving(props: {
           }
         />
       )}
-    </>
+    </details>
   );
 }

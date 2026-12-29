@@ -11,6 +11,9 @@ import {
   unlockWithPasskey,
 } from "./pages-journey.mjs";
 
+const modelInference = (page) =>
+  page.getByRole("region", { name: "Model inference", exact: true });
+
 const CASES = [
   {
     providerId: "azure-openai",
@@ -196,10 +199,7 @@ async function cancelSupport(context) {
 async function cancelStream(context, api, lock) {
   const { page, base, fixture, entry, width, check } = context;
   await api.open(page, base, entry.providerId);
-  const region = page.getByRole("region", {
-    name: "Model inference",
-    exact: true,
-  });
+  const region = modelInference(page);
   await region
     .getByLabel("Prompt", { exact: true })
     .fill("Held browser stream");
@@ -227,9 +227,7 @@ async function cancelStream(context, api, lock) {
     if (lock) await unlockWithPasskey(page);
     await api.open(page, base, entry.providerId);
     await expect(
-      page
-        .getByRole("region", { name: "Model inference", exact: true })
-        .getByLabel("Model answer", { exact: true }),
+      modelInference(page).getByLabel("Model answer", { exact: true }),
     ).toHaveText("");
     expect(fixture.requests).toHaveLength(before + 1);
     check(
@@ -290,9 +288,7 @@ async function forget(context, api, selected) {
   await expect(
     page.getByRole("button", { name: "Forget AI connection", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Model inference", exact: true }),
-  ).toHaveCount(0);
+  await expect(modelInference(page)).toHaveCount(0);
   await api.visit(page, base, "vault?f=all");
   await expect(
     page.getByRole("treeitem").filter({ hasText: `AI API key · ${name}` }),
@@ -323,9 +319,7 @@ async function forget(context, api, selected) {
       { exact: true },
     ),
   ).toHaveValue("");
-  await expect(
-    page.getByRole("region", { name: "Model inference", exact: true }),
-  ).toHaveCount(0);
+  await expect(modelInference(page)).toHaveCount(0);
   await remoteSupport(context, api);
   await page.getByRole("button", { name: /^Support/ }).click();
   const sheet = page.getByRole("dialog", { name: "Support", exact: true });
@@ -339,7 +333,7 @@ async function forget(context, api, selected) {
   expect(fixture.requests).toHaveLength(before);
   check(
     true,
-    `${width}: durable Forget removes only owning Token/Features option across cold PIN reload with no inference`,
+    `${width}: durable Forget removes only owning Token/Features option across cold reload with no inference`,
   );
 }
 function checkCors(context) {

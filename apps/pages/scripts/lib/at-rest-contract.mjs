@@ -369,7 +369,8 @@ export async function readBackupFixture(page) {
     } catch (error) {
       // Chromium invalidates the old File if close commits while text reads.
       // Take one fresh snapshot. A persistent read failure still fails the test.
-      if (error.name !== "NotReadableError") throw error;
+      if (!["NotReadableError", "NotFoundError"].includes(error.name))
+        throw error;
       return (await handle.getFile()).text();
     }
   }, BACKUP_FIXTURE);

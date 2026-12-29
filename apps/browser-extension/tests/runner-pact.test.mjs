@@ -288,3 +288,26 @@ test("the options page asks the browser for one origin on the person's own click
     "arm(origin)",
   ]);
 });
+
+test("mail provider fixtures stay out of extension sources and builds", () => {
+  const fixture = /mailpit|\/api\/v1\/messages?\b/i;
+  for (const file of [
+    ...runtime,
+    "entrypoints/options/index.html",
+    "wxt.config.ts",
+  ]) {
+    assert.doesNotMatch(read(file), fixture, file);
+  }
+  for (const target of ["chrome-mv3", "firefox-mv3"]) {
+    const root = join(ext, ".output", target);
+    if (!existsSync(root)) continue;
+    for (const path of readdirSync(root, { recursive: true })) {
+      if (/\.(html|js|json)$/.test(path))
+        assert.doesNotMatch(
+          readFileSync(join(root, path), "utf8"),
+          fixture,
+          path,
+        );
+    }
+  }
+});

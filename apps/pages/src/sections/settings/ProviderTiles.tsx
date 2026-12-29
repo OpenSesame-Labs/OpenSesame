@@ -9,6 +9,7 @@
  */
 
 import type { ProviderCategory } from "@opensesame/app-core/lib/connections.js";
+import { ProviderGrid } from "@opensesame/integration-ui";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { useSettingsEpoch } from "../../lib/use-settings.js";
 import "../connections.css";
@@ -32,17 +33,19 @@ export function ProviderTiles({
   useSettingsEpoch();
   const targetProviderId = backupTargetProvider(target);
   const items = providerTileItems(category, roads.tile);
-  if (items.length === 0) return null;
   return (
-    <ul className="conn-grid" id={category} aria-label={label}>
-      {items.map(({ provider, href }) => (
+    <ProviderGrid
+      category={category}
+      label={label}
+      items={items}
+      render={({ provider, href }) => (
         <FeatureBindingTile
           key={provider.id}
           provider={provider}
           href={href}
           target={targetProviderId === provider.id ? target : null}
         />
-      ))}
-    </ul>
+      )}
+    />
   );
 }
