@@ -54,6 +54,29 @@ export const LAYOUT_AUDIT =
   };
   const iconOnly = (el) => !el.textContent.trim() && el.querySelector("svg");
 
+  // Components may return null or hide their contents at a breakpoint.
+  // Check the actual rows and action labels after the screen settles.
+  for (const group of document.querySelectorAll("section.detail__group")) {
+    if (!drawn(group)) continue;
+    const body = [...group.children].filter(child =>
+      !child.matches("h1,h2,h3,h4,h5,h6,.detail__grouphead") && drawn(child)
+    );
+    if (!body.length || body.every(child => child.matches('a[href$="/edit"],[aria-label="Edit"]'))) {
+      faults.push({ kind: "EMPTY-DETAIL-GROUP", what: "No viewable fields or actions", where: where(group) });
+    }
+  }
+  for (const key of document.querySelectorAll("button.icon-btn,a.icon-btn,button.go")) {
+    if (!drawn(key)) continue;
+    const text = document.createTreeWalker(key, NodeFilter.SHOW_TEXT);
+    while (text.nextNode()) {
+      const parent = text.currentNode.parentElement;
+      if (text.currentNode.textContent.trim() && !parent.closest("svg") && visibleUp(parent)) {
+        faults.push({ kind: "TEXT-ON-ICON-KEY", what: "Visible label on action", where: where(key) });
+        break;
+      }
+    }
+  }
+
   // 9. A key is never alone on a row. The chrome is exempt by name: its
   //    strips are rows of keys by design (statusline, top bar, drawer, the
   //    vault's path strip and tree keys, the rail). The Add button rests alone
