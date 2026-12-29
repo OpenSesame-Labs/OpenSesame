@@ -160,6 +160,10 @@ export function BackupFileSettings() {
   ) : null;
 }
 
+function offerFileSync() {
+  return canSyncFile() && awaitingPicker() && !persistenceProvided();
+}
+
 function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
   const state = useFileState(scope);
   const location = useLocation();
@@ -191,11 +195,7 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     }
   }, [state]);
   const failed = syncPaused(state);
-  const upgrade =
-    state === "off" &&
-    canSyncFile() &&
-    awaitingPicker() &&
-    !persistenceProvided();
+  const upgrade = state === "off" && offerFileSync();
   const before = useRef<Element | null>(null);
   const closed =
     inEditor ||

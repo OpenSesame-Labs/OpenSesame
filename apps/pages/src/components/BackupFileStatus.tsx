@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { canSyncFile } from "../lib/backup-access.js";
-import {
-  backupFile,
-  rememberFile,
-  syncPaused,
-} from "../lib/backup-file-sync.js";
+import { canSyncFile, rememberFile } from "../lib/backup-access.js";
+import { backupFile, syncPaused } from "../lib/backup-file-sync.js";
 import { installPersisted, subscribeInstall } from "../lib/install.js";
 export const accessNotice = () =>
   rememberFile()
