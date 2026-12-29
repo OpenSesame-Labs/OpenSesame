@@ -229,3 +229,49 @@ export async function activateForTest(
     void handle.dispose();
   };
 }
+
+/** Registering an observer is inert until the loader starts its job. */
+export async function expectObserverJob(
+  runtime: CapabilityRuntime,
+  id: string,
+  onAbort?: () => void,
+) {
+  const interval = vi.spyOn(globalThis, "setInterval");
+  const clear = vi.spyOn(globalThis, "clearInterval");
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  const t = createTestContext();
+  const handle = await runtime.activate(t.ctx);
+  const jobs = new AbortController();
+  try {
+    const [job] = t.entries("background-job");
+    expect(job?.id).toBe(id);
+    expect(interval).not.toHaveBeenCalled();
+    job?.start(jobs.signal);
+    expect(interval).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    jobs.abort("plan change");
+    expect(clear).toHaveBeenCalledTimes(1);
+    onAbort?.();
+  } finally {
+    jobs.abort();
+    await handle.dispose();
+  }
+  await handle.dispose();
+  expect(interval).toHaveBeenCalledTimes(1);
+}
+
+export function testStaleJob(getRuntime: () => CapabilityModule) {
+  it("starts nothing when the job signal is already aborted", async () => {
+    const interval = vi.spyOn(globalThis, "setInterval");
+    const t = createTestContext();
+    const handle = await getRuntime().capabilityRuntime.activate(t.ctx);
+    try {
+      const [job] = t.entries("background-job");
+      expect(job).toBeDefined();
+      job?.start(AbortSignal.abort("superseded"));
+      expect(interval).not.toHaveBeenCalled();
+    } finally {
+      await handle.dispose();
+    }
+  });
+}
