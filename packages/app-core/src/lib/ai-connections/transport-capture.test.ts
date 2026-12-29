@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { inferAiConnection } from "./inference.js";
 import { aiNativeTlsFixture } from "./native-tls.test-support.js";
@@ -236,4 +238,18 @@ it("refuses replacement performed by a held snapshot assertion itself", () => {
   const held = captureAiConnectionTransport();
   replace = true;
   expect(held.assertCurrent).toThrow("changed");
+});
+
+it("removes the temporary directory if a fixture check fails before certificate creation", () => {
+  const reject = vi.fn((directory: string) => {
+    expect(existsSync(directory)).toBe(true);
+    throw new Error("fixture refused");
+  });
+  expect(() => loopbackCertificate("ai-check-", reject)).toThrow(
+    "fixture refused",
+  );
+  expect(reject).toHaveBeenCalledOnce();
+  const directory = reject.mock.calls[0]?.[0];
+  if (!directory) throw new Error("Expected the fixture directory");
+  expect(existsSync(directory)).toBe(false);
 });

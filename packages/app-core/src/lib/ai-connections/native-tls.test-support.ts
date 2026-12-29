@@ -1,38 +1,12 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
+import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { deferred } from "../secret-backends/runtime.test-support.js";
 import type { CapturedAiRequest } from "./protocol.test-support.js";
-
-function tlsMaterial() {
-  const directory = mkdtempSync(join(tmpdir(), "ai-operation-tls-"));
-  try {
-    const keyFile = join(directory, "key.pem");
-    const certFile = join(directory, "cert.pem");
-    const args =
-      "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1".split(
-        " ",
-      );
-    execFileSync("openssl", [...args, "-keyout", keyFile, "-out", certFile], {
-      stdio: "ignore",
-      timeout: 10000,
-    });
-    return {
-      directory,
-      key: readFileSync(keyFile),
-      cert: readFileSync(certFile),
-    };
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
-}
 
 export async function aiNativeTlsFixture(
   answer: string,
@@ -48,7 +22,7 @@ export async function aiNativeTlsFixture(
       { type: "message", content: [{ type: "output_text", text: answer }] },
     ],
   });
-  const tls = tlsMaterial();
+  const tls = loopbackCertificate("ai-operation-tls-");
   const { directory, cert } = tls;
   const requests: CapturedAiRequest[] = [];
   let held: ServerResponse | undefined;
