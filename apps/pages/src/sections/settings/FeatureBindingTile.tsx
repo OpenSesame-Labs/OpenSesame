@@ -21,6 +21,7 @@ import {
   isHistorySelected,
   loadHistorySelections,
 } from "@opensesame/app-core/lib/history-backups.js";
+import { ProviderTile } from "@opensesame/integration-ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { IconChevronRight } from "../../components/Icons.js";
@@ -177,32 +178,30 @@ export function FeatureBindingTile({
   );
 
   return (
-    <li
-      className={`conn-tile${enabled ? " is-on" : ""}`}
-      data-backup-choice={selectedForSetup(provider, bound)}
+    <ProviderTile
+      enabled={enabled}
+      backupChoice={selectedForSetup(provider, bound)}
     >
-      <div className="conn-tile__row">
-        {provider.id === "github" ? (
-          <GithubSetupTileLink href={href}>
-            {(available) =>
-              face(githubSetupHint(needsConnections, available, bound))
-            }
-          </GithubSetupTileLink>
-        ) : href === null ? (
-          <span className="conn-tile__face">{face(null)}</span>
-        ) : (
-          <Link className="conn-tile__link" to={href}>
-            {face(null)}
-            <IconChevronRight className="conn-tile__go" size={14} />
-          </Link>
-        )}
-        {showSwitch ? (
-          <BackupEnableSwitch
-            providerId={provider.id}
-            displayName={provider.displayName}
-          />
-        ) : null}
-      </div>
-    </li>
+      {provider.id === "github" ? (
+        <GithubSetupTileLink href={href}>
+          {(available) =>
+            face(githubSetupHint(needsConnections, available, bound))
+          }
+        </GithubSetupTileLink>
+      ) : href === null ? (
+        <span className="conn-tile__face">{face(null)}</span>
+      ) : (
+        <Link className="conn-tile__link" to={href}>
+          {face(null)}
+          <IconChevronRight className="conn-tile__go" size={14} />
+        </Link>
+      )}
+      {showSwitch ? (
+        <BackupEnableSwitch
+          providerId={provider.id}
+          displayName={provider.displayName}
+        />
+      ) : null}
+    </ProviderTile>
   );
 }
