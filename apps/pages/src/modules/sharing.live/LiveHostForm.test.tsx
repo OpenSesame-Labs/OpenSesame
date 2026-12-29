@@ -1,10 +1,5 @@
 /** @vitest-environment jsdom */
-/**
- * Starting a session that lets devices ask (ADR 0196): the choice is drawn
- * only where there is a connection to lend, a session may share nothing of
- * the vault and exist only for devices, and a session that shares nothing and
- * lets nothing ask is not one that can start.
- */
+/** ADR 0196 allows a devices-only session when a connection can be lent. */
 import {
   type ConnectionPort,
   bindConnectionPort,
@@ -16,21 +11,26 @@ import {
   endHosting,
   leaveLive,
   liveSeams,
+  onLiveSessionChange,
 } from "@opensesame/app-core/lib/live/session.js";
-import {
-  TRANSPORT_PATH,
-  storeSeams,
-} from "@opensesame/app-core/lib/live/transport-store.js";
+import { storeSeams } from "@opensesame/app-core/lib/live/transport-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
-  waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { withPassword } from "../../sections/vault/account.test-support.js";
 import { LiveSharePanel } from "./LiveSharePanel.js";
@@ -46,7 +46,7 @@ const files = new Map<string, Uint8Array>();
 const memory = {
   refresh: async () => undefined,
   read: async (tomb: string) => {
-    const bytes = files.get(`${tomb}/${TRANSPORT_PATH}`);
+    const bytes = files.get(tomb);
     if (!bytes) {
       const { VfsError } = await import("@opensesame/app-core/lib/vfs.js");
       throw new VfsError("not-found", "none");
@@ -54,16 +54,9 @@ const memory = {
     return bytes;
   },
   write: async (tomb: string, bytes: Uint8Array) => {
-    files.set(`${tomb}/${TRANSPORT_PATH}`, bytes);
+    files.set(tomb, bytes);
   },
 };
-
-const originalHooks = { ...vaultHooksSeams };
-const originalLive = { ...liveSeams };
-const originalUi = { ...liveUiSeams };
-const originalTransport = { ...transportSeams };
-const originalStore = { ...storeSeams };
-let release: (() => void) | null = null;
 
 const port: ConnectionPort = {
   list: () => [
@@ -77,11 +70,18 @@ const port: ConnectionPort = {
   invoke: async () => ({ label: "x", items: [] }),
 };
 
+function replace<T extends object>(seam: T, change: Partial<T>) {
+  const original = { ...seam };
+  Object.assign(seam, change);
+  onTestFinished(() => {
+    Object.assign(seam, original);
+  });
+}
 beforeEach(() => {
   files.clear();
-  Object.assign(transportSeams, { tomb: () => "personal" });
-  Object.assign(storeSeams, memory);
-  Object.assign(vaultHooksSeams, {
+  replace(transportSeams, { tomb: () => "personal" });
+  replace(storeSeams, memory);
+  replace(vaultHooksSeams, {
     useVault: () => ({
       ...vaultStore.getSnapshot(),
       status: "unlocked" as const,
@@ -89,8 +89,8 @@ beforeEach(() => {
     }),
     useCopySecret: () => async () => "copied" as const,
   });
-  Object.assign(liveSeams, { items: () => [github] });
-  Object.assign(liveUiSeams, {
+  replace(liveSeams, { items: () => [github] });
+  replace(liveUiSeams, {
     transport: new FakeNet().transports(),
     joinUrl: () => "https://example.test/OpenSesame/",
   });
@@ -98,18 +98,10 @@ beforeEach(() => {
 
 afterEach(() => {
   clearJoinDraft();
-  release?.();
-  release = null;
   leaveLive();
   endHosting();
   cleanup();
-  Object.assign(vaultHooksSeams, originalHooks);
-  Object.assign(liveSeams, originalLive);
-  Object.assign(liveUiSeams, originalUi);
-  Object.assign(transportSeams, originalTransport);
-  Object.assign(storeSeams, originalStore);
 });
-
 async function form() {
   const { container } = render(<LiveSharePanel />);
   // The form lives under Advanced now; a person unfolds it to use it.
@@ -123,11 +115,8 @@ async function form() {
   return panel;
 }
 
-const choose = (
-  panel: ReturnType<typeof within>,
-  label: string,
-  option: string,
-) => {
+type Panel = ReturnType<typeof within>;
+const choose = (panel: Panel, label: string, option: string) => {
   const select = panel.getByLabelText(label);
   const picked = within(select).getByRole("option", { name: option });
   fireEvent.change(select, {
@@ -135,24 +124,48 @@ const choose = (
   });
 };
 
-const startKey = (panel: ReturnType<typeof within>) =>
+const startKey = (panel: Panel) =>
   panel.getByRole("button", { name: /^Share this vault/ });
 
+async function start(panel: Panel) {
+  type Host = NonNullable<ReturnType<typeof currentHost>>;
+  const started = new Promise<Host>((resolve) => {
+    const stop = onLiveSessionChange(() => {
+      const host = currentHost();
+      if (host) {
+        stop();
+        resolve(host);
+      }
+    });
+    onTestFinished(stop);
+  });
+  await act(async () => {
+    fireEvent.click(startKey(panel));
+    await started;
+  });
+  return started;
+}
+
+async function withItem() {
+  const panel = await form();
+  choose(panel, "Share", "Chosen items");
+  fireEvent.click(
+    panel.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
+  );
+  return panel;
+}
 describe("where there is nothing to lend", () => {
   it("draws no choice about devices, and no way to share nothing", async () => {
     const panel = await form();
     expect(panel.queryByLabelText("Devices")).toBeNull();
     expect(panel.queryByRole("option", { name: "Nothing" })).toBeNull();
-    fireEvent.click(startKey(panel));
-    await waitFor(() => expect(currentHost()).not.toBeNull());
-    expect(currentHost()?.devices).toBeNull();
+    const host = await start(panel);
+    expect(host.devices).toBeNull();
   });
 });
 
 describe("where there is a connection to lend", () => {
-  beforeEach(() => {
-    release = bindConnectionPort(port);
-  });
+  beforeEach(() => bindConnectionPort(port));
 
   it("starts a session that shares nothing of the vault and lets devices ask", async () => {
     const panel = await form();
@@ -163,33 +176,20 @@ describe("where there is a connection to lend", () => {
       "Share this vault. Share an item, or let devices ask",
     );
     choose(panel, "Devices", "May ask");
-    fireEvent.click(startKey(panel));
-    await waitFor(() => expect(currentHost()).not.toBeNull());
-    expect(currentHost()?.devices).toBeInstanceOf(DeviceBroker);
+    const host = await start(panel);
+    expect(host.devices).toBeInstanceOf(DeviceBroker);
     // The vault is not in the catalog of a session that shares nothing.
-    expect(currentHost()?.state.guests.length).toBe(0);
+    expect(host.state.guests.length).toBe(0);
   });
 
-  it("lets devices ask beside shared items", async () => {
-    const panel = await form();
-    choose(panel, "Share", "Chosen items");
-    fireEvent.click(
-      panel.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
-    );
-    choose(panel, "Devices", "May ask");
-    fireEvent.click(startKey(panel));
-    await waitFor(() => expect(currentHost()).not.toBeNull());
-    expect(currentHost()?.devices).toBeInstanceOf(DeviceBroker);
-  });
-
-  it("does not let devices ask unless they are asked about", async () => {
-    const panel = await form();
-    choose(panel, "Share", "Chosen items");
-    fireEvent.click(
-      panel.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
-    );
-    fireEvent.click(startKey(panel));
-    await waitFor(() => expect(currentHost()).not.toBeNull());
-    expect(currentHost()?.devices).toBeNull();
+  it.each([
+    ["lets devices ask beside shared items", true],
+    ["does not let devices ask unless they are asked about", false],
+  ] as const)("%s", async (_, ask) => {
+    const panel = await withItem();
+    if (ask) choose(panel, "Devices", "May ask");
+    const { devices } = await start(panel);
+    if (ask) expect(devices).toBeInstanceOf(DeviceBroker);
+    else expect(devices).toBeNull();
   });
 });
