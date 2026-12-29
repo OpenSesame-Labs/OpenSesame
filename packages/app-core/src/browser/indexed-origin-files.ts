@@ -1,4 +1,8 @@
-import { isString, overlapCast } from "@opensesame/os-domain";
+import {
+  type BoundaryValue,
+  isString,
+  overlapCast,
+} from "@opensesame/os-domain";
 import {
   isSealedAtRest,
   openAtRest,
@@ -97,6 +101,12 @@ function record(
   );
 }
 
+function isSealedRecord(chunk: FileSystemWriteChunkType): chunk is string {
+  // Browser writes also allow blobs, views and commands. Only primitive text can be a record.
+  const input: BoundaryValue = overlapCast(chunk);
+  return isString(input) && isSealedAtRest(input);
+}
+
 const identities = new WeakMap<FileSystemHandle, string>();
 function fileHandle(store: string, name: string, id: string) {
   const handle: FileSystemFileHandle = {
@@ -120,8 +130,7 @@ function fileHandle(store: string, name: string, id: string) {
         async write(data: FileSystemWriteChunkType) {
           if (closed || pending !== undefined)
             throw new Error("Invalid local write");
-          if (store === files && isString(data) && isSealedAtRest(data))
-            pending = data;
+          if (store === files && isSealedRecord(data)) pending = data;
           else if (store === parts && data instanceof ArrayBuffer)
             pending = data.slice(0);
           else if (store === parts && ArrayBuffer.isView(data))
