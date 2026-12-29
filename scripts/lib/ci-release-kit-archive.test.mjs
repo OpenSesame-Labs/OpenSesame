@@ -1,5 +1,4 @@
-// kit-archive.sh pack (ADR 0212): the archive script's bytes are the same on
-// every run, and a test build never ships in the kit.
+// ADR 0212: reproducible kit archives and agreement with the standalone bridge.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -13,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { repoRootFromHere } from "./ci-changed-areas.mjs";
 
 const script = join(repoRootFromHere(), "scripts/release/kit-archive.sh");
@@ -24,57 +23,50 @@ const gnuTar = /GNU tar/.test(
   spawnSync("tar", ["--version"], { encoding: "utf8" }).stdout ?? "",
 );
 
+const env = { ...process.env, SOURCE_DATE_EPOCH: "1760000000" };
+const target = "x86_64-unknown-linux-gnu";
+const bridgeName = "opensesame-env-parse.mjs";
+
+function workspace() {
+  const work = mkdtempSync(join(tmpdir(), "kit-archive-"));
+  onTestFinished(() => rmSync(work, { recursive: true, force: true }));
+  return work;
+}
+
+function kit(bridgeText = "#!/usr/bin/env node\n") {
+  const work = workspace();
+  const bins = join(work, "bins");
+  mkdirSync(bins);
+  const put = (name, text) => {
+    const path = join(bins, name);
+    writeFileSync(path, text);
+    chmodSync(path, 0o755);
+  };
+  put("opensesame", "stand-in for opensesame\n");
+  put("opensesame-surrogate-proxy", "plugin_not_active\n");
+  put(TEST_BUILD, "OPENSESAME_SURROGATE_TEST_UPSTREAM\n");
+  const bridge = join(work, bridgeName);
+  writeFileSync(bridge, bridgeText);
+
+  function pack(out, umask) {
+    const args = [script, "pack", "v0.1.0", target, bins, bridge, out];
+    if (umask) args.unshift("-c", `umask ${umask} && exec "$0" "$@"`);
+    return spawnSync("bash", args, { env, encoding: "utf8" });
+  }
+  return { work, put, bridge, pack };
+}
+
 describe.skipIf(!gnuTar)(
   gnuTar
     ? "kit-archive.sh"
     : "kit-archive.sh (skipped: tar here is not GNU tar, which the script needs)",
   () => {
-    let work;
-    let bins;
-    let bridge;
-    const put = (name, text) => {
-      writeFileSync(join(bins, name), text);
-      chmodSync(join(bins, name), 0o755);
-    };
-    beforeAll(() => {
-      work = mkdtempSync(join(tmpdir(), "kit-archive-"));
-      bins = join(work, "bins");
-      mkdirSync(bins);
-      put("opensesame", "stand-in for opensesame\n");
-      put("opensesame-surrogate-proxy", "plugin_not_active\n");
-      put(TEST_BUILD, "OPENSESAME_SURROGATE_TEST_UPSTREAM\n");
-      bridge = join(work, "opensesame-env-parse.mjs");
-      writeFileSync(bridge, "#!/usr/bin/env node\n");
-    });
-    afterAll(() => rmSync(work, { recursive: true, force: true }));
-    const env = { ...process.env, SOURCE_DATE_EPOCH: "1760000000" };
-    const target = "x86_64-unknown-linux-gnu";
-
-    const pack = (out, umask) =>
-      spawnSync(
-        "bash",
-        [
-          "-c",
-          `umask ${umask} && exec "$0" "$@"`,
-          script,
-          "pack",
-          "v0.1.0",
-          target,
-          bins,
-          bridge,
-          out,
-        ],
-        { env, encoding: "utf8" },
-      );
-
     it("packs the same bytes twice, whatever the umask", () => {
+      const { work, bridge, pack } = kit();
       const outs = ["022", "077"].map((umask) => {
         const out = join(work, `out-${umask}`);
         expect(pack(out, umask).status).toBe(0);
-        writeFileSync(
-          join(out, "opensesame-env-parse.mjs"),
-          readFileSync(bridge),
-        );
+        writeFileSync(join(out, bridgeName), readFileSync(bridge));
         execFileSync("bash", [script, "sums", out], { env });
         return out;
       });
@@ -105,22 +97,30 @@ describe.skipIf(!gnuTar)(
     });
 
     it("refuses a shipped plugin carrying the override, and a test build without it", () => {
-      put("opensesame-surrogate-proxy", "OPENSESAME_SURROGATE_TEST_UPSTREAM\n");
-      const shipped = pack(join(work, "refused-a"), "022");
-      expect(shipped.status).toBe(2);
-      expect(shipped.stderr).toContain("a test build is not shipped");
-      put("opensesame-surrogate-proxy", "plugin_not_active\n");
-      put(TEST_BUILD, "plugin_not_active\n");
-      const test = pack(join(work, "refused-b"), "022");
-      expect(test.status).toBe(2);
-      expect(test.stderr).toContain("it is not the upstream-override build");
-      put(TEST_BUILD, "OPENSESAME_SURROGATE_TEST_UPSTREAM\n");
+      for (const [bin, content, message] of [
+        [
+          "opensesame-surrogate-proxy",
+          "OPENSESAME_SURROGATE_TEST_UPSTREAM\n",
+          "a test build is not shipped",
+        ],
+        [
+          TEST_BUILD,
+          "plugin_not_active\n",
+          "it is not the upstream-override build",
+        ],
+      ]) {
+        const { put, work, pack } = kit();
+        put(bin, content);
+        const result = pack(join(work, "refused"), "022");
+        expect(result.status).toBe(2);
+        expect(result.stderr).toContain(message);
+      }
     });
 
     it.skipIf(
       process.platform !== "linux" || !["x64", "arm64"].includes(process.arch),
     )("smokes a kit when node is a version-manager shim", () => {
-      const area = join(work, "smoke");
+      const area = join(workspace(), "smoke");
       const targetArch = process.arch === "arm64" ? "aarch64" : "x86_64";
       const name = `opensesame-kit_v0.1.0_${targetArch}-unknown-linux-gnu`;
       const kit = join(area, name);
@@ -181,3 +181,41 @@ describe.skipIf(!gnuTar)(
     });
   },
 );
+
+describe.skipIf(!gnuTar)("kit-archive.sh sums", () => {
+  const source = "#!/usr/bin/env node\n// the bridge\n";
+  function packForSums() {
+    const { work, pack } = kit(source);
+    const out = join(work, "out");
+    const packed = pack(out);
+    expect(packed.status, packed.stderr).toBe(0);
+    return (standalone) => {
+      writeFileSync(join(out, bridgeName), standalone);
+      return spawnSync("bash", [script, "sums", out], {
+        env,
+        encoding: "utf8",
+      });
+    };
+  }
+
+  it("writes the sums when the bridge on its own is the one in the kit", () => {
+    const sums = packForSums();
+    const run = sums(source);
+    expect({ status: run.status, err: run.stderr }).toEqual({
+      status: 0,
+      err: "",
+    });
+    expect(run.stdout).toContain("opensesame-env-parse.mjs");
+  });
+
+  it("refuses a bridge that is not the one inside the kit, naming both digests", () => {
+    const sums = packForSums();
+    // A previous checksum file must not conceal a changed bridge.
+    expect(sums(source).status).toBe(0);
+    const run = sums("// another bridge\n");
+    expect(run.status).toBe(2);
+    expect(run.stderr).toMatch(
+      /opensesame-kit_v0\.1\.0_x86_64-unknown-linux-gnu\.tar\.gz holds an opensesame-env-parse\.mjs \([0-9a-f]{64}\) that is not the one on its own \([0-9a-f]{64}\)/,
+    );
+  });
+});
