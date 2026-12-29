@@ -36,7 +36,7 @@ import {
   sharingTimelines,
   telemetryRelay,
   watchTimelineSharing,
-} from "../../host/capability-artifacts.js";
+} from "../../host/telemetry-relay.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { CapabilitySwitch, useGuestRowShown } from "./CapabilitySwitch.js";

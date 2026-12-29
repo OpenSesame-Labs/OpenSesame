@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setTimelineSharing } from "../../host/capability-artifacts.js";
+import { setTimelineSharing } from "../../host/telemetry-relay.js";
 import {
   expectLifecycle,
   runtimeOf,

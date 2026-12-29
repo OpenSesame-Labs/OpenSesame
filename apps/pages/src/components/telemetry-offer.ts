@@ -3,7 +3,7 @@ import { recoveryKeyOffered } from "@opensesame/app-core/lib/vault/pending-impor
 import {
   setTimelineSharing,
   timelineDisclosure,
-} from "../host/capability-artifacts.js";
+} from "../host/telemetry-relay.js";
 import { gateIsPresent } from "../tutorial/gate-presence.js";
 
 export function offerTelemetry(enable: () => Promise<string | null>) {

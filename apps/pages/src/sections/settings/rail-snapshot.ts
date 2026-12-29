@@ -6,7 +6,7 @@ import { INTEGRATIONS } from "@opensesame/app-core/lib/capabilities/integrations
 import { useMemo } from "react";
 import { useComposition } from "../../bindings/capabilities.js";
 import { useContributions } from "../../bindings/contributions.js";
-import { featureEnv } from "../../host/capability-artifacts.js";
+import { featureEnv } from "../../host/telemetry-relay.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuestRowShown } from "./CapabilitySwitch.js";
