@@ -11,6 +11,8 @@
  * "not worth a tutorial" is not a reason.
  */
 export const COVERAGE_EXEMPT = {
+  "target:notifications.health":
+    "only a vault with a weak, reused or aging password draws this link, inside the notifications sheet, and the tutorial context has no predicate for it. The bottom bar tutorial says what it does without waiting for it",
   "target:item.credentials.references":
     "only an item with a stored secret field draws the template key, and a generated password is produced, never stored, so a tour that opens the first item may find none; no tutorial can promise it is reachable with Next alone",
   "target:item.credentials.compare":
