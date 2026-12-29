@@ -1,18 +1,14 @@
 import { createItem } from "@opensesame/vault-core";
-import { beforeEach, describe, expect, it } from "vitest";
-import { kvDelete } from "../kv.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
-import { sealTestVault } from "./passkey.test-support.js";
-import { VaultCorruptError, VaultStore } from "./store.js";
+import { describe, expect, it } from "vitest";
+import { VaultCorruptError, type VaultStore } from "./store.js";
 import type { SealedSnapshot } from "./store-merge.js";
+import {
+  installStoreOperationsFixture,
+  newStore,
+  passkeyStore,
+} from "./store-ops.fixture.js";
+
+installStoreOperationsFixture();
 
 function input(snapshot: SealedSnapshot) {
   return {
@@ -24,8 +20,7 @@ function input(snapshot: SealedSnapshot) {
 }
 
 async function unlockedWith(...names: string[]) {
-  const store = new VaultStore();
-  await sealTestVault(store);
+  const store = await passkeyStore();
   const ids: string[] = [];
   for (const name of names) {
     const item = createItem("note", name);
@@ -41,18 +36,6 @@ const names = (store: VaultStore) =>
     .items.map((item) => item.name)
     .sort();
 
-beforeEach(async () => {
-  await vfsFlush();
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-});
-
 describe("VaultStore.mergeSnapshot", () => {
   it("does not bring back an item purged after the snapshot was taken", async () => {
     const { store, ids } = await unlockedWith("a", "b");
@@ -65,7 +48,9 @@ describe("VaultStore.mergeSnapshot", () => {
 
   it("takes in what only the snapshot holds and reports nothing to push back", async () => {
     const { store } = await unlockedWith("a", "b");
-    const remote = await store.sealedSnapshot();
+    const peer = newStore();
+    await peer.unlockWithPasskey();
+    const remote = await peer.sealedSnapshot();
     // This device loses "b" without a purge: the other device still has it.
     const kept = store.getSnapshot().items.filter((item) => item.name === "a");
     await store.replaceAll(kept, []);
@@ -84,27 +69,18 @@ describe("VaultStore.mergeSnapshot", () => {
     expect((await store.sealedSnapshot()).rev).toBe(rev);
   });
 
-  it("refuses a snapshot of another vault", async () => {
+  it.each([
+    ["a snapshot of another vault", () => ({ createdAt: "1999-01-01" })],
+    [
+      "a snapshot whose revision disagrees with its sealed body",
+      (rev: number) => ({ rev: rev + 1 }),
+    ],
+    ["a body sealed for a different tomb path", () => ({ tomb: "project-x" })],
+  ] as const)("refuses %s", async (_, patch) => {
     const { store } = await unlockedWith("a");
-    const snapshot = await store.sealedSnapshot();
+    const snapshot = input(await store.sealedSnapshot());
     await expect(
-      store.mergeSnapshot({ ...input(snapshot), createdAt: "1999-01-01" }),
-    ).rejects.toBeInstanceOf(VaultCorruptError);
-  });
-
-  it("refuses a snapshot whose revision disagrees with its sealed body", async () => {
-    const { store } = await unlockedWith("a");
-    const snapshot = await store.sealedSnapshot();
-    await expect(
-      store.mergeSnapshot({ ...input(snapshot), rev: snapshot.rev + 1 }),
-    ).rejects.toBeInstanceOf(VaultCorruptError);
-  });
-
-  it("refuses a body sealed for a different tomb path", async () => {
-    const { store } = await unlockedWith("a");
-    const snapshot = await store.sealedSnapshot();
-    await expect(
-      store.mergeSnapshot({ ...input(snapshot), tomb: "project-x" }),
+      store.mergeSnapshot({ ...snapshot, ...patch(snapshot.rev) }),
     ).rejects.toBeInstanceOf(VaultCorruptError);
   });
 });

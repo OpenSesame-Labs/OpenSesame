@@ -1,3 +1,4 @@
+import { IconFolder } from "../../../components/Icons.js";
 /**
  * The guided start of an import: where the passwords live now, how that
  * place exports them, and only then the file picker.
@@ -80,8 +81,14 @@ export function ImportSourceSheet({
             importing.
           </li>
         </ul>
-        <button type="button" className="btn choice" onClick={onPick}>
-          Choose the exported file
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onPick}
+          aria-label="Choose the exported file"
+          title="Choose the exported file"
+        >
+          <IconFolder size={17} />
         </button>
       </div>
     </CeremonySheet>
