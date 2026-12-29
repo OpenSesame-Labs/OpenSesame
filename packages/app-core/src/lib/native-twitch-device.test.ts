@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { configureHost } from "../host.js";
-import { createTestHost } from "../test-host.js";
-import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import {
   readDeviceRows,
   subscribeDeviceRows,
 } from "./device-connector-records.js";
 import * as kv from "./kv.js";
-import { removeNativeConnectorWithCleanup } from "./native-connector-lifecycle.js";
+import {
+  removeNativeConnectorWithCleanup,
+  retryNativeConnectorCleanup,
+} from "./native-connector-lifecycle.js";
 import { retryRetainedNativeOAuthGrants } from "./native-oauth-session.js";
 import {
   access,
@@ -16,13 +16,14 @@ import {
   clientId,
   device,
   deviceCode,
-  disposers,
   form,
   interruptReply,
   refresh,
+  restoreDevice,
   runtime,
   signedIn,
   token,
+  validation,
 } from "./native-twitch-device.test-support.js";
 import {
   parseNativeTwitchDeviceToken as parseToken,
@@ -30,12 +31,7 @@ import {
 } from "./native-twitch-device-http.js";
 
 beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  for (const dispose of disposers.splice(0).reverse()) dispose();
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+afterEach(restoreDevice);
 
 const bad = (data: { message: string; status?: number } | { error: string }) =>
   Response.json(data, { status: 400 });
@@ -157,10 +153,7 @@ it("does not revoke the active connection when device reauthorization reuses its
 it("commits verified authority and device-code consumption together before a later storage failure", async () => {
   const flow = await device();
   const release = subscribeDeviceRows(() => {
-    if (flow.view()?.status === "connected")
-      vi.mocked(kv.kvSeams.kvSetDurable).mockRejectedValueOnce(
-        new Error("Device storage became full after activation"),
-      );
+    if (flow.view()?.status === "connected") failStorage();
   });
   try {
     await flow.authorize();
@@ -250,13 +243,7 @@ async function mismatch(client_id: string, ...helix: Response[]) {
   const flow = await device(
     Response.json(challenge),
     Response.json(token),
-    Response.json({
-      client_id,
-      user_id: "12345",
-      login: "engineer",
-      scopes: [],
-      expires_in: 14000,
-    }),
+    validation(client_id),
     ...helix,
   );
   await expect(flow.authorize()).rejects.toThrow("valid");
@@ -355,15 +342,29 @@ it.each([
 });
 it("does not claim a lost refresh reply was revoked and still revokes the old observed access token", async () => {
   const flow = await signedIn();
-  flow.fetcher.mockRejectedValueOnce(new Error("Lost rotated pair response"));
+  flow.fetcher
+    .mockClear()
+    .mockRejectedValueOnce(new Error("Lost rotated pair response"));
   await expect(flow.rotate()).rejects.toThrow("reached");
   expect(flow.view()?.configuration.parameters.authorization_outcome).toBe(
     "refresh-unobserved",
   );
   expect(flow.state()?.grants).toEqual({});
   expect(flow.view()?.status).toBe("configuration");
-  expect(flow.revoked()).toContain(access);
-  expect(flow.revoked().every((value) => value === access)).toBe(true);
+  expect(flow.revoked()).toEqual([access]);
+  expect(flow.fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("retries a failed revoke once for the sole observed access token", async () => {
+  const flow = await signedIn();
+  flow.fetcher
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockRejectedValueOnce(new Error("offline"));
+  await expect(flow.rotate()).rejects.toThrow("reached");
+  expect(flow.retained()).toEqual([access]);
+  await retryNativeConnectorCleanup(flow.id);
+  expect(flow.revoked()).toEqual([access, access]);
+  expect(flow.retained()).toEqual([]);
 });
 
 it("does not revoke a provider's reused access credential after storing its new refresh token", async () => {
@@ -390,6 +391,7 @@ it("immediately compensates both observed access tokens if sealing a one-use rot
   });
   await expect(flow.rotate()).rejects.toThrow("could not be sealed");
   expect(flow.revoked()).toContain(rotated.access_token);
+  expect(flow.revoked()).toHaveLength(2);
   expect(flow.revoked()).toContain(access);
   expect(flow.state()?.grants).toEqual({});
   expect(flow.state()?.recovery).toEqual([]);

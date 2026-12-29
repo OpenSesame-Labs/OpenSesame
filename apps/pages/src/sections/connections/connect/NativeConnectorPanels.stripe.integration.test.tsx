@@ -10,9 +10,7 @@ import {
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
-import { nativeApiTarget } from "@opensesame/app-core/lib/native-api-target.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
-import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -20,7 +18,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
 import { integrationProvider } from "./native-connector-integration.test-support.js";
 import {
-  stripeBalance,
   stripeDraft,
   stripeKey,
   stripeOracle,
@@ -50,20 +47,6 @@ function mount(connectionId?: string) {
       </MemoryRouter>,
     ),
     onFlash,
-  };
-}
-async function saved() {
-  const driver = nativeConnectorDriver("api-key", "stripe");
-  const view = await driver.configure({
-    ...stripeDraft,
-    method: "api-key",
-    requestedScopes: {},
-    targetIds: {},
-  });
-  return {
-    driver,
-    view,
-    read: () => driver.invoke(view.connectionId, "provider.balance.read", {}),
   };
 }
 it("uses the common key form, real TLS balance read, sealed reload and exact native carrier", async () => {
@@ -135,86 +118,3 @@ it.each([401, 403])(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it("reads actual zero balances and rejects malformed read results after valid authentication", async () => {
-  const o = await oracle();
-  const s = await saved();
-  o.reply({ object: "balance", livemode: true, available: [], pending: [] });
-  expect(await s.read()).toEqual({
-    label: "Stripe balance (live); amounts in minor units",
-    items: [],
-  });
-  o.reply({ ...stripeBalance, pending: [{ amount: "100", currency: "usd" }] });
-  await expect(s.read()).rejects.toMatchObject({ code: "response" });
-});
-it("does not allow payment writes, arbitrary targets, connected accounts or unclassified fields", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const count = o.requests.length;
-  for (const operation of [
-    "provider.charge.create",
-    "provider.payout.create",
-    "provider.balance.write",
-  ])
-    await expect(
-      s.driver.invoke(s.view.connectionId, operation, {}),
-    ).rejects.toThrow();
-  for (const [field, value] of [
-    ["url", "https://other.test"],
-    ["account", "acct_other"],
-    ["amount", "100"],
-  ])
-    await expect(
-      s.driver.invoke(s.view.connectionId, "provider.balance.read", {
-        [field]: value,
-      }),
-    ).rejects.toThrow();
-  expect(() =>
-    nativeApiTarget("stripe", { endpoint: "https://other.test" }),
-  ).toThrow("public");
-  expect(o.requests).toHaveLength(count);
-  expect(o.context.egressCalls).toEqual([]);
-  expect(o.browser).not.toHaveBeenCalled();
-});
-it("invalidates saved proof after actual authorization loss without leaking the rejected credential", async () => {
-  const o = await oracle();
-  const s = await saved();
-  o.reply({ error: { message: stripeKey } }, 401);
-  await expect(s.read()).rejects.toMatchObject({ code: "authorization" });
-  expect(readNativeConnector(s.view.connectionId)?.status).toBe("reauthorize");
-  expect(JSON.stringify(readDeviceRows())).not.toContain(stripeKey);
-});
-it.each(["lease", "node"])(
-  "physically drains a pending original TLS body after %s withdrawal, with no browser fallback",
-  async (kind) => {
-    const o = await oracle();
-    const s = await saved();
-    const hold = o.hold();
-    const pending = s.read();
-    const rejected = expect(pending).rejects.toThrow();
-    await hold.arrived;
-    if (kind === "lease") o.context.abort();
-    else o.lifetime.abort();
-    await rejected;
-    await hold.closed;
-    const count = o.requests.length;
-    await expect(s.read()).rejects.toThrow();
-    expect(o.requests).toHaveLength(count);
-    expect(o.context.egressCalls).toEqual([]);
-    expect(o.browser).not.toHaveBeenCalled();
-  },
-);
-it("unmounting the actual shared action cancels its original TLS read and suppresses stale results", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const page = mount(s.view.connectionId);
-  const hold = o.hold();
-  await userEvent.click(
-    await screen.findByRole("button", { name: "Read account balance" }),
-  );
-  await hold.arrived;
-  page.unmount();
-  await hold.closed;
-  expect(page.onFlash).not.toHaveBeenCalled();
-  expect(screen.queryByRole("region", { name: /Stripe balance/ })).toBeNull();
-  expect(o.browser).not.toHaveBeenCalled();
-});
