@@ -10,6 +10,7 @@ import * as kv from "./kv.js";
 import { removeNativeConnectorWithCleanup } from "./native-connector-lifecycle.js";
 import {
   access,
+  backend,
   challenge,
   clientId,
   device,
@@ -18,8 +19,13 @@ import {
   form,
   interruptReply,
   refresh,
+  runtime,
   token,
 } from "./native-twitch-device.test-support.js";
+import {
+  parseNativeTwitchDeviceToken as parseToken,
+  requestNativeTwitchDevice,
+} from "./native-twitch-device-http.js";
 
 beforeEach(kv.kvForgetAll);
 afterEach(() => {
@@ -162,4 +168,135 @@ it("commits verified authority and device-code consumption together before a lat
   flow.reload();
   expect(flow.view()?.status).toBe("connected");
   expect(flow.state()?.pending).toEqual({});
+});
+
+function activation(verification_uri: string) {
+  backend();
+  const { fetcher, consent, transport } = runtime();
+  fetcher.mockResolvedValueOnce(
+    Response.json({ ...challenge, verification_uri }),
+  );
+  return {
+    consent,
+    request: requestNativeTwitchDevice(clientId, [], transport),
+  };
+}
+
+it.each([
+  "https://evil.example/activate?device-code=ABCDEFGH",
+  "https://www.twitch.tv/activate?device-code=OTHER",
+  "https://www.twitch.tv/activate?public=false",
+  "https://www.twitch.tv/activate?device-code=ABCDEFGH&device-code=ABCDEFGH",
+  "https://www.twitch.tv/activate?device_code=ABCDEFGH",
+  "https://www.twitch.tv/activate#access_token=private",
+])(
+  "refuses an unsafe or undocumented verification URI %s before opening consent",
+  async (verification_uri) => {
+    const { request, consent } = activation(verification_uri);
+    await expect(request).rejects.toThrow("valid");
+    expect(consent).not.toHaveBeenCalled();
+  },
+);
+it("uses Twitch's documented public-client prefill when the provider returns its bare activation page", async () => {
+  const { request } = activation("https://www.twitch.tv/activate");
+  expect((await request).verification_uri).toBe(challenge.verification_uri);
+});
+
+it("parses Twitch's array scopes and retains recognizable credentials when the protocol is invalid", () => {
+  expect(parseToken(token)).toMatchObject({
+    accessToken: access,
+    protocolValid: true,
+    scopes: [],
+  });
+
+  const invalid = { accessToken: access, protocolValid: false };
+  expect(parseToken({ ...token, token_type: "mac" })).toMatchObject(invalid);
+  expect(parseToken({ ...token, scope: "user:read:email" })).toMatchObject({
+    ...invalid,
+    scopes: null,
+  });
+  expect(
+    parseToken({ ...token, refresh_token: { invalid: true } }),
+  ).toMatchObject(invalid);
+});
+
+it.each([
+  [
+    "retains and compensates an issued access token even when its refresh field is malformed",
+    () => Response.json({ ...token, refresh_token: { invalid: true } }),
+    "valid",
+  ],
+  [
+    "rejects fabricated scopes even if a recognizable access token was returned",
+    () => Response.json({ ...token, scope: ["channel:manage:broadcast"] }),
+    "permissions",
+  ],
+  [
+    "compensates a token-bearing non-success response instead of dropping an issued credential",
+    () => Response.json(token, { status: 400 }),
+    "valid",
+  ],
+] as const)("%s", async (_, reply, reason) => {
+  const flow = await device(Response.json(challenge), reply());
+  await expect(flow.authorize()).rejects.toThrow(reason);
+  expect(flow.revokes()).toHaveLength(1);
+  expect(flow.state()?.grants).toEqual({});
+  expect(flow.view()?.status).toBe("configuration");
+});
+
+async function mismatch(client_id: string, ...helix: Response[]) {
+  const flow = await device(
+    Response.json(challenge),
+    Response.json(token),
+    Response.json({
+      client_id,
+      user_id: "12345",
+      login: "engineer",
+      scopes: [],
+      expires_in: 14000,
+    }),
+    ...helix,
+  );
+  await expect(flow.authorize()).rejects.toThrow("valid");
+  expect(flow.view()?.status).toBe("configuration");
+  return flow.fetcher.mock.calls;
+}
+it("rejects a token validated for a different public client before calling Helix", async () => {
+  const calls = await mismatch("another-client");
+  expect(calls.some(([url]) => String(url).includes("/helix/users"))).toBe(
+    false,
+  );
+});
+
+it("rejects a Helix user that does not match the token's validated user", async () => {
+  await mismatch(
+    clientId,
+    Response.json({
+      data: [{ id: "OTHER", login: "other", display_name: "Other" }],
+    }),
+  );
+});
+
+it("ends polling after provider rejection and clears the unused device code", async () => {
+  const flow = await device(
+    Response.json(challenge),
+    bad({ error: "access_denied" }),
+  );
+  await expect(flow.authorize()).rejects.toThrow("declined");
+  expect(flow.fetcher).toHaveBeenCalledTimes(2);
+  expect(flow.state()?.pending).toEqual({});
+});
+
+it("keeps polling finite even if the wall clock moves backwards", async () => {
+  const flow = await device(
+    Response.json({ ...challenge, expires_in: 8 }),
+    pending(),
+    pending(),
+  );
+  const job = flow.authorize(async (delay) => {
+    flow.advance(-60_000);
+    expect(delay).toBeLessThanOrEqual(5000);
+  });
+  await expect(job).rejects.toThrow("expired");
+  expect(flow.fetcher).toHaveBeenCalledTimes(3);
 });
