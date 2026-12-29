@@ -43,6 +43,7 @@ import {
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
+import { useDraftFocus } from "./editor-guidance.js";
 import { EditorUnavailable } from "./ItemGone.js";
 import { useEditorContributions } from "./item-contributions.js";
 import {
@@ -129,7 +130,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   }, [initial]);
 
   const draftRef = useLatest(draft);
-  const formRef = useRef<HTMLFormElement>(null);
+  const { formRef, focusName } = useDraftFocus(mode, draft, existing);
   const batch = useBatchAdd(mode, formRef, renew);
   const persistRef = useRef<() => Promise<EditorPersistResult>>(async () => ({
     ok: false,
@@ -146,7 +147,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         );
         return true;
       }),
-    [],
+    [formRef],
   );
 
   const patch = (changes: Partial<VaultItem>) =>
@@ -294,7 +295,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
           typeId={draftTypeId}
           onTypeChange={onTypeChange}
           placeholder={namePlaceholder(draft)}
-          focusName
+          focusName={focusName}
           onPin={(favorite) => patch({ favorite })}
         />
         {mode === "new" && Suggestions ? (
