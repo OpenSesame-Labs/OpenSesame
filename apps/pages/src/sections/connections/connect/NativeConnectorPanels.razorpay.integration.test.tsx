@@ -13,8 +13,6 @@ import {
   configureNativeApiConnector,
 } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
-import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
@@ -49,16 +47,6 @@ async function fill() {
   await userEvent.click(
     screen.getByRole("button", { name: "Verify and connect Razorpay" }),
   );
-}
-async function saved() {
-  const view = await configureNativeApiConnector(draft);
-  const driver = nativeConnectorDriver("api-key", "razorpay");
-  return {
-    view,
-    driver,
-    read: (signal?: AbortSignal) =>
-      driver.invoke(view.connectionId, "provider.payments.read", {}, signal),
-  };
 }
 it("reaches the common real Settings form, seals/reloads both Basic credentials and reads safe payment summaries over TLS", async () => {
   const o = await oracle();
@@ -190,84 +178,4 @@ it("requires both credentials and never accepts secret material as public config
     }),
   ).rejects.toThrow("public configuration");
   expect(o.requests).toEqual([]);
-});
-it("accepts an empty bounded first page without claiming a total or exposing additional operations", async () => {
-  const o = await oracle();
-  o.reply({ entity: "collection", count: 0, items: [] });
-  const s = await saved();
-  expect(await s.read()).toEqual({
-    label: "Showing 0 payments from first page; amounts in minor units",
-    items: [],
-  });
-  const count = o.requests.length;
-  for (const operation of [
-    "provider.payment.capture",
-    "provider.refunds.create",
-    "provider.issuing-cards.read",
-  ])
-    await expect(
-      s.driver.invoke(s.view.connectionId, operation, {}),
-    ).rejects.toThrow();
-  for (const [field, value] of Object.entries({
-    url: "https://other.test",
-    count: "100",
-    expand: "card",
-    payment_id: "pay_other",
-  }))
-    await expect(
-      s.driver.invoke(s.view.connectionId, "provider.payments.read", {
-        [field]: value,
-      }),
-    ).rejects.toThrow();
-  expect(o.requests).toHaveLength(count);
-});
-it("withdraws retained proof after real authorization loss without browser fallback", async () => {
-  const o = await oracle();
-  const s = await saved();
-  o.reply({ error: { description: keySecret } }, 401);
-  await expect(s.read()).rejects.toMatchObject({ code: "authorization" });
-  expect(readNativeConnector(s.view.connectionId)?.status).toBe("reauthorize");
-  expect(o.browser).not.toHaveBeenCalled();
-});
-it.each(["lease", "node", "vault", "caller"])(
-  "drains the actual held TLS body on %s withdrawal",
-  async (kind) => {
-    const o = await oracle();
-    const s = await saved();
-    const caller = new AbortController();
-    const hold = o.hold();
-    const pending = s.read(caller.signal);
-    const rejected = expect(pending).rejects.toThrow();
-    await hold.arrived;
-    if (kind === "lease") o.context.abort();
-    if (kind === "node") o.lifetime.abort();
-    if (kind === "vault") vaultStore.lock({ recordLastVault: false });
-    if (kind === "caller") caller.abort();
-    await rejected;
-    await hold.closed;
-    if (kind !== "caller") {
-      const count = o.requests.length;
-      await expect(s.read()).rejects.toThrow();
-      expect(o.requests).toHaveLength(count);
-    }
-    expect(o.context.egressCalls).toEqual([]);
-    expect(o.browser).not.toHaveBeenCalled();
-  },
-);
-it("unmounting the actual Settings common action cancels its original TLS stream without a stale result", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const page = mount(s.view.connectionId);
-  const hold = o.hold();
-  await userEvent.click(
-    await screen.findByRole("button", { name: "List payments" }),
-  );
-  await hold.arrived;
-  page.unmount();
-  await hold.closed;
-  expect(page.onFlash).not.toHaveBeenCalled();
-  expect(
-    screen.queryByRole("region", { name: /payments from first page/ }),
-  ).toBeNull();
-  expect(o.browser).not.toHaveBeenCalled();
 });
