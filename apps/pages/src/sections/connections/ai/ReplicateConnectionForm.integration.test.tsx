@@ -37,13 +37,12 @@ async function setup(providerId = "replicate") {
     ),
   );
   http.state.pollsBeforeSuccess = 0;
-  const formUi = await providerForm(
-    providerId,
-    "replicate_predictions",
-    http.baseUrl,
-    "owner/model",
-    REPLICATE_TOKEN,
-  );
+  const formUi = await providerForm(providerId, {
+    family: "replicate_predictions",
+    baseUrl: http.baseUrl,
+    model: "owner/model",
+    token: REPLICATE_TOKEN,
+  });
   return { vault, http, ...formUi };
 }
 type Fixture = Awaited<ReturnType<typeof setup>>;

@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-import { webcrypto } from "node:crypto";
 import { validateAiConnection } from "@opensesame/app-core/lib/ai-connections/configuration.js";
 import {
   OLLAMA_KEY,
@@ -18,35 +17,21 @@ import {
   testAiConnection,
 } from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import { readAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
-import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
 } from "@opensesame/app-core/lib/device-connector-records.js";
 import { loadNativeConnectorRecord } from "@opensesame/app-core/lib/native-connector-store.js";
-import {
-  runtimeFixture,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const close of closes.splice(0).reverse()) await close();
-});
 async function setup(authenticated = false) {
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  const http = await ollamaTlsFixture(authenticated);
-  closes.push(vault.close, http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
+  const vault = await ui.openVault();
+  const http = ui.bindFixture(await ollamaTlsFixture(authenticated));
   const user = userEvent.setup();
   const mounted = ui.draw("ollama");
   ui.field("API base URL", http.baseUrl);
@@ -69,9 +54,7 @@ async function setup(authenticated = false) {
 }
 
 it("offers the native Ollama form with official local defaults and no credential or network on mount", async () => {
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  closes.push(vault.close);
+  await ui.openVault();
   const fetcher = vi.spyOn(globalThis, "fetch");
   ui.draw("ollama");
   expect(catalogProvider("ollama")).toMatchObject({

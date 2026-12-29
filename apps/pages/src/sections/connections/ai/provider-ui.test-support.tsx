@@ -7,7 +7,10 @@ import {
 } from "@opensesame/app-core/lib/ai-connections/speech-tls.test-support.js";
 import { readAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
 import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
-import type { AiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/types.js";
+import type {
+  AiConnectionTransport,
+  AiInferenceFamily,
+} from "@opensesame/app-core/lib/ai-connections/types.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -111,17 +114,27 @@ export function bindFixture<
   closes.push(async () => release());
   return http;
 }
+type ProviderFormOptions = {
+  family: AiInferenceFamily;
+  baseUrl: string;
+  model: string;
+  token: string;
+  defaultModel?: string;
+};
 export async function providerForm(
   providerId: string,
-  family: string,
-  baseUrl: string,
-  model: string,
-  token: string,
+  options: ProviderFormOptions,
 ) {
+  const { family, baseUrl, model, token, defaultModel } = options;
   const user = userEvent.setup();
   const mounted = draw(providerId);
-  if (providerId === "byo-ai")
-    await user.selectOptions(screen.getByLabelText("API family"), family);
+  const selector = screen.getByLabelText("API family");
+  if (providerId === "byo-ai") await user.selectOptions(selector, family);
+  else if (defaultModel)
+    expect(screen.getByLabelText("Model ID")).toHaveProperty(
+      "value",
+      defaultModel,
+    );
   field("API base URL", baseUrl);
   field("Model ID", model);
   field("API key", token);
@@ -132,27 +145,29 @@ export function providerUrl(providerId: string, url: string) {
     ? "https://operator.example/custom/runtime"
     : url;
 }
+export function openSpeechVault() {
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("File", NodeFile);
+  return openVault();
+}
 export async function setup(providerId = "elevenlabs") {
   // Native Request needs a coherent HTTP realm; uploads retain actual DOM files.
   const form = await new Response("x=y", {
     headers: { "content-type": "application/x-www-form-urlencoded" },
   }).formData();
   vi.stubGlobal("FormData", form.constructor);
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
-  const vault = await openVault();
+  const vault = await openSpeechVault();
   const http = bindFixture(
     await speechTlsFixture(
       providerUrl(providerId, "https://api.elevenlabs.io/v1"),
     ),
   );
-  const formUi = await providerForm(
-    providerId,
-    "elevenlabs_scribe",
-    http.baseUrl,
-    "scribe_v2",
-    SCRIBE_TOKEN,
-  );
+  const formUi = await providerForm(providerId, {
+    family: "elevenlabs_scribe",
+    baseUrl: http.baseUrl,
+    model: "scribe_v2",
+    token: SCRIBE_TOKEN,
+  });
   return { vault, http, ...formUi };
 }
 export function audioFile(
@@ -162,8 +177,9 @@ export function audioFile(
 ) {
   return new LocalFile([new Uint8Array(bytes)], name, { type });
 }
+type UploadFixture = { user: ReturnType<typeof userEvent.setup> };
 export async function sample(
-  f: Awaited<ReturnType<typeof setup>>,
+  f: UploadFixture,
   label = "Verification audio",
   file = audioFile(),
 ) {
@@ -182,7 +198,7 @@ export async function sample(
     ).toHaveProperty("disabled", false);
   });
 }
-export async function save(f: Awaited<ReturnType<typeof setup>>) {
+export async function save(f: UploadFixture) {
   await sample(f);
   await f.user.click(button("Save AI connection"));
   await screen.findByRole("region", { name: "Model inference" });
@@ -200,7 +216,9 @@ export async function cold() {
   await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
-export async function heldClosed(f: Awaited<ReturnType<typeof setup>>) {
+export async function heldClosed(f: {
+  http: { records: readonly { closed: boolean; ended: boolean }[] };
+}) {
   await waitFor(() =>
     expect(f.http.records.at(-1)).toMatchObject({ closed: true, ended: false }),
   );

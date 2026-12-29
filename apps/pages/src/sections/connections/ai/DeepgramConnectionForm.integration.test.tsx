@@ -1,6 +1,4 @@
 /** @vitest-environment jsdom */
-import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
-import { webcrypto } from "node:crypto";
 import { validateAiConnection } from "@opensesame/app-core/lib/ai-connections/configuration.js";
 import {
   DEEPGRAM_TEXT,
@@ -28,17 +26,12 @@ import {
 import { ownedSpeechAudio } from "@opensesame/app-core/lib/ai-connections/speech-tls.test-support.js";
 import { AI_CONNECTION_CLASSIFICATION } from "@opensesame/app-core/lib/ai-connections/store.js";
 import { readAiTextStream } from "@opensesame/app-core/lib/ai-connections/stream.js";
-import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import {
   loadNativeConnectorRecord,
   updateNativeConnector,
 } from "@opensesame/app-core/lib/native-connector-store.js";
 import { nativeOAuthGuard } from "@opensesame/app-core/lib/native-oauth-session.js";
-import {
-  runtimeFixture,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
@@ -47,60 +40,26 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
 const current = () => {};
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-});
 async function setup(providerId = "deepgram", model = "nova-3") {
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  const http = await deepgramTlsFixture(
-    providerId === "byo-ai"
-      ? "https://operator.example/custom/runtime"
-      : "https://api.deepgram.com/v1",
+  const vault = await ui.openSpeechVault();
+  const http = ui.bindFixture(
+    await deepgramTlsFixture(
+      ui.providerUrl(providerId, "https://api.deepgram.com/v1"),
+      model,
+    ),
+  );
+  const form = await ui.providerForm(providerId, {
+    family: "deepgram_listen",
+    baseUrl: http.baseUrl,
     model,
-  );
-  closes.push(vault.close, http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
-  const user = userEvent.setup();
-  const mounted = ui.draw(providerId);
-  const family = screen.getByLabelText("API family");
-  if (providerId === "byo-ai")
-    await user.selectOptions(family, "deepgram_listen");
-  if (providerId === "deepgram")
-    expect(screen.getByLabelText("Model ID")).toHaveProperty("value", "nova-3");
-  ui.field("API base URL", http.baseUrl);
-  ui.field("Model ID", model);
-  ui.field("API key", DEEPGRAM_TOKEN);
-  return { vault, http, user, mounted, providerId, model };
-}
-type Fixture = Awaited<ReturnType<typeof setup>>;
-async function sample(f: Fixture, label = "Verification audio") {
-  await f.user.upload(screen.getByLabelText(label), ui.audioFile());
-  const action =
-    label === "Verification audio" ? "Test AI connection" : "Transcribe audio";
-  await waitFor(() =>
-    expect(ui.button(action)).toHaveProperty("disabled", false),
-  );
-}
-async function save(f: Fixture) {
-  await sample(f);
-  await f.user.click(ui.button("Save AI connection"));
-  await screen.findByRole("region", { name: "Model inference" });
-  return ui.savedId();
-}
-async function closed(f: Fixture) {
-  await waitFor(() =>
-    expect(f.http.records.at(-1)).toMatchObject({ closed: true, ended: false }),
-  );
+    token: DEEPGRAM_TOKEN,
+    defaultModel: "nova-3",
+  });
+  return { vault, http, ...form, providerId, model };
 }
 it.each([
   ["deepgram", "nova-3"],
@@ -120,11 +79,11 @@ it.each([
       screen.queryByLabelText("Authentication", { exact: true }),
     ).toBeNull();
     expect(ui.button("Test AI connection")).toHaveProperty("disabled", true);
-    await sample(f);
+    await ui.sample(f);
     await f.user.click(ui.button("Test AI connection"));
     await screen.findByLabelText("Model inference verified");
     expect(readDeviceRows()).toEqual([]);
-    const id = await save(f);
+    const id = await ui.save(f);
     expect(ui.storedDraft(id)).toMatchObject({
       family: "deepgram_listen",
       baseUrl: f.http.baseUrl,
@@ -153,7 +112,7 @@ it.each([
     expect(screen.getByLabelText("Model ID")).toHaveProperty("value", model);
     expect(screen.queryByLabelText("Stream response")).toBeNull();
     expect(screen.queryByLabelText("Prompt")).toBeNull();
-    await sample(f, "Audio to transcribe");
+    await ui.sample(f, "Audio to transcribe");
     await f.user.click(ui.button("Transcribe audio"));
     await waitFor(() =>
       expect(screen.getByLabelText("Transcript").textContent).toBe(
@@ -173,7 +132,7 @@ it.each(["unauthorized", "forbidden", "malformed", "echo", "accepted"])(
   async (mode) => {
     const f = await setup();
     f.http.state.mode = mode;
-    await sample(f);
+    await ui.sample(f);
     await f.user.click(ui.button("Save AI connection"));
     await screen.findByLabelText(
       mode === "unauthorized" || mode === "forbidden"
@@ -216,7 +175,7 @@ it.each(["cancel", "unmount", "lock", "provider", "route"])(
   async (end) => {
     const f = await setup();
     f.http.state.mode = "held";
-    await sample(f);
+    await ui.sample(f);
     await f.user.click(ui.button("Save AI connection"));
     await f.http.held;
     if (end === "cancel") await f.user.click(ui.button("Cancel transcription"));
@@ -225,7 +184,7 @@ it.each(["cancel", "unmount", "lock", "provider", "route"])(
     else if (end === "provider")
       await act(async () => f.mounted.navigate("byo-ai"));
     else await act(async () => f.http.abort.abort());
-    await closed(f);
+    await ui.heldClosed(f);
     f.http.release();
     expect(readDeviceRows()).toEqual([]);
     expect(
@@ -240,13 +199,13 @@ it.each(["cancel", "unmount", "lock", "provider", "route"])(
 );
 it("saved workspace Cancel physically closes only its operation and preserves the saved connection", async () => {
   const f = await setup();
-  const id = await save(f);
+  const id = await ui.save(f);
   f.http.state.mode = "held";
-  await sample(f, "Audio to transcribe");
+  await ui.sample(f, "Audio to transcribe");
   await f.user.click(ui.button("Transcribe audio"));
   await f.http.held;
   await f.user.click(ui.button("Cancel transcription"));
-  await closed(f);
+  await ui.heldClosed(f);
   expect(ui.storedDraft(id)).toMatchObject({
     family: "deepgram_listen",
     apiKey: "",
@@ -261,7 +220,7 @@ it.each(["caller", "lock", "route", "revision", "credential", "forget"])(
   "%s withdrawal prevents a held saved transcript and subsequent stale authentication",
   async (end) => {
     const f = await setup();
-    const id = await save(f);
+    const id = await ui.save(f);
     cleanup();
     const controller = new AbortController();
     const caller = {
@@ -304,7 +263,7 @@ it.each(["caller", "lock", "route", "revision", "credential", "forget"])(
         method: { ...item.method, token: "replacement-deepgram-key" },
       });
     }
-    if (["caller", "lock", "route"].includes(end)) await closed(f);
+    if (["caller", "lock", "route"].includes(end)) await ui.heldClosed(f);
     else f.http.release();
     await result;
     const count = f.http.records.length;
@@ -316,8 +275,8 @@ it.each(["API base URL", "Model ID"])(
   "saved %s edit clears local audio and requires fresh credential entry",
   async (label) => {
     const f = await setup();
-    await save(f);
-    await sample(f);
+    await ui.save(f);
+    await ui.sample(f);
     ui.field(
       label,
       label === "Model ID" ? "nova-2" : "https://other.example/v1",
