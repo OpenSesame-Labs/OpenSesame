@@ -33,7 +33,7 @@ import {
   switchVault,
   vaultLabel,
 } from "@opensesame/app-core/lib/vaults.js";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { useDeviceVaults } from "../bindings/vaults.js";
 import { isTouchPointer } from "../lib/gestures.js";
@@ -52,6 +52,7 @@ function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
   const navigate = useNavigate();
   const promptRef = useGuideTarget<HTMLButtonElement>("prompt.tomb");
   const [open, setOpen] = useState(false);
+  const menuId = useId();
   const [draftName, setDraftName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -145,6 +146,7 @@ function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
         className="prompt__seg prompt__seg--tomb prompt__seg--glyph"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-label={name}
         title="Switch vault"
         onClick={() => {
@@ -182,6 +184,7 @@ function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
             aria-hidden="true"
           />
           <section
+            id={menuId}
             className="project-switcher__menu"
             aria-label="Vaults on this device"
           >
