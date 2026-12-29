@@ -61,7 +61,7 @@ export function readPublicLinks(
       form &&
       !form.querySelector('[autocomplete~="new-password"], [formaction]') &&
       form.querySelector(
-        'input[type="email"],input[type="text"],input[autocomplete~="username"]',
+        'input:not([type]),input[type="email"],input[type="text"],input[autocomplete~="username"]',
       ) &&
       publicPage(
         new URL(form.getAttribute("action") || page, page).href,
