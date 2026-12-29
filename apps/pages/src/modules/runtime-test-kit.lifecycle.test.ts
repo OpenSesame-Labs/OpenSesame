@@ -10,6 +10,7 @@ import {
 import { type TestContext, createTestContext } from "./test-context.js";
 
 type RuntimeOptions<T> = {
+  afterDispose?: (t: TestContext) => void;
   checks?: Record<string, (t: TestContext, module: T) => void>;
   importTitle?: string;
   count?: (module: T) => number;
@@ -62,6 +63,7 @@ function lifecycle<T extends CapabilityModule>(
           expect(fetcher).not.toHaveBeenCalled();
         } finally {
           await handle.dispose();
+          options.afterDispose?.(t);
           await handle.dispose();
         }
       });
@@ -213,5 +215,130 @@ lifecycle(
       },
     },
     count: (runtime) => 1 + runtime.TUTORIAL.goals.length,
+  },
+);
+
+lifecycle(
+  "activity.log",
+  () => import("./activity.log/runtime.js"),
+  "registers the activity section, routes, jump and target (LOAD-09)",
+  [
+    "command-path",
+    "keymap-jump",
+    "route",
+    "section",
+    "tutorial-goal",
+    "tutorial-route",
+    "tutorial-target",
+  ],
+  {
+    count: () => 1 + 1 + 3 + 1 + 1 + 1 + 1,
+    checks: {
+      "names the entries exactly, including the /wallet/activity alias": (
+        t,
+      ) => {
+        expect(
+          t
+            .entries("section")
+            .map((s) => [s.id, s.to, s.jump, s.icon, s.order]),
+        ).toEqual([["activity", "/activity", "y", "clock", 60]]);
+        expect(t.entries("route").map((r) => [r.id, r.path, r.framed])).toEqual(
+          [
+            ["activity", "/activity", true],
+            ["activity-event", "/activity/:eventId", true],
+            ["wallet-activity-alias", "/wallet/activity", false],
+          ],
+        );
+        expect(t.entries("command-path")).toEqual([
+          { path: "/activity", label: "Activity" },
+        ]);
+        expect(t.entries("keymap-jump")).toEqual([
+          { key: "y", path: "/activity" },
+        ]);
+        expect(t.entries("tutorial-target").map((d) => d.id)).toEqual([
+          "nav.activity",
+        ]);
+        expect(t.entries("tutorial-goal").map((d) => d.id)).toEqual([
+          "shell.sections.activity",
+        ]);
+        expect(t.entries("tutorial-route").map((d) => d.id)).toEqual([
+          "/activity",
+        ]);
+      },
+    },
+  },
+);
+
+lifecycle(
+  "sharing.trusted-contacts",
+  () => import("./sharing.trusted-contacts/runtime.js"),
+  "registers the Trusted contacts Security panel and its walkthrough, and disposes them (LOAD-09)",
+  ["settings-panel", "tutorial-goal", "tutorial-route", "tutorial-target"],
+  {
+    count: (runtime) =>
+      1 +
+      runtime.TUTORIAL.targets.length +
+      runtime.TUTORIAL.goals.length +
+      runtime.TUTORIAL.routes.length,
+    checks: {
+      "draws one panel inside Security, with no settings file and no network": (
+        t,
+      ) => {
+        const [panel] = t.entries("settings-panel");
+        expect(panel?.id).toBe("trusted-contacts");
+        expect(panel?.label).toBe("Trusted contacts");
+        expect(panel?.category).toBe("security");
+        expect(panel?.order).toBe(330);
+        expect(panel?.files).toBeUndefined();
+        expect(t.entries("settings-category")).toEqual([]);
+      },
+    },
+  },
+);
+
+lifecycle(
+  "vault.interop-formats",
+  () => import("./vault.interop-formats/runtime.js"),
+  "registers its Import and type Export keys and disposes them (LOAD-09)",
+  ["vault-command"],
+  {
+    count: () => 2,
+    afterDispose: (t) => {
+      expect(t.liveKinds()).not.toContain("vault-command");
+      const commands = t.registered.filter(
+        (entry) => entry.kind === "vault-command",
+      );
+      expect(commands.map((command) => command.revokeCalls)).toEqual([1, 1]);
+    },
+    checks: {
+      "puts Import beside the vault's name and a type's Import and Export in its list, and revokes them on dispose":
+        (t, module) => {
+          const records = t.registered.filter(
+            (entry) => entry.kind === "vault-command",
+          );
+          expect(records.map((record) => record.entry)).toEqual([
+            module.IMPORT_COMMAND,
+            module.TYPE_EXPORT_COMMAND,
+          ]);
+          expect(module.IMPORT_COMMAND).toMatchObject({
+            id: "import",
+            order: 10,
+          });
+          expect(module.IMPORT_COMMAND.Command).toBeDefined();
+          expect(module.IMPORT_COMMAND.TypeCommand).toBeDefined();
+          // The whole vault's Export is the encrypted backup, never this one.
+          expect(module.TYPE_EXPORT_COMMAND.Command).toBeUndefined();
+          expect(module.TYPE_EXPORT_COMMAND.TypeCommand).toBeDefined();
+        },
+      "draws no Settings panel: the Formats and Sealed store rows are gone": (
+        t,
+      ) => {
+        expect(
+          t.registered.filter((entry) => entry.kind === "settings-panel"),
+        ).toEqual([]);
+        // Nothing is fetched and no Wasm is pulled by activating: KDBX and
+        // Argon2 are import()ed from `parse()`, not from the module graph.
+      },
+    },
   },
 );
