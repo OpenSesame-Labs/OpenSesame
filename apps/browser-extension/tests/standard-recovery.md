@@ -81,3 +81,10 @@ the service benchmark, set AUTH_PYTHON and MAILPIT to the test runtime
 paths and run `RECOVERY_BENCH=providers ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --workers=1 --reporter=line`.
 Cases 234–239 use Delight Auth, the Laravel password broker and SymfonyCasts
 ResetPasswordBundle, each once per test inbox reader.
+
+Cases 240–243 add Djoser 2.3.5 with django-templated-mail 1.1.1 and
+django-rest-registration 0.9.0. Use the same Django runtime and install
+the packages into the test environment or set AUTH_TEST_PACKAGES to the
+test-only package directory. Djoser uses its password reset email context,
+serializer and reset-confirm view. REST Registration uses its signer and
+password reset processor with one-time links enabled.
