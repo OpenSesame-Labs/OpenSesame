@@ -101,7 +101,9 @@ async function check(test, phase, expected, save = true) {
   const { service, start, label } = test;
   const { origin, goal, kind } = service;
   await page.getByLabel("Start page", { exact: true }).fill(origin + start);
-  await page.getByLabel("Sign-in page", { exact: true }).fill(origin + goal);
+  await page
+    .getByLabel(/^Sign-in page/)
+    .fill(process.env.PIN_GOAL ? origin + goal : "");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const review = page.locator("#route-review");
   const begin = performance.now();
@@ -193,6 +195,7 @@ try {
       {
         scope:
           "Chrome MV3 public HTML only. Random local routes, stock sign-in views, simulated human choices, ms includes UI automation.",
+        pinned: Boolean(process.env.PIN_GOAL),
         results,
       },
       null,
