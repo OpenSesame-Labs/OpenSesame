@@ -390,13 +390,9 @@
 }
 
 .recovery-offer__ways {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  display: flex;
+  justify-content: center;
   gap: 0.6rem;
-}
-
-.recovery-offer__ways .btn {
-  min-height: 2.75rem;
 }
 
 .recovery-offer__later {

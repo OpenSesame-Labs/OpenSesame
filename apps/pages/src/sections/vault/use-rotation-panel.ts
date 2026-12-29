@@ -54,10 +54,7 @@ export function useRotationPanel(item: VaultItem, scope: string) {
   const mode = itemRotationMode(typeId);
   const origin = mode === "automatic" ? accountWebLoginOrigin(item) : null;
   const payment = typeId === "card" || typeId === "bank-account";
-  const warning =
-    mode === "automatic" && !origin
-      ? "Add a website address starting with https:// to set up automatic password changes."
-      : itemRotationWarning(typeId);
+  const warning = itemRotationWarning(typeId);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
