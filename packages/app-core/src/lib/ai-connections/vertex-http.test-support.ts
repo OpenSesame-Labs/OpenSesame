@@ -6,19 +6,21 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownBytes } from "@opensesame/os-domain";
 import { z } from "zod";
 import { base64ToBytes } from "../native-base64.js";
 import { EMAIL, gcpPublicKey } from "../native-gcp.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
-import { ownBytes } from "@opensesame/os-domain";
 export const TOKEN = "ya29.owned-vertex-token-0123456789";
 function segment(value: string): Uint8Array<ArrayBuffer> {
-  return ownBytes(base64ToBytes(
-    value
-      .replaceAll("-", "+")
-      .replaceAll("_", "/")
-      .padEnd(Math.ceil(value.length / 4) * 4, "="),
-  ));
+  return ownBytes(
+    base64ToBytes(
+      value
+        .replaceAll("-", "+")
+        .replaceAll("_", "/")
+        .padEnd(Math.ceil(value.length / 4) * 4, "="),
+    ),
+  );
 }
 async function validAssertion(body: string): Promise<boolean> {
   const fields = new URLSearchParams(body);
@@ -68,6 +70,7 @@ function vertexHandler(
   records: VertexRecord[],
   faults: string[],
   readMode: () => string,
+  notify: (response: ServerResponse) => void,
 ) {
   return async (request: IncomingMessage, response: ServerResponse) => {
     const chunks: Buffer[] = [];
@@ -108,7 +111,7 @@ function vertexHandler(
       }
       if (readMode() === "hold-token") {
         response.flushHeaders();
-        return;
+        return notify(response);
       }
       response.end(
         JSON.stringify({
@@ -127,7 +130,7 @@ function vertexHandler(
     if (readMode() === "held") {
       response.flushHeaders();
       response.write('{"candidates":[');
-      return;
+      return notify(response);
     }
     if (readMode() === "malformed") {
       response.end("not JSON");
@@ -175,11 +178,17 @@ export async function vertexFixture() {
   const records: VertexRecord[] = [];
   const faults: string[] = [];
   let mode = "complete";
+  let onHeld: ((response: ServerResponse) => void) | undefined;
   const tls = certificate();
   const secureFetch = tlsFetch(tls.cert);
   const server = createServer(
     tls,
-    vertexHandler(records, faults, () => mode),
+    vertexHandler(
+      records,
+      faults,
+      () => mode,
+      (response) => onHeld?.(response),
+    ),
   );
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -211,7 +220,8 @@ export async function vertexFixture() {
     faults,
     port,
     abort,
-    setMode(value: string) {
+    setMode(value: string, notify?: (response: ServerResponse) => void) {
+      onHeld = notify;
       mode = value;
     },
     async close() {
