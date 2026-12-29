@@ -126,6 +126,16 @@ function loginValue(
   return null;
 }
 
+function availableField(
+  fields: StandardField[],
+  move: ReturnType<typeof planForm>,
+  used: ReadonlySet<string>,
+) {
+  if (!move || used.has(move.action)) return null;
+  const field = fields[move.index];
+  return field && !field.filled ? { field, move } : null;
+}
+
 export async function standardLogin(
   pages: StepPages,
   profile: StandardProfile,
@@ -139,10 +149,10 @@ export async function standardLogin(
     const fields = await observeForm(pages, profile.login, "login", step === 2);
     if (!fields) return false;
     const infer = () => planForm(fields, "login");
-    const move = memory ? await memory.choose(fields, infer) : infer();
-    if (!move || used.has(move.action)) return false;
-    const field = fields[move.index];
-    if (!field || field.filled) return false;
+    const selected = memory ? await memory.choose(fields, infer) : infer();
+    const available = availableField(fields, selected, used);
+    if (!available) return false;
+    const { field, move } = available;
     const choice = { index: move.index, expected: fields };
     if (step === 2) {
       if (

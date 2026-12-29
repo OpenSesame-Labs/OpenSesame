@@ -56,6 +56,10 @@ export function pfHandoff(origin: string) {
   return null;
 }
 
+function recordUserStep(step: UserStep, observer?: (step: UserStep) => void) {
+  observer?.(step);
+}
+
 // The person operates the site's native verification UI. The only automatic
 // action after a handoff is checking evidence at the exact approved URL.
 export async function awaitAccount(
@@ -79,7 +83,7 @@ export async function awaitAccount(
     if (step && !handed) {
       if (!(await active())) return false;
       handed = true;
-      onUserStep?.(step);
+      recordUserStep(step, onUserStep);
       end = start + 45000;
       await pages.focusForUser?.();
     }
