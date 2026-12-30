@@ -1,17 +1,15 @@
 import { randomBytes } from "node:crypto";
 import type { Interaction } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   ConflictError,
   type ExecutionReservationRepository,
-  MemoryRepositories,
   NotFoundError,
 } from "../src/index.js";
-import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
 import {
   type Fixture,
-  makeInteraction,
+  memoryFixture,
+  runWalletContract,
 } from "./wallet-interaction-test-helpers.js";
 
 function executionReservationContract(
@@ -23,11 +21,11 @@ function executionReservationContract(
     let interaction: Interaction;
     let fx: Fixture;
 
-    async function fresh() {
+    beforeEach(async () => {
       fx = await setup();
       repo = fx.repos.executionReservations;
       interaction = await fx.newInteraction();
-    }
+    });
 
     function acquireInput(holderRef = "worker_a") {
       return {
@@ -40,7 +38,6 @@ function executionReservationContract(
     }
 
     it("assigns monotonically increasing fencing tokens", async () => {
-      await fresh();
       const first = await repo.acquire(acquireInput("worker_a"));
       const second = await repo.acquire(acquireInput("worker_b"));
       expect(first.fencingToken).toBe(1);
@@ -50,7 +47,6 @@ function executionReservationContract(
     });
 
     it("commits the current token exactly once", async () => {
-      await fresh();
       const res = await repo.acquire(acquireInput());
       const committed = await repo.commit(
         res.id,
@@ -67,7 +63,6 @@ function executionReservationContract(
     });
 
     it("fences a stale holder out of committing", async () => {
-      await fresh();
       const stale = await repo.acquire(acquireInput("worker_a"));
       // A newer reservation supersedes the first. The stale holder must not be
       // able to commit even though it still holds a valid-looking reservation.
@@ -82,7 +77,6 @@ function executionReservationContract(
     });
 
     it("refuses to commit a lapsed lease", async () => {
-      await fresh();
       const res = await repo.acquire(acquireInput());
       await expect(
         repo.commit(
@@ -94,7 +88,6 @@ function executionReservationContract(
     });
 
     it("releases a held reservation and sweeps lapsed ones", async () => {
-      await fresh();
       const res = await repo.acquire(acquireInput());
       const released = await repo.release(
         res.id,
@@ -112,7 +105,6 @@ function executionReservationContract(
     });
 
     it("discards a reservation its transaction rolled back", async () => {
-      await fresh();
       const rollback = new Error("rolled back after acquire");
       await expect(
         fx.repos.transaction(async (uow) => {
@@ -129,7 +121,6 @@ function executionReservationContract(
     });
 
     it("reports NotFound for an unknown reservation", async () => {
-      await fresh();
       await expect(
         repo.commit("xrsv_missing", 1, new Date()),
       ).rejects.toBeInstanceOf(NotFoundError);
@@ -137,20 +128,7 @@ function executionReservationContract(
   });
 }
 
-// --- Memory ---------------------------------------------------------------
-
-async function memoryFixture(): Promise<Fixture> {
-  const repos = new MemoryRepositories();
-  const approver = await repos.principals.create(makePrincipal());
-  return {
-    repos,
-    approverId: approver.id,
-    newInteraction: (overrides) =>
-      repos.interactions.create(makeInteraction(overrides)),
-  };
-}
-
-executionReservationContract("MemoryRepositories", memoryFixture);
+runWalletContract(executionReservationContract);
 
 describe("MemoryRepositories.executionReservations rollback", () => {
   it("restores a reused id's earlier row instead of deleting it", async () => {
@@ -180,26 +158,3 @@ describe("MemoryRepositories.executionReservations rollback", () => {
     });
   });
 });
-
-const pgOwner = createPgOwner();
-let ctx: PgTestContext;
-
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
-}, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
-
-async function postgresFixture(): Promise<Fixture> {
-  const approver = await ctx.repos.principals.create(makePrincipal());
-  return {
-    repos: ctx.repos,
-    approverId: approver.id,
-    newInteraction: (overrides) =>
-      ctx.repos.interactions.create(makeInteraction(overrides)),
-  };
-}
-
-executionReservationContract("PostgresRepositories", postgresFixture);
