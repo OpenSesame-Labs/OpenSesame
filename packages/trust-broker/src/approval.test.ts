@@ -7,7 +7,11 @@ import {
   defaultApprovalPolicy,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { evaluateApprovalCeremony, requiredReasonCodes } from "./approval.js";
+import {
+  type ApprovalCeremonyInput,
+  evaluateApprovalCeremony,
+  requiredReasonCodes,
+} from "./approval.js";
 
 const NOW = new Date("2026-08-31T12:00:00Z");
 
@@ -128,6 +132,33 @@ const {
   ...externalBase
 } = inAppHighAssurance;
 
+function slackCallback(
+  risk: "low" | "high",
+  providerTenantId = "T_WS",
+): ApprovalCeremonyInput {
+  return {
+    ...externalBase,
+    path: "external_direct",
+    channelKind: "slack",
+    policy: {
+      ...defaultApprovalPolicy(risk),
+      allowedChannels: ["slack", "in_app"],
+      directApprovalChannels: ["slack"],
+      requireTransactionBoundActivation: false,
+    },
+    binding: binding(),
+    claimedIdentity: {
+      providerId: "slack",
+      providerTenantId,
+      providerSubjectId: "U_ME",
+    },
+    callbackAuthenticated: true,
+    callbackFresh: true,
+    freshnessSource: "provider_timestamp" as const,
+    callbackUnseen: true,
+  };
+}
+
 describe("evaluateApprovalCeremony", () => {
   it("contract: an in-app transaction-bound passkey approval is allowed", () => {
     const result = evaluateApprovalCeremony(inAppHighAssurance);
@@ -148,54 +179,14 @@ describe("evaluateApprovalCeremony", () => {
   it("adversarial: a Slack callback can never satisfy phishing resistance", () => {
     // The headline claim. Every verified fact about the callback is true and
     // it still cannot clear a bar that requires an origin-bound credential.
-    const result = evaluateApprovalCeremony({
-      ...externalBase,
-      path: "external_direct",
-      channelKind: "slack",
-      policy: {
-        ...defaultApprovalPolicy("high"),
-        allowedChannels: ["slack", "in_app"],
-        directApprovalChannels: ["slack"],
-        requireTransactionBoundActivation: false,
-      },
-      binding: binding(),
-      claimedIdentity: {
-        providerId: "slack",
-        providerTenantId: "T_WS",
-        providerSubjectId: "U_ME",
-      },
-      callbackAuthenticated: true,
-      callbackFresh: true,
-      freshnessSource: "provider_timestamp" as const,
-      callbackUnseen: true,
-    });
+    const result = evaluateApprovalCeremony(slackCallback("high"));
     expect(result.allowed).toBe(false);
     expect(result.refusals).toContain("assurance_insufficient");
     expect(result.refusals).toContain("channel_cannot_meet_assurance");
   });
 
   it("contract: the same callback settles a low-risk policy that permits it", () => {
-    const result = evaluateApprovalCeremony({
-      ...externalBase,
-      path: "external_direct",
-      channelKind: "slack",
-      policy: {
-        ...defaultApprovalPolicy("low"),
-        allowedChannels: ["slack", "in_app"],
-        directApprovalChannels: ["slack"],
-        requireTransactionBoundActivation: false,
-      },
-      binding: binding(),
-      claimedIdentity: {
-        providerId: "slack",
-        providerTenantId: "T_WS",
-        providerSubjectId: "U_ME",
-      },
-      callbackAuthenticated: true,
-      callbackFresh: true,
-      freshnessSource: "provider_timestamp" as const,
-      callbackUnseen: true,
-    });
+    const result = evaluateApprovalCeremony(slackCallback("low"));
     expect(result.refusals).toEqual([]);
     expect(result.allowed).toBe(true);
   });
@@ -204,79 +195,21 @@ describe("evaluateApprovalCeremony", () => {
     // Even when the caller passes phishing-resistant-looking facts, an
     // external path derives its facts from the channel ceiling. Only an
     // activation the server itself verified may supply them.
-    const withForgedFacts = evaluateApprovalCeremony({
-      ...externalBase,
-      path: "external_direct",
-      channelKind: "slack",
-      policy: {
-        ...defaultApprovalPolicy("high"),
-        allowedChannels: ["slack", "in_app"],
-        directApprovalChannels: ["slack"],
-        requireTransactionBoundActivation: false,
-      },
-      // No activation ran, so no verified facts exist to pass.
-      binding: binding(),
-      claimedIdentity: {
-        providerId: "slack",
-        providerTenantId: "T_WS",
-        providerSubjectId: "U_ME",
-      },
-      callbackAuthenticated: true,
-      callbackFresh: true,
-      freshnessSource: "provider_timestamp" as const,
-      callbackUnseen: true,
-    });
+    const withForgedFacts = evaluateApprovalCeremony(slackCallback("high"));
     expect(withForgedFacts.allowed).toBe(false);
   });
 
   it("adversarial: a cross-tenant callback is refused", () => {
-    const result = evaluateApprovalCeremony({
-      ...externalBase,
-      path: "external_direct",
-      channelKind: "slack",
-      policy: {
-        ...defaultApprovalPolicy("low"),
-        allowedChannels: ["slack", "in_app"],
-        directApprovalChannels: ["slack"],
-        requireTransactionBoundActivation: false,
-      },
-      binding: binding(),
-      claimedIdentity: {
-        providerId: "slack",
-        providerTenantId: "T_ATTACKER",
-        providerSubjectId: "U_ME",
-      },
-      callbackAuthenticated: true,
-      callbackFresh: true,
-      freshnessSource: "provider_timestamp" as const,
-      callbackUnseen: true,
-    });
+    const result = evaluateApprovalCeremony(slackCallback("low", "T_ATTACKER"));
     expect(result.refusals).toContain("binding_identity_mismatch");
   });
 
   it("adversarial: a caller who omits the freshness source is refused", () => {
     // The default has to be the safe one. A route that forgets this field is
     // a route that did not check, and it must not be read as "fresh".
-    const result = evaluateApprovalCeremony({
-      ...externalBase,
-      path: "external_direct",
-      channelKind: "slack",
-      policy: {
-        ...defaultApprovalPolicy("low"),
-        allowedChannels: ["slack", "in_app"],
-        directApprovalChannels: ["slack"],
-        requireTransactionBoundActivation: false,
-      },
-      binding: binding(),
-      claimedIdentity: {
-        providerId: "slack",
-        providerTenantId: "T_WS",
-        providerSubjectId: "U_ME",
-      },
-      callbackAuthenticated: true,
-      callbackFresh: true,
-      callbackUnseen: true,
-    });
+    const { freshnessSource: _omitted, ...withoutSource } =
+      slackCallback("low");
+    const result = evaluateApprovalCeremony(withoutSource);
     expect(result.allowed).toBe(false);
     expect(result.refusals).toContain("callback_freshness_unestablished");
   });
