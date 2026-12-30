@@ -1,7 +1,12 @@
 import { appendStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { recoveryKeyOffered } from "@opensesame/app-core/lib/vault/pending-import.js";
 import {
-  setTimelineSharing,
+  chooseReports,
+  destinations,
+  grantAfterApproval,
+  reportTypes,
+  reportingChoice,
+  storeNames,
   timelineDisclosure,
 } from "../host/telemetry-relay.js";
 import { gateIsPresent } from "../tutorial/gate-presence.js";
@@ -17,13 +22,32 @@ export function offerTelemetry(enable: () => Promise<string | null>) {
     window.clearInterval(show);
     choice.checked = false;
     const disclosure = dialog.querySelector("span");
-    if (disclosure) disclosure.textContent = timelineDisclosure();
+    const reports = dialog.querySelector<HTMLSelectElement>(
+      "select[name=reports]",
+    );
+    const storage = dialog.querySelector<HTMLSelectElement>(
+      "select[name=storage]",
+    );
+    if (!disclosure || !reports || !storage) return;
+    for (const name of reportTypes) reports.add(new Option(name, name));
+    for (const id of destinations())
+      storage.add(new Option(storeNames[id], id));
+    reports.value = reportingChoice().mode;
+    storage.value = reportingChoice().store;
+    storage.disabled = storage.length < 2;
+    const update = () => {
+      chooseReports(reports.value, storage.value);
+      disclosure.textContent = timelineDisclosure();
+    };
+    reports.onchange = storage.onchange = update;
+    update();
     dialog.showModal();
     dialog.onclose = () => {
       dialog.remove();
       if (dialog.returnValue !== "apply" || !choice.checked) return;
+      const grant = grantAfterApproval();
       void enable().then((failure) => {
-        if (failure === null) setTimelineSharing(true);
+        if (failure === null) grant();
         else
           appendStatusNotice({
             id: "telemetry",

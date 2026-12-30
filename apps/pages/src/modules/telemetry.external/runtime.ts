@@ -5,6 +5,7 @@ import type {
   CapabilityRuntime,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import {
+  reportingChoice,
   sharingTimelines,
   telemetryRelay,
   watchTimelineSharing,
@@ -46,13 +47,15 @@ function monitor(
   signal: AbortSignal,
 ) {
   if (signal.aborted) return;
+  const { mode, store } = reportingChoice();
+  const replay = mode === "Session replay";
   let session = crypto.randomUUID();
   let start = performance.now();
-  let screen = screenCategory();
+  let screen = replay ? screenCategory() : "other";
   let sequence = 0;
   let pending = 0;
   const lastSent = new Map<Action, number>();
-  const ready = domReady(start);
+  const ready = mode === "Errors only" ? 0 : domReady(start);
 
   function send(action: Action) {
     const now = performance.now();
@@ -67,11 +70,11 @@ function monitor(
     if (now - (lastSent.get(action) ?? -Infinity) < 200) return;
     lastSent.set(action, now);
     const event = {
-      session,
-      sequence: sequence++,
+      session: replay ? session : crypto.randomUUID(),
+      sequence: replay ? sequence++ : 0,
       action,
       screen,
-      elapsed: Math.floor((now - start) / 100) * 100,
+      elapsed: replay ? Math.floor((now - start) / 100) * 100 : 0,
       ready: action === "start" ? ready : undefined,
     };
     pending++;
@@ -84,7 +87,11 @@ function monitor(
           credentials: "omit",
           referrerPolicy: "no-referrer",
           cache: "no-store",
-          body: JSON.stringify(event),
+          body: JSON.stringify(
+            store === "relay"
+              ? event
+              : { store, [replay ? "event" : "report"]: event },
+          ),
           signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         },
         {
@@ -99,6 +106,10 @@ function monitor(
   }
 
   function emit(action?: Action) {
+    if (!replay) {
+      if (action) send(action);
+      return;
+    }
     const next = screenCategory();
     if (screen !== next) {
       screen = next;
@@ -106,24 +117,32 @@ function monitor(
     }
     if (action) send(action);
   }
-  emit("start");
-  const timer = window.setInterval(emit, 500);
-  signal.addEventListener("abort", () => window.clearInterval(timer), {
-    once: true,
-  });
-  window.addEventListener("click", () => emit("click"), {
-    capture: true,
-    signal,
-  });
   window.addEventListener("error", () => emit("error"), { signal });
   window.addEventListener("unhandledrejection", () => emit("rejection"), {
     signal,
   });
-  document.addEventListener(
-    "visibilitychange",
-    () => emit(document.hidden ? "hidden" : "visible"),
-    { signal },
-  );
+  if (mode === "Errors only") return;
+  send("start");
+  if (replay) {
+    const timer = window.setInterval(emit, 500);
+    signal.addEventListener("abort", () => window.clearInterval(timer), {
+      once: true,
+    });
+    window.addEventListener("click", () => emit("click"), {
+      capture: true,
+      signal,
+    });
+
+    document.addEventListener(
+      "visibilitychange",
+      () => emit(document.hidden ? "hidden" : "visible"),
+      { signal },
+    );
+  }
+  observeSlowTasks(signal, emit);
+}
+
+function observeSlowTasks(signal: AbortSignal, emit: (action: Action) => void) {
   if (
     globalThis.PerformanceObserver?.supportedEntryTypes?.includes("longtask")
   ) {
