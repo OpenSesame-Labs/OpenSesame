@@ -203,15 +203,15 @@ export async function closeWithZoomCheck(page, check) {
   );
   const { allFit } = await page.evaluate(measureZoomedCompletion);
   check(allFit, "first vault: completion controls fit and are reachable");
-  const replayLabel = (
-    await card.locator(".coach__keys button").first().innerText()
-  ).trim();
+  const replay = card.locator(".coach__keys button").first();
+  const replayLabel = await replay.getAttribute("title");
   check(
     ["Replay", "Replay steps"].includes(replayLabel) &&
+      (await replay.getAttribute("aria-label")) === replayLabel &&
       (await card
         .getByRole("button", { name: replayLabel, exact: true })
         .isVisible()),
-    "tutorial: replay is accessible by its visible label",
+    "tutorial: the visible replay button has a matching tooltip and accessible name",
   );
   if (process.env.TUTORIALS_KEYBOARD_VIEWPORT !== "1" || original.width > 390) {
     await page.getByRole("button", { name: "Done", exact: true }).click();
