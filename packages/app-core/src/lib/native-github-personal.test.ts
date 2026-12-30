@@ -34,13 +34,26 @@ const repository = {
   html_url: "https://github.com/octocat/example",
 };
 
+async function connected(...responses: Parameters<typeof nativeAnswers>) {
+  const answers = nativeAnswers({ body: account }, ...responses);
+  const view = await configureNativeGithubPersonal(draft(), answers.transport);
+  const invoke = (
+    operation: Parameters<typeof invokeNativeGithubPersonal>[1],
+  ) =>
+    invokeNativeGithubPersonal(
+      view.connectionId,
+      operation,
+      {},
+      answers.transport,
+    );
+  return { view, answers, invoke };
+}
+
 it("verifies the actual GitHub identity before sealing a usable personal token", async () => {
-  const answers = nativeAnswers(
-    { body: account },
+  const { view, answers, invoke } = await connected(
     { body: account },
     { body: [repository] },
   );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
   expect(view).toMatchObject({
     status: "connected",
     identity: { id: "12345", label: "octocat", assurance: "account-verified" },
@@ -61,12 +74,7 @@ it("verifies the actual GitHub identity before sealing a usable personal token",
     loadNativeConnectorRecord(view.connectionId)?.privateState.credentials
       .api_key,
   ).toBe(apiKey);
-  const records = await invokeNativeGithubPersonal(
-    view.connectionId,
-    "provider.repositories.read",
-    {},
-    answers.transport,
-  );
+  const records = await invoke("provider.repositories.read");
   expect(records.items).toEqual([
     { id: "98765", label: "octocat/example", url: repository.html_url },
   ]);
@@ -83,76 +91,41 @@ it("refuses invalid credentials without saving a cosmetic configuration", async 
   expect(readDeviceRows()).toHaveLength(0);
 });
 it("does not invent permissions for fine-grained personal access tokens", async () => {
-  const answers = nativeAnswers({ body: account });
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
+  const { view } = await connected();
   expect(
     loadNativeConnectorRecord(view.connectionId)?.runtime.grants,
   ).toMatchObject([{ permissionState: "provider-managed", grantedScopes: [] }]);
 });
 it("preserves a valid identity when repository policy denies access", async () => {
-  const answers = nativeAnswers(
-    { body: account },
+  const { view, invoke } = await connected(
     { body: account },
     {
       body: { message: "Resource not accessible by personal access token" },
       status: 403,
     },
   );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.repositories.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("permissions");
+  await expect(invoke("provider.repositories.read")).rejects.toThrow(
+    "permissions",
+  );
   expect(readNativeConnector(view.connectionId)?.status).toBe("connected");
 });
 it("invalidates an expired saved token and blocks later egress until reverification", async () => {
-  const answers = nativeAnswers(
-    { body: account },
-    { body: { message: "Bad credentials" }, status: 401 },
-  );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("authorization");
+  const { view, answers, invoke } = await connected({
+    body: { message: "Bad credentials" },
+    status: 401,
+  });
+  await expect(invoke("provider.read")).rejects.toThrow("authorization");
   expect(readNativeConnector(view.connectionId)?.status).toBe("reauthorize");
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.repositories.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("Verify");
+  await expect(invoke("provider.repositories.read")).rejects.toThrow("Verify");
   expect(answers.fetch).toHaveBeenCalledTimes(2);
 });
 it("refuses a switched account on a previously verified saved credential", async () => {
-  const answers = nativeAnswers(
-    { body: account },
-    { body: { ...account, id: 99999 } },
-  );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("authorization");
+  const { view, invoke } = await connected({ body: { ...account, id: 99999 } });
+  await expect(invoke("provider.read")).rejects.toThrow("authorization");
   expect(readNativeConnector(view.connectionId)?.status).toBe("reauthorize");
 });
 it("returns only provider repositories with exact GitHub links", async () => {
-  const answers = nativeAnswers(
-    { body: account },
+  const { view, invoke } = await connected(
     { body: account },
     {
       body: [
@@ -163,15 +136,9 @@ it("returns only provider repositories with exact GitHub links", async () => {
       ],
     },
   );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.repositories.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("expected response");
+  await expect(invoke("provider.repositories.read")).rejects.toThrow(
+    "expected response",
+  );
   expect(readNativeConnector(view.connectionId)?.status).toBe("connected");
 });
 it("rejects arbitrary credential destinations and unsupported writes before egress", async () => {
@@ -203,20 +170,14 @@ it("rejects arbitrary credential destinations and unsupported writes before egre
   expect(answers.fetch).toHaveBeenCalledTimes(1);
 });
 it("checks the current provider without changing revision on a read", async () => {
-  const answers = nativeAnswers(
-    { body: account },
+  const { view, answers, invoke } = await connected(
     { body: account },
     { body: account },
   );
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
-  expect(
-    await invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.read",
-      {},
-      answers.transport,
-    ),
-  ).toEqual({ label: "octocat", items: [] });
+  expect(await invoke("provider.read")).toEqual({
+    label: "octocat",
+    items: [],
+  });
   expect(readNativeConnector(view.connectionId)?.revision).toBe(view.revision);
   const verified = await verifyNativeGithubPersonal(
     view.connectionId,
@@ -226,8 +187,7 @@ it("checks the current provider without changing revision on a read", async () =
   expect(verified.revision).toBeGreaterThan(view.revision);
 });
 it("forgets a shared manual token without claiming provider revocation or sending a destructive API request", async () => {
-  const answers = nativeAnswers({ body: account });
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
+  const { view, answers } = await connected();
   const unregister = registerNativeProviderCleanup(
     "github",
     nativeGithubPersonalCleanup,
@@ -265,8 +225,7 @@ it("does not publish provider data or credentials after runtime disposal", async
   expect(readDeviceRows()).toHaveLength(0);
 });
 it("does not return stale account access after another tab updates the connector", async () => {
-  const answers = nativeAnswers({ body: account });
-  const view = await configureNativeGithubPersonal(draft(), answers.transport);
+  const { view, answers, invoke } = await connected();
   const concurrent = nativeAnswers({ body: account });
   answers.fetch.mockImplementationOnce(async () => {
     await configureNativeGithubPersonal(
@@ -280,14 +239,7 @@ it("does not return stale account access after another tab updates the connector
     );
     return Response.json(account);
   });
-  await expect(
-    invokeNativeGithubPersonal(
-      view.connectionId,
-      "provider.read",
-      {},
-      answers.transport,
-    ),
-  ).rejects.toThrow("changed");
+  await expect(invoke("provider.read")).rejects.toThrow("changed");
   expect(
     readNativeConnector(view.connectionId)?.configuration.displayName,
   ).toBe("Updated GitHub");
