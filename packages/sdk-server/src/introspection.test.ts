@@ -1,7 +1,10 @@
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { AuthError, AuthorizationError } from "./errors.js";
-import { introspectOpaqueAccessToken } from "./introspection.js";
+import {
+  type IntrospectOpaqueAccessTokenOptions,
+  introspectOpaqueAccessToken,
+} from "./introspection.js";
 
 const ENDPOINT = "https://issuer.example/introspect";
 const TOKEN = "opaque-access-token-value";
@@ -26,6 +29,18 @@ function mockFetch(response: MockIntrospectionResponse): typeof fetch {
   };
 }
 
+function inspect(
+  fetch: typeof globalThis.fetch,
+  options: Partial<IntrospectOpaqueAccessTokenOptions> = {},
+) {
+  return introspectOpaqueAccessToken(TOKEN, {
+    introspectionEndpoint: ENDPOINT,
+    audience: AUDIENCE,
+    fetch,
+    ...options,
+  });
+}
+
 describe("introspectOpaqueAccessToken", () => {
   it("returns active token metadata", async () => {
     const fetchImpl = mockFetch({
@@ -38,12 +53,9 @@ describe("introspectOpaqueAccessToken", () => {
       },
     });
 
-    const result = await introspectOpaqueAccessToken(TOKEN, {
-      introspectionEndpoint: ENDPOINT,
-      audience: AUDIENCE,
+    const result = await inspect(fetchImpl, {
       clientId: "rp-alpha",
       clientSecret: "secret",
-      fetch: fetchImpl,
     });
 
     expect(result.active).toBe(true);
@@ -56,20 +68,12 @@ describe("introspectOpaqueAccessToken", () => {
       json: { active: false },
     });
 
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "token_inactive" });
+    await expect(inspect(fetchImpl)).rejects.toMatchObject({
+      code: "token_inactive",
+    });
 
     try {
-      await introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      });
+      await inspect(fetchImpl);
     } catch (error) {
       expect(error).toBeInstanceOf(AuthError);
       if (!(error instanceof AuthError)) throw error;
@@ -77,64 +81,25 @@ describe("introspectOpaqueAccessToken", () => {
     }
   });
 
-  it("fails closed on network errors", async () => {
-    const fetchImpl = mockFetch({
-      reject: new Error("ECONNREFUSED"),
+  it.each([
+    ["on network errors", mockFetch({ reject: new Error("ECONNREFUSED") })],
+    [
+      "on non-OK HTTP responses",
+      mockFetch({ ok: false, status: 503, json: { error: "server_error" } }),
+    ],
+    [
+      "on malformed JSON",
+      async () =>
+        new Response("{", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    ],
+    ["when active claim is missing", mockFetch({ json: { sub: "user-1" } })],
+  ] as const)("fails closed %s", async (_name, fetchImpl) => {
+    await expect(inspect(fetchImpl)).rejects.toMatchObject({
+      code: "introspection_failed",
     });
-
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
-  });
-
-  it("fails closed on non-OK HTTP responses", async () => {
-    const fetchImpl = mockFetch({
-      ok: false,
-      status: 503,
-      json: { error: "server_error" },
-    });
-
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
-  });
-
-  it("fails closed on malformed JSON", async () => {
-    const fetchImpl: typeof fetch = async () =>
-      new Response("{", {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
-  });
-
-  it("fails closed when active claim is missing", async () => {
-    const fetchImpl = mockFetch({
-      json: { sub: "user-1" },
-    });
-
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
   });
 
   it("enforces required scopes with AuthorizationError", async () => {
@@ -148,21 +113,11 @@ describe("introspectOpaqueAccessToken", () => {
     });
 
     await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-        requiredScopes: ["admin"],
-      }),
+      inspect(fetchImpl, { requiredScopes: ["admin"] }),
     ).rejects.toBeInstanceOf(AuthorizationError);
 
     try {
-      await introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-        requiredScopes: ["admin"],
-      });
+      await inspect(fetchImpl, { requiredScopes: ["admin"] });
     } catch (error) {
       expect(error).toBeInstanceOf(AuthorizationError);
       if (!(error instanceof AuthorizationError)) throw error;
@@ -185,12 +140,9 @@ describe("introspectOpaqueAccessToken", () => {
       );
     };
 
-    await introspectOpaqueAccessToken(TOKEN, {
-      introspectionEndpoint: ENDPOINT,
-      audience: AUDIENCE,
+    await inspect(fetchImpl, {
       clientId: "client-id",
       clientSecret: "client-secret",
-      fetch: fetchImpl,
     });
 
     expect(capturedAuth).toBe(
@@ -216,23 +168,17 @@ describe("introspectOpaqueAccessToken", () => {
     const fetchImpl = mockFetch({
       json: { active: true, sub: "user-1", ...claims },
     });
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "invalid_audience" });
+    await expect(inspect(fetchImpl)).rejects.toMatchObject({
+      code: "invalid_audience",
+    });
   });
 
   it("accepts a token whose audience list names any configured audience", async () => {
     const fetchImpl = mockFetch({
       json: { active: true, sub: "user-1", aud: ["x", "https://b.example"] },
     });
-    const result = await introspectOpaqueAccessToken(TOKEN, {
-      introspectionEndpoint: ENDPOINT,
+    const result = await inspect(fetchImpl, {
       audience: ["https://a.example", "https://b.example"],
-      fetch: fetchImpl,
     });
     expect(result.sub).toBe("user-1");
   });
@@ -258,22 +204,14 @@ describe("introspectOpaqueAccessToken", () => {
         status: 200,
       });
     };
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: fetchImpl,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
+    await expect(inspect(fetchImpl)).rejects.toMatchObject({
+      code: "introspection_failed",
+    });
     expect(redirectMode).toBe("error");
 
     const redirected = mockFetch({ status: 307, json: { active: true } });
-    await expect(
-      introspectOpaqueAccessToken(TOKEN, {
-        introspectionEndpoint: ENDPOINT,
-        audience: AUDIENCE,
-        fetch: redirected,
-      }),
-    ).rejects.toMatchObject({ code: "introspection_failed" });
+    await expect(inspect(redirected)).rejects.toMatchObject({
+      code: "introspection_failed",
+    });
   });
 });

@@ -1,61 +1,47 @@
-import { SignJWT, exportJWK, generateKeyPair } from "jose";
+import type { JsonObject } from "@opensesame/os-domain";
+import { SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { AuthError } from "./errors.js";
 import { verifyIdToken } from "./id-token.js";
+import { assertAllowedJwtAlgorithm, parseJwtPayload } from "./jwt-utils.js";
+import { ISSUER, mintKeys } from "./verifier-test-support.js";
 
-const ISSUER = "http://127.0.0.1:8788";
 const AUDIENCE = "origin:https://app.example.com";
 
-async function mintKeys() {
-  const { privateKey, publicKey } = await generateKeyPair("RS256");
-  const jwk = await exportJWK(publicKey);
-  jwk.kid = "test-1";
-  jwk.alg = "RS256";
-  jwk.use = "sig";
-  return { privateKey, jwks: { keys: [jwk] } };
+function encoded(value: JsonObject) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+async function verifyWithNonce(nonce: string, audience = AUDIENCE) {
+  const { privateKey, jwks } = await mintKeys();
+  const token = await new SignJWT({ nonce })
+    .setProtectedHeader({ alg: "RS256", kid: "test-1" })
+    .setIssuer(ISSUER)
+    .setAudience(audience)
+    .setSubject("pairwise-sub")
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(privateKey);
+  return verifyIdToken(token, {
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwks,
+    nonce: "abc",
+  });
 }
 
 describe("verifyIdToken", () => {
   it("verifies iss, aud, exp, and nonce", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const token = await new SignJWT({ nonce: "abc" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("pairwise-sub")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
-
-    const verified = await verifyIdToken(token, {
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
-      nonce: "abc",
-    });
+    const verified = await verifyWithNonce("abc");
     expect(verified.sub).toBe("pairwise-sub");
     expect(verified.nonce).toBe("abc");
   });
 
   it("maps a nonce mismatch to AuthError", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const token = await new SignJWT({ nonce: "other" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("pairwise-sub")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
-
-    await expect(
-      verifyIdToken(token, {
-        issuer: ISSUER,
-        audience: AUDIENCE,
-        jwks,
-        nonce: "abc",
-      }),
-    ).rejects.toMatchObject({ name: "AuthError", code: "nonce_mismatch" });
+    await expect(verifyWithNonce("other")).rejects.toMatchObject({
+      name: "AuthError",
+      code: "nonce_mismatch",
+    });
   });
 
   it("rejects HS256 and none", async () => {
@@ -67,7 +53,7 @@ describe("verifyIdToken", () => {
       }),
     ).rejects.toBeInstanceOf(AuthError);
 
-    const none = `${Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify({ sub: "x", iss: ISSUER, aud: AUDIENCE, exp: 9999999999 })).toString("base64url")}.sig`;
+    const none = `${encoded({ alg: "HS256", typ: "JWT" })}.${encoded({ sub: "x", iss: ISSUER, aud: AUDIENCE, exp: 9999999999 })}.sig`;
     await expect(
       verifyIdToken(none, {
         issuer: ISSUER,
@@ -104,37 +90,18 @@ describe("verifyIdToken", () => {
   });
 
   it("maps a wrong audience to invalid_audience", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const token = await new SignJWT({ nonce: "abc" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1" })
-      .setIssuer(ISSUER)
-      .setAudience("other")
-      .setSubject("pairwise-sub")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
-
-    await expect(
-      verifyIdToken(token, {
-        issuer: ISSUER,
-        audience: AUDIENCE,
-        jwks,
-        nonce: "abc",
-      }),
-    ).rejects.toMatchObject({ code: "invalid_audience" });
+    await expect(verifyWithNonce("abc", "other")).rejects.toMatchObject({
+      code: "invalid_audience",
+    });
   });
 
   it("refuses a remote issuer that points JWKS at private space", async () => {
-    const header = Buffer.from(
-      JSON.stringify({ alg: "RS256", typ: "JWT" }),
-    ).toString("base64url");
-    const payload = Buffer.from(
-      JSON.stringify({
-        sub: "x",
-        iss: "https://remote.example",
-        aud: AUDIENCE,
-      }),
-    ).toString("base64url");
+    const header = encoded({ alg: "RS256", typ: "JWT" });
+    const payload = encoded({
+      sub: "x",
+      iss: "https://remote.example",
+      aud: AUDIENCE,
+    });
     await expect(
       verifyIdToken(`${header}.${payload}.sig`, {
         issuer: "https://remote.example",
@@ -150,4 +117,24 @@ describe("verifyIdToken", () => {
       }),
     ).rejects.toThrow(/private or loopback host|must use https/u);
   });
+});
+
+describe("parseJwtPayload", () => {
+  it("adversarial: rejects payloads nested beyond the parser limit", () => {
+    let payload = {};
+    for (let depth = 0; depth < 34; depth += 1) payload = { nested: payload };
+
+    expect(() => parseJwtPayload(payload)).toThrow("not valid JSON");
+  });
+});
+
+describe("assertAllowedJwtAlgorithm", () => {
+  it.each([[123], [null], [{}], [["ES256"]]])(
+    "rejects a non-string alg header without a TypeError: %j",
+    (alg) => {
+      expect(() =>
+        assertAllowedJwtAlgorithm(`${encoded({ alg })}.e30.`),
+      ).toThrow(AuthError);
+    },
+  );
 });
