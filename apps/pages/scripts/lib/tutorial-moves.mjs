@@ -35,8 +35,8 @@ const MOVES = {
   },
   "settings.integrations-list": (page) =>
     page.locator('main a[href*="/connections/"]:visible').first().click(),
-  "item.editor.name": (page) =>
-    page.getByLabel("Name", { exact: true }).fill("Tutorial example"),
+  "item.editor.password": (page) =>
+    lit(page, "item.editor.password").fill("an existing password"),
   "item.editor.username": (page) =>
     page.getByLabel("Username / ID", { exact: true }).fill("walker"),
 };
@@ -48,11 +48,6 @@ const TYPED = {
   "vault.item.find": (page) => typeCommand(page, "/? tutorial"),
   "gate.setup.choose": (page) =>
     page.getByRole("button", { name: "Default" }).click(),
-  "vault.item.existing": (page) =>
-    page
-      .getByLabel("Password", { exact: true })
-      .first()
-      .fill("an existing password"),
 };
 
 /** Gives the lit control the focus, as Tab would, and says whether it took. */
@@ -179,7 +174,7 @@ export async function pressNext(
       info.backDisabled,
       `${label}: Back cannot return to a closed filter sheet`,
     );
-  if (afterMove && !info.focusInCard) {
+  if ((afterMove || info.focusInTarget) && !info.focusInCard) {
     check(await tabToNext(page), `${label}: Tab reaches Next after the move`);
   } else if (afterFilter && !info.focusInCard) {
     await next.focus();
