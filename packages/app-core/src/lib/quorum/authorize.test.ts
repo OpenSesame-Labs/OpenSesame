@@ -169,24 +169,21 @@ describe("two levels: family AND friends", () => {
     }
   }
 
-  it("recovers with two relatives and two friends", async () => {
-    const w = await world();
+  async function approvedRecovery(
+    w: Awaited<ReturnType<typeof world>>,
+    who: string[],
+    recipientLabel = "x",
+  ) {
     const c = clock();
+    const { signedPolicy } = w.created;
     const pending = startRecovery({
-      signedPolicy: w.created.signedPolicy,
-      recipientLabel: "new phone",
+      signedPolicy,
+      recipientLabel,
       now: c.date(),
     });
-    const ledger = QuorumLedger.open(
-      w.created.signedPolicy,
-      pending.request,
-      c.now,
-    );
-    const who = ["F1", "F3", "P2", "P4"];
+    const ledger = QuorumLedger.open(signedPolicy, pending.request, c.now);
     await approve(w, ledger, who, c, pending.request);
-    expect(ledger.quorumMet()).toBe(true);
-    c.at(3601);
-    for (const name of who) {
+    async function releaseFor(name: string) {
       const p = person(w, name);
       const release = await buildRelease({
         holding: holdingOf(p),
@@ -195,8 +192,23 @@ describe("two levels: family AND friends", () => {
         ceremony: p.ceremony,
         now: c.date(),
       });
-      expect(await ledger.submitRelease(release)).toEqual({ ok: true });
+      return ledger.submitRelease(release);
     }
+    return { ledger, pending, c, releaseFor };
+  }
+
+  it("recovers with two relatives and two friends", async () => {
+    const w = await world();
+    const who = ["F1", "F3", "P2", "P4"];
+    const { ledger, pending, c, releaseFor } = await approvedRecovery(
+      w,
+      who,
+      "new phone",
+    );
+    expect(ledger.quorumMet()).toBe(true);
+    c.at(3601);
+    for (const name of who)
+      expect(await releaseFor(name)).toEqual({ ok: true });
     expect(
       await completeRecovery({
         ledger,
@@ -214,50 +226,16 @@ describe("two levels: family AND friends", () => {
       ["F1", "P1"],
       ["F1", "F2", "P1"],
     ]) {
-      const c = clock();
-      const pending = startRecovery({
-        signedPolicy: w.created.signedPolicy,
-        recipientLabel: "x",
-        now: c.date(),
-      });
-      const ledger = QuorumLedger.open(
-        w.created.signedPolicy,
-        pending.request,
-        c.now,
-      );
-      await approve(w, ledger, who, c, pending.request);
+      const { ledger } = await approvedRecovery(w, who);
       expect(ledger.quorumMet()).toBe(false);
     }
   });
 
   it("combines exactly the shares the standard asks for, even if more were released", async () => {
     const w = await world();
-    const c = clock();
-    const pending = startRecovery({
-      signedPolicy: w.created.signedPolicy,
-      recipientLabel: "x",
-      now: c.date(),
-    });
-    const ledger = QuorumLedger.open(
-      w.created.signedPolicy,
-      pending.request,
-      c.now,
-    );
-    const everyone = names;
-    await approve(w, ledger, everyone, c, pending.request);
+    const { ledger, pending, c, releaseFor } = await approvedRecovery(w, names);
     c.at(3601);
-    for (const name of everyone) {
-      const p = person(w, name);
-      await ledger.submitRelease(
-        await buildRelease({
-          holding: holdingOf(p),
-          approvals: ledger.approvalList(),
-          request: pending.request,
-          ceremony: p.ceremony,
-          now: c.date(),
-        }),
-      );
-    }
+    for (const name of names) await releaseFor(name);
     expect(ledger.releases()).toHaveLength(7);
     expect(ledger.selectForCombine()).toHaveLength(4);
     expect(
