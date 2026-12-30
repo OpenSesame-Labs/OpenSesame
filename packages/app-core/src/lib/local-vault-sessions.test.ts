@@ -3,6 +3,7 @@
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "../test-host.js";
+import { unlockedSnapshot } from "./__tests__/identity-session-support.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { ensureDefaultAccess } from "./local-access-bootstrap.js";
 import { changeLocalDirectory } from "./local-directory-admin.js";
@@ -36,25 +37,9 @@ beforeEach(async () => {
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("sessionStorage", memoryStorage());
-  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-    status: "unlocked",
-    guest: false,
-    header: null,
-    items: [],
-    folders: [],
-    prefs: {
-      autoLockMinutes: 0,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-      theme: "system",
-    },
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    awaitingSecondStep: false,
-    durable: true,
-    tomb,
-  });
+  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue(
+    unlockedSnapshot({ tomb, guest: false, durable: true }),
+  );
   await ensureDefaultAccess(tomb);
 });
 
