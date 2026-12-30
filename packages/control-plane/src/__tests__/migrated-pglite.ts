@@ -7,8 +7,10 @@
  * Warm it in `beforeAll` so no test's own budget pays for the first one.
  */
 import { PGlite } from "@electric-sql/pglite";
+import * as schema from "@opensesame/database/schema";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { afterAll, beforeAll } from "vitest";
 
 const MIGRATIONS = new URL(
   "../../../../packages/database/drizzle",
@@ -39,4 +41,22 @@ export function warmMigratedPGlite(): Promise<Blob> {
 /** A database of its own, every migration applied. Close it when done. */
 export async function migratedPGlite(): Promise<PGlite> {
   return new PGlite({ loadDataDir: await warmMigratedPGlite() });
+}
+
+export type SuiteDatabase = ReturnType<typeof drizzle<typeof schema>>;
+
+/** One fresh database per suite. Include migration time in the setup budget. */
+export function useSuiteDatabase(
+  setup: (db: SuiteDatabase, client: PGlite) => void | Promise<void>,
+) {
+  let client: PGlite;
+  beforeAll(async () => {
+    client = new PGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: MIGRATIONS });
+    await setup(db, client);
+  }, 60_000);
+  afterAll(async () => {
+    await client.close();
+  });
 }

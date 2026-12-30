@@ -1,34 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
 import { oauthClients, sectorKeyOf } from "@opensesame/database";
-import * as schema from "@opensesame/database/schema";
 import { pairwiseSectorKey } from "@opensesame/oauth-provider";
 import {
   type BoundaryValue,
   type JsonObject,
   overlapCast,
 } from "@opensesame/os-domain";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { type SuiteDatabase, useSuiteDatabase } from "./migrated-pglite.js";
 
 type Plane = ReturnType<typeof createControlPlane>;
 
-const MIGRATIONS = new URL(
-  "../../../../packages/database/drizzle",
-  import.meta.url,
-).pathname;
-
-let client: PGlite;
-let db: ReturnType<typeof drizzle<typeof schema>>;
+let db: SuiteDatabase;
 let first: Plane;
 let second: Plane;
-
-beforeAll(async () => {
-  client = new PGlite();
-  db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: MIGRATIONS });
+useSuiteDatabase(async (database) => {
+  db = database;
   // Two replicas of the Identity API over one database.
   // Replicas share their configuration; the one they must share is the secret
   // event rows are sealed under (ADR 0157).
@@ -42,10 +30,6 @@ beforeAll(async () => {
     first.ctx.systemPrincipalReady,
     second.ctx.systemPrincipalReady,
   ]);
-}, 60_000);
-
-afterAll(async () => {
-  await client.close();
 });
 
 async function verified(plane: Plane): Promise<{

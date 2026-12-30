@@ -24,6 +24,11 @@ import {
 } from "../interactions/ldap.js";
 import { resetLdapAttemptBudget } from "../routes/interactions-ldap.js";
 import type { startServer } from "../server.js";
+import {
+  Jar,
+  extractCsrf,
+  req as requestWithCookies,
+} from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 import { mockHostWithdrawal } from "./host-withdrawal-test-helper.js";
 import { hopUrl } from "./upstream-hop.js";
@@ -405,29 +410,6 @@ describe("LDAP configuration fences", () => {
   });
 });
 
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
-}
-
 describe("directory sign-in from the hosted login page", () => {
   const RP_ORIGIN = "http://127.0.0.1:4331";
   const ORG_ID = "org:ldap-hosted";
@@ -482,20 +464,8 @@ describe("directory sign-in from the hosted login page", () => {
     vi.restoreAllMocks();
   });
 
-  async function req(jar: Jar, path: string, init: RequestInit = {}) {
-    const res = await fetch(path.startsWith("http") ? path : `${base}${path}`, {
-      redirect: "manual",
-      ...init,
-      headers: { ...jar.header(), ...overlapCast(init.headers) },
-    });
-    jar.absorb(res);
-    return res;
-  }
-
-  function extractCsrf(html: string): string {
-    const match = html.match(/name="_csrf" value="([^"]+)"/);
-    if (!match?.[1]) throw new Error("no csrf token in page");
-    return match[1];
+  function req(jar: Jar, path: string, init: RequestInit = {}) {
+    return requestWithCookies(base, jar, path, init);
   }
 
   /**
@@ -637,17 +607,25 @@ describe("directory sign-in from the hosted login page", () => {
   });
 
   it("signs the same directory user back in without minting a second principal", async () => {
-    const first = await started.ctx.repos.externalIdentities.findByTuple({
-      kind: "ldap",
-      issuer: directory.server.url,
-      subject: directory.aliceUuid,
-    });
-    const { jar, uid, csrf } = await loginInteraction();
-    const response = await req(
-      jar,
-      `/interaction/${uid}/federated/ldap`,
-      postCredentials(csrf, "alice", directory.alicePassword),
-    );
+    const findAlice = () =>
+      started.ctx.repos.externalIdentities.findByTuple({
+        kind: "ldap",
+        issuer: directory.server.url,
+        subject: directory.aliceUuid,
+      });
+    async function signInAlice() {
+      const { jar, uid, csrf } = await loginInteraction();
+      return req(
+        jar,
+        `/interaction/${uid}/federated/ldap`,
+        postCredentials(csrf, "alice", directory.alicePassword),
+      );
+    }
+    // The returning-user scenario can run before the initial sign-in test.
+    if (!(await findAlice())) await signInAlice();
+    const first = await findAlice();
+    if (!first) throw new Error("Expected a linked identity for Alice");
+    const response = await signInAlice();
     expect(await hopUrl(response)).toContain("/auth/");
     // A returning user gets no fresh provisional cookie (T6).
     expect(
@@ -656,12 +634,8 @@ describe("directory sign-in from the hosted login page", () => {
         .some((cookie) => cookie.startsWith("os_provisional=")),
     ).toBe(false);
 
-    const again = await started.ctx.repos.externalIdentities.findByTuple({
-      kind: "ldap",
-      issuer: directory.server.url,
-      subject: directory.aliceUuid,
-    });
-    expect(again?.principalId).toBe(first?.principalId);
+    const again = await findAlice();
+    expect(again?.principalId).toBe(first.principalId);
   });
 
   it("answers a wrong password and an unknown user with the same page", async () => {
