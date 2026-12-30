@@ -800,7 +800,7 @@
       "max-lines": 407
     },
     "packages/control-plane/src/__tests__/notification-callbacks.test.ts": {
-      "max-lines": 692
+      "max-lines": 630
     },
     "packages/control-plane/src/__tests__/oauth-clients-edge.test.ts": {
       "max-lines": 452
