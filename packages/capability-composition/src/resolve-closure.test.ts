@@ -6,6 +6,7 @@
  * states one fact.
  */
 import { describe, expect, it } from "vitest";
+import { fixtureDescriptor } from "./fixtures.js";
 import type { Axis } from "./resolve-axes.js";
 import { computeClosure } from "./resolve-closure.js";
 import type {
@@ -20,24 +21,7 @@ function descriptor(
   over: Partial<CapabilityDescriptor> = {},
 ): CapabilityDescriptor {
   return {
-    id,
-    descriptorVersion: 1,
-    tier: "optional",
-    title: id,
-    summary: "",
-    dependencies: [],
-    alternatives: [],
-    operationIds: [],
-    moduleIds: [`${id}/runtime`],
-    environments: ["document"],
-    egress: [],
-    browserPermissions: [],
-    keyAccess: "none",
-    requiresService: false,
-    offlineLimits: "",
-    workerGraphConstraint: null,
-    requiresDocumentReload: false,
-    itemKinds: [],
+    ...fixtureDescriptor(id),
     exposureDigest: `sha256:${"0".repeat(64)}`,
     ...over,
   };

@@ -1,36 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { buildCatalog, validateCatalog } from "./catalog.js";
-import { FIXTURE_CATALOG } from "./fixtures.js";
-import type { CapabilityDescriptor } from "./types.js";
+import { MAX_DESCRIPTOR_LIST } from "./catalog-fields.js";
+import { FIXTURE_CATALOG, fixtureDescriptor as cap } from "./fixtures.js";
+import type { CapabilityCatalog, CapabilityDescriptor } from "./types.js";
 
 type Declared = Omit<CapabilityDescriptor, "exposureDigest">;
 
-function cap(id: string, overrides: Partial<Declared> = {}): Declared {
-  return {
-    id,
-    descriptorVersion: 1,
-    tier: "optional",
-    title: id,
-    summary: "",
-    dependencies: [],
-    alternatives: [],
-    operationIds: [],
-    moduleIds: [`${id}/runtime`],
-    environments: ["document"],
-    egress: [],
-    browserPermissions: [],
-    keyAccess: "none",
-    requiresService: false,
-    offlineLimits: "",
-    workerGraphConstraint: null,
-    requiresDocumentReload: false,
-    itemKinds: [],
-    ...overrides,
-  };
+function diagnostics(catalog: CapabilityCatalog) {
+  const result = validateCatalog(catalog);
+  return result.ok ? [] : result.diagnostics;
 }
 
-function codesOf(result: ReturnType<typeof validateCatalog>): string[] {
-  return result.ok ? [] : result.diagnostics.map((d) => d.code);
+function codesOf(catalog: CapabilityCatalog) {
+  return diagnostics(catalog).map((d) => d.code);
+}
+
+function errors(...descriptors: Declared[]) {
+  return codesOf(buildCatalog(descriptors, 1));
 }
 
 describe("validateCatalog", () => {
@@ -39,34 +25,22 @@ describe("validateCatalog", () => {
   });
 
   it("MODEL-06: rejects an unknown dependency", () => {
-    const c = buildCatalog([cap("a.b", { dependencies: ["a.missing"] })], 1);
-    expect(codesOf(validateCatalog(c))).toContain("UNKNOWN_CAPABILITY");
+    expect(errors(cap("a.b", { dependencies: ["a.missing"] }))).toContain(
+      "UNKNOWN_CAPABILITY",
+    );
   });
 
   it("MODEL-06: rejects a dependency cycle, including through an alternative", () => {
-    const direct = buildCatalog(
-      [
-        cap("a.b", { dependencies: ["a.c"] }),
-        cap("a.c", { dependencies: ["a.b"] }),
-      ],
-      1,
+    const back = cap("a.c", { dependencies: ["a.b"] });
+    const direct = cap("a.b", { dependencies: ["a.c"] });
+    const viaSlot = cap("a.b", {
+      alternatives: [{ slot: "t", oneOf: ["a.c"] }],
+    });
+    expect(errors(direct, back)).toContain("DEPENDENCY_CYCLE");
+    expect(errors(viaSlot, back)).toContain("DEPENDENCY_CYCLE");
+    expect(errors(cap("a.b", { dependencies: ["a.b"] }))).toContain(
+      "DEPENDENCY_CYCLE",
     );
-    expect(codesOf(validateCatalog(direct))).toContain("DEPENDENCY_CYCLE");
-    const viaSlot = buildCatalog(
-      [
-        cap("a.b", { alternatives: [{ slot: "t", oneOf: ["a.c"] }] }),
-        cap("a.c", { dependencies: ["a.b"] }),
-      ],
-      1,
-    );
-    expect(codesOf(validateCatalog(viaSlot))).toContain("DEPENDENCY_CYCLE");
-    expect(
-      codesOf(
-        validateCatalog(
-          buildCatalog([cap("a.b", { dependencies: ["a.b"] })], 1),
-        ),
-      ),
-    ).toContain("DEPENDENCY_CYCLE");
   });
 
   it("MODEL-06: rejects a dependency chain deeper than 16 and accepts one of 16", () => {
@@ -75,76 +49,109 @@ describe("validateCatalog", () => {
         cap(`a.c${i}`, { dependencies: i === 0 ? [] : [`a.c${i - 1}`] }),
       );
     expect(validateCatalog(buildCatalog(chain(16), 1))).toEqual({ ok: true });
-    expect(codesOf(validateCatalog(buildCatalog(chain(17), 1)))).toContain(
-      "DEPENDENCY_DEPTH",
-    );
+    expect(errors(...chain(17))).toContain("DEPENDENCY_DEPTH");
   });
 
   it("MODEL-06: rejects a duplicate id, an oversized catalog, and a bad module prefix boundedly", () => {
-    expect(
-      codesOf(validateCatalog(buildCatalog([cap("a.b"), cap("a.b")], 1))),
-    ).toContain("DUPLICATE_ID");
-    const many = buildCatalog(
-      Array.from({ length: 257 }, (_, i) => cap(`a.c${i}`)),
-      1,
+    expect(errors(cap("a.b"), cap("a.b"))).toContain("DUPLICATE_ID");
+    const many = Array.from({ length: 257 }, (_, i) => cap(`a.c${i}`));
+    expect(errors(...many)).toEqual(["CATALOG_TOO_LARGE"]);
+    expect(errors(cap("a.b", { moduleIds: ["a.c/runtime"] }))).toContain(
+      "INVALID_ID",
     );
-    const result = validateCatalog(many);
-    expect(codesOf(result)).toEqual(["CATALOG_TOO_LARGE"]);
-    expect(
-      codesOf(
-        validateCatalog(
-          buildCatalog([cap("a.b", { moduleIds: ["a.c/runtime"] })], 1),
-        ),
-      ),
-    ).toContain("INVALID_ID");
   });
 
   it("rejects core depending on optional, bad text bounds, and slot problems", () => {
-    const coreOnOptional = buildCatalog(
-      [cap("a.core", { tier: "core", dependencies: ["a.opt"] }), cap("a.opt")],
-      1,
+    const core = cap("a.core", { tier: "core", dependencies: ["a.opt"] });
+    expect(errors(core, cap("a.opt"))).toContain("CORE_DEPENDS_ON_OPTIONAL");
+    for (const field of [
+      { title: "x".repeat(81) },
+      { summary: "x".repeat(401) },
+    ]) {
+      expect(errors(cap("a.b", field))).toContain("INVALID_LENGTH");
+    }
+    const codes = errors(
+      cap("a.b", {
+        alternatives: [
+          { slot: "t", oneOf: ["a.c"] },
+          { slot: "t", oneOf: [] },
+        ],
+      }),
+      cap("a.c"),
     );
-    expect(codesOf(validateCatalog(coreOnOptional))).toContain(
-      "CORE_DEPENDS_ON_OPTIONAL",
-    );
-    expect(
-      codesOf(
-        validateCatalog(
-          buildCatalog([cap("a.b", { title: "x".repeat(81) })], 1),
-        ),
-      ),
-    ).toContain("INVALID_LENGTH");
-    expect(
-      codesOf(
-        validateCatalog(
-          buildCatalog([cap("a.b", { summary: "x".repeat(401) })], 1),
-        ),
-      ),
-    ).toContain("INVALID_LENGTH");
-    const slots = buildCatalog(
-      [
-        cap("a.b", {
-          alternatives: [
-            { slot: "t", oneOf: ["a.c"] },
-            { slot: "t", oneOf: [] },
-          ],
-        }),
-        cap("a.c"),
-      ],
-      1,
-    );
-    const codes = codesOf(validateCatalog(slots));
     expect(codes).toContain("INVALID_ID");
     expect(codes).toContain("INVALID_VALUE");
   });
 
   it("rejects a stored exposure digest that disagrees with the declaration", () => {
-    const [first, ...rest] = FIXTURE_CATALOG.capabilities;
-    if (first === undefined) throw new Error("fixture missing");
-    const tampered = {
-      catalogVersion: 1,
-      capabilities: [{ ...first, dependencies: ["settings.core"] }, ...rest],
-    };
-    expect(codesOf(validateCatalog(tampered))).toContain("INVALID_DIGEST");
+    const tampered = withFirst((d) => ({
+      ...d,
+      dependencies: ["settings.core"],
+    }));
+    expect(codesOf(tampered)).toContain("INVALID_DIGEST");
+  });
+});
+
+function codesAt(catalog: CapabilityCatalog): string[] {
+  return diagnostics(catalog).map((d) => `${d.code} ${d.path}`);
+}
+
+const [first, ...rest] = FIXTURE_CATALOG.capabilities;
+if (!first) throw new Error("fixture catalog is empty");
+
+function operationIds(length: number) {
+  return Array.from({ length }, (_, i) => `pages.op-${i}`);
+}
+
+const withFirst = (
+  over: (d: CapabilityDescriptor) => CapabilityDescriptor,
+) => ({
+  ...FIXTURE_CATALOG,
+  capabilities: [over(first), ...rest],
+});
+
+describe("descriptor fields", () => {
+  it("the fixture catalog declares only known fields, within bounds", () => {
+    expect(validateCatalog(FIXTURE_CATALOG)).toEqual({ ok: true });
+  });
+
+  it("a misspelt field is UNKNOWN_FIELD, not silently dropped", () => {
+    const misspelt = withFirst((d) => ({
+      ...d,
+      ...{ requiresDocumentReloud: true },
+    }));
+    expect(codesAt(misspelt)).toContain(
+      "UNKNOWN_FIELD capabilities[0].requiresDocumentReloud",
+    );
+  });
+
+  it("a list past its bound is TOO_MANY_ITEMS, each field named", () => {
+    const long = operationIds(MAX_DESCRIPTOR_LIST + 1);
+    const { exposureDigest: _digest, ...declared } = first;
+    const catalog = buildCatalog(
+      [
+        {
+          ...declared,
+          operationIds: long,
+          alternatives: [{ slot: "via", oneOf: long }],
+        },
+      ],
+      1,
+    );
+    const codes = codesAt(catalog);
+    expect(codes).toContain("TOO_MANY_ITEMS capabilities[0].operationIds");
+    expect(codes).toContain(
+      "TOO_MANY_ITEMS capabilities[0].alternatives[0].oneOf",
+    );
+  });
+
+  it("a list at its bound is accepted", () => {
+    const atBound = withFirst((d) => ({
+      ...d,
+      operationIds: operationIds(MAX_DESCRIPTOR_LIST),
+    }));
+    expect(codesAt(atBound).filter((c) => c.startsWith("TOO_MANY"))).toEqual(
+      [],
+    );
   });
 });
