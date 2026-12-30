@@ -37,6 +37,14 @@ const intent = {
   selectedProviderKey: key,
 };
 
+const transaction = {
+  intent,
+  transactionId: "tx1",
+  generation: 0,
+  policyRevision: "rev1",
+  expectedPolicyRevision: "rev1",
+};
+
 const claims = {
   iss: "https://idp.example",
   sub: "sub-1",
@@ -46,19 +54,25 @@ const claims = {
   nonce: "nonce-value-16chars",
 };
 
+function emptyWorkspace() {
+  return {
+    ...transaction,
+    identity: identity(),
+    claims,
+    vault: { status: "empty" as const, guest: false },
+    permitJitProvisioning: false,
+  };
+}
+
 describe("ambient admission", () => {
   it("ID-LOCKED: does not unlock or decrypt a locked vault", async () => {
     const saveIdentity = vi.fn();
     const bootstrapEmptyWorkspace = vi.fn();
     const result = await admitAmbientSession(
       {
-        intent,
+        ...transaction,
         identity: identity(),
         claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
         vault: { status: "locked", guest: false },
         permitJitProvisioning: false,
       },
@@ -76,13 +90,9 @@ describe("ambient admission", () => {
   it("ID-GUEST: open guest workspace is not relabeled", async () => {
     const result = await admitAmbientSession(
       {
-        intent,
+        ...transaction,
         identity: identity("sso-sub"),
         claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
         vault: { status: "unlocked", guest: true, pairwiseSub: "guest-sub" },
         permitJitProvisioning: true,
       },
@@ -93,39 +103,19 @@ describe("ambient admission", () => {
 
   it("ID-HISTORY: never bootstraps workspace when JIT is off", async () => {
     const bootstrapEmptyWorkspace = vi.fn();
-    await admitAmbientSession(
-      {
-        intent,
-        identity: identity(),
-        claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
-        vault: { status: "empty", guest: false },
-        permitJitProvisioning: false,
-      },
-      { saveIdentity: vi.fn(), bootstrapEmptyWorkspace },
-    );
+    await admitAmbientSession(emptyWorkspace(), {
+      saveIdentity: vi.fn(),
+      bootstrapEmptyWorkspace,
+    });
     expect(bootstrapEmptyWorkspace).not.toHaveBeenCalled();
   });
 
   it("LIFE-LOGOUT: stale generation is refused", async () => {
     fenceLocalSignOut();
-    const result = await admitAmbientSession(
-      {
-        intent,
-        identity: identity(),
-        claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
-        vault: { status: "empty", guest: false },
-        permitJitProvisioning: false,
-      },
-      { saveIdentity: vi.fn(), bootstrapEmptyWorkspace: vi.fn() },
-    );
+    const result = await admitAmbientSession(emptyWorkspace(), {
+      saveIdentity: vi.fn(),
+      bootstrapEmptyWorkspace: vi.fn(),
+    });
     expect(result).toEqual({ kind: "rejected", reason: "stale_generation" });
   });
 
@@ -134,20 +124,11 @@ describe("ambient admission", () => {
       fenceLocalSignOut();
     });
     const clearIdentity = vi.fn();
-    const result = await admitAmbientSession(
-      {
-        intent,
-        identity: identity(),
-        claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
-        vault: { status: "empty", guest: false },
-        permitJitProvisioning: false,
-      },
-      { saveIdentity, clearIdentity, bootstrapEmptyWorkspace: vi.fn() },
-    );
+    const result = await admitAmbientSession(emptyWorkspace(), {
+      saveIdentity,
+      clearIdentity,
+      bootstrapEmptyWorkspace: vi.fn(),
+    });
     expect(result).toEqual({ kind: "rejected", reason: "stale_generation" });
     expect(saveIdentity).toHaveBeenCalledTimes(1);
     expect(clearIdentity).toHaveBeenCalledTimes(1);
@@ -157,13 +138,9 @@ describe("ambient admission", () => {
     const saveIdentity = vi.fn();
     const result = await admitAmbientSession(
       {
-        intent,
+        ...transaction,
         identity: identity("sso-sub"),
         claims: { ...claims, sub: "sso-sub" },
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
         vault: {
           status: "unlocked",
           guest: false,
@@ -181,7 +158,7 @@ describe("ambient admission", () => {
     const saveIdentity = vi.fn();
     const result = await admitAmbientSession(
       {
-        intent,
+        ...transaction,
         identity: {
           ...identity("issuer-b-sub"),
           issuer: "https://other.example",
@@ -192,10 +169,6 @@ describe("ambient admission", () => {
           iss: "https://other.example",
           sub: "issuer-b-sub",
         },
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
         vault: {
           status: "unlocked",
           guest: false,
@@ -226,6 +199,7 @@ describe("ambient admission", () => {
   it("explicit attach intent cannot enter the ambient path", async () => {
     const result = await admitAmbientSession(
       {
+        ...transaction,
         intent: {
           kind: "attach-account",
           targetPrincipalId: "prn_1",
@@ -233,10 +207,6 @@ describe("ambient admission", () => {
         },
         identity: identity(),
         claims,
-        transactionId: "tx1",
-        generation: 0,
-        policyRevision: "rev1",
-        expectedPolicyRevision: "rev1",
         vault: { status: "empty", guest: false },
         permitJitProvisioning: true,
       },
