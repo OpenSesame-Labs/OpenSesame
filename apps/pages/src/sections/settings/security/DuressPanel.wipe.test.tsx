@@ -1,34 +1,25 @@
 /** @vitest-environment jsdom */
-import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DuressPanel } from "./DuressPanel.js";
 import {
   CODE,
+  consent,
   dialog,
-  resetDevice,
+  installEnrolledVault,
+  turnOn,
   typeCode,
 } from "./DuressPanel.test-support.js";
 
-vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
-
 const WIPE = "Wipe this device's copy";
 const WORD = "Type WIPE to confirm";
-
-function turnOn(): HTMLButtonElement {
-  const button = screen.getByRole("button", { name: "Turn on duress code" });
-  if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
-  return button;
-}
 
 function input(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) throw new Error("not an input");
   return element;
 }
 
-const consent = () => input(screen.getByRole("checkbox"));
 const word = () => input(screen.getByLabelText(WORD));
 
 /** The sheet open on the wipe mode, the code typed twice, nothing else done. */
@@ -41,17 +32,7 @@ async function openWipeSheet(arm = vi.fn(async () => ({ ok: true as const }))) {
 }
 
 describe("DuressPanel wipe mode", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("is offered after the other locked modes, with its own sentence and a word to type", async () => {
     render(<DuressPanel arm={vi.fn()} />);

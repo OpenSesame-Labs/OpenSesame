@@ -6,10 +6,44 @@ import {
 } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import { clearEnrollmentStateForUnlock } from "@opensesame/app-core/lib/duress/store/unlock-enrollment.js";
 import { kvFlush } from "@opensesame/app-core/lib/kv.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { onCompleteUnlockCodeSubmission } from "@opensesame/app-core/sections/settings/security/duress-unlock-bridge.js";
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+
+export function installEnrolledVault() {
+  beforeEach(async () => {
+    await resetDevice();
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
+  });
+  afterEach(async () => {
+    cleanup();
+    // Wait for the session writes before destroying its vault.
+    await resetDevice();
+    vaultStore.lock();
+    await vaultStore.destroy();
+  });
+}
+
+export function turnOn(): HTMLButtonElement {
+  const button = screen.getByRole("button", { name: "Turn on duress code" });
+  if (!(button instanceof HTMLButtonElement)) throw new Error("not a button");
+  return button;
+}
+
+export const consent = () => {
+  const box = screen.getByRole("checkbox");
+  if (!(box instanceof HTMLInputElement)) throw new Error("not a checkbox");
+  return box;
+};
+
+export async function openMode(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  await userEvent.click(screen.getByRole("radio", { name }));
+}
 
 export const CODE = "739104628";
 export const SEALING = { timeout: 30000 };
