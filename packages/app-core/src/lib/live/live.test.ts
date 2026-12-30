@@ -2,12 +2,12 @@
  * A live session end to end: sealed pairing codes passed by hand, between
  * fake peers (ADR 0150). No server of any kind is involved.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { LiveGuest } from "./guest.js";
-import { type Admission, LiveHost, MAX_GUESTS, MAX_MISSES } from "./host.js";
+import { describe, expect, it } from "vitest";
+import { MAX_GUESTS, MAX_MISSES } from "./host.js";
 import { formatLiveLink, parseLiveLink } from "./link.js";
-import { FakeNet, fakeSdp } from "./live-fakes.js";
-import type { Catalog, SharePolicy } from "./messages.js";
+import { settle } from "./live-clock.fixture.js";
+import { fakeSdp } from "./live-fakes.js";
+import { SECRET_VALUE, guest, pair, room } from "./live-room.test-support.js";
 import {
   makeReplyCode,
   makeRequestCode,
@@ -16,80 +16,6 @@ import {
 } from "./pairing.js";
 import { isDataChannelSdp as sdp } from "./sdp.js";
 import { newKeypair, newLinkSecret, newRequestId } from "./seal.js";
-
-const SECRET_VALUE = "correct horse battery staple";
-
-function catalog(policy: SharePolicy = "read"): Catalog {
-  return {
-    title: "Team vault",
-    policy,
-    expiresAt: Date.now() + 60_000,
-    items: [
-      {
-        id: "item-1",
-        name: "GitHub",
-        type: "account",
-        fields: [
-          {
-            key: "username",
-            label: "Username",
-            concealed: false,
-            value: "octo",
-          },
-          { key: "password", label: "Password", concealed: true, value: null },
-        ],
-      },
-    ],
-  };
-}
-
-type Room = { net: FakeNet; host: LiveHost };
-type RoomOptions = { admission?: Admission; policy?: SharePolicy };
-
-const hosts: LiveHost[] = [];
-afterEach(() => {
-  for (const host of hosts.splice(0)) host.end();
-});
-
-async function room(options: RoomOptions = {}): Promise<Room> {
-  const net = new FakeNet();
-  const host = await LiveHost.start({
-    admission: options.admission ?? "invite",
-    expiresAt: Date.now() + 60_000,
-    catalog: () => catalog(options.policy),
-    readField: async (item, field) =>
-      item === "item-1" && field === "password" ? SECRET_VALUE : null,
-    transport: net.transport(),
-  });
-  hosts.push(host);
-  return { net, host };
-}
-
-function guest(r: Room, code: string | null, name = "Ada"): LiveGuest {
-  return new LiveGuest({
-    link: r.host.link,
-    code,
-    name,
-    note: "from design",
-    transport: r.net.transport(),
-  });
-}
-
-async function settle(): Promise<void> {
-  for (let round = 0; round < 50; round += 1)
-    await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/** The whole handshake: request code over, reply code back. */
-async function pair(r: Room, g: LiveGuest): Promise<void> {
-  const request = await g.start();
-  const received = await r.host.receive(request);
-  if (received.kind !== "guest") throw new Error(received.kind);
-  await r.host.admit(received.key);
-  const reply = r.host.state.guests.find((x) => x.key === received.key)?.reply;
-  expect(await g.accept(reply ?? "")).toBe(true);
-  await settle();
-}
 
 describe("the link", () => {
   it("round-trips through the app's own address, and names no server", async () => {
@@ -367,5 +293,42 @@ describe("policies and endings", () => {
     g.leave();
     await settle();
     expect(r.host.state.guests[0]?.state).toBe("gone");
+  });
+});
+
+describe("an authorized edit", () => {
+  it("records the save and still reveals the current value", async () => {
+    const session = await room({ policy: "edit", writer: true });
+    const editor = guest(session, session.host.code);
+    await pair(session, editor);
+    expect(await editor.request("reveal", "item-1", "password")).toBe(
+      SECRET_VALUE,
+    );
+    expect(await editor.edit("item-1", "password", "rotated")).toBe("rotated");
+    expect(session.writes).toEqual([
+      { item: "item-1", field: "password", value: "rotated" },
+    ]);
+    expect(session.host.state.log.at(-1)).toMatchObject({
+      what: "edit",
+      item: "item-1",
+      field: "password",
+    });
+    expect(await editor.edit("payroll", "password", "nope")).toBeNull();
+    expect(session.writes).toHaveLength(1);
+  });
+
+  it("refuses an edit under read, and when the host has no writer", async () => {
+    const reading = await room({ policy: "read", writer: true });
+    const reader = guest(reading, reading.host.code);
+    await pair(reading, reader);
+    expect(await reader.edit("item-1", "password", "rotated")).toBeNull();
+    expect(reading.writes).toEqual([]);
+    expect(reading.host.state.log.at(-1)?.what).toBe("denied");
+
+    const unwired = await room({ policy: "edit", writer: false });
+    const blocked = guest(unwired, unwired.host.code);
+    await pair(unwired, blocked);
+    expect(await blocked.edit("item-1", "password", "rotated")).toBeNull();
+    expect(unwired.host.state.log.at(-1)?.what).toBe("denied");
   });
 });
