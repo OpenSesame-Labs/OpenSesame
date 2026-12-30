@@ -32,6 +32,12 @@ type FormReader = (
 /** Inject before every `pfStandard`: a page without it is not read or changed. */
 export function pfFormReader(): void {
   const onlyForm = (url: string) => {
+    const prompts =
+      "iframe,object,embed,[data-sitekey],[autocomplete~='one-time-code'],[autocomplete~='webauthn'],[role=dialog]";
+    const warning =
+      /captcha|security check|verify (?:that )?you|robot check|human verification|challenge|verification code|one.time code|passkey|security key|two.factor/i;
+    if (document.querySelector(prompts)) return "stop";
+    if (warning.test(document.body.innerText)) return "stop";
     const native = HTMLFormElement.prototype;
     const [form, second] = Array.from(document.forms).filter((form) =>
       Array.from(form.elements).some(
@@ -43,13 +49,8 @@ export function pfFormReader(): void {
       !second &&
       form.method === "post" &&
       !form.target &&
-      // Named controls can shadow form.action. Read the browser's resolved
-      // destination directly, including any document base URL.
-      Object.getOwnPropertyDescriptor(native, "action")?.get?.call(form) ===
-        url &&
-      !document.body.innerText.match(
-        /\b(captcha|passkey|one.time code|verification code)\b/i,
-      )
+      // The native getter resolves the base URL even if a field shadows action.
+      Object.getOwnPropertyDescriptor(native, "action")?.get?.call(form) === url
       ? form
       : "stop";
   };
@@ -279,7 +280,7 @@ export function pfAccount(url: string, username: string) {
         ),
     ) &&
     !document.querySelector(
-      "input[type=password],input[autocomplete=one-time-code],[aria-busy=true]",
+      "iframe,object,embed,[data-sitekey],input[type=password],[autocomplete~='one-time-code'],[autocomplete~='webauthn'],[aria-busy=true],[role=dialog]",
     ) &&
     !Array.from(document.querySelectorAll('[role="alert"]')).some(
       (alert) =>
@@ -290,7 +291,9 @@ export function pfAccount(url: string, username: string) {
         }) &&
         !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
-    !/\b(captcha|verification code|passkey)\b/i.test(visible)
+    !/captcha|security check|verify (?:that )?you|robot check|human verification|challenge|verification code|one.time code|passkey|security key|two.factor/i.test(
+      visible,
+    )
   );
 }
 

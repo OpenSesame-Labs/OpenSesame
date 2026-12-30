@@ -45,6 +45,10 @@ export function bindLive(kv: SealedKv) {
         return ui.say(
           "Use a permanent HTTPS address without a query or fragment.",
         );
+      if (event.submitter?.getAttribute("name") === "forget") {
+        await kv.remove(`guide.${await sha256Hex(start.href)}`);
+        return ui.say("Forgot guide steps for this address.");
+      }
       // Nothing may be awaited before this: the request needs the click.
       release = await requestAccess(kv, start.origin);
       if (!release) return ui.say("Site access declined.");
