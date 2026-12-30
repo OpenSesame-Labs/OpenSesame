@@ -1364,7 +1364,7 @@
       "max-lines-per-function": 1
     },
     "packages/wallet/src/google.test.ts": {
-      "max-lines": 597
+      "max-lines": 533
     },
     "packages/wallet/src/google.ts": {
       "max-lines": 405
