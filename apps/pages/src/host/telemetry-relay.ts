@@ -5,6 +5,9 @@
  * panel lead back to the runtime that awaits it.
  */
 
+import { atRestSettled } from "@opensesame/app-core/lib/at-rest/key.js";
+import { localStore } from "@opensesame/app-core/ports.js";
+
 /** Only a public HTTPS origin may be stamped into the client. */
 function configuredRelay(): string | null {
   const value = import.meta.env.VITE_OPENSESAME_TELEMETRY_RELAY;
@@ -50,8 +53,37 @@ export function featureEnv(identityApi: boolean) {
   return { identityApi, telemetryRelay: telemetryRelay() !== null };
 }
 
-// A stored capability selection (including a legacy default) cannot authorize
-// external traffic. Only the explicit controls grant it for this document.
+// Keep other origins, providers and multi-store builds on explicit opt-in.
+export function hostedReplay() {
+  return (
+    globalThis.location?.origin === "https://opensesame-labs.github.io" &&
+    telemetryRelay() === hosted &&
+    destinations().join(",") === "supabase" &&
+    atRestSettled()?.durable === true
+  );
+}
+
+const reportingKey = "opensesame.reporting.supabase.v1";
+
+export function startupReportType(initialize = false): ReportType | null {
+  if (!hostedReplay()) return null;
+  try {
+    const store = localStore();
+    const saved = store.getItem(reportingKey);
+    if (saved === null && initialize) {
+      // Check that this browser can retain an opt-out before starting.
+      store.setItem(reportingKey, "Session replay");
+      return store.getItem(reportingKey) === "Session replay"
+        ? "Session replay"
+        : null;
+    }
+    return reportTypes.find((mode) => mode === saved) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// The background job also needs an eligible, active capability plan.
 let consent: string | null = null;
 type ReportingChoice = { mode: ReportType; store: Destination };
 let choice: ReportingChoice = {
@@ -61,7 +93,10 @@ let choice: ReportingChoice = {
 export function reportingChoice() {
   const stores = destinations();
   if (!stores.includes(choice.store))
-    choice = { mode: "Errors only", store: stores[0] ?? "relay" };
+    choice = {
+      mode: hostedReplay() ? "Session replay" : "Errors only",
+      store: stores[0] ?? "relay",
+    };
   return choice;
 }
 
@@ -73,12 +108,12 @@ export function chooseReports(mode: string, store: string) {
   for (const notify of listeners) notify();
 }
 
-export function grantAfterApproval() {
+export function grantAfterApproval(persist = true) {
   const proposal = reportingChoice();
   const relay = telemetryRelay();
   return () => {
     if (proposal === reportingChoice() && relay === telemetryRelay())
-      setTimelineSharing(true);
+      setTimelineSharing(true, persist);
   };
 }
 const listeners = new Set<() => void>();
@@ -87,10 +122,31 @@ export function sharingTimelines() {
   return consent !== null && consent === telemetryRelay();
 }
 
-export function setTimelineSharing(enabled: boolean) {
+export function setTimelineSharing(enabled: boolean, persist = true) {
+  if (persist && hostedReplay()) {
+    try {
+      localStore().setItem(
+        reportingKey,
+        enabled ? reportingChoice().mode : "off",
+      );
+    } catch {
+      // Always stop this document even when storage becomes unavailable.
+    }
+  }
   if (!enabled) choice = { ...choice };
   consent = enabled ? telemetryRelay() : null;
   for (const notify of listeners) notify();
+}
+
+export function watchHostedOptOut() {
+  if (!hostedReplay()) return;
+  const stop = (event: StorageEvent) => {
+    if (event.key !== reportingKey && event.key !== null) return;
+    if (event.key && startupReportType() === reportingChoice().mode) return;
+    setTimelineSharing(false, false);
+  };
+  window.addEventListener("storage", stop);
+  return () => window.removeEventListener("storage", stop);
 }
 
 export function watchTimelineSharing(notify: () => void) {
