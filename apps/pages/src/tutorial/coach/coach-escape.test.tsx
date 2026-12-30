@@ -13,11 +13,9 @@ import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
 import { fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  type VaultKeymapTarget,
-  registerVaultKeymap,
-} from "../../lib/keymap-targets.js";
 import { createKeymapHandler } from "../../lib/keymap.js";
+import { recordingVault } from "../../lib/keymap.test-harness.js";
+import { registerVaultKeymap } from "../../lib/keymap-targets.js";
 import { usePaneEscape } from "../../lib/pane-escape.js";
 import {
   disposeSupport,
@@ -38,24 +36,7 @@ afterEach(() => {
 function shellKeymap(): string[] {
   const acted: string[] = [];
   const record = (name: string) => () => acted.push(name);
-  const target: VaultKeymapTarget = {
-    next: record("next"),
-    previous: record("previous"),
-    first: record("first"),
-    last: record("last"),
-    enter: record("enter"),
-    parent: record("parent"),
-    activate: record("activate"),
-    search: record("search"),
-    closeSearch: record("closeSearch"),
-    copySecret: record("copySecret"),
-    copyUsername: record("copyUsername"),
-    edit: record("edit"),
-    trash: record("trash"),
-    create: record("create"),
-    favorite: record("favorite"),
-    share: record("share"),
-  };
+  const target = recordingVault(record);
   cleanups.push(registerVaultKeymap(target));
   const keymap = createKeymapHandler({
     navigate: (path) => acted.push(`navigate:${path}`),
