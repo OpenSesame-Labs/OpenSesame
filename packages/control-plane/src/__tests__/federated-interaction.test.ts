@@ -34,13 +34,7 @@ type FederatedTestEnvironment = {
 };
 type LoginPageResult = { jar: Jar; uid: string; html: string };
 /** The parsed `form_post` response body: where it posts, and what it carries. */
-type AutoSubmitForm = { action: string; fields: FormPostFields };
-type FormPostFields = {
-  code?: string;
-  state?: string;
-  error?: string;
-  error_description?: string;
-};
+type AutoSubmitForm = { action: string; fields: URLSearchParams };
 type SignInOutcome = { principalId: string; cookie: string };
 type StartedLeg = { jar: Jar; uid: string; form: URL };
 
@@ -89,11 +83,11 @@ function pairwiseSubjectFor(sub: string, clientOrigin: string): string {
 /** The hidden inputs of a `form_post` auto-submitting response body. */
 function parseAutoSubmitForm(html: string): AutoSubmitForm {
   const action = html.match(/<form[^>]+action="([^"]+)"/)?.[1] ?? "";
-  const fields: FormPostFields = {};
+  const fields = new URLSearchParams();
   for (const input of html.matchAll(/<input[^>]*>/g)) {
     const name = input[0].match(/name="([^"]+)"/)?.[1];
     const value = input[0].match(/value="([^"]*)"/)?.[1];
-    if (name) fields[name] = value ?? "";
+    if (name) fields.set(name, value ?? "");
   }
   return { action, fields };
 }
@@ -322,6 +316,27 @@ describe("login page federated block", () => {
  * byte-equality on the token endpoint. Nothing here is stubbed: an assertion
  * about what the leg sent is an assertion about bytes that crossed a socket.
  */
+async function loginPage(base: string): Promise<LoginPageResult> {
+  const jar = new Jar();
+  const { challenge } = pkce();
+  const params = new URLSearchParams({
+    client_id: RP_CLIENT_ID,
+    redirect_uri: RP_REDIRECT,
+    response_type: "code",
+    scope: "openid",
+    state: "s-1",
+    nonce: "n-1",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  });
+  const res = await req(base, jar, `/auth?${params.toString()}`);
+  expect(res.status).toBe(303);
+  const location = res.headers.get("location") ?? "";
+  const uid = location.slice("/interaction/".length);
+  const page = await req(base, jar, location);
+  return { jar, uid, html: await page.text() };
+}
+
 describe("federated interaction leg", () => {
   let upstream: ReferenceIdp;
   let started: Started;
@@ -344,35 +359,14 @@ describe("federated interaction leg", () => {
     resetFederatedDiscoveryCache();
   });
 
-  async function loginPage(): Promise<LoginPageResult> {
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const params = new URLSearchParams({
-      client_id: RP_CLIENT_ID,
-      redirect_uri: RP_REDIRECT,
-      response_type: "code",
-      scope: "openid",
-      state: "s-1",
-      nonce: "n-1",
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-    });
-    const res = await req(base, jar, `/auth?${params.toString()}`);
-    expect(res.status).toBe(303);
-    const location = res.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const page = await req(base, jar, location);
-    return { jar, uid, html: await page.text() };
-  }
-
   it("offers the allowlisted upstream on the login page", async () => {
-    const { html } = await loginPage();
+    const { html } = await loginPage(base);
     expect(html).toContain("Sign in with a local test account");
     expect(html).toContain("/federated/start");
   });
 
   it("refuses an issuer outside the allowlist", async () => {
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -388,7 +382,7 @@ describe("federated interaction leg", () => {
   it("refuses a provider id nothing in the registry answers to", async () => {
     // A `provider` field that resolves to nothing must not fall through to the
     // legacy `issuer` field: that would sign the user in somewhere else.
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -404,7 +398,7 @@ describe("federated interaction leg", () => {
   });
 
   it("refuses a start without the CSRF token", async () => {
-    const { jar, uid } = await loginPage();
+    const { jar, uid } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -415,7 +409,7 @@ describe("federated interaction leg", () => {
   });
 
   it("redirects to the upstream with PKCE S256, state and nonce", async () => {
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -445,7 +439,7 @@ describe("federated interaction leg", () => {
   it("starts from a provider id and records it in the pending cookie", async () => {
     // The catalog button posts `provider`; the leg must resolve it to the same
     // issuer the legacy field names, and stamp the provenance on the cookie.
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -460,7 +454,7 @@ describe("federated interaction leg", () => {
   });
 
   it("rejects a callback with no pending leg state", async () => {
-    const { jar, uid } = await loginPage();
+    const { jar, uid } = await loginPage(base);
     const res = await req(
       base,
       jar,
@@ -471,7 +465,7 @@ describe("federated interaction leg", () => {
   });
 
   it("sends a refusal back to the login page, named as a coded banner", async () => {
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     await req(
       base,
       jar,
@@ -500,7 +494,7 @@ describe("federated interaction leg", () => {
   });
 
   it("rejects a callback whose state does not match the pending cookie", async () => {
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -526,7 +520,7 @@ describe("federated interaction leg", () => {
    * whatever the token endpoint returned.
    */
   it("refuses a pending cookie claiming a kind the registry does not offer", async () => {
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -567,7 +561,7 @@ describe("federated interaction leg", () => {
   it("admits a brand-new user and promotes the principal in place", async () => {
     const subject = `fresh-${randomBytes(4).toString("hex")}`;
     upstream.setSubject(subject);
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -624,7 +618,7 @@ describe("federated interaction leg", () => {
   it("gives a federated first-timer the personal project the API path does", async () => {
     const subject = `project-${randomBytes(4).toString("hex")}`;
     upstream.setSubject(subject);
-    const { jar, uid, html } = await loginPage();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -660,7 +654,7 @@ describe("federated interaction leg", () => {
     upstream.setSubject(subject);
 
     async function signIn(): Promise<SignInOutcome> {
-      const { jar, uid, html } = await loginPage();
+      const { jar, uid, html } = await loginPage(base);
       const start = await req(
         base,
         jar,
@@ -740,25 +734,7 @@ describe("federated leg, upstream logout", () => {
     const subject = `logout-${randomBytes(4).toString("hex")}`;
     upstream.setSubject(subject);
 
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const authRes = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = authRes.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -879,25 +855,7 @@ describe("federated leg, organization sign-in", () => {
     const subject = `tenant-${randomBytes(4).toString("hex")}`;
     tenantIdp.setSubject(subject);
 
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const authRes = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = authRes.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
 
     const start = await req(
       base,
@@ -956,25 +914,7 @@ describe("federated leg, organization sign-in", () => {
   }, 30_000);
 
   it("refuses an in-flight sign-in if the issuer changes organizations", async () => {
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const auth = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = auth.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -1037,25 +977,7 @@ describe("federated leg, organization sign-in", () => {
 
     // Inferred rather than annotated: the shape is one helper's own.
     async function signIn() {
-      const jar = new Jar();
-      const { challenge } = pkce();
-      const authRes = await req(
-        base,
-        jar,
-        `/auth?${new URLSearchParams({
-          client_id: RP_CLIENT_ID,
-          redirect_uri: RP_REDIRECT,
-          response_type: "code",
-          scope: "openid",
-          state: "s-1",
-          nonce: "n-1",
-          code_challenge: challenge,
-          code_challenge_method: "S256",
-        }).toString()}`,
-      );
-      const location = authRes.headers.get("location") ?? "";
-      const uid = location.slice("/interaction/".length);
-      const html = await (await req(base, jar, location)).text();
+      const { jar, uid, html } = await loginPage(base);
 
       const start = await req(
         base,
@@ -1112,31 +1034,7 @@ describe("federated leg, organization sign-in", () => {
   }, 30_000);
 
   it("refuses an issuer no organization and no allowlist names", async () => {
-    const { jar, uid, html } = await (async () => {
-      const cookieJar = new Jar();
-      const { challenge } = pkce();
-      const res = await req(
-        base,
-        cookieJar,
-        `/auth?${new URLSearchParams({
-          client_id: RP_CLIENT_ID,
-          redirect_uri: RP_REDIRECT,
-          response_type: "code",
-          scope: "openid",
-          state: "s-1",
-          nonce: "n-1",
-          code_challenge: challenge,
-          code_challenge_method: "S256",
-        }).toString()}`,
-      );
-      const location = res.headers.get("location") ?? "";
-      const page = await req(base, cookieJar, location);
-      return {
-        jar: cookieJar,
-        uid: location.slice("/interaction/".length),
-        html: await page.text(),
-      };
-    })();
+    const { jar, uid, html } = await loginPage(base);
 
     const res = await req(
       base,
@@ -1190,25 +1088,7 @@ describe("federated leg, two clients at one issuer", () => {
 
   async function signInThrough(started: Started): Promise<void> {
     const base = `http://127.0.0.1:${started.port}`;
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const authRes = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = authRes.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -1290,25 +1170,7 @@ describe("federated leg, confidential client", () => {
    * part that makes one registered URI serve every interaction.
    */
   async function signInOnce() {
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const authRes = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = authRes.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
 
     const start = await req(
       base,
@@ -1430,25 +1292,7 @@ describe("federated leg, form_post callback", () => {
   });
 
   async function startLeg(): Promise<StartedLeg> {
-    const jar = new Jar();
-    const { challenge } = pkce();
-    const authRes = await req(
-      base,
-      jar,
-      `/auth?${new URLSearchParams({
-        client_id: RP_CLIENT_ID,
-        redirect_uri: RP_REDIRECT,
-        response_type: "code",
-        scope: "openid",
-        state: "s-1",
-        nonce: "n-1",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-      }).toString()}`,
-    );
-    const location = authRes.headers.get("location") ?? "";
-    const uid = location.slice("/interaction/".length);
-    const html = await (await req(base, jar, location)).text();
+    const { jar, uid, html } = await loginPage(base);
     const start = await req(
       base,
       jar,
@@ -1470,7 +1314,7 @@ describe("federated leg, form_post callback", () => {
     // Apple posts to the REGISTERED redirect URI, which is the stable one
     // (ADR 0055) — its console would not accept a path naming an interaction.
     expect(posted.action).toBe(`${base}/v1/federated/callback`);
-    expect(posted.fields.code).toBeTruthy();
+    expect(posted.fields.get("code")).toBeTruthy();
 
     // A cross-site POST carries NO SameSite=Lax cookies. Sending the jar here
     // would prove nothing, so the POST goes out bare.
@@ -1478,12 +1322,12 @@ describe("federated leg, form_post callback", () => {
       method: "POST",
       redirect: "manual",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(posted.fields),
+      body: posted.fields,
     });
     expect(rematerialized.status).toBe(303);
     const target = new URL(rematerialized.headers.get("location") ?? "", base);
     expect(target.pathname).toBe(`/interaction/${uid}/federated/callback`);
-    expect(target.searchParams.get("code")).toBe(posted.fields.code);
+    expect(target.searchParams.get("code")).toBe(posted.fields.get("code"));
     // Nothing was completed here: no session, no interaction result.
     expect(rematerialized.headers.getSetCookie()).toEqual([]);
 
