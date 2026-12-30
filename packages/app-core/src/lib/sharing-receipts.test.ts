@@ -9,11 +9,11 @@ import { activitySeams, listActivityEvents } from "./activity-log.js";
 import { dropOpenSeams, presentDrop } from "./claims/drop-open.js";
 import { listReceipts } from "./device-receipts.js";
 import { localRequestFixture } from "./local-request.fixture.js";
+import { createLocalShare, revokeLocalShare } from "./local-share-grants.js";
 import {
   ensureLocalShare,
   submitLocalShare,
 } from "./local-share-grants-approvals.js";
-import { createLocalShare, revokeLocalShare } from "./local-share-grants.js";
 import {
   flushSharingReceipts,
   noteDropOpened,
@@ -39,25 +39,26 @@ const PAYLOAD = "PAYLOAD-SHOULD-NOT-LEAK";
 const previousTomb = activitySeams.activeTomb;
 const previousPresent = dropOpenSeams.presentClaim;
 
+function resetReceiptState() {
+  resetSharingReceiptsForTest();
+  resetLocalDropClaimsForTests();
+  resetOutboundDropsForTests();
+  activitySeams.activeTomb = previousTomb;
+  dropOpenSeams.presentClaim = previousPresent;
+}
+
 beforeEach(() => {
   // jsdom's ArrayBuffer is not the one WebAuthn's response is checked against.
   vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
   vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
-  resetSharingReceiptsForTest();
-  resetLocalDropClaimsForTests();
-  resetOutboundDropsForTests();
-  activitySeams.activeTomb = previousTomb;
-  dropOpenSeams.presentClaim = previousPresent;
+  resetReceiptState();
 });
 
 afterEach(async () => {
   await flushSharingReceipts();
-  resetSharingReceiptsForTest();
-  resetLocalDropClaimsForTests();
-  resetOutboundDropsForTests();
-  activitySeams.activeTomb = previousTomb;
-  dropOpenSeams.presentClaim = previousPresent;
+  resetReceiptState();
   lockAllTombs();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -86,6 +87,24 @@ async function sealedClaim() {
   return { manifest, session: await createLocalDropClaim(manifest, 600_000) };
 }
 
+function expectDropTrails(blob: string, event: string) {
+  expect(blob).toContain(`vault.drop.${event}`);
+  expect(blob).toContain(`access.drop.${event}`);
+}
+function logDrop(
+  {
+    claimId,
+    bearerToken,
+    expiresAt,
+  }: Awaited<ReturnType<typeof sealedClaim>>["session"],
+  details: Pick<
+    Parameters<typeof recordOutboundDrop>[0],
+    "name" | "sourceItemId" | "tomb"
+  > & { expiresAt?: string },
+) {
+  recordOutboundDrop({ claimId, bearerToken, expiresAt, ...details });
+}
+
 it("records a drop open as the claim id and nothing it carried", async () => {
   const tomb = await unlock();
   const { session } = await sealedClaim();
@@ -104,8 +123,7 @@ it("records a drop open as the claim id and nothing it carried", async () => {
   const secret = session.bearerToken.split(".")[1] ?? "";
   expect(secret.length).toBeGreaterThan(0);
   expect(blob).toContain(session.claimId);
-  expect(blob).toContain("vault.drop.opened");
-  expect(blob).toContain("access.drop.opened");
+  expectDropTrails(blob, "opened");
   expect(blob).not.toContain(secret);
   expect(blob).not.toContain(session.userCode);
   expect(blob).not.toContain("SECOND-CODE-LEAK");
@@ -142,9 +160,7 @@ it("queues an expiry receipt while locked and flushes once on unlock", async () 
   unlockTomb(tombB, (await mintVaultKey()).vaultKey);
   const expired = await sealedClaim();
   const expiresAt = new Date(Date.now() + 500).toISOString();
-  recordOutboundDrop({
-    claimId: expired.session.claimId,
-    bearerToken: expired.session.bearerToken,
+  logDrop(expired.session, {
     name: "expire-locked",
     expiresAt,
     sourceItemId: "item_lock",
@@ -176,17 +192,13 @@ it("queues an expiry receipt while locked and flushes once on unlock", async () 
 it("records drop sent when the sender logs the outbound drop", async () => {
   const tomb = await unlock();
   const { session } = await sealedClaim();
-  recordOutboundDrop({
-    claimId: session.claimId,
-    bearerToken: session.bearerToken,
+  logDrop(session, {
     name: "sent",
-    expiresAt: session.expiresAt,
     sourceItemId: "item_sent",
     tomb,
   });
   const blob = await trails(tomb);
-  expect(blob).toContain("vault.drop.sent");
-  expect(blob).toContain("access.drop.sent");
+  expectDropTrails(blob, "sent");
   expect(blob).toContain(session.claimId);
   expect(blob).toContain("item_sent");
   expect(blob).not.toContain('"name":"sent"');
@@ -215,11 +227,8 @@ it("records share requested when an agent grant is pending", async () => {
 it("records a sender revoke and expiry as the claim id only", async () => {
   const tomb = await unlock();
   const revoked = await sealedClaim();
-  recordOutboundDrop({
-    claimId: revoked.session.claimId,
-    bearerToken: revoked.session.bearerToken,
+  logDrop(revoked.session, {
     name: "revoke-me",
-    expiresAt: revoked.session.expiresAt,
     sourceItemId: "item_1",
   });
   await revokeOutboundDrop(
@@ -229,9 +238,7 @@ it("records a sender revoke and expiry as the claim id only", async () => {
 
   const expired = await sealedClaim();
   const expiresAt = new Date(Date.now() + 500).toISOString();
-  recordOutboundDrop({
-    claimId: expired.session.claimId,
-    bearerToken: expired.session.bearerToken,
+  logDrop(expired.session, {
     name: "expire-me",
     expiresAt,
     sourceItemId: "item_2",
@@ -241,10 +248,8 @@ it("records a sender revoke and expiry as the claim id only", async () => {
   const blob = await trails(tomb);
   expect(blob).toContain(revoked.session.claimId);
   expect(blob).toContain(expired.session.claimId);
-  expect(blob).toContain("vault.drop.revoked");
-  expect(blob).toContain("access.drop.revoked");
-  expect(blob).toContain("vault.drop.expired");
-  expect(blob).toContain("access.drop.expired");
+  expectDropTrails(blob, "revoked");
+  expectDropTrails(blob, "expired");
   expect(blob).not.toContain("revoke-me");
   expect(blob).not.toContain("expire-me");
 });
@@ -252,11 +257,8 @@ it("records a sender revoke and expiry as the claim id only", async () => {
 it("records sender refused when a tracked send cannot be presented", async () => {
   const tomb = await unlock();
   const { session } = await sealedClaim();
-  recordOutboundDrop({
-    claimId: session.claimId,
-    bearerToken: session.bearerToken,
+  logDrop(session, {
     name: "refused-send",
-    expiresAt: session.expiresAt,
     sourceItemId: "item_refused",
     tomb,
   });
@@ -266,8 +268,7 @@ it("records sender refused when a tracked send cannot be presented", async () =>
   ).rejects.toThrow();
   const blob = await trails(tomb);
   expect(blob).toContain(session.claimId);
-  expect(blob).toContain("vault.drop.refused");
-  expect(blob).toContain("access.drop.refused");
+  expectDropTrails(blob, "refused");
   expect(blob).toContain("Drop refused");
   expect(blob).not.toContain("wrong code");
 });
@@ -277,11 +278,8 @@ it("records a drop open on the sending vault when another vault presents", async
   const tombB = `sharing-receipts-b-${crypto.randomUUID()}`;
   unlockTomb(tombB, (await mintVaultKey()).vaultKey);
   const { session } = await sealedClaim();
-  recordOutboundDrop({
-    claimId: session.claimId,
-    bearerToken: session.bearerToken,
+  logDrop(session, {
     name: "cross-vault-open",
-    expiresAt: session.expiresAt,
     sourceItemId: "item_cross",
     tomb: tombA,
   });
@@ -319,6 +317,8 @@ it("refuses a bearer passed off as a claim id", async () => {
 it("records a person's share grant and revoke as ids, not the label", async () => {
   const fixture = await localRequestFixture();
   activitySeams.activeTomb = () => fixture.tomb;
+  // Give both decisions the same timestamp, independent of host clock precision.
+  vi.useFakeTimers({ toFake: ["Date"] });
   const [share] = await createLocalShare(fixture.tomb, {
     principalId: fixture.personId,
     resourceKind: "vault",
@@ -362,11 +362,8 @@ it("does not receipt a system share, and a missing revoke writes nothing", async
 it("keeps one refused receipt while the wrong-code count rises", async () => {
   const tomb = await unlock();
   const { session } = await sealedClaim();
-  recordOutboundDrop({
-    claimId: session.claimId,
-    bearerToken: session.bearerToken,
+  logDrop(session, {
     name: "tally",
-    expiresAt: session.expiresAt,
     sourceItemId: "item_tally",
     tomb,
   });
