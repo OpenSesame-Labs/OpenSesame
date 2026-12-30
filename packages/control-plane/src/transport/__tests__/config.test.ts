@@ -1,5 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type DisposablePki,
+  type Issued,
+  createDisposablePki,
+  writeBindings,
+} from "@opensesame/testing/pki";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assertSecureConfig, loadConfig } from "../../config.js";
 import {
@@ -7,12 +13,6 @@ import {
   loadTransportConfig,
   loadTransportMaterial,
 } from "../config.js";
-import {
-  type DisposablePki,
-  type Issued,
-  createDisposablePki,
-  writeBindings,
-} from "./pki.js";
 import { mappingBindings } from "./server-helpers.js";
 
 describe("transport configuration", () => {
@@ -32,7 +32,7 @@ describe("transport configuration", () => {
     if (!listener) throw new Error("expected a listener block");
     return listener;
   };
-  const tlsEnv = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  const tlsEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
     OPENSESAME_TLS_LISTEN: "127.0.0.1:0",
     OPENSESAME_TLS_POLICY: "mtls_required",
     OPENSESAME_TLS_CERT_FILE: server.certPath,
