@@ -16,7 +16,11 @@ import {
   replay,
   timelines,
 } from "../server.mjs";
-import { checkHostedReplay, interceptReports } from "./telemetry-browser.mjs";
+import {
+  checkHostedReplay,
+  enterVault,
+  interceptReports,
+} from "./telemetry-browser.mjs";
 
 function response() {
   let resolve = () => {};
@@ -289,10 +293,10 @@ it("HTTP ingestion is write-only and local playback orders out-of-order events",
   ]);
 });
 
-if (process.argv.includes("--hosted-browser")) {
+const dist = fileURLToPath(new URL("../../dist", import.meta.url));
+if (process.argv.includes("--hosted-browser"))
   it("starts hosted replay and remembers opt-out across tabs", () =>
-    checkHostedReplay(fileURLToPath(new URL("../../dist", import.meta.url))));
-}
+    checkHostedReplay(dist));
 
 // Build with the reserved example origin before running the browser check.
 if (process.argv.includes("--browser")) {
@@ -305,11 +309,7 @@ if (process.argv.includes("--browser")) {
       );
       const origin = "https://opensesame-labs.github.io";
       const base = process.env.VITE_BASE ?? "/OpenSesame/";
-      const harness = createHarness({
-        origin,
-        base,
-        dist: fileURLToPath(new URL("../../dist", import.meta.url)),
-      });
+      const harness = createHarness({ origin, base, dist });
       const browser = await harness.launch();
       const store = timelines();
       try {
@@ -322,12 +322,7 @@ if (process.argv.includes("--browser")) {
             "../../scripts/lib/pages-journey.mjs"
           );
           await sealLocalOnly(page);
-        } else {
-          await page
-            .getByRole("button", { name: "Try it without saving", exact: true })
-            .click();
-          await page.locator(".vault").waitFor();
-        }
+        } else await enterVault(page, "Try it without saving");
         const reports = page.getByRole("dialog").getByLabel("Report type");
         const share = page.getByRole("checkbox", {
           name: "Share how I use the app",
