@@ -1,58 +1,60 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { type JsonObject, readJsonObject } from "@opensesame/os-domain";
-import { describe, expect, it } from "vitest";
-import { connectPlan } from "./connect-plan.js";
+import { assert, describe, expect, it } from "vitest";
+import presets from "../../../../spec/connectors/connect-presets.json" with {
+  type: "json",
+};
+import { type ConnectPlan, connectPlan, connectPlans } from "./connect-plan.js";
 import { catalogProvider } from "./connector-catalog.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-/** Every OAuth and API-key preset, each as the JSON object the spec holds. */
-function presetRows(): JsonObject[] {
-  const presets = readJsonObject(
-    JSON.parse(
-      readFileSync(
-        join(here, "../../../../spec/connectors/connect-presets.json"),
-        "utf8",
-      ),
-    ),
-  );
-  const rows: JsonObject[] = [];
-  for (const group of ["oauth", "api_key"]) {
-    const listed = presets?.[group];
-    if (!Array.isArray(listed)) continue;
-    for (const value of listed) {
-      const row = readJsonObject(value);
-      if (row) rows.push(row);
-    }
-  }
-  return rows;
-}
-
-/**
- * A preset says how to connect to a service. What the service is called and
- * where it belongs comes from Vercel's registry or the integration catalog,
- * so no target can name it differently (ADR 0139, ADR 0147 §1).
- */
+// Presets own connection details. The catalog owns names and categories (ADRs 0139 and 0147).
 describe("a researched Connect preset", () => {
   it("names no provider and no category of its own", () => {
-    const rows = presetRows();
+    const rows = [...presets.oauth, ...presets.api_key];
     expect(rows.length).toBeGreaterThan(100);
-    const named = rows
-      .filter((row) => "display_name" in row || "category" in row)
-      .map((row) => row.service);
-    expect(named).toEqual([]);
+    const named = rows.filter((r) => "display_name" in r || "category" in r);
+    expect(named.map((row) => row.service)).toEqual([]);
   });
 
   it("takes the catalog row's name and category", () => {
     for (const id of ["fal-ai", "higgsfield", "obsidian", "polar"]) {
       const row = catalogProvider(id);
-      expect(row, id).toBeDefined();
-      expect(connectPlan(id), id).toMatchObject({
-        name: row?.displayName,
-        category: row?.category,
-      });
+      assert.isDefined(row, id);
+      const { displayName: name, category } = row;
+      expect(connectPlan(id), id).toMatchObject({ name, category });
+    }
+  });
+});
+
+function mcpOf(plan: ConnectPlan | undefined) {
+  const method = plan?.methods.find((row) => row.kind === "mcp");
+  return method?.mcp.status === "ok" ? method.mcp : null;
+}
+
+describe("MCP page rules come from spec/connectors/connect-presets.json", () => {
+  it("gives Linear an MCP-only primary page with read selected and no configurable authentication", () => {
+    const plan = connectPlan("linear");
+    expect(plan?.primaryMethod).toBe("mcp");
+    const mcp = mcpOf(plan);
+    expect(mcp?.defaultScopes).toEqual(["read"]);
+    expect(mcp?.configurable).toBe(false);
+  });
+
+  it("names only services with a published MCP method and scopes it advertises", () => {
+    expect(presets.mcp.length).toBeGreaterThan(0);
+    for (const { service, default_scopes = [] } of presets.mcp) {
+      const mcp = mcpOf(connectPlan(service));
+      assert.isNotNull(mcp, service);
+      for (const scope of default_scopes)
+        expect(mcp.scopes, service).toContain(scope);
+    }
+  });
+
+  it("leaves every plan without a rule on the generic defaults", () => {
+    const ruled = new Set(presets.mcp.map((rule) => rule.service));
+    for (const plan of connectPlans().filter((row) => !ruled.has(row.id))) {
+      const mcp = mcpOf(plan);
+      expect(plan.primaryMethod, plan.id).toBeUndefined();
+      expect(mcp?.defaultScopes, plan.id).toBeUndefined();
+      expect(mcp?.configurable, plan.id).toBeUndefined();
     }
   });
 });
