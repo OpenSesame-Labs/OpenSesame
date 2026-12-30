@@ -1,50 +1,51 @@
-/**
- * Changing a circle through the desk: a guardian replaced, shares refreshed,
- * and the people who are no longer in it told. Then the same circle recovers
- * at the new epoch.
- */
 import { describe, expect, it } from "vitest";
 import { PAYLOAD } from "../world.test-support.js";
 import {
   Clock,
   armedCircle,
   device,
+  enroll,
   oneGroup,
   who,
 } from "./harness.test-support.js";
 import {
-  acceptGuardian,
-  acceptInvitation,
   applyNotice,
   approvalsPacket,
   approveRequest,
+  beginCircle,
   custodyStatus,
+  discardDraft,
   finishRecovery,
   ingest,
   inviteMore,
   openRecovery,
+  readDraft,
   recordReceipt,
   reissue,
   releaseShare,
   startRecoveryFlow,
   takeWelcome,
+  unfinishedCircle,
 } from "./index.js";
+
+/**
+ * Changing a circle through the desk: a guardian replaced, shares refreshed,
+ * and the people who are no longer in it told. Then the same circle recovers
+ * at the new epoch.
+ */
 
 /** Cy is out, Dee is in: invite her, take her enrollment, reissue. */
 async function replaceCy(clock: Clock) {
   const armed = await armedCircle(clock);
   const dee = device(clock);
   const { invite } = await inviteMore(armed.owner, armed.circleId);
-  const { enrollment } = await acceptInvitation(dee, {
-    packet: invite,
-    name: "Dee",
-    keyLabels: ["Security key"],
-  });
-  const guardian = await acceptGuardian(armed.owner, armed.circleId, {
-    packet: enrollment,
-    custodyDomain: "home-Dee",
-    contactRef: null,
-  });
+  const guardian = await enroll(
+    armed.owner,
+    armed.circleId,
+    dee,
+    invite,
+    "Dee",
+  );
   const [ada, ben, cy] = armed.guardianIds;
   if (!ada || !ben || !cy) throw new Error("no guardians");
   clock.at(3600);
@@ -140,5 +141,60 @@ describe("replacing a guardian through the desk", () => {
     await expect(
       takeWelcome(who(armed, "Ada"), original.packet),
     ).rejects.toMatchObject({ code: "rollback" });
+  });
+});
+
+/**
+ * A circle that was begun and not made stays where a closed screen can find
+ * it, and can be let go of; an invitation round for a circle that exists is
+ * not mistaken for one.
+ */
+
+describe("a circle begun and not yet made", () => {
+  const family = { label: "Family", collection: "Everything" };
+  it("is found again with the people who have answered, and is gone once discarded", async () => {
+    const clock = new Clock();
+    const owner = device(clock);
+    expect(await unfinishedCircle(owner)).toBeNull();
+
+    const { draft, invite } = await beginCircle(owner, {
+      ...family,
+      recovers: true,
+    });
+    const ada = device(clock);
+    await enroll(owner, draft.circleId, ada, invite, "Ada", "home-ada");
+
+    const found = await unfinishedCircle(owner);
+    expect(found?.circleId).toBe(draft.circleId);
+    expect(found?.label).toBe("Family");
+    expect(found?.guardians.map((g) => g.name)).toEqual(["Ada"]);
+
+    await discardDraft(owner, draft.circleId);
+    expect(await unfinishedCircle(owner)).toBeNull();
+    expect(await readDraft(owner, draft.circleId)).toBeNull();
+  });
+
+  it("does not take an invitation round for a circle that exists for one that was never made", async () => {
+    const armed = await armedCircle(new Clock());
+    await inviteMore(armed.owner, armed.circleId);
+    expect(await readDraft(armed.owner, armed.circleId)).not.toBeNull();
+    expect(await unfinishedCircle(armed.owner)).toBeNull();
+
+    await discardDraft(armed.owner, armed.circleId);
+    expect(await readDraft(armed.owner, armed.circleId)).toBeNull();
+    // The circle itself is untouched.
+    expect(await armed.owner.records.owned()).toHaveLength(1);
+  });
+
+  it("passes over a saved draft that no longer reads rather than failing the screen", async () => {
+    const clock = new Clock();
+    const owner = device(clock);
+    await owner.pending.write("owner-draft:broken", { v: 2 });
+    expect(await unfinishedCircle(owner)).toBeNull();
+    const { draft } = await beginCircle(owner, {
+      ...family,
+      recovers: false,
+    });
+    expect((await unfinishedCircle(owner))?.circleId).toBe(draft.circleId);
   });
 });
