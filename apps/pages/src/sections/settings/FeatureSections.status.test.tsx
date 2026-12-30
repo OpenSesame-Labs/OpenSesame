@@ -1,5 +1,8 @@
+/** @vitest-environment jsdom */
+
 import { planWith } from "@opensesame/app-core/lib/capabilities/__tests__/plan-with.js";
 import { CAPABILITY_CATALOG } from "@opensesame/app-core/lib/capabilities/catalog.js";
+import { featureOf } from "@opensesame/app-core/lib/capabilities/features.js";
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import { FIXTURE_MANAGED_POLICY } from "@opensesame/app-core/lib/configuration/doubles/composition-fixture.js";
 import {
@@ -7,7 +10,6 @@ import {
   installDoublePorts,
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
-/** @vitest-environment jsdom */
 import {
   connectRoadSeams,
   notifyConnectRoads,
@@ -16,9 +18,19 @@ import {
 import { usesConnect } from "@opensesame/app-core/lib/vercel-connect.js";
 import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import type { InstallationCapabilitySelection } from "@opensesame/capability-composition";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  setTimelineSharing,
+  sharingTimelines,
+} from "../../host/telemetry-relay.js";
 import { activateForTest } from "../../modules/runtime-test-kit.js";
 import * as localAi from "../../modules/support.local-ai/runtime.js";
 import { FeatureConfigPanel } from "./FeatureConfigPanel.js";
@@ -32,11 +44,18 @@ import {
   withReceipt,
 } from "./settings-panels.test-support.js";
 
-installDoublePorts();
+import { selectionFor } from "./useCapabilityChange.js";
 
+installDoublePorts();
 installPanelFixture();
 
+const usageTitle = featureOf("telemetry.external")?.title;
+if (!usageTitle) throw new Error("Missing usage report label");
+
 afterEach(() => {
+  cleanup();
+  setTimelineSharing(false);
+  vi.unstubAllEnvs();
   resetConnectRoadSeams();
   notifyConnectRoads();
 });
@@ -59,17 +78,24 @@ function selecting(selectedOptional: string[], transport?: string) {
   });
 }
 
+function renderSelection(...roots: string[]) {
+  selecting(roots);
+  renderPanel();
+}
+
+function switchNamed(name: string) {
+  return screen.getByRole("switch", { name });
+}
+
 describe("what a switch cannot say is said beside it", () => {
   it("offers no Shared drops switch; sending one is always on", () => {
     selecting(["sharing.household"], "sharing.drops");
     renderPanel();
     expect(screen.queryByRole("switch", { name: "Shared drops" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Secret drops" })).toBeNull();
-    expect(
-      screen
-        .getByRole("switch", { name: "Household sharing" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    expect(switchNamed("Household sharing").getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 
   it("lands a reset setup link on model choice when the feature is already on", async () => {
@@ -95,11 +121,9 @@ describe("what a switch cannot say is said beside it", () => {
           <FeatureConfigPanel featureId="ai" capabilityId="support.local-ai" />
         </MemoryRouter>,
       );
-      expect(
-        screen
-          .getByRole("switch", { name: "On-device model" })
-          .getAttribute("aria-checked"),
-      ).toBe("true");
+      expect(switchNamed("On-device model").getAttribute("aria-checked")).toBe(
+        "true",
+      );
       fireEvent.click(screen.getByText("Choose a model"));
       expect(
         screen.getByRole("heading", { name: "AI model for password changes" }),
@@ -178,4 +202,97 @@ describe("what a switch cannot say is said beside it", () => {
     renderPanel();
     expect(screen.queryByTestId("capabilities-withdrawn")).toBeNull();
   });
+});
+
+describe("a switch that could not take is not drawn (ADR 0158)", () => {
+  it("says Connections is needed while Git remote backup runs on it, instead of offering a switch that cannot take", () => {
+    renderSelection("backup.git-remote");
+    expect(screen.queryByRole("switch", { name: "Connections" })).toBeNull();
+    expect(
+      screen.getByRole("img", { name: "needed by Git remote backup" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps the switch of a capability with no surface while a persisted selection runs it, so it can always be turned off", () => {
+    renderSelection("telemetry.external");
+    const telemetry = switchNamed(usageTitle);
+    expect(telemetry.getAttribute("aria-checked")).toBe("true");
+    expect(document.getElementById("feature-telemetry")).not.toBeNull();
+  });
+
+  it("requires fresh consent on the direct telemetry capability page", async () => {
+    vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    selecting(["telemetry.external"]);
+    renderFeatureConfig("telemetry", "telemetry.external");
+    const toggle = switchNamed(usageTitle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    for (const enabled of [true, false]) {
+      fireEvent.click(toggle);
+      await waitFor(() => expect(sharingTimelines()).toBe(enabled));
+      expect(toggle.getAttribute("aria-checked")).toBe(String(enabled));
+    }
+  });
+
+  it("draws no switch for it once nothing selects it", () => {
+    renderSelection("agents.webmcp");
+    expect(
+      screen.queryByRole("switch", {
+        name: usageTitle,
+      }),
+    ).toBeNull();
+    expect(document.getElementById("feature-telemetry")).toBeNull();
+  });
+
+  it("offers Connections' switch again once nothing runs on it", () => {
+    renderSelection("connectors.external");
+    expect(switchNamed("Connections")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /^needed by/ })).toBeNull();
+  });
+});
+
+it("offers the telemetry switch again after opt-out with a configured relay", () => {
+  vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+  renderSelection();
+  const toggle = switchNamed(usageTitle);
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  const notice = document.getElementById("feature-telemetry")?.textContent;
+  expect(notice).toContain("https://relay.example");
+  expect(notice).toContain("IP address");
+  expect(notice).toContain("what you type stay private");
+});
+
+it.each<InstallationCapabilitySelection["delivery"]>([
+  { prefetch: "selected", offlineCache: "selected-only" },
+  { prefetch: "none", offlineCache: "selected-only" },
+  { prefetch: "selected", offlineCache: "shell-only" },
+])("preserves delivery %j when Connections is enabled", async (delivery) => {
+  resetDouble({
+    selection: { ...PERSONAL_SELECTION, delivery },
+    receipt: withReceipt(),
+  });
+  renderPanel();
+  const connections = switchNamed("Connections");
+  fireEvent.click(connections);
+  await waitFor(() => {
+    expect(connections.getAttribute("aria-checked")).toBe("true");
+    expect(double.commits[0]?.draft.selectedOptional).toContain(
+      "connectors.external",
+    );
+    expect(double.commits[0]?.draft.delivery).toEqual(delivery);
+    expect(double.getSnapshot().selection?.delivery).toEqual(delivery);
+  });
+});
+
+it("keeps the first-setup delivery defaults when there is no existing selection", () => {
+  resetDouble({ selection: null, receipt: null });
+  const selection = selectionFor(double.getSnapshot(), {
+    roots: ["connectors.external"],
+    alternatives: {},
+  });
+  expect(selection.selectedOptional).toContain("connectors.external");
+  expect(selection.delivery).toEqual({
+    prefetch: "none",
+    offlineCache: "shell-only",
+  });
+  expect(double.commits).toEqual([]);
 });
