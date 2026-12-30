@@ -54,19 +54,16 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
     libraryOnly: true,
     requires: NEEDS_ITEM,
     get guide() {
-      const phone = isTouchGuide();
       const narrow = narrowFilters();
       return [
         "guide/1",
         'goal "vault.item.find"',
-        'say "Search by website or item name. Never type your password here."',
+        'say "Press / to start a search from the vault list. Never type your password here."',
         narrow ? 'navigate "/vault/list"' : 'navigate "/vault"',
         narrow
           ? 'wait route "/vault/list" timeout=15000'
           : 'wait route "/vault" timeout=15000',
-        phone
-          ? 'focus "shell.command-bar" "Tap the bar. Type /? and a space, then the site name. For example, type /? bank." side=bottom'
-          : 'focus "shell.command-bar" "Press / to start a search. Type the website name." side=bottom',
+        'focus "shell.command-bar" "Type the website or item name after /? in the search bar. Select Next." side=bottom',
         'wait target "shell.command-bar" event=ready timeout=60000',
         'success "Open the matching item. If it is missing, choose All items and try again."',
         "end",
@@ -144,7 +141,8 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'wait route "/vault/item" timeout=15000',
         'focus "item.edit" "Check that you have the right item, then select Edit." side=bottom',
         'wait target "item.edit" event=activate timeout=60000',
-        'focus "item.editor.save" "Update your saved details and select Save item. If you keep a secret ending, leave it out here." side=top',
+        'focus "item.editor.name" "Update your saved details. Select Next. If you keep a secret ending, leave it out here." side=top',
+        'focus "item.editor.save" "Select Save item." side=top',
         'wait target "item.editor.save" event=activate timeout=60000',
         "end",
       ].join("\n");
