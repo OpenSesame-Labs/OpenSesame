@@ -59,9 +59,20 @@ function answers(...replies: { body: string; status?: number }[]) {
   const assertCurrent = vi.fn();
   return { fetch, assertCurrent, transport: { fetch, assertCurrent } };
 }
-it("signs an actual bounded S3 listing before sealing permission proof and never invents account identity", async () => {
-  const fixture = answers({ body: xml }, { body: xml });
+const denied = { body: "denied", status: 403 };
+async function savedBucket(...replies: Parameters<typeof answers>) {
+  const fixture = answers({ body: xml }, ...replies);
   const saved = await configureNativeS3(draft(), fixture.transport);
+  const edit = {
+    ...draft(),
+    connectionId: saved.connectionId,
+    revision: saved.revision,
+  };
+  return { fixture, saved, edit };
+}
+
+it("signs an actual bounded S3 listing before sealing permission proof and never invents account identity", async () => {
+  const { fixture, saved } = await savedBucket({ body: xml });
   expect(saved).toMatchObject({
     status: "connected",
     identity: {
@@ -130,26 +141,17 @@ it.each([
   },
 );
 it("invalidates a verified bucket when its actual permission is lost and rejects stale writes", async () => {
-  const fixture = answers({ body: xml }, { body: "denied", status: 403 });
-  const saved = await configureNativeS3(draft(), fixture.transport);
+  const { fixture, saved, edit } = await savedBucket(denied);
   await expect(
     verifyNativeS3(saved.connectionId, fixture.transport),
   ).rejects.toThrow("permissions");
   expect(readNativeConnector(saved.connectionId)?.status).not.toBe("connected");
-  await expect(
-    configureNativeS3(
-      {
-        ...draft(),
-        connectionId: saved.connectionId,
-        revision: saved.revision,
-      },
-      fixture.transport,
-    ),
-  ).rejects.toThrow("changed");
+  await expect(configureNativeS3(edit, fixture.transport)).rejects.toThrow(
+    "changed",
+  );
 });
 it("forgets manually shared S3 credentials through real cleanup without revoking other users' key", async () => {
-  const fixture = answers({ body: xml });
-  const saved = await configureNativeS3(draft(), fixture.transport);
+  const { fixture, saved } = await savedBucket();
   const release = registerNativeProviderCleanup("s3", nativeS3Cleanup);
   try {
     await removeNativeConnectorWithCleanup(saved.connectionId);
@@ -170,18 +172,8 @@ it("rejects captured transport disposal before a verified result can be persiste
 });
 
 it("preserves the old binding after a refused endpoint edit, but clears proof when the same saved bucket denies access", async () => {
-  const fixture = answers(
-    { body: xml },
-    { body: "denied", status: 403 },
-    { body: "denied", status: 403 },
-  );
-  const saved = await configureNativeS3(draft(), fixture.transport);
-  const edit = {
-    ...draft(),
-    connectionId: saved.connectionId,
-    revision: saved.revision,
-    credentials: {},
-  };
+  const { fixture, saved, edit: original } = await savedBucket(denied, denied);
+  const edit = { ...original, credentials: {} };
   await expect(
     configureNativeS3(
       {
@@ -202,13 +194,10 @@ it("preserves the old binding after a refused endpoint edit, but clears proof wh
 });
 
 it("replaces temporary credentials with a permanent key without reusing the previous session token", async () => {
-  const fixture = answers({ body: xml }, { body: xml });
-  const saved = await configureNativeS3(draft(), fixture.transport);
+  const { fixture, saved, edit } = await savedBucket({ body: xml });
   await configureNativeS3(
     {
-      ...draft(),
-      connectionId: saved.connectionId,
-      revision: saved.revision,
+      ...edit,
       credentials: { secret_access_key: "replacement-permanent-secret" },
     },
     fixture.transport,
