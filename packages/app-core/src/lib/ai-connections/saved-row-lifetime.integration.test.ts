@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { removeDeviceConfigurationDurable } from "../device-connector-records.js";
 import {
@@ -8,6 +7,7 @@ import {
 import { runtimeFixture } from "../secret-backends/runtime.test-support.js";
 import { itemText } from "../vault/item-departure.js";
 import { vaultStore } from "../vault/store.js";
+import { waitForResponseClose } from "./protocol.test-support.js";
 import {
   deleteAiConnection,
   performSavedAiInference,
@@ -133,10 +133,7 @@ async function holdResponse(
 
 async function expectClosed(f: Fixture, result: Promise<string>) {
   expect(await result).toBe("refused");
-  const response = f.http.state.heldResponse;
-  if (!response) throw new Error("Missing held Scribe response");
-  if (!f.http.records[1]?.closed)
-    await once(response, "close", { signal: AbortSignal.timeout(1000) });
+  await waitForResponseClose(f.http.state.heldResponse);
   expect(f.http.records[1]?.closed).toBe(true);
   expect(f.http.records[1]?.ended).toBe(false);
 }

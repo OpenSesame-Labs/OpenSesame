@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
-import { vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import { browserOAuthClassification } from "./native-browser-oauth-profile.js";
 import {
   loadNativeConnectorRecord,
@@ -18,6 +18,18 @@ import {
   validationTransport,
 } from "./native-twitch-session-validation.test-support.js";
 
+async function session() {
+  const id = await saveValidationFixture();
+  const provider = validationTransport();
+  return {
+    id,
+    provider,
+    validate: () => validateNativeTwitchSession(id, provider.transport),
+  };
+}
+
+const unauthorized = () =>
+  Response.json({ message: "invalid access token" }, { status: 401 });
 beforeEach(validationBackend);
 afterEach(() => vi.restoreAllMocks());
 it("uses one verification instant even when the clock advances during fixture creation", async () => {
@@ -31,10 +43,9 @@ it("uses one verification instant even when the clock advances during fixture cr
   expect(readNativeConnector(id)?.status).toBe("connected");
 });
 it("validates the exact issued token/client/user without rewriting a successful revision", async () => {
-  const id = await saveValidationFixture();
+  const { id, provider, validate } = await session();
   const before = loadNativeConnectorRecord(id);
-  const provider = validationTransport();
-  const valid = await validateNativeTwitchSession(id, provider.transport);
+  const valid = await validate();
   expect(valid).toMatchObject({ connectionId: id, revision: before?.revision });
   expect(loadNativeConnectorRecord(id)).toEqual(before);
   expect(provider.fetcher).toHaveBeenCalledOnce();
@@ -61,14 +72,11 @@ it.each([
 ])(
   "invalidates mismatched provider authority without discarding cleanup credentials: %j",
   async (override) => {
-    const id = await saveValidationFixture();
-    const provider = validationTransport();
+    const { id, provider, validate } = await session();
     provider.fetcher.mockResolvedValue(
       Response.json({ ...validationReply, ...override }),
     );
-    await expect(
-      validateNativeTwitchSession(id, provider.transport),
-    ).resolves.toBeNull();
+    await expect(validate()).resolves.toBeNull();
     expect(readNativeConnector(id)?.status).toBe("reauthorize");
     expect(loadNativeConnectorRecord(id)?.runtime.grants[0]?.needsReauth).toBe(
       true,
@@ -80,14 +88,9 @@ it.each([
 );
 
 it("marks 401 as needing reauthorization while retaining a revocable sealed token", async () => {
-  const id = await saveValidationFixture();
-  const provider = validationTransport();
-  provider.fetcher.mockResolvedValue(
-    Response.json({ message: "invalid access token" }, { status: 401 }),
-  );
-  await expect(
-    validateNativeTwitchSession(id, provider.transport),
-  ).resolves.toBeNull();
+  const { id, provider, validate } = await session();
+  provider.fetcher.mockResolvedValue(unauthorized());
+  await expect(validate()).resolves.toBeNull();
   expect(nativeTwitchValidationTargets()).toEqual([]);
   expect(readNativeConnector(id)?.status).toBe("reauthorize");
   expect(
@@ -96,15 +99,12 @@ it("marks 401 as needing reauthorization while retaining a revocable sealed toke
 });
 
 it("does not invalidate a verified grant on transient provider failure", async () => {
-  const id = await saveValidationFixture();
+  const { id, provider, validate } = await session();
   const before = loadNativeConnectorRecord(id);
-  const provider = validationTransport();
   provider.fetcher.mockResolvedValue(
     Response.json({ message: "temporary failure" }, { status: 503 }),
   );
-  await expect(
-    validateNativeTwitchSession(id, provider.transport),
-  ).rejects.toMatchObject({ status: 503 });
+  await expect(validate()).rejects.toMatchObject({ status: 503 });
   expect(loadNativeConnectorRecord(id)).toEqual(before);
 });
 
@@ -119,17 +119,16 @@ it("does not contact the provider with an expired sealed grant", async () => {
 });
 
 it("cannot invalidate a concurrently changed connection with a late 401", async () => {
-  const id = await saveValidationFixture();
-  const provider = validationTransport();
-  let resolve: (reply: Response) => void = () => undefined;
-  provider.fetcher.mockImplementationOnce(
-    () =>
-      new Promise<Response>((done) => {
-        resolve = done;
-      }),
-  );
-  const validation = validateNativeTwitchSession(id, provider.transport);
-  await vi.waitFor(() => expect(provider.fetcher).toHaveBeenCalledOnce());
+  const { id, provider, validate } = await session();
+  const requested = deferred();
+  const reply = deferred<Response>();
+  provider.fetcher.mockImplementationOnce(() => {
+    requested.resolve();
+    return reply.promise;
+  });
+  const validation = validate();
+  await requested.promise;
+  expect(provider.fetcher).toHaveBeenCalledOnce();
   const record = loadNativeConnectorRecord(id);
   if (!record) throw new Error("Expected saved Twitch fixture");
   await updateNativeConnector(
@@ -145,8 +144,9 @@ it("cannot invalidate a concurrently changed connection with a late 401", async 
     },
   );
   const failure = expect(validation).rejects.toThrow("changed");
-  resolve(Response.json({ message: "invalid access token" }, { status: 401 }));
+  reply.resolve(unauthorized());
   await failure;
+  expect(provider.fetcher).toHaveBeenCalledOnce();
   expect(readNativeConnector(id)?.status).toBe("connected");
   expect(loadNativeConnectorRecord(id)?.runtime.grants[0]?.needsReauth).toBe(
     false,

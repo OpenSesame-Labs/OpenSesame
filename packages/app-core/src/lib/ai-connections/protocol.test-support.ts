@@ -131,3 +131,12 @@ export async function heldResponseServer(
     throw error;
   }
 }
+
+export async function waitForResponseClose(
+  response: ServerResponse | undefined,
+  timeout = 1000,
+) {
+  if (!response) throw new Error("Expected a held TLS response");
+  if (!response.closed)
+    await once(response, "close", { signal: AbortSignal.timeout(timeout) });
+}
