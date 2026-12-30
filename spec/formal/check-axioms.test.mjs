@@ -103,6 +103,12 @@ const suites = [
     first: "assertion_requires_exact_origin",
     vectors: 4599,
   },
+  {
+    name: "relay-storage",
+    model: "RelayStorage.lean",
+    first: "write_needs_write_credential",
+    vectors: 1340,
+  },
 ];
 
 // Each fixture contains just one suite. This also checks that earlier stacked
