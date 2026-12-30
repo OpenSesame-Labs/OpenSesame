@@ -4,9 +4,20 @@ import {
   IDBFactory as MemoryIDBFactory,
   IDBObjectStore as MemoryIDBObjectStore,
 } from "fake-indexeddb";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
+import { fakeIndexedDb, rawRows } from "./at-rest/fake-idb.test-support.js";
+import { atRestReady, forgetAtRestKeyForTest } from "./at-rest/key.js";
 import {
   putHistoryAccount,
   resetHistoryBackupMemory,
@@ -15,6 +26,7 @@ import {
   ACCOUNTS,
   DB_VERSION,
   ENTRIES,
+  bindLegacyHistoryStore,
   idbReq,
   legacyHistoryStore,
   resetLegacyHistorySweep,
@@ -26,6 +38,10 @@ import {
   toggleHistoryProvider,
 } from "./history-backups.js";
 import { loadSettings, saveSettings } from "./settings.js";
+import {
+  haltStorageWrites,
+  resumeStorageWritesForTest,
+} from "./storage-halt.js";
 import { HISTORY_BACKUP_DATABASE } from "./storage-ownership.js";
 
 beforeEach(resetHistoryBackupMemory);
@@ -166,4 +182,125 @@ describe("legacy history plaintext sweep", () => {
     expect(accounts?.map((row) => row.id)).toEqual(["acct_1"]);
     expect(await stored()).toMatchObject({ sealed: expect.any(String) });
   });
+});
+
+/** Real legacy encryption over the existing IDB fixture; only actual open completion is held. */
+
+const releases: (() => void)[] = [];
+const tasks: Promise<unknown>[] = [];
+const account = {
+  id: "owned-legacy-account",
+  providerId: "neon",
+  anonToken: "never-retarget-this-credential",
+  claimState: "provisional" as const,
+  createdAt: "2026-10-24T00:00:00Z",
+};
+async function originalStore(held = false) {
+  onTestFinished(async () => {
+    for (const release of releases.splice(0)) release();
+    await Promise.allSettled(tasks.splice(0));
+    resumeStorageWritesForTest();
+    resetLegacyHistorySweep();
+    forgetAtRestKeyForTest();
+    configureHost(createTestHost());
+    vi.restoreAllMocks();
+  });
+
+  resetLegacyHistorySweep();
+  forgetAtRestKeyForTest();
+  const db = fakeIndexedDb();
+  const gate = deferred();
+  const seen = deferred();
+  const open = db.factory.open.bind(db.factory);
+  if (held)
+    vi.spyOn(db.factory, "open").mockImplementation((...args) => {
+      const request = open(...args);
+      let callback: IDBOpenDBRequest["onsuccess"] = null;
+      Object.defineProperty(request, "onsuccess", {
+        get: () => () => {
+          seen.resolve();
+          void gate.promise.then(() =>
+            callback?.call(request, new Event("success")),
+          );
+        },
+        set: (next: IDBOpenDBRequest["onsuccess"]) => {
+          callback = next;
+        },
+      });
+      return request;
+    });
+  releases.push(gate.resolve);
+  configureHost(createTestHost({ indexedDB: db.factory }));
+  await atRestReady();
+  let current = true;
+  const store = bindLegacyHistoryStore(() => {
+    if (!current) throw new Error("Original history owner ended");
+  });
+  return {
+    ...db,
+    store,
+    gate,
+    seen,
+    end: () => {
+      current = false;
+    },
+  };
+}
+function put(store: Awaited<ReturnType<typeof originalStore>>["store"]) {
+  const task = store.putAccount({ ...account });
+  tasks.push(task.catch(() => undefined));
+  return task;
+}
+async function heldWrite() {
+  const original = await originalStore(true);
+  const task = put(original.store);
+  await original.seen.promise;
+  return {
+    original,
+    async expectRefusal(message = "history storage operation ended") {
+      const refused = expect(task).rejects.toThrow(message);
+      original.gate.resolve();
+      await refused;
+      expect(
+        rawRows(original.databases, HISTORY_BACKUP_DATABASE, "accounts"),
+      ).toEqual([]);
+    },
+  };
+}
+it("writes the actual seal through its bound store and cold-reads it through the original public API", async () => {
+  const original = await originalStore();
+  await expect(put(original.store)).resolves.toBe(true);
+  const sealed = rawRows(
+    original.databases,
+    HISTORY_BACKUP_DATABASE,
+    "accounts",
+  );
+  expect(sealed).toHaveLength(1);
+  expect(sealed[0]?.sealed).toEqual(expect.any(String));
+  expect(JSON.stringify(sealed)).not.toContain(account.anonToken);
+  resetLegacyHistorySweep();
+  expect(await legacyHistoryStore.getAccount(account.id)).toEqual(account);
+});
+it("cannot read a newly configured database after the original real IDB open is held", async () => {
+  const { expectRefusal } = await heldWrite();
+  const replacement = fakeIndexedDb();
+  configureHost(createTestHost({ indexedDB: replacement.factory }));
+  await expectRefusal();
+  expect(replacement.databases.size).toBe(0);
+});
+it("cannot adopt a replacement device key across the held original open", async () => {
+  const { expectRefusal } = await heldWrite();
+  forgetAtRestKeyForTest();
+  await atRestReady();
+  await expectRefusal();
+});
+it("honors the original operation cancellation after its real database answered", async () => {
+  const { original, expectRefusal } = await heldWrite();
+  original.end();
+  await expectRefusal("Original history owner ended");
+});
+it("cannot recreate rows after writes halt while open completion is held", async () => {
+  const { expectRefusal } = await heldWrite();
+  haltStorageWrites();
+  await expectRefusal();
 });
