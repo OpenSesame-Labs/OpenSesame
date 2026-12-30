@@ -1,7 +1,7 @@
 import { createCipheriv, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import type { JsonObject } from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
   EventSealError,
   createEventSealer,
@@ -15,17 +15,13 @@ import {
   makeNotificationDelivery,
   makePrincipal,
 } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 const secret = "event downgrade replay regression deployment root";
 const sealer = createEventSealer(secret);
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
-});
-afterAll(async () => {
-  await pgOwner.close();
+usePgContext((context) => {
+  ctx = context;
 });
 
 function legacy(purpose: string, plain: JsonObject): JsonObject {

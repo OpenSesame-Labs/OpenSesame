@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as schema from "../src/schema/index.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 /**
  * The repositories only exercise a subset of the schema. These round-trips
@@ -11,16 +11,11 @@ import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
  * migrations: every insert+select below fails if the SQL DDL and the drizzle
  * column mapping drift apart.
  */
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext((context) => {
+  ctx = context;
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 describe("schema round-trips (tables without repositories)", () => {
   it("organizations, teams, projects, and memberships", async () => {

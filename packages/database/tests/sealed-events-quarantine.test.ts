@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createEventSealer, withSealedEvents } from "../src/index.js";
 import { UNREADABLE_REASON } from "../src/repos/sealed-events.js";
 import * as schema from "../src/schema/index.js";
 import { makeNotificationDelivery, makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 /**
  * A queued row whose sealed value will not open is quarantined by itself, and
@@ -17,13 +17,9 @@ const oldSealer = createEventSealer(
 );
 const PLAINTEXT = "hunter2-do-not-store";
 
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
-});
-afterAll(async () => {
-  await pgOwner.close();
+usePgContext((context) => {
+  ctx = context;
 });
 
 const outboxEvent = (aggregateId: string) => ({
@@ -91,16 +87,23 @@ describe("an unreadable queued row", () => {
 });
 
 describe("a notification delivery listed for a request", () => {
-  it("comes back opened, not as its sealed envelope", async () => {
+  it("comes back opened, not as its sealed envelope", async ({
+    onTestFinished,
+  }) => {
     const principal = await ctx.repos.principals.create(makePrincipal());
     const authReqId = `ar_${randomUUID()}`;
     const repos = withSealedEvents(ctx.repos, sealer);
-    await repos.notificationDeliveries.enqueue(
+    const delivery = await repos.notificationDeliveries.enqueue(
       makeNotificationDelivery(principal.id, {
         authReqId,
         payload: { body: PLAINTEXT },
       }),
     );
+    onTestFinished(async () => {
+      await ctx.db
+        .delete(schema.notificationDeliveries)
+        .where(eq(schema.notificationDeliveries.id, delivery.id));
+    });
     const listed = await repos.notificationDeliveries.listForRequest(authReqId);
     expect(listed.map((d) => d.payload)).toEqual([{ body: PLAINTEXT }]);
     const [raw] =
