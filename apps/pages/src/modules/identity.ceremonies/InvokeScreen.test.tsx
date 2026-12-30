@@ -1,17 +1,20 @@
 /** @vitest-environment jsdom */
 /**
- * `/invoke/:kind` opens before unlock (ADR 0140 §2, plan step 10): on an
+ * Approval and invocation links open on their own pages before unlock
+ * (ADR 0140 §2, D7). For `/invoke/:kind` on an
  * empty or locked device the hand-off draws on its own page, its key opens
  * the app link ceremony-kit built and holds the focus, an MFA user code falls
  * back to `/device` through the device link's own hand-off, a wallet request
  * is never fetched, and a kind the spec does not list is refused in
  * ceremony-kit's words, on a mark and in the tray.
  */
+import { resetApprovalArrivalForTests } from "@opensesame/app-core/lib/approvals-link.js";
 import type { RouteContribution } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import {
   peekDeviceArrival,
   resetDeviceArrivalForTests,
 } from "@opensesame/app-core/lib/device-link.js";
+import { resetInteractionArrivalForTests } from "@opensesame/app-core/lib/interactions-link.js";
 import {
   captureInvocationArrivalFromPage,
   resetInvocationArrivalForTests,
@@ -20,12 +23,13 @@ import { INVOCATION_NOTICE } from "@opensesame/app-core/lib/invoke-route.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BrowserRouter } from "react-router";
+import { BrowserRouter, MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App, type AppSlots } from "../../App.js";
 import { identityHookSeams } from "../../bindings/identity.js";
 import { useOnlineSeams } from "../../lib/use-online.js";
 import { createTestContext } from "../test-context.js";
+import { REF } from "./ceremony-server.test-support.js";
 import { capabilityRuntime } from "./runtime.js";
 
 Object.assign(identityHookSeams, {
@@ -35,7 +39,8 @@ Object.assign(identityHookSeams, {
 Object.assign(useOnlineSeams, { useOnline: () => true });
 
 let routes: RouteContribution[] = [];
-const vault = { status: "empty" };
+const statuses = ["empty", "locked"] as const;
+type Status = (typeof statuses)[number];
 
 beforeAll(async () => {
   const t = createTestContext();
@@ -45,6 +50,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  resetInteractionArrivalForTests();
+  resetApprovalArrivalForTests();
   resetInvocationArrivalForTests();
   resetDeviceArrivalForTests();
   clearNotices();
@@ -52,38 +59,44 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
-const slots: Partial<AppSlots> = {
-  hasAuthResponse: () => false,
-  useVault: () => ({ status: vault.status, tomb: "personal", guest: false }),
-  useTheme: () => {},
-  useSessionGuards: () => {},
-  useRouteContributions: () => routes,
-  useUnlockEffects: () => [],
-  useShellWrappers: () => [],
-  recoverPendingFederatedLink: () => {},
-  AppShell: ({ children }) => <div data-testid="app-shell">{children}</div>,
-  FederationReturn: () => <p>federation return stub</p>,
-  UnlockScreen: () => <p>unlock screen stub</p>,
-};
+function slotsFor(status: Status): Partial<AppSlots> {
+  return {
+    hasAuthResponse: () => false,
+    useVault: () => ({ status, tomb: "personal", guest: false }),
+    useTheme: () => {},
+    useSessionGuards: () => {},
+    useRouteContributions: () => routes,
+    useUnlockEffects: () => [],
+    useShellWrappers: () => [],
+    recoverPendingFederatedLink: () => {},
+    AppShell: ({ children }) => <div data-testid="app-shell">{children}</div>,
+    FederationReturn: () => <p>federation return stub</p>,
+    UnlockScreen: () => <p>unlock screen stub</p>,
+  };
+}
 
 /** Arrive as a link does: boot reads the address, then the app renders. */
-function arrive(address: string) {
+function arrive(address: string, status: Status = "empty") {
   history.replaceState(null, "", address);
   captureInvocationArrivalFromPage();
   return render(
     <BrowserRouter>
-      <App slots={slots} />
+      <App slots={slotsFor(status)} />
     </BrowserRouter>,
   );
+}
+
+function expectStandalone() {
+  expect(screen.queryByText("unlock screen stub")).toBeNull();
+  expect(screen.queryByTestId("app-shell")).toBeNull();
 }
 
 const openKey = () => screen.findByRole("link", { name: "Open OpenSesame" });
 
 describe("/invoke/:kind before unlock", () => {
-  for (const status of ["empty", "locked"]) {
+  for (const status of statuses) {
     it(`hands an MFA code to the app on a ${status} device, key focused`, async () => {
-      vault.status = status;
-      arrive("/invoke/mfa?user_code=abcd-1234");
+      arrive("/invoke/mfa?user_code=abcd-1234", status);
       const key = await openKey();
       expect(key.textContent).toBe("");
       expect(key.querySelector("svg")).toBeTruthy();
@@ -98,13 +111,11 @@ describe("/invoke/:kind before unlock", () => {
         screen.getByRole("heading", { name: "Approve with OpenSesame" }),
       ).toBeTruthy();
       expect(screen.getByText("ABCD-1234")).toBeTruthy();
-      expect(screen.queryByText("unlock screen stub")).toBeNull();
-      expect(screen.queryByTestId("app-shell")).toBeNull();
+      expectStandalone();
     });
   }
 
   it("falls back to /device with the code carried into its hand-off", async () => {
-    vault.status = "empty";
     arrive("/invoke/mfa?user_code=abcd-1234");
     await openKey();
     await userEvent.click(
@@ -174,5 +185,42 @@ describe("/invoke/:kind before unlock", () => {
         name: "This link must contain exactly one request handle.",
       }),
     ).toBeTruthy();
+  });
+});
+
+function openApproval(path: string, status: Status) {
+  history.replaceState(null, "", path);
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App slots={slotsFor(status)} />
+    </MemoryRouter>,
+  );
+}
+
+describe("approval ceremonies with no vault", () => {
+  for (const { route, path, heading } of [
+    { route: "/i/:ref", path: `/i/${REF}`, heading: "Approve a request" },
+    {
+      route: "/approve/:ref",
+      path: "/approve/areq_abc",
+      heading: "Review a request",
+    },
+  ]) {
+    it.each(statuses)(
+      `draws ${route} on its own page on a %s device`,
+      async (status) => {
+        openApproval(path, status);
+        expect(
+          await screen.findByRole("heading", { name: heading }),
+        ).toBeTruthy();
+        expectStandalone();
+        expect(screen.getByRole("main")).toBeTruthy();
+      },
+    );
+  }
+
+  it("keeps the front door in front of every other path", () => {
+    openApproval("/access", "empty");
+    expect(screen.getByText("unlock screen stub")).toBeTruthy();
   });
 });
