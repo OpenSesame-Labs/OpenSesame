@@ -310,3 +310,27 @@ it("does not erase a newer immediate value when a guarded delete finishes", () =
     await kvRefresh(key, 1024);
     expect(kvGet(key)).toBe("after");
   }));
+
+it("does not unlink a guarded file when its owner ends while storage opens", () =>
+  withFixture(async (root) => {
+    const key = "lifecycle/guarded-delete-owner";
+    await kvSetDurable(key, "kept");
+    const name = kvFileName(key);
+    const sealed = root.files.get(name);
+    expect(sealed).toBeTruthy();
+    const { entered, resume } = pause(root, "root");
+    let owned = true;
+    const ended = new Error("owner ended");
+    const removal = kvDeleteDurable(key, () => {
+      if (!owned) throw ended;
+    });
+    const refused = expect(removal).rejects.toBe(ended);
+    await entered;
+    // The vault locks while the storage root is still being acquired.
+    owned = false;
+    resume();
+    await refused;
+    expect(root.files.get(name)).toBe(sealed);
+    expect(root.events).not.toContain(`remove:${name}`);
+    expect(kvGet(key)).toBe("kept");
+  }));
