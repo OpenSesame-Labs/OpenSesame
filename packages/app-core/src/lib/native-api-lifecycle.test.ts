@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import { readDeviceRows } from "./device-connector-records.js";
+import {
+  installNativeApiTests,
+  nativeAnswers,
+  nativeApiDraft,
+} from "./native-api.test-support.js";
 import { nativeApiCleanup } from "./native-api-cleanup.js";
 import {
   configureNativeApiConnector,
@@ -9,11 +15,6 @@ import {
 } from "./native-api-connectors.js";
 import { nativeApiHttp } from "./native-api-http.js";
 import { nativeApiTarget } from "./native-api-target.js";
-import {
-  installNativeApiTests,
-  nativeAnswers,
-  nativeApiDraft,
-} from "./native-api.test-support.js";
 import {
   registerNativeProviderCleanup,
   removeNativeConnectorWithCleanup,
@@ -29,12 +30,9 @@ function deferredProvider() {
   let resolve: (response: Response) => void = () => {
     throw new Error("Provider has not started");
   };
-  let started: () => void = () => undefined;
-  const ready = new Promise<void>((done) => {
-    started = done;
-  });
+  const ready = deferred();
   const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
-    started();
+    ready.resolve();
     return new Promise<Response>((done) => {
       resolve = done;
     });
@@ -47,7 +45,7 @@ function deferredProvider() {
     },
   };
   return {
-    ready,
+    ready: ready.promise,
     transport,
     dispose: () => {
       active = false;
@@ -56,16 +54,21 @@ function deferredProvider() {
       resolve(new Response(JSON.stringify({ name: "Late provider" }))),
   };
 }
+async function teamWithRefusedRetry() {
+  const provider = nativeAnswers(
+    { body: { name: "Team" } },
+    { body: {}, status: 401 },
+  );
+  const view = await configureNativeApiConnector(
+    nativeApiDraft(),
+    provider.transport,
+  );
+  return { provider, view };
+}
+
 describe("native API authority and cancellation", () => {
   it("invalidates the old proof when an edit retaining that exact key gets a provider authorization failure", async () => {
-    const provider = nativeAnswers(
-      { body: { name: "Team" } },
-      { body: {}, status: 401 },
-    );
-    const view = await configureNativeApiConnector(
-      nativeApiDraft(),
-      provider.transport,
-    );
+    const { provider, view } = await teamWithRefusedRetry();
     await expect(
       configureNativeApiConnector(
         {
@@ -84,14 +87,7 @@ describe("native API authority and cancellation", () => {
     ).toBe("Team API");
   });
   it("preserves an existing verified key when verification of a supplied replacement key fails", async () => {
-    const provider = nativeAnswers(
-      { body: { name: "Team" } },
-      { body: {}, status: 401 },
-    );
-    const view = await configureNativeApiConnector(
-      nativeApiDraft(),
-      provider.transport,
-    );
+    const { provider, view } = await teamWithRefusedRetry();
     await expect(
       configureNativeApiConnector(
         {
@@ -254,14 +250,7 @@ describe("native API authority and cancellation", () => {
     );
   });
   it("marks an existing ready record pending when re-verification actually receives 401", async () => {
-    const provider = nativeAnswers(
-      { body: { name: "Team" } },
-      { body: {}, status: 401 },
-    );
-    const view = await configureNativeApiConnector(
-      nativeApiDraft(),
-      provider.transport,
-    );
+    const { provider, view } = await teamWithRefusedRetry();
     await expect(
       verifyNativeApiConnector(view.connectionId, provider.transport),
     ).rejects.toMatchObject({ code: "authorization" });
