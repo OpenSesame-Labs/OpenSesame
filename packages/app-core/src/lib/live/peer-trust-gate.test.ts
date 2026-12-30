@@ -10,6 +10,7 @@ import {
 } from "../peer-trust/signaling.js";
 import { commitPeerTrustEnrollment } from "../peer-trust/store.js";
 import { FakeBus, FakeNet } from "./live-fakes.js";
+import { admitPeerTrustSignal } from "./peer-trust-admit.js";
 import { classifyDuplicateName } from "./peer-trust-join.js";
 import {
   createLivePeerJoinApproval,
@@ -169,12 +170,44 @@ describe("queued peer approvals", () => {
   });
 });
 
+async function enrolledSignal() {
+  const committed = await commitPeerTrustEnrollment(undefined);
+  expect(committed.ok).toBe(true);
+  if (!committed.ok) throw new Error("Enrollment failed");
+  const ark = await ensurePeerArkSigningKey();
+  expect(ark).not.toBeNull();
+  if (!ark) throw new Error("Missing signing key");
+  const signal = await signedPeerTrustSignal(
+    ark.privateKey,
+    committed.envelope,
+    "absent",
+  );
+  expect(signal).not.toBeNull();
+  if (!signal) throw new Error("Missing signal");
+  return {
+    raw: encodePeerTrustSignal(signal),
+    fingerprint: committed.record.spkiFingerprint,
+  };
+}
+
+describe("admitPeerTrustSignal", () => {
+  peerLifecycle();
+  it("admits a valid signal and detects fingerprint change", async () => {
+    const { raw, fingerprint } = await enrolledSignal();
+    const first = await admitPeerTrustSignal(raw);
+    expect(first.ok).toBe(true);
+    const otherFp = `${fingerprint.slice(0, -1)}${fingerprint.endsWith("0") ? "1" : "0"}`;
+    const changed = await admitPeerTrustSignal(raw, otherFp);
+    expect(changed.ok).toBe(false);
+    if (changed.ok) return;
+    expect(changed.reason).toBe("changed-key");
+  });
+});
+
 describe("live peer trust peering (PWA-only)", () => {
   peerLifecycle();
 
   it("exports a signal after enroll and admits it on the peer", async () => {
-    const { factory } = fakeIndexedDb();
-    configureHost(createTestHost({ indexedDB: factory }));
     const owner = await exportLivePeerTrustSignal();
     expect(owner.ok).toBe(true);
     if (!owner.ok) return;
@@ -191,8 +224,6 @@ describe("live peer trust peering (PWA-only)", () => {
   });
 
   it("refuses changed-key admit when a fingerprint is remembered", async () => {
-    const { factory } = fakeIndexedDb();
-    configureHost(createTestHost({ indexedDB: factory }));
     const owner = await exportLivePeerTrustSignal();
     expect(owner.ok).toBe(true);
     if (!owner.ok) return;
@@ -205,22 +236,7 @@ describe("live peer trust peering (PWA-only)", () => {
   });
 
   it("refuses epoch downgrade when minimumEpoch is ahead of the signal", async () => {
-    const { factory } = fakeIndexedDb();
-    configureHost(createTestHost({ indexedDB: factory }));
-    const committed = await commitPeerTrustEnrollment(undefined);
-    expect(committed.ok).toBe(true);
-    if (!committed.ok) return;
-    const ark = await ensurePeerArkSigningKey();
-    expect(ark).not.toBeNull();
-    if (!ark) return;
-    const signal = await signedPeerTrustSignal(
-      ark.privateKey,
-      committed.envelope,
-      "absent",
-    );
-    expect(signal).not.toBeNull();
-    if (!signal) return;
-    const raw = encodePeerTrustSignal(signal);
+    const { raw } = await enrolledSignal();
     const behind = await gateLivePeerTrustSignal(raw, undefined, 99);
     expect(behind.ok).toBe(false);
     if (behind.ok) return;
