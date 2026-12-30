@@ -5,6 +5,7 @@ import {
   interactionMachine,
   overlapCast,
   resolveInteractionRef,
+  sealApprovalProof,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
@@ -107,12 +108,12 @@ async function stageApproval(
     interactionMachine.awaitApproval(row, row.approverPrincipalId, now),
     {
       approverPrincipalId: row.approverPrincipalId,
-      proof: {
+      proof: sealApprovalProof({
         mechanism: "session_reauth",
         boundDigest: requestDigest,
         assurance: "provisional",
         verifiedAt: now,
-      },
+      }),
       now,
     },
   );
@@ -145,20 +146,39 @@ const PAYMENT: JsonObject = {
   payee: { display_name: "AliceCo" },
 };
 
+async function interaction(
+  kind: InteractionKind,
+  subjectId: string,
+  detail: JsonObject,
+) {
+  const cp = plane();
+  const approver = await principal(cp);
+  const requester = await principal(cp);
+  const { ref, requestDigest } = await create(
+    cp,
+    requester,
+    await inboxRefOf(cp, approver.accessToken),
+    kind,
+    subjectId,
+    [detail],
+  );
+  return { cp, approver, requester, ref, requestDigest };
+}
+async function stagedDelegation(
+  kind: "device_authorization" | "pairing",
+  subjectId: string,
+) {
+  const request = await interaction(kind, subjectId, DELEGATION);
+  await stageApproval(request.cp, request.ref, request.requestDigest);
+  return request;
+}
+
 describe("consuming an approval settles the fronted subject", () => {
   it("emits a bound settlement command for a session kind", async () => {
-    const cp = plane();
-    const approver = await principal(cp);
-    const requester = await principal(cp);
-    const { ref, requestDigest } = await create(
-      cp,
-      requester,
-      await inboxRefOf(cp, approver.accessToken),
+    const { cp, requester, ref } = await stagedDelegation(
       "device_authorization",
       "dev-session-1",
-      [DELEGATION],
     );
-    await stageApproval(cp, ref, requestDigest);
 
     const spent = await consume(cp, ref, requester.accessToken);
     expect(spent.status).toBe(200);
@@ -181,16 +201,10 @@ describe("consuming an approval settles the fronted subject", () => {
   });
 
   it("emits a digest-bound settlement command for an operation kind", async () => {
-    const cp = plane();
-    const approver = await principal(cp);
-    const requester = await principal(cp);
-    const { ref, requestDigest } = await create(
-      cp,
-      requester,
-      await inboxRefOf(cp, approver.accessToken),
+    const { cp, approver, requester, ref, requestDigest } = await interaction(
       "transaction_authorization",
       "txn-77",
-      [PAYMENT],
+      PAYMENT,
     );
     await cp.app.request(`/v1/interactions/${ref}`, {
       headers: { authorization: `Bearer ${approver.accessToken}` },
@@ -235,18 +249,10 @@ describe("consuming an approval settles the fronted subject", () => {
   });
 
   it("spends the approval and its effect exactly once", async () => {
-    const cp = plane();
-    const approver = await principal(cp);
-    const requester = await principal(cp);
-    const { ref, requestDigest } = await create(
-      cp,
-      requester,
-      await inboxRefOf(cp, approver.accessToken),
+    const { cp, requester, ref } = await stagedDelegation(
       "device_authorization",
       "dev-session-2",
-      [DELEGATION],
     );
-    await stageApproval(cp, ref, requestDigest);
 
     expect((await consume(cp, ref, requester.accessToken)).status).toBe(200);
     const again = await consume(cp, ref, requester.accessToken);
@@ -265,18 +271,7 @@ describe("consuming an approval settles the fronted subject", () => {
   });
 
   it("settles a pairing subject to paired", async () => {
-    const cp = plane();
-    const approver = await principal(cp);
-    const requester = await principal(cp);
-    const { ref, requestDigest } = await create(
-      cp,
-      requester,
-      await inboxRefOf(cp, approver.accessToken),
-      "pairing",
-      "pair-1",
-      [DELEGATION],
-    );
-    await stageApproval(cp, ref, requestDigest);
+    const { cp, requester, ref } = await stagedDelegation("pairing", "pair-1");
     expect((await consume(cp, ref, requester.accessToken)).status).toBe(200);
     expect(cp.ctx.stores.ceremonySubjects.getPairing("pair-1")?.state).toBe(
       "paired",
@@ -284,18 +279,10 @@ describe("consuming an approval settles the fronted subject", () => {
   });
 
   it("refuses consume after the ceremony subject expires", async () => {
-    const cp = plane();
-    const approver = await principal(cp);
-    const requester = await principal(cp);
-    const { ref, requestDigest } = await create(
-      cp,
-      requester,
-      await inboxRefOf(cp, approver.accessToken),
+    const { cp, requester, ref } = await stagedDelegation(
       "device_authorization",
       "dev-expired",
-      [DELEGATION],
     );
-    await stageApproval(cp, ref, requestDigest);
     const owned = cp.ctx.stores.ceremonySubjects.getDevice("dev-expired");
     if (!owned) throw new Error("missing seeded device");
     cp.ctx.stores.ceremonySubjects.putDevice({
