@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { unpackGeneratedJson } from "@opensesame/app-core/lib/generated-json.js";
 import { test } from "vitest";
 import { isJsonObject, isString } from "../../../scripts/lib/json-boundary.mjs";
@@ -10,6 +11,7 @@ import {
   readPackedGeneratedData,
   renderGeneratedDataModule,
 } from "./generated-data-assets.mjs";
+import { inlinePayload } from "./lib/generated-data-render.mjs";
 
 const inputs = generatedDataInputs();
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -252,10 +254,24 @@ test.each(inputs)(
 test("gate data stays synchronous and every other asset is emitted once", () => {
   const emitted = [];
   const inline = new Set();
+  const grouped = [];
+  const registry = "\0opensesame:tutorial-records";
   function check(input, code) {
     if (code.includes("await fetch(")) return;
+    if (code.includes(JSON.stringify(registry))) {
+      grouped.push(input);
+      return;
+    }
     assert.doesNotMatch(code, /ROLLUP_FILE_URL_|await response/);
     assert.match(code, /JSON.parse/);
+    const data = readPackedGeneratedData(input.source, input);
+    const expression = inlinePayload(data);
+    assert.ok(code.includes(expression));
+    assert.equal(
+      JSON.stringify(runInNewContext(expression)),
+      JSON.stringify(data),
+      input.assetName,
+    );
     inline.add(input.assetName);
   }
   const plugin = generatedDataAssets();
@@ -292,7 +308,46 @@ test("gate data stays synchronous and every other asset is emitted once", () => 
   assert.ok(inline.has("generated-data/capability-catalog.json"));
   assert.ok(inline.has("generated-data/spec-conformance-password-policy.json"));
   assert.ok(!inline.has("generated-data/connector-catalog.json"));
-  assert.equal(emitted.length + inline.size, inputs.length);
+  assert.equal(emitted.length + inline.size + grouped.length, inputs.length);
+  assert.equal(plugin.resolveId(registry), registry);
+  const watched = [];
+  const code = plugin.load.call(
+    {
+      addWatchFile(path) {
+        watched.push(path);
+      },
+      emitFile(asset) {
+        emitted.push(asset);
+        return "tutorials";
+      },
+    },
+    registry,
+  );
+  assert.match(code, /await fetch\(import.meta.ROLLUP_FILE_URL_tutorials\)/);
+  assert.match(code, /if \(!response.ok\)/);
+  const asset = emitted.at(-1);
+  assert.equal(asset.name, "generated-data/tutorial-records.json");
+  const expected = {};
+  for (const input of grouped) {
+    const data = readPackedGeneratedData(input.source, input);
+    if (input.kind === "literal-module") Object.assign(expected, data.values);
+    else expected[input.exportName] = data.value;
+  }
+  assert.deepEqual(
+    JSON.parse(asset.source),
+    JSON.parse(JSON.stringify(expected)),
+  );
+  assert.deepEqual(
+    watched,
+    grouped.map((input) => input.path),
+  );
+  assert.equal(grouped.length, 13);
+  assert.ok(
+    emitted.some(
+      (entry) =>
+        entry.name === "generated-data/tutorial-section-nav-goals.json",
+    ),
+  );
   assert.equal(new Set(emitted.map((a) => a.name)).size, emitted.length);
   assert.ok(emitted.every((asset) => asset.type === "asset"));
 });
@@ -326,4 +381,9 @@ test("the build plugin resolves canonical relative JSON imports before Vite's JS
     ),
     /generated-json/,
   );
+});
+
+test("inline data preserves literal fragment markers", () => {
+  const data = { sample: "example ~1a~ ~0~" };
+  assert.equal(runInNewContext(inlinePayload(data)).sample, data.sample);
 });

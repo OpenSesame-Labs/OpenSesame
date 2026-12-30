@@ -137,10 +137,41 @@ export const ${descriptor.exportName}: readonly string[] = rows.map((row) =>
   };
 }
 
+// The gate needs these records synchronously. Substitute the most
+// profitable repeated JSON keys and values with two-character references.
+// Use one digit so decoding never consumes part of the next value.
+export function inlinePayload(data) {
+  const text = JSON.stringify(data);
+  const plain = `JSON.parse(${JSON.stringify(text)})`;
+  if (/~[0-9a-z]/.test(text)) return plain;
+
+  const token = /"[^"\\]{3,}"(?::(?:false|true|null|\[\]|""|\d+)?)?,?/g;
+  const counts = new Map();
+  for (const part of text.match(token) ?? []) {
+    counts.set(part, (counts.get(part) ?? 0) + 1);
+  }
+  const dictionary = [...counts]
+    .map(([part, count]) => ({
+      part,
+      saving: count * (part.length - 2) - JSON.stringify(part).length - 1,
+    }))
+    .filter((entry) => entry.saving > 0)
+    .sort((a, b) => b.saving - a.saving)
+    .slice(0, 36)
+    .map((entry) => entry.part);
+  if (!dictionary.length) return plain;
+  const ids = new Map(
+    dictionary.map((part, i) => [part, `~${i.toString(36)}`]),
+  );
+  const row = text.replace(token, (part) => ids.get(part) ?? part);
+  const packed = `JSON.parse(((dict) => ${JSON.stringify(row)}.replace(/~([0-9a-z])/g, (_, i) => dict[parseInt(i, 36)]))(${JSON.stringify(dictionary)}))`;
+  return packed.length < plain.length ? packed : plain;
+}
+
 function payload(reference) {
   return "url" in reference
     ? "await response.json()"
-    : `JSON.parse(${JSON.stringify(JSON.stringify(reference.data))})`;
+    : inlinePayload(reference.data);
 }
 
 function fetchBlock(
