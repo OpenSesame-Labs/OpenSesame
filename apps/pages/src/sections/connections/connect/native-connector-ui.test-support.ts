@@ -1,3 +1,4 @@
+import type { NativeBrowserOAuthProfile } from "@opensesame/app-core/lib/native-browser-oauth-types.js";
 import type { NativeConnectorView } from "@opensesame/app-core/lib/native-connector-view.js";
 import { vi } from "vitest";
 import type {
@@ -126,4 +127,62 @@ export function nativeUiController(view = nativeUiView()) {
     remove: vi.fn<NativeConnectorController["remove"]>(async () => undefined),
   } satisfies NativeConnectorController;
   return controller;
+}
+
+export function nativeUiBrowserView(
+  id: string,
+  profile: NativeBrowserOAuthProfile,
+) {
+  const view = nativeUiView();
+  view.providerId = id;
+  view.configuration.providerId = id;
+  view.configuration.method = "oauth";
+  view.configuration.parameters = { client_id: "public-browser-client" };
+  view.configuration.requestedScopes = { user: [...profile.requiredScopes] };
+  view.identity = {
+    id: "authorized-user",
+    label: "Authorized user",
+    kind: "account",
+    assurance: "account-verified",
+  };
+  view.grants = [
+    {
+      actor: "user",
+      label: `${profile.name} authorization`,
+      permissionState: "known",
+      grantedScopes: [...profile.requiredScopes],
+      expiresAt: null,
+      needsReauth: false,
+    },
+  ];
+  return view;
+}
+
+export function nativeUiSigninDescriptor() {
+  const descriptor = nativeUiDescriptor();
+  descriptor.methods = [
+    ...descriptor.methods.filter((method) => method.id === "api-key"),
+    {
+      id: "oauth",
+      label: "Sign in",
+      authorizeFirst: true,
+      available: true,
+      fields: [],
+      scopeGroups: [],
+    },
+  ];
+  return descriptor;
+}
+
+export function configurableDescriptor(policy = false) {
+  const descriptor = nativeUiDescriptor();
+  descriptor.methods = descriptor.methods
+    .filter((method) => method.id === "api-key")
+    .map((method) => ({
+      ...method,
+      available: false,
+      configurable: true,
+      unavailableKind: policy ? ("policy" as const) : undefined,
+    }));
+  return descriptor;
 }
