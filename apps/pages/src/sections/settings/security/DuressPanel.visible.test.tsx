@@ -14,19 +14,14 @@ import { DuressPanel } from "./DuressPanel.js";
 import {
   SEALING,
   arm,
+  consent,
+  openMode,
   resetDevice,
+  turnOn,
   typeCode,
 } from "./DuressPanel.test-support.js";
 
-vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
-
 const MODE = VISIBLE_ITEMS.label;
-const go = () => screen.getByRole("button", { name: "Turn on duress code" });
-const tick = (): HTMLInputElement => {
-  const box = screen.getByRole("checkbox");
-  if (!(box instanceof HTMLInputElement)) throw new Error("not a checkbox");
-  return box;
-};
 const hideSwitch = (name: string) =>
   screen.getByRole("switch", { name: `Hide ${name}` });
 const switches = () => screen.queryAllByRole("switch");
@@ -49,11 +44,6 @@ async function seed() {
     },
   ]);
   await vaultStore.flushPendingWrites();
-}
-
-async function openMode() {
-  await userEvent.click(screen.getByRole("button", { name: "Add" }));
-  await userEvent.click(screen.getByRole("radio", { name: MODE }));
 }
 
 describe("DuressPanel, show my vault without the items I hide", () => {
@@ -100,7 +90,7 @@ describe("DuressPanel, show my vault without the items I hide", () => {
   it("lists the shareable items as switches, every one hidden, with no secret on screen", async () => {
     await seed();
     render(<DuressPanel arm={arm} />);
-    await openMode();
+    await openMode(MODE);
     expect(switches().map((node) => node.getAttribute("aria-label"))).toEqual([
       "Hide Netflix",
       "Hide Hidden Bank",
@@ -128,23 +118,23 @@ describe("DuressPanel, show my vault without the items I hide", () => {
   it("keeps arming off until at least one item is shown, the code and this mode's consent", async () => {
     await seed();
     render(<DuressPanel arm={arm} />);
-    await openMode();
+    await openMode(MODE);
     await typeCode("739104628");
-    await userEvent.click(tick());
+    await userEvent.click(consent());
     // Everything hidden: nothing to show, so nothing to arm.
-    expect(go().hasAttribute("disabled")).toBe(true);
+    expect(turnOn().hasAttribute("disabled")).toBe(true);
     await userEvent.click(hideSwitch("Netflix"));
     expect(hideSwitch("Netflix").getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/1 of 3 shown/)).toBeTruthy();
-    expect(go().hasAttribute("disabled")).toBe(false);
+    expect(turnOn().hasAttribute("disabled")).toBe(false);
     await userEvent.click(hideSwitch("Netflix"));
-    expect(go().hasAttribute("disabled")).toBe(true);
+    expect(turnOn().hasAttribute("disabled")).toBe(true);
   });
 
   it("is a switch the keyboard owns: Space and Enter toggle it, and Tab moves on", async () => {
     await seed();
     render(<DuressPanel arm={arm} />);
-    await openMode();
+    await openMode(MODE);
     const first = hideSwitch("Netflix");
     first.focus();
     await userEvent.keyboard(" ");
@@ -158,7 +148,7 @@ describe("DuressPanel, show my vault without the items I hide", () => {
   it("toggles from the name as well as the track: the whole row is the switch", async () => {
     await seed();
     render(<DuressPanel arm={arm} />);
-    await openMode();
+    await openMode(MODE);
     await userEvent.click(screen.getByText("Gym code"));
     expect(hideSwitch("Gym code").getAttribute("aria-checked")).toBe("false");
   });
@@ -166,7 +156,7 @@ describe("DuressPanel, show my vault without the items I hide", () => {
   it("starts every item hidden again when the mode is picked afresh", async () => {
     await seed();
     render(<DuressPanel arm={arm} />);
-    await openMode();
+    await openMode(MODE);
     await userEvent.click(hideSwitch("Netflix"));
     await userEvent.click(screen.getByRole("radio", { name: "Decoy vault" }));
     expect(switches()).toHaveLength(0);
@@ -178,12 +168,12 @@ describe("DuressPanel, show my vault without the items I hide", () => {
     await seed();
     const spy = vi.fn(arm);
     render(<DuressPanel arm={spy} />);
-    await openMode();
+    await openMode(MODE);
     await userEvent.click(hideSwitch("Gym code"));
     await userEvent.click(hideSwitch("Netflix"));
     await typeCode("739104628");
-    await userEvent.click(tick());
-    await userEvent.click(go());
+    await userEvent.click(consent());
+    await userEvent.click(turnOn());
     await waitFor(() => expect(spy).toHaveBeenCalledOnce(), SEALING);
     const call = spy.mock.calls[0]?.[0];
     const byName = new Map(
@@ -205,11 +195,11 @@ describe("DuressPanel, show my vault without the items I hide", () => {
       code: "too_large" as const,
     }));
     render(<DuressPanel arm={refuse} />);
-    await openMode();
+    await openMode(MODE);
     await userEvent.click(hideSwitch("Netflix"));
     await typeCode("739104628");
-    await userEvent.click(tick());
-    await userEvent.click(go());
+    await userEvent.click(consent());
+    await userEvent.click(turnOn());
     await expectInTray(
       "Those items are too large to keep with a code. Show fewer.",
     );

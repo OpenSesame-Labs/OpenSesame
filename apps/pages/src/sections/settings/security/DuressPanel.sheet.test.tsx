@@ -5,18 +5,10 @@ import {
   offeredModes,
 } from "@opensesame/app-core/lib/duress/settings/modes/index.js";
 import { kvFlush } from "@opensesame/app-core/lib/kv.js";
-import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectInTray } from "../../../components/tray.test-support.js";
 import { DuressPanel } from "./DuressPanel.js";
 import {
@@ -24,24 +16,12 @@ import {
   dialog,
   fields,
   heldArm,
+  installEnrolledVault,
   openAndFill,
-  resetDevice,
 } from "./DuressPanel.test-support.js";
 
-vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
-
 describe("DuressPanel sheet while arming", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("does not close on Escape, the scrim or the close key until the write settles", async () => {
     const { slow, release } = heldArm({ ok: true });
@@ -110,17 +90,7 @@ describe("DuressPanel sheet while arming", () => {
 });
 
 describe("DuressPanel acknowledgement", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("is not carried to another outcome, nor back to the first", async () => {
     render(<DuressPanel arm={arm} />);
@@ -151,17 +121,7 @@ describe("DuressPanel acknowledgement", () => {
 });
 
 describe("DuressPanel outcome choice", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("is a native radio group, with no radiogroup role over plain buttons", async () => {
     render(<DuressPanel arm={arm} />);

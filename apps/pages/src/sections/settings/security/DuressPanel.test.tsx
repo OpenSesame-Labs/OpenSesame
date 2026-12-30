@@ -12,7 +12,7 @@ import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-suppo
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { expectInTray, inTray } from "../../../components/tray.test-support.js";
 import { DuressPanel } from "./DuressPanel.js";
 import {
@@ -20,26 +20,14 @@ import {
   SEALING,
   arm,
   fields,
+  installEnrolledVault,
   resetDevice,
   typeCode,
   useTheCode,
 } from "./DuressPanel.test-support.js";
 
-vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
-
 describe("DuressPanel", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    // Let the session's own writes land before the tomb is torn down.
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("draws nothing while the vault is locked", () => {
     vaultStore.lock();
