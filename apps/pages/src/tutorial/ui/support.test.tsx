@@ -23,11 +23,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
-import {
-  type VaultKeymapTarget,
-  createKeymapHandler,
-  registerVaultKeymap,
-} from "../../lib/keymap.js";
+import { createKeymapHandler, registerVaultKeymap } from "../../lib/keymap.js";
+import { recordingVault } from "../../lib/keymap.test-harness.js";
 import { supportSessionSeams } from "../session.js";
 import {
   ask,
@@ -63,24 +60,7 @@ describe("support panel", () => {
     const user = userEvent.setup();
     const acted: string[] = [];
     const record = (name: string) => () => acted.push(name);
-    const target: VaultKeymapTarget = {
-      next: record("next"),
-      previous: record("previous"),
-      first: record("first"),
-      last: record("last"),
-      enter: record("enter"),
-      parent: record("parent"),
-      activate: record("activate"),
-      search: record("search"),
-      closeSearch: record("closeSearch"),
-      copySecret: record("copySecret"),
-      copyUsername: record("copyUsername"),
-      edit: record("edit"),
-      trash: record("trash"),
-      create: record("create"),
-      favorite: record("favorite"),
-      share: record("share"),
-    };
+    const target = recordingVault(record);
     const stopVault = registerVaultKeymap(target);
     const keymap = createKeymapHandler({
       navigate: (path) => acted.push(`navigate:${path}`),
