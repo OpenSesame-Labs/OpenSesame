@@ -35,14 +35,16 @@ describe("loadConfig AgentAuth trusted providers", () => {
   });
 });
 
-it("requires a production mapping token when legacy config omits transport", () => {
-  const { isProduction, mappingResolveToken } = prodBase();
+it("requires a production mapping token for shared-secret transport", () => {
+  const { transport, isProduction, mappingResolveToken } = prodBase();
   expect(() =>
-    assertTransportSecure(undefined, { isProduction, mappingResolveToken }),
+    assertTransportSecure(transport, { isProduction, mappingResolveToken }),
   ).not.toThrow();
-  expect(() =>
-    assertTransportSecure(undefined, { isProduction, mappingResolveToken: "" }),
-  ).toThrow(/MAPPING_RESOLVE_TOKEN/);
+  const missingToken = { isProduction, mappingResolveToken: "" };
+  expect(() => assertTransportSecure(transport, missingToken)).toThrow(
+    /MAPPING_RESOLVE_TOKEN/,
+  );
+  expect(() => assertTransportSecure(undefined, missingToken)).toThrow();
 });
 
 describe("assertSecureConfig", () => {
