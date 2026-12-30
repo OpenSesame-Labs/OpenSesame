@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { baseTestConfig as testConfig } from "./organization-tenant-fixture.js";
 
 /**
  * Behaviour: a person enrols TOTP, their authenticator app reads the QR, and
@@ -18,14 +19,6 @@ import { createControlPlane } from "../create-app.js";
  * own verifier does not expect fails here, whatever the encoder does in
  * isolation.
  */
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 

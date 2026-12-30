@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { orgDomainDependencies } from "../routes/org-domains.js";
 import type { startServer } from "../server.js";
 import { createApprovedOrganization } from "./approved-organization-fixture.js";
+import { Jar, extractCsrf } from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 
 /**
@@ -32,35 +33,6 @@ const UPSTREAM_ISSUER = "https://idp.example";
 const RP_ORIGIN = "http://127.0.0.1:4331";
 const RP_CLIENT_ID = `origin:${RP_ORIGIN}`;
 const RP_REDIRECT = `${RP_ORIGIN}/opensesame/callback`;
-
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
-}
-
-function extractCsrf(html: string): string {
-  const match = html.match(/name="_csrf" value="([^"]+)"/);
-  if (!match?.[1]) throw new Error("no csrf token in page");
-  return match[1];
-}
 
 let started: Started;
 let base: string;

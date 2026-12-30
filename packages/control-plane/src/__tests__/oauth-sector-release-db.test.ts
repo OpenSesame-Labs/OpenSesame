@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
-import * as schema from "@opensesame/database/schema";
+import type { PGlite } from "@electric-sql/pglite";
 import {
   type BoundaryValue,
   type JsonObject,
   overlapCast,
 } from "@opensesame/os-domain";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { useSuiteDatabase } from "./migrated-pglite.js";
 
 /**
  * A squatted sector, and the operator's way out: release blocks the squatter's
@@ -19,24 +17,12 @@ import { createControlPlane } from "../create-app.js";
 
 type Plane = ReturnType<typeof createControlPlane>;
 
-const MIGRATIONS = new URL(
-  "../../../../packages/database/drizzle",
-  import.meta.url,
-).pathname;
-
 let client: PGlite;
 let plane: Plane;
-
-beforeAll(async () => {
-  client = new PGlite();
-  const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: MIGRATIONS });
+useSuiteDatabase(async (db, pg) => {
+  client = pg;
   plane = createControlPlane({ database: overlapCast(db) });
   await plane.ctx.systemPrincipalReady;
-}, 60_000);
-
-afterAll(async () => {
-  await client.close();
 });
 
 async function verified(): Promise<{

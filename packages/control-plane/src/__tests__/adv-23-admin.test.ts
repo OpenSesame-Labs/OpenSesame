@@ -1,16 +1,9 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
+import { baseTestConfig as testConfig } from "./organization-tenant-fixture.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
 
 async function verified(app: App, subject: string) {
   const minted = await app.request("/v1/principals/provisional", {

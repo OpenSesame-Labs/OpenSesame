@@ -15,14 +15,7 @@ import { createControlPlane } from "../create-app.js";
 import { resetByoBudget } from "../interactions/byo.js";
 import { buildLoginPageModel } from "../interactions/handlers.js";
 import type { InteractionDetails } from "../interactions/types.js";
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { baseTestConfig as testConfig } from "./organization-tenant-fixture.js";
 
 type Plane = ReturnType<typeof createControlPlane>;
 

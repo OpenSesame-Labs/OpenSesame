@@ -1,35 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
 import { verifyAuditChain } from "@opensesame/audit";
-import * as schema from "@opensesame/database/schema";
 import { overlapCast } from "@opensesame/os-domain";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { reserveLegacyAgent } from "../repos/legacy-agent-store.js";
 import { getAgentUsage } from "../state.js";
+import { type SuiteDatabase, useSuiteDatabase } from "./migrated-pglite.js";
 
-let client: PGlite;
-let db: ReturnType<typeof drizzle<typeof schema>>;
-
-// Booting PGlite and applying every migration is setup, not the behaviour
-// under test: under a loaded CI runner it alone took most of the 15s test
-// budget, so it runs in a hook with the same 60s budget as the other PGlite
-// suites (oauth-client-sector-key-db, openid4vci-issuance).
-beforeAll(async () => {
-  client = new PGlite();
-  db = drizzle(client, { schema });
-  await migrate(db, {
-    migrationsFolder: new URL(
-      "../../../../packages/database/drizzle",
-      import.meta.url,
-    ).pathname,
-  });
-}, 60_000);
-
-afterAll(async () => {
-  await client.close();
+let db: SuiteDatabase;
+useSuiteDatabase((database) => {
+  db = database;
 });
 
 it("persists registered actors and their claims across app instances, with a single quota winner", async () => {
