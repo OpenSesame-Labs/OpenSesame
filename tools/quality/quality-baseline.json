@@ -841,11 +841,8 @@
     "packages/control-plane/src/__tests__/registry.units.test.ts": {
       "max-lines": 1162
     },
-    "packages/control-plane/src/__tests__/saml-security.test.ts": {
-      "max-lines": 456
-    },
     "packages/control-plane/src/__tests__/saml-sp.test.ts": {
-      "max-lines": 466
+      "max-lines": 461
     },
     "packages/control-plane/src/__tests__/scim.test.ts": {
       "max-lines": 563
