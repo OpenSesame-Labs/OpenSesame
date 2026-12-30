@@ -107,34 +107,63 @@ export const receipt = (
   ...extra,
 });
 
-/** Three receipts and two sessions: two users, one with a note to search. */
+/** Keep the seeded rows and plaintext checks in sync. */
+function seedRows() {
+  return {
+    receipts: [
+      receipt("r1", "user-alice", "2026-01-01T00:00:00Z", {
+        note: "Quarterly vault review for Alice",
+        tags: ["vault", "review"],
+        amount: 100,
+      }),
+      receipt("r2", "user-bob", "2026-02-01T00:00:00Z", {
+        action: "deny",
+        note: "Denied: unknown device",
+        amount: 5,
+      }),
+      receipt("r3", "user-alice", "2026-03-01T00:00:00Z", {
+        note: "Vault key rotation",
+        tags: ["vault"],
+        amount: 50,
+      }),
+    ],
+    sessions: [
+      { id: "s1", userId: "user-alice" },
+      { id: "s2", userId: "user-carol" },
+    ],
+  };
+}
+
 export async function seed(db: EncryptedDb): Promise<void> {
-  await db.put(
+  const { receipts, sessions } = seedRows();
+  for (const row of receipts) await db.put("receipts", row);
+  for (const row of sessions) await db.put("sessions", row);
+}
+
+/** Match long canaries directly, short fields only as complete JSON strings. */
+export function leakedSeedPlaintext(raw: string): string[] {
+  const { receipts, sessions } = seedRows();
+  const values = new Set([
+    ...sessions.map((row) => row.userId),
+    ...receipts.flatMap((row) => [row.userId, row.at, row.note]),
+  ]);
+  const fields = new Set([
     "receipts",
-    receipt("r1", "user-alice", "2026-01-01T00:00:00Z", {
-      note: "Quarterly vault review for Alice",
-      tags: ["vault", "review"],
-      amount: 100,
-    }),
-  );
-  await db.put(
-    "receipts",
-    receipt("r2", "user-bob", "2026-02-01T00:00:00Z", {
-      action: "deny",
-      note: "Denied: unknown device",
-      amount: 5,
-    }),
-  );
-  await db.put(
-    "receipts",
-    receipt("r3", "user-alice", "2026-03-01T00:00:00Z", {
-      note: "Vault key rotation",
-      tags: ["vault"],
-      amount: 50,
-    }),
-  );
-  await db.put("sessions", { id: "s1", userId: "user-alice" });
-  await db.put("sessions", { id: "s2", userId: "user-carol" });
+    "sessions",
+    "history",
+    ...sessions.map((row) => row.id),
+    ...receipts.flatMap((row) => [
+      ...Object.keys(row),
+      row.id,
+      row.action,
+      ...row.tags,
+    ]),
+  ]);
+  const text = raw.toLowerCase();
+  return [
+    ...values,
+    ...Array.from(fields, (field) => JSON.stringify(field)),
+  ].filter((value) => text.includes(value.toLowerCase()));
 }
 
 export const ids = (rows: readonly { id?: unknown }[]) =>
