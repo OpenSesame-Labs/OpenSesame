@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { connectPlan } from "./connect-plan.js";
+import { projectNativeAgentcardOrganization } from "./native-api-agentcard.js";
 import { nativeApiVerificationRequest } from "./native-api-auth.js";
 import { projectNativeLithicCards } from "./native-api-lithic.js";
 import { projectNativePrivacyCards } from "./native-api-privacy.js";
@@ -198,4 +199,133 @@ describe.each(issuers)("$name native readonly contract", (provider) => {
       "Provider did not return the expected response",
     );
   });
+});
+
+const { preset, plan } = paymentFixture("agentcard");
+
+const organization = {
+  object: "api_v2",
+  organization_id: "owned-organization",
+  test_mode: true,
+};
+const verifyPatch = (patch: Partial<typeof preset.verify>) => ({
+  verify: { ...preset.verify, ...patch },
+});
+const urlSuffix = (suffix: string) =>
+  verifyPatch({ url: preset.verify.url + suffix });
+const agentChanges = {
+  write: verifyPatch({ method: "POST" }),
+  "member-path": urlSuffix("/cards"),
+  "vault-path": urlSuffix("/vault_cards?user_id=owned-user"),
+  host: verifyPatch({ url: "https://other.test/api/v2" }),
+  query: urlSuffix("?user_id=owned-user"),
+  header: { header: "X-Member-Token" },
+  scheme: { scheme: "api-key" },
+  basic: { basic: { username: "{key}", password: "private" } },
+  body: verifyPatch({ body: "{}" }),
+  version: verifyPatch({ headers: { "X-API-Version": "invented" } }),
+  override: verifyPatch({ header: "X-Key" }),
+  field: verifyPatch({ account_field: "org_id" }),
+  public: { template_params: [{ name: "user_id", secret: false }] },
+  private: {
+    additional_credentials: [
+      { name: "member_token", required: true, secret: true },
+    ],
+  },
+  variant: { credential_variants: [{ id: "member", label: "Member" }] },
+  origin: { service_urls: [...preset.service_urls, "https://other.test"] },
+};
+describe("Agentcard platform organization contract", () => {
+  it("uses only the platform Bearer and exact v2 organization endpoint", () => {
+    expect(connectPlan("agentcard")).toMatchObject({ refused: false });
+    expect(connectPlan("agentcard")?.methods.map((m) => m.kind)).toEqual([
+      "api-key",
+    ]);
+    const target = nativeApiTarget("agentcard", {});
+    expect(target.classification.publicParameters).toEqual([]);
+    expect(target.classification.privateCredentials).toEqual(["api_key"]);
+    const request = nativeApiVerificationRequest(target, {
+      api_key: "agentcard-owned-platform~token",
+    });
+    expect(String(request.url)).toBe("https://api.agentcard.sh/api/v2");
+    expect(request.method).toBe("GET");
+    expect(request.body).toBeUndefined();
+    expect([...request.headers]).toEqual([
+      ["authorization", "Bearer agentcard-owned-platform~token"],
+    ]);
+    expect(nativeApiResourceActions("agentcard", "api-key")).toEqual([
+      { id: "provider.organization.read", label: "Read platform organization" },
+    ]);
+  });
+  it.each(Object.entries(agentChanges))(
+    "refuses changed authority %s",
+    (_, patch) => {
+      const row = structuredClone({ ...preset, ...patch });
+      expect(plan(row)).toMatchObject({ refused: true, methods: [] });
+    },
+  );
+  it("refuses the registered partner when its exact readonly contract is absent", () => {
+    expect(plan(null)).toMatchObject({ refused: true, methods: [] });
+  });
+  it.each([true, false])(
+    "consumes actual credential mode %s without assuming an environment from host",
+    (test_mode) => {
+      const mode = test_mode ? "test mode" : "production";
+      expect(
+        projectNativeAgentcardOrganization({
+          ...organization,
+          test_mode,
+          mode: test_mode ? "sandbox" : "production",
+        }),
+      ).toEqual({
+        label: `Agentcard platform organization (${mode})`,
+        items: [
+          { id: "owned-organization", label: `owned-organization — ${mode}` },
+        ],
+      });
+    },
+  );
+  it("treats organization IDs as opaque and excludes all token/card/member/unknown fields", () => {
+    expect(
+      projectNativeAgentcardOrganization({
+        ...organization,
+        organization_id: "legacy-unprefixed",
+        access_token: "private-token",
+        credentials: { number: "private-pan", cvc: "private-cvc" },
+        user_id: "private-member",
+        cards: [{}],
+        next_page: "https://other.test/private",
+      }),
+    ).toEqual({
+      label: "Agentcard platform organization (test mode)",
+      items: [
+        { id: "legacy-unprefixed", label: "legacy-unprefixed — test mode" },
+      ],
+    });
+  });
+  it.each([
+    null,
+    [],
+    {},
+    { object: "api_v2", test_mode: true },
+    { object: "api_v2", org_id: "wrong-wire-name", test_mode: true },
+    { object: "card", organization_id: "owned", test_mode: true },
+    { ...organization, test_mode: "true" },
+    { ...organization, organization_id: "" },
+    { ...organization, organization_id: " " },
+    { ...organization, organization_id: "x".repeat(257) },
+    { ...organization, organization_id: "line\nbreak" },
+    { ...organization, mode: "production" },
+    { ...organization, test_mode: false, mode: "sandbox" },
+    { ...organization, error: { code: "unauthorized" } },
+    { ...organization, errors: [] },
+    { attached_cards: [], cards: [] },
+  ])(
+    "refuses missing, member-token, contradictory or malformed organization response %#",
+    (invalid) => {
+      expect(() => projectNativeAgentcardOrganization(invalid)).toThrow(
+        "Provider did not return the expected response",
+      );
+    },
+  );
 });
