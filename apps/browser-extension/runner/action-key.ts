@@ -23,6 +23,7 @@ const icons = {
   "Check route": search,
   "Correct route": "M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
   "Forget routes": remove,
+  "Forget guide steps": remove,
   "Start guide": "M6 3l15 9-15 9z",
   "End guide": stop,
   "Allow this site": approve,
