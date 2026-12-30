@@ -1,5 +1,5 @@
 import { rootCertificates } from "node:tls";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -22,17 +22,21 @@ import {
   writeBrowserNodeState,
 } from "./browser-node-store.js";
 
-let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 const config = {
   hostname: "operator-browser",
   controlURL: "https://controlplane.tailscale.com",
 };
-beforeEach(async () => {
-  fixture = await runtimeFixture(sealRuntimeVault);
-});
-afterEach(async () => {
-  await fixture.close();
-});
+async function setupVault() {
+  const fixture = await runtimeFixture(sealRuntimeVault);
+  onTestFinished(() => fixture.close());
+  return fixture;
+}
+
+function publicCertificate() {
+  const pem = rootCertificates[0];
+  if (!pem) throw new Error("Node has no public certificate fixture");
+  return pem;
+}
 function check() {
   if (vaultStore.getSnapshot().status !== "unlocked") throw new Error("locked");
 }
@@ -50,6 +54,7 @@ function nativeConfig() {
   });
 }
 it("snapshots HTTPS grants before awaiting custody and reloads sealed public options while locked", async () => {
+  const fixture = await setupVault();
   const nativeHTTP = nativeConfig();
   const expected = structuredClone(nativeHTTP);
   const opening = openBrowserNodeState(
@@ -82,6 +87,7 @@ it("snapshots HTTPS grants before awaiting custody and reloads sealed public opt
   ).toEqual(initial.record);
 });
 it("retargets only public authority, invalidates the original saved guard and preserves exact node credentials", async () => {
+  await setupVault();
   const initial = await openBrowserNodeState(
     config,
     vaultStore.getSnapshot().tomb,
@@ -137,6 +143,7 @@ it("retargets only public authority, invalidates the original saved guard and pr
   expect(savedBrowserNodeConfiguration()).toEqual(config);
 });
 it("refuses a retarget withdrawn during an actual staged sealed ledger write without persisting it", async () => {
+  const fixture = await setupVault();
   const initial = await openBrowserNodeState(
     config,
     vaultStore.getSnapshot().tomb,
@@ -174,6 +181,7 @@ it("refuses a retarget withdrawn during an actual staged sealed ledger write wit
   expect(readBrowserNodeState(initial.record)).toEqual({});
 });
 it("validates version, exact origins, masked IPv4/IPv6 grants, disjoint trust and bounded PEM before any new record", async () => {
+  await setupVault();
   const valid = nativeConfig();
   const target = valid.targets[0];
   if (!target) throw new Error("Missing target");
@@ -215,8 +223,7 @@ it("validates version, exact origins, masked IPv4/IPv6 grants, disjoint trust an
       targets: [{ ...target, prefixes: ["2001:db8::192.0.2.0/120"] }],
     }).success,
   ).toBe(true);
-  const pem = rootCertificates[0];
-  if (!pem) throw new Error("Node has no public certificate fixture");
+  const pem = publicCertificate();
   const operator = { ...valid, trustMode: "operator", operatorCAPEM: pem };
   expect(TailscaleNativeHTTPConfiguration.parse(operator)).toEqual(operator);
   for (const invalid of [
@@ -241,4 +248,42 @@ it("validates version, exact origins, masked IPv4/IPv6 grants, disjoint trust an
     ),
   ).rejects.toThrow();
   expect(readDeviceRows()).toEqual([]);
+});
+
+function accepts(body: string): boolean {
+  return TailscaleNativeHTTPConfiguration.safeParse({
+    version: 1,
+    exitNodeID: "approved-exit",
+    trustMode: "operator",
+    targets: [
+      { origin: "https://api.example.test", prefixes: ["203.0.113.0/24"] },
+    ],
+    operatorCAPEM: `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----`,
+  }).success;
+}
+
+it("preserves canonical padded Base64 and complete DER syntax for public operator CA configuration", () => {
+  // These small DER sequences test only the saved syntax guard. The captured
+  // Go constructor still validates actual certificates and their key usages.
+  for (const body of ["MAA=", "MAEA", "MAIAAA=="])
+    expect(accepts(body), body).toBe(true);
+  for (const body of [
+    "MAA", // missing required padding
+    "MAB=", // nonzero unused padding bits
+    "MAIAAB==", // the same DER bytes with noncanonical padding bits
+    "MAIAAA", // missing double padding
+    "MA=AAA==", // interior padding
+    "MAIAAA===", // excess padding
+    "MAIA_A==", // URL alphabet is not PEM Base64
+    "MAI AAA==", // spaces inside the body
+    "MAE=", // truncated DER
+    "MQA=", // not a sequence
+    "MIEBAA==", // nonminimal long-form DER length
+    "MAAAAA==", // trailing bytes beyond the complete DER sequence
+  ])
+    expect(accepts(body), body).toBe(false);
+  const certificate = publicCertificate();
+  const body = certificate.replace(/-----[^\n]+-----/g, "").replace(/\s/g, "");
+  expect(accepts(body)).toBe(true);
+  expect(accepts(body.replace(/(.{64})/g, "$1\r\n"))).toBe(true);
 });
