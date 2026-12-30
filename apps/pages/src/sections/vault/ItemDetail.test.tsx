@@ -60,7 +60,11 @@ Object.assign(vaultHooksSeams, {
 });
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
+const originalPlaneStatus = planeHookSeams.usePlaneStatus;
 Object.assign(planeHookSeams, { usePlaneStatus: () => planes.value });
+afterAll(() =>
+  Object.assign(planeHookSeams, { usePlaneStatus: originalPlaneStatus }),
+);
 
 const originalConnectionSeams = { ...connectionSeams };
 Object.assign(connectionSeams, { listConnections });
@@ -108,20 +112,41 @@ function renderAt(itemId: string, search = "") {
   return view;
 }
 
+function clickButton(name: RegExp) {
+  return userEvent.click(screen.getByRole("button", { name }));
+}
+
+function renderItem(item: VaultItem, search = "") {
+  vault.current = { items: [item], folders: [] };
+  return renderAt(item.id, search);
+}
+
+beforeEach(() => {
+  vault.current = { items: [], folders: [] };
+  planes.value = { host: "live", identity: "connected" };
+  copySecret.mockResolvedValue("copied");
+  listConnections.mockResolvedValue([]);
+  store.saveItem.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it("moves an item to trash after a second press, and keep cancels it", async () => {
+  renderItem(makeAccountBase({ id: "itm_login" }));
+  await clickButton(/Move to trash/i);
+  expect(store.trashItem).not.toHaveBeenCalled();
+  expect(screen.getByText(/Press the trash key again to confirm/)).toBeTruthy();
+  await clickButton(/Keep this item/i);
+  expect(store.trashItem).not.toHaveBeenCalled();
+  await clickButton(/Move to trash/i);
+  await clickButton(/Really move to trash/i);
+  expect(store.trashItem).toHaveBeenCalledWith("itm_login");
+});
+
 describe("ItemDetail", () => {
-  beforeEach(() => {
-    vault.current = { items: [], folders: [] };
-    planes.value = { host: "live", identity: "connected" };
-    copySecret.mockResolvedValue("copied");
-    listConnections.mockResolvedValue([]);
-    store.saveItem.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
-
   it("explains when the item is not in the vault", () => {
     renderAt("itm_missing");
     expect(screen.getByText(/not in this vault/)).toBeTruthy();
@@ -131,29 +156,21 @@ describe("ItemDetail", () => {
   });
 
   it("renders an account with concealed password and reveals it on demand", async () => {
-    vault.current = { items: [makeAccount()], folders: [] };
-    renderAt("itm_login");
+    renderItem(makeAccount());
     expect(screen.getByRole("heading", { name: "Webmail" })).toBeTruthy();
     expect(screen.getByText("me@example.com")).toBeTruthy();
     expect(screen.getByText(/Account/)).toBeTruthy();
     expect(screen.queryByText("hunter2hunter2")).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Reveal password/i }),
-    );
+    await clickButton(/Reveal password/i);
     expect(screen.getByText("hunter2hunter2")).toBeTruthy();
     expect(screen.getByText(/bits/)).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Hide password/i }),
-    );
+    await clickButton(/Hide password/i);
     expect(screen.queryByText("hunter2hunter2")).toBeNull();
   });
 
   it("copies fields through the clipboard feedback", async () => {
-    vault.current = { items: [makeAccount()], folders: [] };
-    renderAt("itm_login");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Copy username/i }),
-    );
+    renderItem(makeAccount());
+    await clickButton(/Copy username/i);
     expect(copySecret).toHaveBeenCalledWith("me@example.com");
     expect(
       await screen.findByRole("button", { name: /Copied username/i }),
@@ -162,11 +179,8 @@ describe("ItemDetail", () => {
 
   it("surfaces clipboard failures", async () => {
     copySecret.mockResolvedValue("unavailable");
-    vault.current = { items: [makeAccount()], folders: [] };
-    renderAt("itm_login");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Copy username/i }),
-    );
+    renderItem(makeAccount());
+    await clickButton(/Copy username/i);
     expect(
       await screen.findByRole("button", { name: /Could not copy username/i }),
     ).toBeTruthy();
@@ -185,19 +199,15 @@ describe("ItemDetail", () => {
   });
 
   it("lists websites with external links only for browsable URLs", () => {
-    vault.current = {
-      items: [
-        makeAccount({
-          uris: [
-            { id: "u1", uri: "https://mail.example.com", match: "domain" },
-            { id: "u2", uri: "chrome-extension://abc", match: "never" },
-            { id: "u3", uri: "*", match: "wildcard" },
-          ],
-        }),
-      ],
-      folders: [],
-    };
-    renderAt("itm_login");
+    renderItem(
+      makeAccount({
+        uris: [
+          { id: "u1", uri: "https://mail.example.com", match: "domain" },
+          { id: "u2", uri: "chrome-extension://abc", match: "never" },
+          { id: "u3", uri: "*", match: "wildcard" },
+        ],
+      }),
+    );
     expect(screen.getByText("https://mail.example.com")).toBeTruthy();
     expect(screen.getByText("Match: mail.example.com")).toBeTruthy();
     expect(screen.queryByText("Match: domain")).toBeNull();
@@ -211,96 +221,63 @@ describe("ItemDetail", () => {
   });
 
   it("shows the authenticator section and QR reveal for TOTP accounts", async () => {
-    vault.current = {
-      items: [makeAccount({ totp: "JBSWY3DPEHPK3PXP" })],
-      folders: [],
-    };
-    renderAt("itm_login");
+    renderItem(makeAccount({ totp: "JBSWY3DPEHPK3PXP" }));
     expect(screen.getByText("Authenticator code")).toBeTruthy();
     expect(
       screen.getByText(/Hidden — shows the otpauth enrollment QR/),
     ).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Show setup QR/i }),
-    );
+    await clickButton(/Show setup QR/i);
     expect(
       screen.getByRole("img", {
         name: /Scan with your authenticator app/,
       }),
     ).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Hide setup QR/i }),
-    );
+    await clickButton(/Hide setup QR/i);
     expect(
       screen.getByText(/Hidden — shows the otpauth enrollment QR/),
     ).toBeTruthy();
   });
 
   it("renders custom fields with conceal and copy controls", async () => {
-    vault.current = {
-      items: [
-        makeAccount({
-          fields: [
-            { id: "f1", name: "API key", value: "ak_123", hidden: true },
-            { id: "f2", name: "Region", value: "eu-1", hidden: false },
-          ],
-        }),
-      ],
-      folders: [],
-    };
-    renderAt("itm_login");
+    renderItem(
+      makeAccount({
+        fields: [
+          { id: "f1", name: "API key", value: "ak_123", hidden: true },
+          { id: "f2", name: "Region", value: "eu-1", hidden: false },
+        ],
+      }),
+    );
     expect(screen.getByText("Custom fields")).toBeTruthy();
     expect(screen.getByText("eu-1")).toBeTruthy();
     expect(screen.queryByText("ak_123")).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Reveal API key/i }),
-    );
+    await clickButton(/Reveal API key/i);
     expect(screen.getByText("ak_123")).toBeTruthy();
   });
 
   it("shows notes for non-note items", () => {
-    vault.current = {
-      items: [makeAccount({ notes: "recovery codes in the safe" })],
-      folders: [],
-    };
-    renderAt("itm_login");
+    renderItem(makeAccount({ notes: "recovery codes in the safe" }));
     expect(screen.getByText("recovery codes in the safe")).toBeTruthy();
   });
 
   it("toggles favorites", async () => {
-    vault.current = { items: [makeAccount()], folders: [] };
-    renderAt("itm_login");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Add to favorites/i }),
-    );
+    renderItem(makeAccount());
+    await clickButton(/Add to favorites/i);
     expect(store.toggleFavorite).toHaveBeenCalledWith("itm_login");
   });
 
   it("restores or purges a trashed item with confirmation", async () => {
-    vault.current = {
-      items: [makeAccount({ deletedAt: "2026-08-10T00:00:00Z" })],
-      folders: [],
-    };
-    renderAt("itm_login");
+    renderItem(makeAccount({ deletedAt: "2026-08-10T00:00:00Z" }));
     expect(screen.getByRole("img", { name: "In trash" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^Restore$/i }));
+    await clickButton(/^Restore$/i);
     expect(store.restoreItem).toHaveBeenCalledWith("itm_login");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /^Delete permanently$/i }),
-    );
+    await clickButton(/^Delete permanently$/i);
     expect(screen.getByText(/cannot be undone/)).toBeTruthy();
     // Disarm first, then purge for real: the armed trash key asks again.
-    await userEvent.click(
-      screen.getByRole("button", { name: /Keep this item/i }),
-    );
+    await clickButton(/Keep this item/i);
     expect(store.purgeItem).not.toHaveBeenCalled();
-    await userEvent.click(
-      screen.getByRole("button", { name: /^Delete permanently$/i }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Really delete permanently/i }),
-    );
+    await clickButton(/^Delete permanently$/i);
+    await clickButton(/Really delete permanently/i);
     expect(store.purgeItem).toHaveBeenCalledWith("itm_login");
   });
 
@@ -314,14 +291,11 @@ describe("ItemDetail", () => {
       expYear: "2030",
       code: "123",
     };
-    vault.current = { items: [card], folders: [] };
-    renderAt("itm_card");
+    renderItem(card);
     expect(screen.getByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByText("•••• •••• •••• 4242")).toBeTruthy();
     expect(screen.getByText("08/2030")).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Reveal card number/i }),
-    );
+    await clickButton(/Reveal card number/i);
     expect(screen.getByText("4111 1111 1111 4242")).toBeTruthy();
   });
 
@@ -333,8 +307,7 @@ describe("ItemDetail", () => {
       grantees: ["agt_release_bot"],
       connectionRef: "conn/github/pat",
     };
-    vault.current = { items: [secret], folders: [] };
-    renderAt("itm_secret");
+    renderItem(secret);
     expect(screen.getByRole("heading", { name: "Value" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Grantees" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Secret" })).toBeNull();
@@ -362,8 +335,7 @@ describe("ItemDetail", () => {
       grantees: [],
       connectionRef: "",
     };
-    vault.current = { items: [secret], folders: [] };
-    renderAt("itm_secret");
+    renderItem(secret);
     expect(screen.queryByText(/Capability ceiling|No ceiling set/)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Grantees" })).toBeNull();
     expect(screen.queryByText("Connection reference")).toBeNull();
@@ -391,19 +363,13 @@ describe("ItemDetail", () => {
     ];
     for (const arrange of worlds) {
       arrange();
-      vault.current = {
-        items: [
-          {
-            ...base("secret", "itm_secret", "Hook"),
-            value: "v",
-            ceiling: [],
-            grantees: [],
-            connectionRef: "conn/github/pat",
-          },
-        ],
-        folders: [],
-      };
-      const view = renderAt("itm_secret");
+      const view = renderItem({
+        ...base("secret", "itm_secret", "Hook"),
+        value: "v",
+        ceiling: [],
+        grantees: [],
+        connectionRef: "conn/github/pat",
+      });
       expect(screen.queryByText("Connection reference")).toBeNull();
       view.unmount();
     }
@@ -420,14 +386,9 @@ describe("ItemDetail", () => {
       grantees: [],
       connectionRef: "",
     };
-    vault.current = { items: [secret], folders: [] };
-    renderAt("itm_secret");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Update secret/i }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: /Save new value/i }),
-    );
+    renderItem(secret);
+    await clickButton(/Update secret/i);
+    await clickButton(/Save new value/i);
     await waitFor(() => expect(store.saveItem).toHaveBeenCalled());
     const saved = savedItem();
     if (saved.kind !== "secret") throw new Error("expected saved secret");
@@ -446,40 +407,22 @@ describe("ItemDetail", () => {
       custody: "vault",
       privateKeyPkcs8B64: "cHJpdmF0ZQ",
     };
-    vault.current = { items: [passkey], folders: [] };
-    renderAt("itm_pk");
+    renderItem(passkey);
     expect(screen.getByText("example.com")).toBeTruthy();
     expect(screen.getByText("OpenSesame synced passkey")).toBeTruthy();
     expect(screen.getByText("Yes")).toBeTruthy();
   });
 
-  checkOptionalGroups((item) => {
-    vault.current = { items: [item], folders: [] };
-    renderAt(item.id);
-  });
+  checkOptionalGroups(renderItem);
 
   it("keeps the list filter when navigating back", () => {
-    vault.current = { items: [makeAccount()], folders: [] };
-    renderAt("itm_login", "?f=trash");
+    renderItem(makeAccount(), "?f=trash");
     const back = screen.getByRole("link", { name: /Back to list/i });
     expect(back.getAttribute("href")).toBe("/vault?f=trash");
   });
 });
 
 describe("ItemDetail edge branches", () => {
-  beforeEach(() => {
-    vault.current = { items: [], folders: [] };
-    planes.value = { host: "live", identity: "connected" };
-    copySecret.mockResolvedValue("copied");
-    listConnections.mockResolvedValue([]);
-    store.saveItem.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
-
   it("renders an untitled account without username or password", () => {
     vault.current = {
       items: [
@@ -505,14 +448,8 @@ describe("ItemDetail edge branches", () => {
   });
 
   it("copies the current TOTP code", async () => {
-    vault.current = {
-      items: [makeAccount({ totp: "JBSWY3DPEHPK3PXP" })],
-      folders: [],
-    };
-    renderAt("itm_login");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Copy current code/i }),
-    );
+    renderItem(makeAccount({ totp: "JBSWY3DPEHPK3PXP" }));
+    await clickButton(/Copy current code/i);
     await waitFor(() => expect(copySecret).toHaveBeenCalled());
     // Six-digit code, computed locally.
     expect(String(copySecret.mock.calls[0]?.[0])).toMatch(/^\d{6}$/);
@@ -528,8 +465,7 @@ describe("ItemDetail edge branches", () => {
       authenticator: "cross-platform",
       unlocksVault: false,
     };
-    vault.current = { items: [passkey], folders: [] };
-    renderAt("itm_pk");
+    renderItem(passkey);
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.getByText("Security key or another device")).toBeTruthy();
     expect(screen.getByText("No")).toBeTruthy();
@@ -545,8 +481,7 @@ describe("ItemDetail edge branches", () => {
       expYear: "",
       code: "",
     };
-    vault.current = { items: [card], folders: [] };
-    renderAt("itm_card");
+    renderItem(card);
     expect(screen.queryByText("Cardholder")).toBeNull();
     expect(screen.queryByText("Expires")).toBeNull();
     expect(screen.queryByText("Security code")).toBeNull();
@@ -563,8 +498,7 @@ describe("ItemDetail edge branches", () => {
       expYear: "",
       code: "",
     };
-    vault.current = { items: [card], folders: [] };
-    renderAt("itm_card");
+    renderItem(card);
     expect(screen.getByText("09/----")).toBeTruthy();
   });
 
@@ -576,8 +510,7 @@ describe("ItemDetail edge branches", () => {
       grantees: [],
       connectionRef: "bare",
     };
-    vault.current = { items: [secret], folders: [] };
-    renderAt("itm_secret");
+    renderItem(secret);
     expect(screen.queryByText("Connection reference")).toBeNull();
     expect(
       screen.queryByRole("link", { name: /^Grant or invoke$/i }),
