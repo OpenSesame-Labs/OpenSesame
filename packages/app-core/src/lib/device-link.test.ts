@@ -20,6 +20,16 @@ const BASE = "/OpenSesame/";
 const ORIGIN = "https://opensesame-labs.github.io";
 const at = (path: string) => `${ORIGIN}${path}`;
 
+const code = { kind: "code", userCode: "ABCD-EFGH" };
+const none = { kind: "none" };
+const accepted = { arrival: code, address: "/OpenSesame/device" };
+const ignored = { arrival: none, address: null };
+const readPage = (path: string) => readDeviceLink(at(path), BASE);
+function captureCode() {
+  history.replaceState(null, "", "/device?user_code=ABCD-EFGH");
+  return captureDeviceLinkFromPage();
+}
+
 afterEach(() => {
   history.replaceState(null, "", "/");
   resetDeviceArrivalForTests();
@@ -27,32 +37,21 @@ afterEach(() => {
 
 describe("readDeviceLink", () => {
   it("reads the canonical route under the base and replaces it bare", () => {
-    expect(
-      readDeviceLink(at("/OpenSesame/device?user_code=abcd-efgh"), BASE),
-    ).toEqual({
-      arrival: { kind: "code", userCode: "ABCD-EFGH" },
-      address: "/OpenSesame/device",
-    });
+    expect(readPage("/OpenSesame/device?user_code=abcd-efgh")).toEqual(
+      accepted,
+    );
     expect(devicePath(BASE)).toBe("/OpenSesame/device");
     expect(devicePath("/")).toBe("/device");
   });
 
   it("takes a trailing slash and a claim id beside the code with it", () => {
     expect(
-      readDeviceLink(
-        at("/OpenSesame/device/?user_code=ABCD-EFGH&claim_id=clm_9#x"),
-        BASE,
-      ),
-    ).toEqual({
-      arrival: { kind: "code", userCode: "ABCD-EFGH" },
-      address: "/OpenSesame/device",
-    });
+      readPage("/OpenSesame/device/?user_code=ABCD-EFGH&claim_id=clm_9#x"),
+    ).toEqual(accepted);
   });
 
   it("reads mobile-MFA's ?code= alias on the device route only", () => {
-    expect(
-      readDeviceLink(at("/OpenSesame/device?code=ABCD-EFGH"), BASE).arrival,
-    ).toEqual({ kind: "code", userCode: "ABCD-EFGH" });
+    expect(readPage("/OpenSesame/device?code=ABCD-EFGH").arrival).toEqual(code);
   });
 
   it("never reads a sign-in callback's ?code= at the base", () => {
@@ -62,32 +61,22 @@ describe("readDeviceLink", () => {
       at("/OpenSesame/?user_code=ABCD-EFGH&code=abc"),
       at("/OpenSesame/?error=access_denied&user_code=ABCD-EFGH"),
     ]) {
-      expect(readDeviceLink(href, BASE), href).toEqual({
-        arrival: { kind: "none" },
-        address: null,
-      });
+      expect(readDeviceLink(href, BASE), href).toEqual(ignored);
     }
   });
 
   it("opens the route from the legacy ?user_code= at the base", () => {
-    expect(
-      readDeviceLink(at("/OpenSesame/?user_code=ABCD-EFGH"), BASE),
-    ).toEqual({
-      arrival: { kind: "code", userCode: "ABCD-EFGH" },
-      address: "/OpenSesame/device",
+    expect(readPage("/OpenSesame/?user_code=ABCD-EFGH")).toEqual(accepted);
+    expect(readPage("/OpenSesame?user_code=WXYZ").arrival).toEqual({
+      kind: "code",
+      userCode: "WXYZ",
     });
-    expect(
-      readDeviceLink(at("/OpenSesame?user_code=WXYZ"), BASE).arrival,
-    ).toEqual({ kind: "code", userCode: "WXYZ" });
   });
 
   it("reads the custom schemes the spec lists, and no other route on them", () => {
     expect(
       readDeviceLink("opensesame://invoke/mfa?user_code=ABCD-EFGH", BASE),
-    ).toEqual({
-      arrival: { kind: "code", userCode: "ABCD-EFGH" },
-      address: "/OpenSesame/device",
-    });
+    ).toEqual(accepted);
     expect(
       readDeviceLink(
         "opensesame-mfa://approve?user_code=abcd&claim_id=c1",
@@ -96,7 +85,7 @@ describe("readDeviceLink", () => {
     ).toEqual({ kind: "code", userCode: "ABCD" });
     expect(
       readDeviceLink("opensesame://elsewhere?user_code=ABCD", BASE),
-    ).toEqual({ arrival: { kind: "none" }, address: null });
+    ).toEqual(ignored);
     expect(LEGACY_LINKS.links.map((link) => link.scheme).sort()).toEqual([
       "http",
       "https",
@@ -128,20 +117,14 @@ describe("readDeviceLink", () => {
       at("/OpenSesame/i/i_AbCdEfGh.0123456789abcdef?user_code=ABCD"),
       "not a url",
     ]) {
-      expect(readDeviceLink(href, BASE), href).toEqual({
-        arrival: { kind: "none" },
-        address: null,
-      });
+      expect(readDeviceLink(href, BASE), href).toEqual(ignored);
     }
   });
 
   it("opens the bare route with nothing, and cleans a stray fragment", () => {
-    expect(readDeviceLink(at("/OpenSesame/device"), BASE)).toEqual({
-      arrival: { kind: "none" },
-      address: null,
-    });
-    expect(readDeviceLink(at("/OpenSesame/device#x"), BASE)).toEqual({
-      arrival: { kind: "none" },
+    expect(readPage("/OpenSesame/device")).toEqual(ignored);
+    expect(readPage("/OpenSesame/device#x")).toEqual({
+      arrival: none,
       address: "/OpenSesame/device",
     });
   });
@@ -167,49 +150,31 @@ describe("userCodeFromEntry", () => {
 
 describe("captureDeviceLinkFromPage", () => {
   it("takes the code out of the address and holds it for the route", () => {
-    history.replaceState(null, "", "/device?user_code=ABCD-EFGH");
-    expect(captureDeviceLinkFromPage()).toEqual({
-      kind: "code",
-      userCode: "ABCD-EFGH",
-    });
+    expect(captureCode()).toEqual(code);
     expect(`${location.pathname}${location.search}`).toBe("/device");
     // A second read of the clean address keeps what is waiting.
-    expect(captureDeviceLinkFromPage()).toEqual({ kind: "none" });
-    expect(peekDeviceArrival()).toEqual({
-      kind: "code",
-      userCode: "ABCD-EFGH",
-    });
-    expect(takeDeviceArrival()).toEqual({
-      kind: "code",
-      userCode: "ABCD-EFGH",
-    });
-    expect(takeDeviceArrival()).toEqual({ kind: "none" });
+    expect(captureDeviceLinkFromPage()).toEqual(none);
+    expect(peekDeviceArrival()).toEqual(code);
+    expect(takeDeviceArrival()).toEqual(code);
+    expect(takeDeviceArrival()).toEqual(none);
   });
 
   it("restores a code after a sign-in redirect and removes it after approval", () => {
-    history.replaceState(null, "", "/device?user_code=ABCD-EFGH");
-    captureDeviceLinkFromPage();
+    captureCode();
     resetDeviceArrivalForTests(true);
-    expect(peekDeviceArrival()).toEqual({
-      kind: "code",
-      userCode: "ABCD-EFGH",
-    });
-    expect(takeDeviceArrival()).toEqual({
-      kind: "code",
-      userCode: "ABCD-EFGH",
-    });
+    expect(peekDeviceArrival()).toEqual(code);
+    expect(takeDeviceArrival()).toEqual(code);
     resetDeviceArrivalForTests(true);
-    expect(peekDeviceArrival()).toEqual({ kind: "none" });
+    expect(peekDeviceArrival()).toEqual(none);
   });
 
   it("does not restore a code after the device authorization expires", () => {
     vi.useFakeTimers();
     try {
-      history.replaceState(null, "", "/device?user_code=ABCD-EFGH");
-      captureDeviceLinkFromPage();
+      captureCode();
       resetDeviceArrivalForTests(true);
       vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-      expect(peekDeviceArrival()).toEqual({ kind: "none" });
+      expect(peekDeviceArrival()).toEqual(none);
     } finally {
       vi.useRealTimers();
     }
@@ -217,7 +182,7 @@ describe("captureDeviceLinkFromPage", () => {
 
   it("leaves a sign-in callback where the router will find it", () => {
     history.replaceState(null, "", "/?code=abc&state=xyz");
-    expect(captureDeviceLinkFromPage()).toEqual({ kind: "none" });
+    expect(captureDeviceLinkFromPage()).toEqual(none);
     expect(location.search).toBe("?code=abc&state=xyz");
   });
 });
