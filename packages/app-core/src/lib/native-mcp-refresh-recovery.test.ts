@@ -25,40 +25,44 @@ function callback(id: string): string {
   if (!pending) throw new Error("Expected sealed pending consent");
   return `?native_state=${pending.state}&native_code=actual-provider-code`;
 }
-async function authorized(
+function initialToken() {
+  return {
+    access_token: "initial-access",
+    refresh_token: "initial-refresh",
+    token_type: "Bearer",
+    scope: "openid AdobeID",
+    expires_in: 3600,
+  };
+}
+
+async function withExpiredGrant(
   options: Parameters<typeof mcpConnectorFixture>[0] = {},
 ) {
   const context = await mcpConnectorFixture(options);
   await beginNativeMcpAuthorization(context.id);
   await finishNativeMcpAuthorization(callback(context.id));
+  const initial = requireNativeMcpRecord(context.id);
+  await updateNativeConnector(
+    context.id,
+    nativeOAuthGuard(initial),
+    MCP_CLASSIFICATION,
+    (current) => {
+      current.privateState.grants.user.expiresAt = 1;
+      current.runtime.grants[0].expiresAt = 1;
+      return current;
+    },
+  );
   return context;
 }
 
 describe("native MCP refresh recovery", () => {
   it("retains an under-scoped rotated grant for cleanup without contacting MCP", async () => {
-    const token = {
-      access_token: "initial-access",
-      refresh_token: "initial-refresh",
-      token_type: "Bearer",
-      scope: "openid AdobeID",
-      expires_in: 3600,
-    };
-    const context = await authorized({
+    const token = initialToken();
+    const context = await withExpiredGrant({
       management: true,
       requestedScopes: ["openid", "AdobeID"],
       token,
     });
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
     token.access_token = "replacement-access";
     token.refresh_token = "replacement-refresh";
     token.scope = "openid";
@@ -92,18 +96,7 @@ describe("native MCP refresh recovery", () => {
 
   it("keeps the old grant and requests reauthorization for invalid refresh", async () => {
     const options = { tokenFailure: false };
-    const context = await authorized(options);
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
+    const context = await withExpiredGrant(options);
     options.tokenFailure = true;
     await expect(verifyNativeMcpConnector(context.id)).rejects.toMatchObject({
       code: "authorization",
@@ -119,18 +112,7 @@ describe("native MCP refresh recovery", () => {
 
   it("keeps the old grant after a refresh failure before token issuance", async () => {
     const options = { metadataFailure: false };
-    const context = await authorized(options);
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
+    const context = await withExpiredGrant(options);
     options.metadataFailure = true;
     await expect(verifyNativeMcpConnector(context.id)).rejects.toThrow();
     const record = requireNativeMcpRecord(context.id);
@@ -143,22 +125,11 @@ describe("native MCP refresh recovery", () => {
 
   it("retains a recovery obligation when a refresh response is lost after submission", async () => {
     let loseResponse = false;
-    const context = await authorized({
+    const context = await withExpiredGrant({
       onToken: () => {
         if (loseResponse) throw new Error("response lost after issuance");
       },
     });
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
     loseResponse = true;
     await expect(verifyNativeMcpConnector(context.id)).rejects.toThrow();
     const record = requireNativeMcpRecord(context.id);
@@ -178,15 +149,9 @@ describe("native MCP refresh recovery", () => {
   });
 
   it("retries sealing a rotated pair after a transient storage failure before cleanup", async () => {
-    const token = {
-      access_token: "initial-access",
-      refresh_token: "initial-refresh",
-      token_type: "Bearer",
-      scope: "openid AdobeID",
-      expires_in: 3600,
-    };
+    const token = initialToken();
     let fail = false;
-    const context = await authorized({
+    const context = await withExpiredGrant({
       management: true,
       requestedScopes: ["openid", "AdobeID"],
       token,
@@ -197,17 +162,6 @@ describe("native MCP refresh recovery", () => {
           );
       },
     });
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
     token.access_token = "replacement-access";
     token.refresh_token = "replacement-refresh";
     fail = true;
@@ -233,28 +187,11 @@ describe("native MCP refresh recovery", () => {
   it.each(["excess scopes", "invalid refresh token"] as const)(
     "retains the valid rotated access token on %s without MCP use",
     async (malformed) => {
-      const token = {
-        access_token: "initial-access",
-        refresh_token: "initial-refresh",
-        token_type: "Bearer",
-        scope: "openid AdobeID",
-        expires_in: 3600,
-      };
-      const context = await authorized({
+      const token = initialToken();
+      const context = await withExpiredGrant({
         requestedScopes: ["openid", "AdobeID"],
         token,
       });
-      const initial = requireNativeMcpRecord(context.id);
-      await updateNativeConnector(
-        context.id,
-        nativeOAuthGuard(initial),
-        MCP_CLASSIFICATION,
-        (current) => {
-          current.privateState.grants.user.expiresAt = 1;
-          current.runtime.grants[0].expiresAt = 1;
-          return current;
-        },
-      );
       token.access_token = "replacement-access";
       token.refresh_token =
         malformed === "invalid refresh token" ? "" : "replacement-refresh";
@@ -285,22 +222,11 @@ describe("native MCP refresh recovery", () => {
       scope: "openid",
       expires_in: 3600,
     };
-    const context = await authorized({
+    const context = await withExpiredGrant({
       management: true,
       requestedScopes: ["openid"],
       token,
     });
-    const initial = requireNativeMcpRecord(context.id);
-    await updateNativeConnector(
-      context.id,
-      nativeOAuthGuard(initial),
-      MCP_CLASSIFICATION,
-      (current) => {
-        current.privateState.grants.user.expiresAt = 1;
-        current.runtime.grants[0].expiresAt = 1;
-        return current;
-      },
-    );
     token.access_token = "";
     token.refresh_token = "new-partial-refresh";
     context.methods.splice(0);
