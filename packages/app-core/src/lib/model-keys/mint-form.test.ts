@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { ModelKeyRefusal } from "./errors.js";
 import { harness } from "./harness.test-support.js";
+import { describeMintFailure } from "./mint-failure.js";
 import {
   BUDGET_PRESETS,
   KEY_LIFETIMES,
@@ -95,5 +97,41 @@ describe("showing a key", () => {
         remaining: { requests: 1200, input_tokens: 0, output_tokens: 0 },
       }),
     ).toBe("1,200 requests left");
+  });
+});
+
+describe("saying why a key was not created", () => {
+  const generic = "The key could not be created.";
+  const denied = (reason: string) =>
+    describeMintFailure(new ModelKeyRefusal("access_denied", reason));
+
+  it("turns the reasons a person can cause into the step that fixes them", () => {
+    expect(
+      describeMintFailure(
+        new ModelKeyRefusal("invalid_target", "draft.connection"),
+      ),
+    ).toBe("Verify this provider's key before creating one.");
+    expect(denied("broker.unavailable")).toBe(
+      "Turn on External connectors to create keys.",
+    );
+  });
+
+  it("says nothing about the broker's internals for a reason it does not know", () => {
+    const said = denied("ledger.full.internal-detail");
+    expect(said).toBe(generic);
+    expect(said).not.toContain("ledger");
+  });
+
+  it("keeps the vault's own sentence, and never prints a thrown value that is not an error", () => {
+    expect(
+      describeMintFailure(new Error("Only an operator can do that.")),
+    ).toBe("Only an operator can do that.");
+    for (const thrown of ["osk_leak", null, new Error("")]) {
+      expect(describeMintFailure(thrown)).toBe(generic);
+    }
+  });
+
+  it("does not echo an approval refusal's detail", () => {
+    expect(denied("approval.stale")).toBe("The approval was not accepted.");
   });
 });
