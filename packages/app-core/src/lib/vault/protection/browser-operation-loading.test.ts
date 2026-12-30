@@ -3,21 +3,30 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createViteServer } from "vitest/node";
 import { z } from "zod";
 import originalConfig from "../../../../vitest.config.js";
 import { type Host, configureHost, host } from "../../../host.js";
+import { deferred } from "../../__tests__/deferred.js";
 import type { VaultStore } from "../store.js";
-import { deliveryGate } from "./browser-operation-loading.fixture.js";
+
+/** A loader suspension only; this fixture supplies no authentication. */
+function deliveryGate() {
+  const entered = deferred();
+  const held = deferred();
+  let loads = 0;
+  return {
+    entered: entered.promise,
+    held: held.promise,
+    release: held.resolve,
+    loads: () => loads,
+    announce() {
+      loads += 1;
+      entered.resolve();
+    },
+  };
+}
 
 type Realm = typeof import("./browser-operation-loading.realm.js");
 const originalCallable = z.function();
@@ -86,7 +95,10 @@ const originalRealmSchema = z
       .strict(),
   })
   .strict();
-const delivery = { enrollment: deliveryGate(), lifecycle: deliveryGate() };
+function createDelivery() {
+  return { enrollment: deliveryGate(), lifecycle: deliveryGate() };
+}
+let delivery: ReturnType<typeof createDelivery>;
 let server: Awaited<ReturnType<typeof createViteServer>>;
 let realm: Realm;
 let cacheDir: string | undefined;
@@ -96,15 +108,14 @@ type HeldOperation =
   | ReturnType<VaultStore["protection"]["enrollCandidate"]>
   | ReturnType<VaultStore["protection"]["testProtector"]>
   | Promise<void>;
-type Delivery = ReturnType<typeof deliveryGate>;
-const heldOperations: { operation: HeldOperation; gate: Delivery }[] = [];
-
-function trackHeld<T extends HeldOperation>(operation: T, gate: Delivery): T {
-  heldOperations.push({ operation, gate });
+const heldOperations: HeldOperation[] = [];
+function trackHeld<T extends HeldOperation>(operation: T): T {
+  heldOperations.push(operation);
   return operation;
 }
 
-beforeAll(async () => {
+beforeEach(async () => {
+  delivery = createDelivery();
   priorHost = host();
   cacheDir = await mkdtemp(join(tmpdir(), "opensesame-protector-loader-"));
   server = await createViteServer({
@@ -142,6 +153,7 @@ beforeAll(async () => {
   realm = originalFunctions;
   await realm.prepare();
   realm.wipeGuard.forbid();
+  await realm.reset();
 });
 
 async function closeHarness(): Promise<void> {
@@ -156,7 +168,7 @@ async function closeHarness(): Promise<void> {
   }
 }
 
-afterAll(async () => {
+afterEach(async () => {
   try {
     await drainHeldOperations();
   } finally {
@@ -183,19 +195,13 @@ function passkeyId(store: VaultStore): string {
   return record.protectorId;
 }
 
-beforeEach(async () => {
-  await realm.reset();
-});
-
-async function drainHeldOperations(): Promise<void> {
-  const pending = heldOperations.splice(0);
-  for (const { gate } of pending) gate.releaseEntered();
-  if (delivery.enrollment.loads() > 0) delivery.enrollment.releaseEntered();
-  if (delivery.lifecycle.loads() > 0) delivery.lifecycle.releaseEntered();
+async function drainHeldOperations() {
+  delivery.enrollment.release();
+  delivery.lifecycle.release();
   try {
     for (const store of stores.splice(0)) store.lock();
   } finally {
-    await Promise.allSettled(pending.map(({ operation }) => operation));
+    await Promise.allSettled(heldOperations.splice(0));
     if (realm) {
       await realm.vfsFlush();
       realm.assertOwnedStorageWrites();
@@ -206,16 +212,24 @@ async function drainHeldOperations(): Promise<void> {
   expect(delivery.lifecycle.loads()).toBeLessThanOrEqual(1);
 }
 
-afterEach(drainHeldOperations);
+// Warm the real modules explicitly so these cases can also run alone.
+async function cachedOwner() {
+  const store = await owner();
+  delivery.enrollment.release();
+  delivery.lifecycle.release();
+  for (const module of ["browser-enroll", "browser-lifecycle-ops"]) {
+    await server.ssrLoadModule(
+      fileURLToPath(new URL("./" + module + ".ts", import.meta.url)),
+    );
+  }
+  return store;
+}
 
 describe("deferred protector management with real owner sessions", () => {
   it("does not admit a cold enrollment into a fresh owner session after lock", async () => {
     const store = await owner();
     const before = realm.header();
-    const pending = trackHeld(
-      store.protection.enrollCandidate("recovery-key"),
-      delivery.enrollment,
-    );
+    const pending = trackHeld(store.protection.enrollCandidate("recovery-key"));
     const refused = expect(pending).rejects.toMatchObject({
       code: "stale_operation",
     });
@@ -243,10 +257,7 @@ describe("deferred protector management with real owner sessions", () => {
     const store = await owner();
     const beforeHeader = realm.header();
     const beforeBody = realm.body();
-    const pending = trackHeld(
-      store.protection.setPreferred(passkeyId(store)),
-      delivery.lifecycle,
-    );
+    const pending = trackHeld(store.protection.setPreferred(passkeyId(store)));
     const refused = expect(pending).rejects.toMatchObject({
       code: "stale_operation",
     });
@@ -262,7 +273,7 @@ describe("deferred protector management with real owner sessions", () => {
   });
 
   it("uses the cached operations for genuine enrollment, proof, removal and rotation", async () => {
-    const store = await owner();
+    const store = await cachedOwner();
     expect(delivery.enrollment.loads()).toBe(1);
     expect(delivery.lifecycle.loads()).toBe(1);
     const item = realm.createItem("note", "kept across root rotation");
@@ -301,7 +312,7 @@ describe("deferred protector management with real owner sessions", () => {
   });
 
   it("refuses cached operations from the original generation even after fresh real unlock", async () => {
-    const store = await owner();
+    const store = await cachedOwner();
     const recovery = await store.protection.enrollCandidate("recovery-key");
     const secret = recovery.recoverySecret;
     if (!secret)
@@ -311,28 +322,15 @@ describe("deferred protector management with real owner sessions", () => {
     const beforeBody = realm.body();
     expect(beforeBody).not.toBeNull();
     const pending = [
-      trackHeld(
-        store.protection.setPreferred(recovery.record.protectorId),
-        delivery.lifecycle,
-      ),
-      trackHeld(
-        store.protection.removeProtector(recovery.record.protectorId),
-        delivery.lifecycle,
-      ),
+      trackHeld(store.protection.setPreferred(recovery.record.protectorId)),
+      trackHeld(store.protection.removeProtector(recovery.record.protectorId)),
       trackHeld(
         store.protection.testProtector(recovery.record.protectorId, {
           recoverySecret: secret,
         }),
-        delivery.lifecycle,
       ),
-      trackHeld(
-        store.protection.rotateCompromisedRoot({ passkey: true }),
-        delivery.lifecycle,
-      ),
-      trackHeld(
-        store.protection.enrollCandidate("recovery-key"),
-        delivery.enrollment,
-      ),
+      trackHeld(store.protection.rotateCompromisedRoot({ passkey: true })),
+      trackHeld(store.protection.enrollCandidate("recovery-key")),
     ];
     const refusals = pending.map((operation) =>
       expect(operation).rejects.toMatchObject({ code: "stale_operation" }),
