@@ -41,6 +41,7 @@ import {
   chooseReports,
   destinations,
   featureEnv,
+  hostedReplay,
   reportTypes,
   reportingChoice,
   sharingTimelines,
@@ -387,7 +388,10 @@ function ReportingOptions() {
       </label>
       <p>
         Reports go to {telemetryRelay()}. {timelineDisclosure()} Page contents
-        and what you type stay private. Sharing stops on reload.{" "}
+        and what you type stay private.{" "}
+        {hostedReplay()
+          ? "This browser remembers your choice."
+          : "Sharing stops on reload."}{" "}
         {enabled ? "Turn off usage reports to change these choices." : ""}
       </p>
     </>

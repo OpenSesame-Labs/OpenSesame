@@ -18,36 +18,35 @@ function bind(h: ReturnType<typeof harness>) {
   return release;
 }
 
+async function issue(
+  h: ReturnType<typeof harness>,
+  signer: Awaited<ReturnType<typeof newSigner>>,
+) {
+  const { token } = await h.root(signer);
+  return {
+    call: () => h.call(token, signer, { body: h.chat() }),
+    exchange: () => h.exchange(token, null, { signer }),
+  };
+}
+
 describe("the page's broker", () => {
   it("ends the keys of the broker a new one replaces", async () => {
     const a = harness();
     const b = harness();
     const signer = await newSigner();
-    const keyA = await a.root(signer);
-    const keyB = await b.root(signer);
+    const keyA = await issue(a, signer);
+    const keyB = await issue(b, signer);
     bind(a);
-    await expect(
-      a.call(keyA.token, signer, { body: a.chat() }),
-    ).resolves.toBeDefined();
+    await expect(keyA.call()).resolves.toBeDefined();
 
     bind(b);
 
     expect(activeModelKeyBroker()).toBe(b.broker);
     expect(a.broker.list()).toEqual([]);
-    await expectRefused(
-      a.call(keyA.token, signer, { body: a.chat() }),
-      "invalid_token",
-      "key.inactive",
-    );
-    await expectRefused(
-      a.exchange(keyA.token, null, { signer }),
-      "invalid_grant",
-      "subject.unknown",
-    );
+    await expectRefused(keyA.call(), "invalid_token", "key.inactive");
+    await expectRefused(keyA.exchange(), "invalid_grant", "subject.unknown");
     // the new broker's own keys are untouched by the replacement
-    await expect(
-      b.call(keyB.token, signer, { body: b.chat() }),
-    ).resolves.toBeDefined();
+    await expect(keyB.call()).resolves.toBeDefined();
   });
 
   it("lets a superseded broker's release end its keys without disturbing the current one", async () => {
@@ -56,23 +55,17 @@ describe("the page's broker", () => {
     const signer = await newSigner();
     const releaseA = bind(a);
     bind(b);
-    const keyA = await a.root(signer);
-    const keyB = await b.root(signer);
+    const keyA = await issue(a, signer);
+    const keyB = await issue(b, signer);
     const before = modelKeysVersion();
 
     releaseA();
 
     expect(a.broker.list()).toEqual([]);
-    await expectRefused(
-      a.call(keyA.token, signer, { body: a.chat() }),
-      "invalid_token",
-      "key.inactive",
-    );
+    await expectRefused(keyA.call(), "invalid_token", "key.inactive");
     expect(activeModelKeyBroker()).toBe(b.broker);
     expect(b.broker.list()).toHaveLength(1);
-    await expect(
-      b.call(keyB.token, signer, { body: b.chat() }),
-    ).resolves.toBeDefined();
+    await expect(keyB.call()).resolves.toBeDefined();
     expect(modelKeysVersion()).toBe(before);
   });
 
@@ -84,22 +77,18 @@ describe("the page's broker", () => {
     releaseA();
     expect(activeModelKeyBroker()).toBeNull();
     bind(b);
-    const keyB = await b.root(signer);
+    const keyB = await issue(b, signer);
     releaseA();
     expect(activeModelKeyBroker()).toBe(b.broker);
-    await expect(
-      b.call(keyB.token, signer, { body: b.chat() }),
-    ).resolves.toBeDefined();
+    await expect(keyB.call()).resolves.toBeDefined();
   });
 
   it("keeps the keys of a broker that is bound again as itself", async () => {
     const a = harness();
     const signer = await newSigner();
-    const keyA = await a.root(signer);
+    const keyA = await issue(a, signer);
     bind(a);
     bind(a);
-    await expect(
-      a.call(keyA.token, signer, { body: a.chat() }),
-    ).resolves.toBeDefined();
+    await expect(keyA.call()).resolves.toBeDefined();
   });
 });

@@ -1,12 +1,19 @@
-/** Installed type timestamps (ADR 0144) and staged folders must survive
- * successful writes and roll back with the rest of the body on failure. */
 import { readFileSync } from "node:fs";
 import {
+  type VaultItem,
   createItem,
   emptyBody,
+  outsideAccounts,
+  passwordMethod,
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  planStoreManifest,
+  readStoreManifest,
+  storeManifestFile,
+} from "../../sections/vault/import/store-manifest.js";
+import { typePassword } from "../account.test-support.js";
 import { kvSeams } from "../kv.js";
 import { vfsFlush, vfsSeams } from "../vfs.js";
 import { bodyBeforeWrite } from "./body-edits.js";
@@ -14,10 +21,14 @@ import { resolveItemPath } from "./item-path.js";
 import type { VaultStore } from "./store.js";
 import { bodyPortOf } from "./store-device-key.js";
 import {
+  clearVault,
   installStoreOperationsFixture,
   newStore,
   passkeyStore,
 } from "./store-ops.fixture.js";
+
+/** Installed type timestamps (ADR 0144) and staged folders must survive
+ * successful writes and roll back with the rest of the body on failure. */
 
 const LOCK = readFileSync(
   new URL(
@@ -117,5 +128,86 @@ it("rolls back a staged folder on write failure and persists it with the item on
   expect(items[0]).toMatchObject({
     name: "login",
     folderId: resolved.folderId,
+  });
+});
+
+/**
+ * The store path manifest against a real, unlocked vault store: the write
+ * the Import sheet makes, end to end.
+ */
+
+describe("the store path manifest in a real vault", () => {
+  it("exports, and importing it twice into another vault never duplicates", async () => {
+    const source = await passkeyStore();
+    const dev = await source.addFolder("Dev");
+    const login = createItem("account", "GitHub");
+    login.username = "octo";
+    const method = passwordMethod(login);
+    if (method) typePassword(method, "hunter2-but-longer"); // gitleaks:allow -- fixture
+    await source.saveItem({ ...login, folderId: dev.id });
+    const secret = createItem("secret", "Deploy hook");
+    secret.value = "whsec_fixture"; // gitleaks:allow -- fixture
+    await source.saveItem(secret);
+    const snapshot = source.getSnapshot();
+    const file = storeManifestFile(snapshot.items, snapshot.folders);
+    await source.flushPendingWrites();
+    source.lock();
+    await vfsFlush();
+    clearVault();
+
+    const target = await passkeyStore();
+    const entries = readStoreManifest(JSON.parse(file.text));
+    expect(entries).toHaveLength(2);
+    if (entries === null) return;
+
+    for (const round of [1, 2]) {
+      const { items, folders } = target.getSnapshot();
+      const plan = planStoreManifest(entries, items, folders);
+      if (round === 2) {
+        expect(plan).toMatchObject({ adds: [], updates: [], unchanged: 2 });
+      }
+      await target.applyManifestMerge(plan);
+    }
+
+    const after = target.getSnapshot();
+    expect(
+      outsideAccounts(after.items)
+        .map((item) => item.name)
+        .sort(),
+    ).toEqual(["Deploy hook", "GitHub"]);
+    expect(after.folders.map((folder) => folder.name)).toEqual(["Dev"]);
+    const github = after.items.find((item) => item.name === "GitHub");
+    expect(github).toMatchObject({ kind: "account", username: "octo" });
+    expect(github?.folderId).toBe(after.folders[0]?.id);
+  });
+});
+
+describe("a vault that loaded the retired sample data", () => {
+  it("drops the flagged items on the next unlock and keeps the rest", async () => {
+    const store = await passkeyStore();
+    const demoFolder = await store.addFolder("Sample data");
+    const real = createItem("account", "Payroll");
+    real.username = "ada";
+    await store.saveItem(real);
+    for (const name of ["GitHub", "Bank"]) {
+      // SAFETY: sample is the retired flag this fixture preserves on an otherwise checked login item.
+      const demo = {
+        ...createItem("account", name),
+        folderId: demoFolder.id,
+        sample: true,
+      } as VaultItem;
+      await store.saveItem(demo);
+    }
+    expect(outsideAccounts(store.getSnapshot().items)).toHaveLength(3);
+    await store.flushPendingWrites();
+    store.lock();
+
+    await store.unlockWithPasskey();
+    const after = store.getSnapshot();
+    expect(outsideAccounts(after.items).map((item) => item.name)).toEqual([
+      "Payroll",
+    ]);
+    expect(after.folders).toEqual([]);
+    expect(storeManifestFile(after.items, after.folders).count).toBe(1);
   });
 });

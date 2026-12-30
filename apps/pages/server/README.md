@@ -191,7 +191,15 @@ after first receipt. Restarting the process discards all timelines.
 Build Pages with `VITE_OPENSESAME_TELEMETRY_RELAY=https://relay.example.org`.
 Leave `VITE_OPENSESAME_TELEMETRY_STORES` unset for this in-memory server.
 The [hosted relay](../../../ops/vercel/telemetry/README.md) uses an explicit provider list.
-Use the canonical HTTPS origin allowed by policy and CSP. New personal-local
+On the official GitHub Pages site with the production relay and Supabase alone,
+eligible personal-local sessions start replay automatically. Uncheck **Session
+replay** in the notice or turn off **Settings → Features → Usage reports**.
+This stops active replay and saves the choice in this browser. Clearing site
+data resets it. Closing the notice leaves reporting on. Reports contain
+event categories and timings. Vercel receives the source IP and Supabase stores
+encrypted events for 30 minutes.
+
+Other builds use explicit opt-in. New personal-local
 installations offer an unchecked option after opening a vault. Only checking it
 and applying starts sharing. Errors only is preselected. Errors and performance
 also reports load and slow-task timing. Only Session replay links events.
@@ -201,3 +209,4 @@ stops collection or starts a new timeline. Offline and excess events are dropped
 To verify first-run choices and playback locally, build with `https://relay.example`
 and run `node apps/pages/server/test/body-limit.test.mjs --browser`. The harness
 intercepts synthetic events in memory.
+For the official Supabase build, use `--hosted-browser` instead to verify automatic replay and the cross-tab opt-out.

@@ -134,16 +134,7 @@ export async function armedCircle(
   });
   const guardianIds: string[] = [];
   for (const [name, who] of people) {
-    const { enrollment } = await acceptInvitation(who, {
-      packet: invite,
-      name,
-      keyLabels: ["Security key"],
-    });
-    const guardian = await acceptGuardian(owner, draft.circleId, {
-      packet: enrollment,
-      custodyDomain: `home-${name}`,
-      contactRef: null,
-    });
+    const guardian = await enroll(owner, draft.circleId, who, invite, name);
     guardianIds.push(guardian.id);
   }
   const dealt = await createFromDraft(owner, draft.circleId, {
@@ -159,6 +150,26 @@ export async function armedCircle(
       await recordReceipt(owner, draft.circleId, taken.receipt);
   }
   return { owner, people, circleId: draft.circleId, dealt, guardianIds };
+}
+
+export async function enroll(
+  owner: Device,
+  circleId: string,
+  guardian: Device,
+  packet: string,
+  name: string,
+  custodyDomain = "home-" + name,
+) {
+  const { enrollment } = await acceptInvitation(guardian, {
+    packet,
+    name,
+    keyLabels: ["Security key"],
+  });
+  return acceptGuardian(owner, circleId, {
+    packet: enrollment,
+    custodyDomain,
+    contactRef: null,
+  });
 }
 
 export function oneGroup(ids: readonly string[], threshold: number) {
