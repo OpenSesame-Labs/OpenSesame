@@ -1,63 +1,23 @@
+/** @vitest-environment jsdom */
+
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "@opensesame/app-core/lib/native-connector-store.js";
-/** @vitest-environment jsdom */
-import {
-  beginNativeMcpAuthorization,
-  configureNativeMcpConnector,
-} from "@opensesame/app-core/lib/native-mcp-connectors.js";
-import { fixture as oauthResponse } from "@opensesame/app-core/lib/native-mcp-oauth-fixtures.test-helper.js";
-import { nativeMcpRecordOAuthTarget } from "@opensesame/app-core/lib/native-mcp-profile.js";
-import { requireNativeMcpRecord } from "@opensesame/app-core/lib/native-mcp-records.js";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { expect, it, vi } from "vitest";
-import { z } from "zod";
-import {
-  connectorIntegration,
-  installConnectorIntegration,
-} from "./native-connector-integration.test-support.js";
+import { installConnectorIntegration } from "./native-connector-integration.test-support.js";
+import { beginAdobeMcp } from "./native-mcp-tools.test-support.js";
 import { useProviderCallbacks } from "./useProviderCallbacks.js";
+
 installConnectorIntegration();
-const Rpc = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  method: z.string(),
-});
 it("routes a sealed MCP callback to its resource protocol despite contradictory query parameters", async () => {
-  const fixture = connectorIntegration();
-  const saved = await configureNativeMcpConnector({
-    providerId: "adobe",
-    method: "mcp",
-    displayName: "Adobe tools",
-    parameters: {},
-    credentials: {},
-    requestedScopes: { user: [] },
-    targetIds: {},
-  });
-  const methods: string[] = [];
-  fixture.route.respond = async (request) => {
-    const target = nativeMcpRecordOAuthTarget(
-      requireNativeMcpRecord(saved.connectionId).configuration,
-    );
-    if (request.url !== target.binding.endpoint)
-      return oauthResponse(target).ports.fetch(request);
-    if (request.method === "GET") return new Response(null, { status: 405 });
-    const rpc = Rpc.parse(JSON.parse(await request.text()));
-    methods.push(rpc.method);
-    if (rpc.method.startsWith("notifications/"))
-      return new Response(null, { status: 202 });
-    const result =
-      rpc.method === "initialize"
-        ? {
-            protocolVersion: "2025-11-25",
-            capabilities: { tools: {} },
-            serverInfo: { name: "Adobe resource", version: "1.0" },
-          }
-        : { tools: [] };
-    return Response.json({ jsonrpc: "2.0", id: rpc.id, result });
-  };
-  await beginNativeMcpAuthorization(saved.connectionId);
+  const { fixture, methods, saved } = await beginAdobeMcp(
+    "Adobe tools",
+    "Adobe resource",
+    () => ({ tools: [] }),
+  );
   const pending = loadNativeConnectorRecord(saved.connectionId)?.privateState
     .pending.user;
   if (!pending) throw new Error("Missing MCP transaction");
