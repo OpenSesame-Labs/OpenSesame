@@ -1,63 +1,56 @@
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RingSpec } from "./layout-types.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type RingSpec, computeDialLayout } from "./layout.js";
+import { QUIET_FEATHER, QUIET_RING_KEEP, buildQuietMask } from "./mask.js";
 import { ensureRingAtlas } from "./ring-atlas.js";
 
-/** Minimal 2d context: jsdom's has no `scale`. */
-function stubContext(): CanvasRenderingContext2D {
-  const textAlign: CanvasTextAlign = "center";
-  const textBaseline: CanvasTextBaseline = "middle";
-  const ctx = {
-    scale: vi.fn(),
-    font: "",
-    textAlign,
-    textBaseline,
-    fillStyle: "",
-    fillText: vi.fn(),
-  };
-  // The double implements only the methods ensureRingAtlas calls.
-  return overlapCast(ctx);
-}
+const card = { x: 100, y: 200, w: 300, h: 150 };
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() =>
-    stubContext(),
+// jsdom needs a 2D context for both the glyph sheet and the mask.
+function canvas() {
+  const fades: { rect: number[]; style: string }[] = [];
+  const clearRect = vi.fn();
+  function context(): CanvasRenderingContext2D {
+    const ctx = {
+      scale: vi.fn(),
+      fillText: vi.fn(),
+      clearRect,
+      fillStyle: "",
+      globalCompositeOperation: "source-over",
+      save() {},
+      restore() {
+        ctx.globalCompositeOperation = "source-over";
+      },
+      fillRect(...rect: number[]) {
+        if (ctx.globalCompositeOperation === "destination-out")
+          fades.push({ rect, style: ctx.fillStyle });
+      },
+    };
+    return overlapCast(ctx);
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    context,
   );
-});
+  return { fades, clearRect };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 function stubRing(): RingSpec {
-  return {
-    i: 0,
-    r: 100,
-    N: 4,
-    pa: 1,
-    fs: 12,
-    cipher: ["A", "B"],
-    plain: ["A", "B"],
-    letter: "A",
-    isTick: false,
-    jt: 0,
-    bx0: 0,
-    by0: 0,
-    bx1: 10,
-    by1: 10,
-    k: 0,
-    from: 0,
-    to: 0,
-    t0: -1,
-    dur: 140,
-    dir: 1,
-    period: 700,
-    next: 0,
-    rand: () => 0.5,
-    alpha: 0.15,
-    dirty: true,
-  };
+  canvas();
+  const [ring] = computeDialLayout({
+    w: 800,
+    h: 600,
+    card,
+    notes: null,
+    narrow: false,
+    nowMs: 0,
+  }).rings;
+  if (!ring) throw new Error("Expected a dial ring");
+  return { ...ring, fs: 12, alpha: 0.15, cipher: ["A", "B"] };
 }
 
 describe("ensureRingAtlas", () => {
@@ -88,4 +81,34 @@ it("packs repeated characters once and rebakes at the new pixel ratio", () => {
   ensureRingAtlas(q, [15, 15, 15], 1.5);
   expect(q.atlas).not.toBe(first);
   expect(q.atlas?.cell).toBe(24);
+});
+
+function draw(soft: boolean) {
+  const ops = canvas();
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:,");
+  buildQuietMask(800, 600, [card], soft);
+  return ops;
+}
+
+describe("buildQuietMask", () => {
+  it("fades the rings under the card instead of cutting them out", () => {
+    const { fades, clearRect } = draw(true);
+    expect(clearRect).not.toHaveBeenCalled();
+    expect(fades.length).toBeGreaterThan(1);
+    expect(fades[0]?.rect).toEqual([
+      100 - QUIET_FEATHER,
+      200 - QUIET_FEATHER,
+      300 + QUIET_FEATHER * 2,
+      150 + QUIET_FEATHER * 2,
+    ]);
+    const match = /rgba\(0, 0, 0, ([\d.]+)\)/.exec(fades[0]?.style ?? "");
+    const alpha = Number(match?.[1]);
+    expect((1 - alpha) ** fades.length).toBeCloseTo(QUIET_RING_KEEP, 5);
+  });
+
+  it("still clears the cipher key's overlay outright", () => {
+    const { fades, clearRect } = draw(false);
+    expect(clearRect).toHaveBeenCalledOnce();
+    expect(fades).toHaveLength(0);
+  });
 });
