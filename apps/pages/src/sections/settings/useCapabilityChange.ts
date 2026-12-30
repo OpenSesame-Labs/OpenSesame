@@ -12,7 +12,10 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import type { CapabilityId } from "@opensesame/capability-composition";
 import { useState } from "react";
 import { useComposition } from "../../bindings/capabilities.js";
-import { setTimelineSharing } from "../../host/telemetry-relay.js";
+import {
+  grantAfterApproval,
+  setTimelineSharing,
+} from "../../host/telemetry-relay.js";
 import {
   baseFromSnapshot,
   draftFromSelection,
@@ -88,10 +91,11 @@ export function useCapabilityChange() {
   /** The switch commits in place. The page stays on its connector list. */
   function propose(proposal: FeatureProposal, share?: boolean): void {
     if (share === false) setTimelineSharing(false);
+    const grant = share ? grantAfterApproval() : undefined;
     setBusy(true);
     void commitProposal(snapshot, proposal)
       .then((next) => {
-        if (share && next === null) setTimelineSharing(true);
+        if (next === null) grant?.();
         setNotice(next);
       })
       .finally(() => setBusy(false));
