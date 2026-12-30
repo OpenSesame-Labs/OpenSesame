@@ -40,6 +40,35 @@ async function closesWithinTwoSeconds(
   expect(f.state.closedEarly).toBe(true);
 }
 
+async function heldRead(provider: string, path: string) {
+  const f = await setup(provider);
+  const saved = await f.seed();
+  expect(saved.status).toBe("connected");
+  f.state.hold = path;
+  const caller = new AbortController();
+  const before = f.captures;
+  const operation = f.driver.invoke(
+    saved.connectionId,
+    "provider.read",
+    {},
+    caller.signal,
+  );
+  operations.push(operation);
+  const rejected = expect(operation).rejects.toThrow();
+  return { f, caller, before, rejected };
+}
+
+async function invokeOnce(
+  f: Awaited<ReturnType<typeof setup>>,
+  action: "provider.repositories.read" | "provider.guilds.read",
+) {
+  const saved = await f.seed();
+  const before = f.captures;
+  const result = await f.driver.invoke(saved.connectionId, action, {});
+  expect(f.captures).toBe(before + 1);
+  return { saved, result };
+}
+
 describe("public OAuth one original native route per explicit operation", () => {
   it("permits Resend only through real configured native authority and retains that route through CIMD, popup, PKCE and verification", async () => {
     const f = await setup();
@@ -111,20 +140,10 @@ describe("public OAuth one original native route per explicit operation", () => 
   it.each(["caller", "route", "activation"])(
     "%s withdrawal physically closes held resource TLS before15s deadline",
     async (owner) => {
-      const f = await setup();
-      const saved = await f.seed();
-      expect(saved.status).toBe("connected");
-      f.state.hold = "/domains";
-      const caller = new AbortController();
-      const before = f.captures;
-      const operation = f.driver.invoke(
-        saved.connectionId,
-        "provider.read",
-        {},
-        caller.signal,
+      const { f, caller, before, rejected } = await heldRead(
+        "resend",
+        "/domains",
       );
-      operations.push(operation);
-      const rejected = expect(operation).rejects.toThrow();
       expect(f.captures).toBe(before + 1);
       await closesWithinTwoSeconds(f, () => {
         if (owner === "caller") caller.abort();
@@ -138,14 +157,7 @@ describe("public OAuth one original native route per explicit operation", () => 
   );
   it("extra Codeberg repository operation uses the original verification route without recapturing", async () => {
     const f = await setup("codeberg");
-    const saved = await f.seed();
-    const before = f.captures;
-    const result = await f.driver.invoke(
-      saved.connectionId,
-      "provider.repositories.read",
-      {},
-    );
-    expect(f.captures).toBe(before + 1);
+    const { saved, result } = await invokeOnce(f, "provider.repositories.read");
     expect(f.state.records.map((r) => r.path)).toEqual([
       "/api/v1/user",
       "/api/v1/user/repos?limit=100",
@@ -178,14 +190,7 @@ describe("public OAuth one original native route per explicit operation", () => 
     f.state.replies.set("/api/v10/users/@me/guilds?limit=200", [
       { id: "123", name: "Owned server" },
     ]);
-    const saved = await f.seed();
-    const before = f.captures;
-    const result = await f.driver.invoke(
-      saved.connectionId,
-      "provider.guilds.read",
-      {},
-    );
-    expect(f.captures).toBe(before + 1);
+    const { result } = await invokeOnce(f, "provider.guilds.read");
     expect(f.state.records.map((r) => r.path)).toEqual([
       "/api/v10/oauth2/@me",
       "/api/v10/users/@me",
@@ -201,19 +206,7 @@ describe("public OAuth one original native route per explicit operation", () => 
     expect(f.state.errors).toEqual([]);
   });
   it("Codeberg caller cancellation closes original TLS under2s without waiting for HTTP deadline", async () => {
-    const f = await setup("codeberg");
-    const saved = await f.seed();
-    expect(saved.status).toBe("connected");
-    f.state.hold = "/api/v1/user";
-    const caller = new AbortController();
-    const operation = f.driver.invoke(
-      saved.connectionId,
-      "provider.read",
-      {},
-      caller.signal,
-    );
-    operations.push(operation);
-    const rejected = expect(operation).rejects.toThrow();
+    const { f, caller, rejected } = await heldRead("codeberg", "/api/v1/user");
     await closesWithinTwoSeconds(f, () => caller.abort());
     await rejected;
   });

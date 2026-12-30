@@ -66,8 +66,9 @@ describe("typed, spoken and WebMCP navigation", () => {
   });
 });
 
-function ports(navigated: string[]): CommandPorts {
-  return {
+async function expectNavigation(path: string, utterances: string[]) {
+  const navigated: string[] = [];
+  const ports: CommandPorts = {
     navigate: (path) => {
       navigated.push(path);
     },
@@ -75,35 +76,23 @@ function ports(navigated: string[]): CommandPorts {
     items: () => [],
     vaultLocked: () => false,
   };
+  for (const utterance of utterances) {
+    const command = parseCommand(utterance);
+    expect(command, utterance).toEqual({ action: "navigate", path });
+    const outcome = await executeCommand(command ?? { action: "help" }, ports);
+    expect(outcome.ok, utterance).toBe(true);
+  }
+  expect(navigated).toEqual(utterances.map(() => path));
 }
 
 describe("claim ceremony navigation", () => {
   it("opens the claim ceremony, including a drop by that name", async () => {
-    const navigated: string[] = [];
-    for (const utterance of [
+    await expectNavigation("/claim", [
       "go to claim",
       "open drop",
       "open a claim",
       "/claim",
       "/drop",
-    ]) {
-      const command = parseCommand(utterance);
-      expect(command, utterance).toEqual({
-        action: "navigate",
-        path: "/claim",
-      });
-      const outcome = await executeCommand(
-        command ?? { action: "help" },
-        ports(navigated),
-      );
-      expect(outcome.ok, utterance).toBe(true);
-    }
-    expect(navigated).toEqual([
-      "/claim",
-      "/claim",
-      "/claim",
-      "/claim",
-      "/claim",
     ]);
   });
 });
@@ -111,34 +100,13 @@ describe("claim ceremony navigation", () => {
 describe("join navigation", () => {
   it("opens join with a vault already on the device and no capability lease", async () => {
     expect(commandPathAuthorized("/join")).toBe(true);
-    const navigated: string[] = [];
-    for (const utterance of [
+    await expectNavigation("/join", [
       "go to join",
       "join",
       "join a session",
       "open join",
       "open a join",
       "show join",
-      "/join",
-    ]) {
-      const command = parseCommand(utterance);
-      expect(command, utterance).toEqual({
-        action: "navigate",
-        path: "/join",
-      });
-      const outcome = await executeCommand(
-        command ?? { action: "help" },
-        ports(navigated),
-      );
-      expect(outcome.ok, utterance).toBe(true);
-    }
-    expect(navigated).toEqual([
-      "/join",
-      "/join",
-      "/join",
-      "/join",
-      "/join",
-      "/join",
       "/join",
     ]);
     expect(parseCommand("open sessions")).toEqual({

@@ -224,8 +224,11 @@ it("publishes a queued ordinary file write only after the complete genuine rotat
   }
 });
 
-it("closes only the failed original rotation session when the new genuine HEADER was physically accepted before a completion error", async () => {
-  const { store, item, epoch } = await owner();
+async function reopenAfterHeaderFailure(
+  store: VaultStore,
+  item: Parameters<typeof reopen>[0],
+  epoch: number,
+) {
   const { isJsonObject } = await import("@opensesame/os-domain");
   const actualWrite = vfsSeams.writeRaw;
   const headerKey = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -256,7 +259,12 @@ it("closes only the failed original rotation session when the new genuine HEADER
   expect(accepted).toBe(true);
   expect(store.getSnapshot().status).toBe("locked");
   vi.mocked(vfsSeams.writeRaw).mockRestore();
-  const fresh = await reopen(item, ORIGINAL_BYTES);
+  return reopen(item, ORIGINAL_BYTES);
+}
+
+it("closes only the failed original rotation session when the new genuine HEADER was physically accepted before a completion error", async () => {
+  const { store, item, epoch } = await owner();
+  const fresh = await reopenAfterHeaderFailure(store, item, epoch);
   expect(fresh.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
 });
 
@@ -276,37 +284,7 @@ it("keeps the genuine rotated passkey wrap authoritative after accepted HEADER f
   );
   expect(seedBody.masterWrap).toBeUndefined();
   expect(seeded.header.unlocks?.passkey).toBeDefined();
-  const { isJsonObject } = await import("@opensesame/os-domain");
-  const actualWrite = vfsSeams.writeRaw;
-  const headerKey = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
-  let accepted = false;
-  vi.spyOn(vfsSeams, "writeRaw").mockImplementation(async (...args) => {
-    const [key, value] = args;
-    let fail = false;
-    if (!accepted && key === headerKey) {
-      const emitted: import("@opensesame/os-domain").BoundaryValue =
-        JSON.parse(value);
-      fail =
-        isJsonObject(emitted) &&
-        isJsonObject(emitted.protection) &&
-        emitted.protection.rootEpoch === epoch + 1;
-    }
-    await actualWrite(...args);
-    if (fail) {
-      accepted = true;
-      expect(kvGet(headerKey)).toBe(value);
-      throw new Error(
-        "Controlled completion error after new HEADER publication.",
-      );
-    }
-  });
-  await expect(
-    track(store.protection.rotateCompromisedRoot({ passkey: true })),
-  ).rejects.toBeInstanceOf(Error);
-  expect(accepted).toBe(true);
-  expect(store.getSnapshot().status).toBe("locked");
-  vi.mocked(vfsSeams.writeRaw).mockRestore();
-  const fresh = await reopen(item, ORIGINAL_BYTES);
+  const fresh = await reopenAfterHeaderFailure(store, item, epoch);
   const snapshot = await fresh.sealedSnapshot();
   await fresh.mergeSnapshot({
     tomb: snapshot.tomb,
