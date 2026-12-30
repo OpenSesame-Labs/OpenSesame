@@ -174,12 +174,29 @@ describe("enrollment is proved consent", () => {
   });
 });
 
+function circle() {
+  return { names: THREE, groups: [{ id: "g", threshold: 2, members: THREE }] };
+}
+
+async function pendingDelivery() {
+  const world = await buildWorld({ ...circle(), skipDelivery: true });
+  const ada = person(world, "Ada");
+  const base = {
+    delivery: world.created.deliveries.find((d) => d.guardianId === ada.id),
+    signedPolicy: world.created.signedPolicy,
+    pinnedOwnerKey: world.owner.publicKey,
+    guardianId: ada.id,
+    hpkeSecretKey: ada.secrets.hpkeSecretKey,
+    ceremony: ada.ceremony,
+  };
+  return { world, ada, base };
+}
+
 describe("holding a share", () => {
   it("wraps it under every key presented and proves it reopens", async () => {
     const world = await buildWorld({
-      names: THREE,
+      ...circle(),
       keys: { Ben: 2 },
-      groups: [{ id: "g", threshold: 2, members: THREE }],
     });
     const ben = person(world, "Ben");
     expect(ben.holding?.wrapped.envelopes).toHaveLength(2);
@@ -189,34 +206,17 @@ describe("holding a share", () => {
   });
 
   it("refuses a delivery meant for another guardian", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-      skipDelivery: true,
-    });
-    const ada = person(world, "Ada");
+    const { world, base } = await pendingDelivery();
     const forBen = world.created.deliveries.find(
       (d) => d.guardianId === person(world, "Ben").id,
     );
     await expect(
-      acceptDelivery({
-        delivery: forBen,
-        signedPolicy: world.created.signedPolicy,
-        pinnedOwnerKey: world.owner.publicKey,
-        guardianId: ada.id,
-        hpkeSecretKey: ada.secrets.hpkeSecretKey,
-        ceremony: ada.ceremony,
-      }),
+      acceptDelivery({ ...base, delivery: forBen }),
     ).rejects.toBeInstanceOf(GuardianError);
   });
 
   it("refuses a delivery whose share is not the one the owner's policy committed to", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-      skipDelivery: true,
-    });
-    const ada = person(world, "Ada");
+    const { world, ada, base } = await pendingDelivery();
     // Sealed to Ada's own receiving key, with the right context, but not her share.
     const sealed = sealBase({
       recipientPublicKey: fromB64url(ada.guardian.hpkePublicKey),
@@ -243,63 +243,30 @@ describe("holding a share", () => {
       },
     };
     await expect(
-      acceptDelivery({
-        delivery: swapped,
-        signedPolicy: world.created.signedPolicy,
-        pinnedOwnerKey: world.owner.publicKey,
-        guardianId: ada.id,
-        hpkeSecretKey: ada.secrets.hpkeSecretKey,
-        ceremony: counting,
-      }),
+      acceptDelivery({ ...base, delivery: swapped, ceremony: counting }),
     ).rejects.toMatchObject({ code: "commitment" });
     expect(touches).toBe(0);
   });
 
   it("refuses a policy signed by a key other than the one pinned at the invite", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-      skipDelivery: true,
-    });
-    const ada = person(world, "Ada");
+    const { base } = await pendingDelivery();
     await expect(
       acceptDelivery({
-        delivery: world.created.deliveries.find((d) => d.guardianId === ada.id),
-        signedPolicy: world.created.signedPolicy,
+        ...base,
         pinnedOwnerKey: generateOwnerKeys().publicKey,
-        guardianId: ada.id,
-        hpkeSecretKey: ada.secrets.hpkeSecretKey,
-        ceremony: ada.ceremony,
       }),
     ).rejects.toMatchObject({ code: "owner_key_changed" });
   });
 
   it("finds out at hand-over, not in the emergency, that a key's PRF is unstable", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-      skipDelivery: true,
-    });
-    const ada = person(world, "Ada");
+    const { ada, base } = await pendingDelivery();
     const key = ada.ring.keys[0];
     if (key) key.unstablePrf = true;
-    await expect(
-      acceptDelivery({
-        delivery: world.created.deliveries.find((d) => d.guardianId === ada.id),
-        signedPolicy: world.created.signedPolicy,
-        pinnedOwnerKey: world.owner.publicKey,
-        guardianId: ada.id,
-        hpkeSecretKey: ada.secrets.hpkeSecretKey,
-        ceremony: ada.ceremony,
-      }),
-    ).rejects.toBeInstanceOf(WrapError);
+    await expect(acceptDelivery(base)).rejects.toBeInstanceOf(WrapError);
   });
 
   it("gives the owner a receipt only a real reopening can produce", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-    });
+    const world = await buildWorld(circle());
     const ada = person(world, "Ada");
     const ben = person(world, "Ben");
     expect(ada.receipt).toBeDefined();
@@ -320,10 +287,7 @@ describe("holding a share", () => {
   });
 
   it("reads a stored holding back only if its policy still verifies", async () => {
-    const world = await buildWorld({
-      names: THREE,
-      groups: [{ id: "g", threshold: 2, members: THREE }],
-    });
+    const world = await buildWorld(circle());
     const holding = person(world, "Ada").holding;
     expect(
       parseHolding(holding, world.owner.publicKey).wrapped.guardianId,
