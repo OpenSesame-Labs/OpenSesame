@@ -1,15 +1,19 @@
 /** @vitest-environment jsdom */
-/**
- * The roads out of an account. Sign-out ends both halves of "who" — the
- * upstream assertion and the Identity session — and leaves a note for the
- * unlock screen; switching leaves the note that arms a fresh login; attaching
- * keeps the session and asks only for the Sign in tab.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost, host } from "../host.js";
 import { localStore, sessionStore } from "../ports.js";
 import { createTestHost, memoryStorage } from "../test-host.js";
+import {
+  IDENTITY,
+  jsonResponse,
+  stubBasic,
+  stubFetch,
+} from "./__tests__/identity-session-support.js";
+import {
+  freshSignOutBrowser,
+  journalKeys,
+  restoreSignOutBrowser,
+} from "./__tests__/identity-signout-support.js";
 import {
   fenceLocalSignOut,
   isAutoAuthSuppressed,
@@ -26,15 +30,30 @@ import {
 } from "./claims/arrival.js";
 import { claimStash } from "./claims/stash.js";
 import { federationSeams } from "./federation.js";
-import { identitySeams } from "./identity.js";
+import {
+  connectProvisional,
+  currentSession,
+  identitySeams,
+  settleRevokes,
+  settleSignOut,
+} from "./identity.js";
 import {
   type CapturedInvite,
   returnCapturedInvite,
   takeCapturedInvite,
 } from "./join/invite.js";
-import { listNotices } from "./notices.js";
+import { kvDelete } from "./kv.js";
+import { LAST_VAULT_KEY } from "./last-vault.js";
+import { clearNotices, listNotices } from "./notices.js";
 import { attachAccount, signOut, switchAccount } from "./session-exit.js";
 import { vaultStore } from "./vault/store.js";
+
+/**
+ * The roads out of an account. Sign-out ends both halves of "who" — the
+ * upstream assertion and the Identity session — and leaves a note for the
+ * unlock screen; switching leaves the note that arms a fresh login; attaching
+ * keeps the session and asks only for the Sign in tab.
+ */
 
 const PENDING_LINK_KEY = "opensesame:federation:pending-link";
 
@@ -43,36 +62,37 @@ const clearFederation = vi.fn();
 const originalIdentity = { ...identitySeams };
 const originalFederation = { ...federationSeams };
 
-// Fencing auto sign-in and cancelling ambient transactions belong to the
-// ambient capability, so sign-out reaches them through the seam. This case
-// describes an installation that approved it.
-beforeEach(() => {
-  Object.assign(ambientAuthSeams, {
-    autoAuthSuppressed: isAutoAuthSuppressed,
-    fenceLocalSignOut,
-    cancelAllTransactions,
+function installExitSpies() {
+  // Fencing auto sign-in and cancelling ambient transactions belong to the
+  // ambient capability, so sign-out reaches them through the seam. This case
+  // describes an installation that approved it.
+  beforeEach(() => {
+    Object.assign(ambientAuthSeams, {
+      autoAuthSuppressed: isAutoAuthSuppressed,
+      fenceLocalSignOut,
+      cancelAllTransactions,
+    });
+
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("sessionStorage", memoryStorage());
+
+    endSession.mockReset();
+    clearFederation.mockReset();
+    identitySeams.endSession = endSession;
+    federationSeams.clearSession = clearFederation;
   });
-});
-afterEach(resetAmbientAuthSeams);
 
-beforeEach(() => {
-  vi.stubGlobal("localStorage", memoryStorage());
-  vi.stubGlobal("sessionStorage", memoryStorage());
-  sessionStorage.clear();
-  localStorage.clear();
-  endSession.mockReset();
-  clearFederation.mockReset();
-  identitySeams.endSession = endSession;
-  federationSeams.clearSession = clearFederation;
-});
-
-afterEach(() => {
-  Object.assign(identitySeams, originalIdentity);
-  Object.assign(federationSeams, originalFederation);
-  if (vaultStore.isUnlocked()) vaultStore.lock();
-});
+  afterEach(() => {
+    Object.assign(identitySeams, originalIdentity);
+    Object.assign(federationSeams, originalFederation);
+    if (vaultStore.isUnlocked()) vaultStore.lock();
+    resetAmbientAuthSeams();
+    vi.unstubAllGlobals();
+  });
+}
 
 describe("signOut", () => {
+  installExitSpies();
   it("does not leave a waiting invite for the next person", async () => {
     const invite: CapturedInvite = {
       kind: "invite",
@@ -144,24 +164,17 @@ describe("signOut", () => {
       expect(() => signOut()).not.toThrow();
       expect(vaultStore.isUnlocked()).toBe(false);
       expect(endSession).toHaveBeenCalledTimes(1);
-      expect(
-        listNotices().find(
-          (notice) => notice.id === "session.signout-incomplete",
-        )?.title,
-      ).toBe("Sign-out incomplete");
+      expect(incomplete()?.title).toBe("Sign-out incomplete");
     } finally {
       configureHost(original);
     }
     signOut();
-    expect(
-      listNotices().some(
-        (notice) => notice.id === "session.signout-incomplete",
-      ),
-    ).toBe(false);
+    expect(Boolean(incomplete())).toBe(false);
   });
 });
 
 describe("switchAccount", () => {
+  installExitSpies();
   it("is a sign-out whose note arms the next sign-in to authenticate afresh", () => {
     switchAccount();
 
@@ -172,6 +185,7 @@ describe("switchAccount", () => {
 });
 
 describe("attachAccount", () => {
+  installExitSpies();
   it("keeps the session and asks the Sign in tab for another identity", async () => {
     await vaultStore.createGuest();
 
@@ -182,4 +196,44 @@ describe("attachAccount", () => {
     expect(vaultStore.isUnlocked()).toBe(false);
     expect(readAuthOutcome()).toEqual({ kind: "attach" });
   });
+});
+
+const REVOKE = `${IDENTITY}/v1/principals/provisional/revoke`;
+const incomplete = () =>
+  listNotices().find((notice) => notice.id === "session.signout-incomplete");
+
+it("says sign-out is incomplete until Identity confirms the revoke, then retries it", async ({
+  onTestFinished,
+}) => {
+  kvDelete(LAST_VAULT_KEY);
+  freshSignOutBrowser();
+  clearNotices();
+  onTestFinished(async () => {
+    await settleRevokes();
+    clearNotices();
+    vi.unstubAllGlobals();
+    restoreSignOutBrowser();
+  });
+  stubBasic();
+  await connectProvisional();
+  let available = false;
+  const fetcher = stubFetch((url) => {
+    if (url === REVOKE) return jsonResponse({}, available ? 200 : 503);
+    if (url.endsWith("/v1/principals/me")) return jsonResponse({}, 401);
+    return jsonResponse({}, 500);
+  });
+  signOut();
+  expect(currentSession()).toBeNull();
+  await vi.waitFor(() => expect(incomplete()).toBeDefined());
+  expect(journalKeys()).toHaveLength(1);
+  await expect(connectProvisional()).rejects.toThrow(/did not finish/i);
+
+  available = true;
+  signOut();
+  expect(incomplete()).toBeUndefined();
+  await settleSignOut();
+  expect(incomplete()).toBeUndefined();
+  expect(journalKeys()).toEqual([]);
+  const revokes = fetcher.mock.calls.filter(([url]) => String(url) === REVOKE);
+  expect(revokes.at(-1)?.[1]?.credentials).toBe("include");
 });

@@ -40,7 +40,7 @@ function browser(answer) {
  */
 function pageOf(key) {
   return {
-    evaluate: async (fn) => fn(),
+    evaluate: async (fn, arg) => fn(arg),
     waitForFunction: async (fn, arg) => {
       for (let i = 0; i < 50; i++) {
         const found = fn(arg);
@@ -98,6 +98,23 @@ test("a copy the browser refuses fails the walk with the browser's reason", asyn
   await assert.rejects(
     copyFrom(pageOf(null), key),
     /the browser refused the copy: Error: NotAllowedError/,
+  );
+});
+
+test("a press that copied nothing says it missed the key", async () => {
+  browser(async () => {});
+  await assert.rejects(
+    copyFrom(pageOf(null), { click: async () => {} }),
+    /the press copied nothing/,
+  );
+});
+
+test("a copy the browser never answers is told apart from a missed press", async () => {
+  const { clipboard } = browser(() => new Promise(() => {}));
+  const key = { click: async () => void clipboard.writeText("osl-offer.abc") };
+  await assert.rejects(
+    copyFrom(pageOf(null), key),
+    /the browser never answered the copy/,
   );
 });
 

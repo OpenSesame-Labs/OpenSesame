@@ -1,12 +1,16 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
 import { expect, it } from "vitest";
-import { readDeviceRows } from "../device-connector-records.js";
+import {
+  readDeviceRows,
+  readDeviceSecrets,
+} from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
 import { vaultStore } from "../vault/store.js";
 import {
   backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./backup-transfer.js";
+import { secretBackendCredentialTarget } from "./credential-custody.js";
 import {
   freshLocalVault,
   independentOpen,
@@ -20,12 +24,21 @@ import {
   probeSecretBackend,
   saveSecretBackendConnection,
 } from "./runtime.js";
+import { remoteDraft, runtimeFixture } from "./runtime.test-support.js";
+import { validateSecretBackendDraft } from "./schema.js";
 import {
   hydrateSecretBackendConnections,
   readSecretBackendConnection,
+  secretBackendRuntimeConfiguration,
 } from "./store.js";
 import { bindSecretBackendTransport } from "./transport.js";
 
+async function reloadConnections() {
+  vaultStore.lock();
+  kvForgetAll();
+  await vaultStore.unlockWithPasskey();
+  await hydrateSecretBackendConnections();
+}
 const { closes, trackedRemote } = useEncryptedRemote();
 async function setup() {
   const f = await trackedRemote();
@@ -51,10 +64,7 @@ it("saves and cold-reloads the encrypted native mode through the actual common f
   expect(JSON.stringify(readDeviceRows())).not.toContain(
     f.config.encryptionKey,
   );
-  vaultStore.lock();
-  kvForgetAll();
-  await vaultStore.unlockWithPasskey();
-  await hydrateSecretBackendConnections();
+  await reloadConnections();
   f.bind();
   const handle = await connectSecretBackend(saved.connectionId);
   expect(await handle.backend.listItems(handle.session)).toContainEqual(
@@ -130,10 +140,7 @@ it("rejects genuine rollback through a newly activated saved runtime after cold 
     { name: "Monotonic", notes: "", secret: "" },
     handle.session,
   );
-  vaultStore.lock();
-  kvForgetAll();
-  await vaultStore.unlockWithPasskey();
-  await hydrateSecretBackendConnections();
+  await reloadConnections();
   f.bind();
   f.state.bytes = old;
   await expect(connectSecretBackend(saved.connectionId)).rejects.toMatchObject({
@@ -184,4 +191,120 @@ it("uses the mounted common runtime for sealed backup and restore into a differe
   expect(readVaultFile(vaultStore.exportSealed()).header.unlocks?.pin).toEqual(
     targetIdentity,
   );
+});
+
+const key = Buffer.alloc(32, 29).toString("base64");
+const remoteStoreId = "ca576ba4-b6f6-4670-b7c4-d198c9140f5b";
+async function custodyFixture() {
+  const local = await runtimeFixture();
+  closes.push(() => local.close());
+  return local;
+}
+function draft() {
+  return { ...remoteDraft(), encryptionKey: key, remoteStoreId };
+}
+
+it("uses a separate actual vault Token for inventory encryption and cold-reloads it without exposing its value", async () => {
+  const local = await custodyFixture();
+  const saved = await saveSecretBackendConnection(draft());
+  const tomb = vaultStore.getSnapshot().tomb;
+  expect(
+    secretBackendRuntimeConfiguration(saved.connectionId, tomb)?.encryptionKey,
+  ).toBe(key);
+  expect(readSecretBackendConnection(saved.connectionId)).toMatchObject({
+    encryptionKey: "",
+    token: "",
+    remoteStoreId,
+  });
+  const credentials = vaultStore
+    .getSnapshot()
+    .items.filter((item) => item.kind === "credential");
+  expect(credentials).toContainEqual(
+    expect.objectContaining({
+      name: `Encryption key · ${draft().name}`,
+      method: expect.objectContaining({ type: "token", token: key }),
+    }),
+  );
+  expect(readDeviceSecrets()[saved.connectionId]).toBeUndefined();
+  expect(JSON.stringify(readDeviceRows())).not.toContain(key);
+  expect([...local.files.values()].some((bytes) => bytes.includes(key))).toBe(
+    false,
+  );
+  await reloadConnections();
+  expect(
+    secretBackendRuntimeConfiguration(saved.connectionId, tomb)?.encryptionKey,
+  ).toBe(key);
+  await saveSecretBackendConnection(
+    { ...draft(), name: "Renamed", token: "", encryptionKey: "" },
+    saved.connectionId,
+  );
+  expect(
+    secretBackendRuntimeConfiguration(saved.connectionId, tomb)?.encryptionKey,
+  ).toBe(key);
+});
+it("binds the key to its public store identity and refuses silent credential movement", async () => {
+  await custodyFixture();
+  const saved = await saveSecretBackendConnection(draft());
+  await expect(
+    saveSecretBackendConnection(
+      {
+        ...draft(),
+        remoteStoreId: crypto.randomUUID(),
+        token: "",
+        encryptionKey: "",
+      },
+      saved.connectionId,
+    ),
+  ).rejects.toMatchObject({ code: "configuration" });
+  expect(secretBackendCredentialTarget(draft())).not.toBe(
+    secretBackendCredentialTarget({
+      ...draft(),
+      remoteStoreId: crypto.randomUUID(),
+    }),
+  );
+});
+it.each(["bad", `${key.slice(0, -1)} `, key.slice(0, -1)])(
+  "rejects malformed encryption key %s without contacting a backend",
+  async (encryptionKey) => {
+    const local = await custodyFixture();
+    await expect(
+      saveSecretBackendConnection({ ...draft(), encryptionKey }),
+    ).rejects.toMatchObject({ code: "configuration" });
+    expect(local.fetcher).not.toHaveBeenCalled();
+  },
+);
+it("keeps key and bearer separate and retains native Proton and Bitwarden validation", async () => {
+  await custodyFixture();
+  expect(() =>
+    validateSecretBackendDraft({ ...draft(), token: key }),
+  ).toThrow();
+  expect(() =>
+    validateSecretBackendDraft({
+      ...draft(),
+      mode: "proton-pass",
+      providerId: "proton-pass",
+    }),
+  ).toThrow();
+  expect(() =>
+    validateSecretBackendDraft({
+      ...draft(),
+      mode: "bitwarden-api",
+      providerId: "bitwarden",
+      clientSecret: "",
+    }),
+  ).toThrow();
+});
+it("preserves the exact legacy and application-version credential bindings", async () => {
+  await custodyFixture();
+  const old = remoteDraft();
+  expect(
+    secretBackendCredentialTarget({
+      ...old,
+      remoteStoreId: "",
+      encryptionKey: "",
+    }),
+  ).toBe(secretBackendCredentialTarget(old));
+  expect(
+    secretBackendCredentialTarget({ ...old, appVersion: "cli-pass@2.4.2" }),
+  ).not.toBe(secretBackendCredentialTarget(old));
 });

@@ -6,6 +6,23 @@ import { issueAccessContext } from "../access/context.js";
 import { createMemoryFenceStore, preferDurableFence } from "./durable.js";
 import { DuressSessionFence } from "./fence.js";
 
+function activate(
+  fence: DuressSessionFence,
+  incidentId: string,
+  deny: string,
+  admittedCompartmentRefs: string[],
+  policyRevision = 1,
+  keyEpoch = 1,
+) {
+  fence.activate({
+    incidentId,
+    denyOperations: [deny],
+    admittedCompartmentRefs,
+    policyRevision,
+    keyEpoch,
+  });
+}
+
 describe("durable fence (AUTH-C/E/F)", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", memoryStorage());
@@ -17,13 +34,7 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("prefers higher durable epoch over stale memory", async () => {
     const fence = new DuressSessionFence("sess-test");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1", "export_root", ["c1"]);
     const snap = fence.readFence();
     const mem = createMemoryFenceStore();
     await mem.set({
@@ -39,13 +50,7 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("lost BroadcastChannel: peer rehydrates from durable localStorage", () => {
     const a = new DuressSessionFence("chan-writer");
-    a.activate({
-      incidentId: "i1",
-      policyRevision: 3,
-      keyEpoch: 2,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1", "c2"],
-    });
+    activate(a, "i1", "export_root", ["c1", "c2"], 3, 2);
     // New tab instance that missed the broadcast still sees durable fence.
     const b = new DuressSessionFence("chan-missed");
     expect(b.readFence().incidentEpoch).toBe(a.readFence().incidentEpoch);
@@ -64,21 +69,9 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("rejects stale resolution epochs (AT-040)", () => {
     const fence = new DuressSessionFence("sess-stale");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1", "export_root", ["c1"]);
     const epoch = fence.readFence().incidentEpoch;
-    fence.activate({
-      incidentId: "i2",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["mint_grant"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i2", "mint_grant", ["c1"]);
     expect(() => fence.resolve(["i1", "i2"], true, epoch)).toThrow(
       /stale_resolution/,
     );
@@ -86,20 +79,8 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("narrows compartments monotonically; partial resolve keeps denies", () => {
     const fence = new DuressSessionFence("sess-mono");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1", "c2"],
-    });
-    fence.activate({
-      incidentId: "i2",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["mint_grant"],
-      admittedCompartmentRefs: ["c2", "c3"],
-    });
+    activate(fence, "i1", "export_root", ["c1", "c2"]);
+    activate(fence, "i2", "mint_grant", ["c2", "c3"]);
     expect(fence.readFence().admittedCompartmentRefs).toEqual(["c2"]);
     fence.resolve(["i1"], true, fence.readFence().incidentEpoch);
     expect(fence.readFence().activeIncidentIds).toEqual(["i2"]);
@@ -108,13 +89,7 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("full resolution persists a cleared tombstone peer tabs can rehydrate", () => {
     const a = new DuressSessionFence("resolve-writer");
-    a.activate({
-      incidentId: "i1",
-      policyRevision: 2,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(a, "i1", "export_root", ["c1"], 2, 1);
     const epochBefore = a.readFence().incidentEpoch;
     const b = new DuressSessionFence("resolve-peer");
     expect(b.readFence().denyOperations).toContain("export_root");
@@ -129,32 +104,14 @@ describe("durable fence (AUTH-C/E/F)", () => {
 
   it("unrestricted prior incident does not erase a later narrowing", () => {
     const fence = new DuressSessionFence("sess-unrestricted");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: [],
-    });
-    fence.activate({
-      incidentId: "i2",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["mint_grant"],
-      admittedCompartmentRefs: ["c2"],
-    });
+    activate(fence, "i1", "export_root", []);
+    activate(fence, "i2", "mint_grant", ["c2"]);
     expect(fence.readFence().admittedCompartmentRefs).toEqual(["c2"]);
   });
 
   it("BFCache restore drops live context and bumps generation (AT-038)", () => {
     const fence = new DuressSessionFence("sess-bfcache");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1", "export_root", ["c1"]);
     const ctx = issueAccessContext({
       principalRef: "p1",
       tenantRef: null,
