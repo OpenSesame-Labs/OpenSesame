@@ -24,13 +24,19 @@ export function createBrowserOriginFileProvider() {
       manager = current;
       method = get;
       const fixed: typeof get = bindOriginal(get, current);
+      let pending: Promise<FileSystemDirectoryHandle> | undefined;
       provider = () => {
         if (
           globalThis.navigator?.storage !== current ||
           current.getDirectory !== get
         )
           throw new Error("Original browser storage provider changed.");
-        return fixed();
+        // A boot batch opens many files on the same root. Share the pending
+        // browser request only, never a settled handle or a failed attempt.
+        pending ??= fixed().finally(() => {
+          pending = undefined;
+        });
+        return pending;
       };
     }
     return provider;
