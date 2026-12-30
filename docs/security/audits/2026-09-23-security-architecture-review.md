@@ -90,8 +90,8 @@ Severity is the reviewer's, stated for the deployment the code ships in.
     `decoy-scratch.test.ts`, `store-body.test.ts`.
 17. **Medium — a duress code could equal the real PIN or password**, in either
     order (*fix review* found the reverse). **Fix:** both enrollment and
-    PIN/password creation refuse a collision. **Test:** `unlock-arming.test.ts`,
-    `unlock-secret-collision.test.ts`.
+    PIN/password creation refuse a collision. **Test:** `unlock-arming.test.ts`
+    covers both enrollment orders.
 18. **Low — `prf_and_code` triggers did not require the passkey**, and
     Settings showed an unsalted digest prefix of the duress code. **Fix:**
     two-input sealing bound to the credential; the prefix is gone. **Test:**

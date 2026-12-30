@@ -12,23 +12,30 @@ import { DuressSessionFence } from "../session/fence.js";
 import { enrollTrigger, selectTrigger } from "../trigger/enrollment.js";
 import { emptyEnrollment } from "./fixtures.js";
 
+function activate(
+  fence: DuressSessionFence,
+  incidentId: string,
+  changes: Partial<Parameters<DuressSessionFence["activate"]>[0]> = {},
+) {
+  fence.activate({
+    incidentId,
+    policyRevision: 1,
+    keyEpoch: 1,
+    denyOperations: [],
+    admittedCompartmentRefs: ["c1"],
+    ...changes,
+  });
+}
+
 describe("REDTEAM-D races: fence epochs", () => {
   it("stale resolution cannot clear newer fence (AT-040)", () => {
     const fence = new DuressSessionFence("rt-race-1");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: ["export_root"],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1", { denyOperations: ["export_root"] });
     const oldEpoch = fence.readFence().incidentEpoch;
-    fence.activate({
-      incidentId: "i2",
+    activate(fence, "i2", {
       policyRevision: 2,
       keyEpoch: 2,
       denyOperations: ["mint_grant"],
-      admittedCompartmentRefs: ["c1"],
     });
     expect(fence.rejectStaleResolution(oldEpoch)).toBe(true);
     expect(fence.readFence().activeIncidentIds).toEqual(["i1", "i2"]);
@@ -39,44 +46,20 @@ describe("REDTEAM-D races: fence epochs", () => {
 
   it("concurrent incidents intersect compartments (never union)", () => {
     const fence = new DuressSessionFence("rt-race-2");
-    fence.activate({
-      incidentId: "a",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: [],
-      admittedCompartmentRefs: ["c1", "c2"],
-    });
-    fence.activate({
-      incidentId: "b",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: [],
-      admittedCompartmentRefs: ["c2", "c3"],
-    });
+    activate(fence, "a", { admittedCompartmentRefs: ["c1", "c2"] });
+    activate(fence, "b", { admittedCompartmentRefs: ["c2", "c3"] });
     expect(fence.readFence().admittedCompartmentRefs).toEqual(["c2"]);
   });
 
   it("unauthorized resolve fails closed", () => {
     const fence = new DuressSessionFence("rt-race-3");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: [],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1");
     expect(() => fence.resolve(["i1"], false)).toThrow(/recovery_required/);
   });
 
   it("stale session generation rejects protected op", () => {
     const fence = new DuressSessionFence("rt-race-4");
-    fence.activate({
-      incidentId: "i1",
-      policyRevision: 1,
-      keyEpoch: 1,
-      denyOperations: [],
-      admittedCompartmentRefs: ["c1"],
-    });
+    activate(fence, "i1");
     const ctx = issueAccessContext({
       principalRef: "p1",
       tenantRef: null,
@@ -163,9 +146,9 @@ describe("REDTEAM-D crash: alert vs removal ordering (INV-17)", () => {
 describe("REDTEAM-D reorder: enrollment before consent / rehearsal", () => {
   it("refuses enroll without consent or rehearsal", async () => {
     const key = createIndependentCompartmentKey();
-    await expect(
+    const enroll = (state: ReturnType<typeof emptyEnrollment>) =>
       enrollTrigger({
-        state: emptyEnrollment({ ownerConsent: false }),
+        state,
         code: "12121212",
         profileId: "p",
         triggerKind: "application_code",
@@ -175,21 +158,12 @@ describe("REDTEAM-D reorder: enrollment before consent / rehearsal", () => {
           presentation: "decoy",
         },
         autoRehearse: false,
-      }),
+      });
+    await expect(
+      enroll(emptyEnrollment({ ownerConsent: false })),
     ).rejects.toThrow(/consent/);
     await expect(
-      enrollTrigger({
-        state: emptyEnrollment({ rehearsalPassed: false }),
-        code: "12121212",
-        profileId: "p",
-        triggerKind: "application_code",
-        plaintext: {
-          compartmentKey: key,
-          actionCapability: null,
-          presentation: "decoy",
-        },
-        autoRehearse: false,
-      }),
+      enroll(emptyEnrollment({ rehearsalPassed: false })),
     ).rejects.toThrow(/rehearsal/);
   });
 
