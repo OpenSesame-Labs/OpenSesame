@@ -116,10 +116,15 @@ async function makePassword(page, step, check, phone, label) {
     // The default capability can finish enabling Account during the handoff.
     const toggle = page.getByRole("switch", { name: "Account", exact: true });
     const ready = page.locator('.coach[data-coach-target="vault.create"]');
-    await toggle.or(ready).first().waitFor();
+    const installed = page.locator(
+      '[data-guide-targets~="settings.account-ready"]',
+    );
+    await toggle.or(installed).or(ready).first().waitFor();
     if (!(await ready.isVisible())) {
       await step("settings.account-pack", first, total);
-      await toggle.click();
+      if (await installed.isVisible())
+        await page.locator(".coach__btn--go").click();
+      else await toggle.click();
     }
   } else {
     await step("", first, total);
@@ -131,9 +136,19 @@ async function makePassword(page, step, check, phone, label) {
 
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
-  await fillUsername(page, step, first);
+  await fillUsername(page, step, first, check, label);
   const generated = await generatePassword(page, step, check, first, label);
   await saveAndCopyPassword(page, step, check, first, label, generated);
+  check(
+    await page
+      .getByRole("heading", {
+        level: 1,
+        name: "tutorial@example.com",
+        exact: true,
+      })
+      .isVisible(),
+    `${label}: the saved account uses the username when the name and website are blank`,
+  );
 }
 
 async function openNewAccount(page, step, check, first, label, phone) {
@@ -151,19 +166,43 @@ async function openNewAccount(page, step, check, first, label, phone) {
     .click();
   await step("item.editor.name", first + 1);
   check(
-    await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
+    await page.locator('.coach__btn[aria-label="Back"]').isDisabled(),
     `${label}: Back cannot leave an unsaved editor`,
+  );
+  const name = page.getByLabel("Name", { exact: true });
+  await page.keyboard.type("new");
+  check((await name.inputValue()) === "new", `${label}: typing goes to Name`);
+  check(
+    (await page.locator(".coach__btn--go").getAttribute("aria-label")) ===
+      "Next",
+    `${label}: a custom name offers Next`,
+  );
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  check(
+    (await page.locator(".coach__btn--go").getAttribute("aria-label")) ===
+      "Skip",
+    `${label}: a blank name offers Skip`,
   );
   if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
     await checkKeyboardViewport(page, check, label);
-  await page.getByLabel("Name", { exact: true }).fill("Tutorial example");
 }
 
 /** The walk names the account and who it is for; options stay closed. */
-async function fillUsername(page, step, first) {
+async function fillUsername(page, step, first, check, label) {
   await page.locator(".coach__btn--go").click();
   await step("item.editor.username", first + 2);
-  await page.getByLabel("Username / ID").fill("tutorial@example.com");
+  check(
+    (await page.locator(".coach__btn--go").getAttribute("aria-disabled")) ===
+      "true",
+    `${label}: a username is required`,
+  );
+  await page.keyboard.type("tutorial@example.com");
+  check(
+    (await page.getByLabel("Username / ID").inputValue()) ===
+      "tutorial@example.com",
+    `${label}: typing goes to Username`,
+  );
   await page.locator(".coach__btn--go").click();
 }
 
@@ -176,7 +215,7 @@ async function generatePassword(page, step, check, first, label) {
   const before = await password.inputValue();
   check(
     before.length > 0,
-    label + ": a password is ready without regeneration",
+    `${label}: a password is ready without regeneration`,
   );
   if (
     !process.env.TUTORIALS_PEPPER_POSITION &&
