@@ -1,5 +1,4 @@
 import { backupSeams } from "@opensesame/app-core/lib/backup.js";
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import {
   ConnectionsError,
   connectionSeams,
@@ -14,6 +13,7 @@ import { dropPack } from "@opensesame/vault-item-types";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gitProvider } from "./embedded-catalog.test-support.js";
 import { GitConnectForm } from "./GitConnectForm.js";
 
 const original = { ...connectionSeams };
@@ -28,25 +28,6 @@ afterEach(async () => {
   await forgetAllLocalGitRemotes();
   vi.restoreAllMocks();
 });
-
-function gitProvider(id = "git"): Provider {
-  return {
-    id,
-    displayName: id === "git" ? "Git" : id,
-    category: "backup_recovery",
-    docsUrl: "https://git-scm.com/docs/gitcredentials",
-    authKind: "configuration",
-    supportsRefresh: false,
-    configured: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: ["git.fetch", "git.push"],
-    configurationFields: [],
-  };
-}
 
 describe("GitConnectForm", () => {
   it("offers SSH keys only for private key authentication", async () => {
