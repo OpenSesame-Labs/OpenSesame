@@ -4,12 +4,12 @@ import { type EncryptedDb, openEncryptedDb } from "./db.js";
 import {
   freshIndexedDb,
   ids,
+  leakedSeedPlaintext,
   rawDisk,
   receipt,
   receiptSchema,
   seed,
 } from "./edb.test-support.js";
-import { leakedSeedPlaintext } from "./plaintext-oracle.test-support.js";
 import { EdbQueryError } from "./query.js";
 
 let factory: IDBFactory;
