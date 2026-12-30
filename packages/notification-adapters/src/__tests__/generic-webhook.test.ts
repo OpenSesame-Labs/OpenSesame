@@ -11,6 +11,7 @@ import {
   createGenericWebhookAdapter,
   webhookEventBody,
 } from "../adapters/generic-webhook.js";
+import type { WebhookDestination } from "../contract.js";
 import { FIXED_NOW, jsonFetch, renderInput, throwingFetch } from "./helpers.js";
 
 const ENDPOINT_URL = "https://receiver.example/hooks/inbox";
@@ -31,6 +32,19 @@ function adapter(fetchImpl: ReturnType<typeof jsonFetch>) {
   });
 }
 
+type DestinationOverrides = Partial<Pick<WebhookDestination, "url" | "secret">>;
+
+function destination(overrides: DestinationOverrides = {}) {
+  return {
+    channel: "webhook" as const,
+    endpointId: "whep_1",
+    url: ENDPOINT_URL,
+    secret: SECRET,
+    deliveryId: DELIVERY_ID,
+    ...overrides,
+  };
+}
+
 function message() {
   return adapter(jsonFetch("")).render(
     renderInput({
@@ -47,13 +61,10 @@ describe("generic webhook stays byte-identical to the worker dispatcher", () => 
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(null, { status: 204 }));
     try {
-      const outcome = await createGenericWebhookAdapter().deliver(message(), {
-        channel: "webhook",
-        endpointId: "whep_1",
-        url: "https://127.0.0.1/hooks",
-        secret: SECRET,
-        deliveryId: DELIVERY_ID,
-      });
+      const outcome = await createGenericWebhookAdapter().deliver(
+        message(),
+        destination({ url: "https://127.0.0.1/hooks" }),
+      );
       expect(outcome.status).not.toBe("delivered");
       expect(unsafeFetch).not.toHaveBeenCalled();
     } finally {
@@ -80,13 +91,7 @@ describe("generic webhook stays byte-identical to the worker dispatcher", () => 
   it("sends the same bytes and the same signature headers", async () => {
     const recorder = jsonFetch("", 200);
     const hook = adapter(recorder);
-    const outcome = await hook.deliver(message(), {
-      channel: "webhook",
-      endpointId: "whep_1",
-      url: ENDPOINT_URL,
-      secret: SECRET,
-      deliveryId: DELIVERY_ID,
-    });
+    const outcome = await hook.deliver(message(), destination());
     expect(outcome).toEqual({
       status: "delivered",
       providerMessageRef: DELIVERY_ID,
@@ -119,13 +124,7 @@ describe("generic webhook stays byte-identical to the worker dispatcher", () => 
   it("verifies under any Standard Webhooks verifier", async () => {
     const recorder = jsonFetch("", 200);
     const hook = adapter(recorder);
-    await hook.deliver(message(), {
-      channel: "webhook",
-      endpointId: "whep_1",
-      url: ENDPOINT_URL,
-      secret: SECRET,
-      deliveryId: DELIVERY_ID,
-    });
+    await hook.deliver(message(), destination());
     const call = recorder.calls[0];
     const headers: WebhookSignature = {
       "webhook-id": call?.headers["webhook-id"] ?? "",
@@ -160,13 +159,10 @@ describe("generic webhook is notify-only", () => {
   it("refuses a secret that would make the signer throw", async () => {
     const recorder = jsonFetch("");
     const hook = adapter(recorder);
-    const outcome = await hook.deliver(message(), {
-      channel: "webhook",
-      endpointId: "whep_1",
-      url: ENDPOINT_URL,
-      secret: "plain-secret",
-      deliveryId: DELIVERY_ID,
-    });
+    const outcome = await hook.deliver(
+      message(),
+      destination({ secret: "plain-secret" }),
+    );
     expect(outcome).toEqual({ status: "unconfigured", error: "bad_secret" });
     expect(recorder.calls).toHaveLength(0);
   });
@@ -175,13 +171,10 @@ describe("generic webhook is notify-only", () => {
     const recorder = jsonFetch("");
     const strict = adapter(recorder);
     await expect(
-      strict.deliver(message(), {
-        channel: "webhook",
-        endpointId: "whep_1",
-        url: "http://receiver.example/hooks/inbox",
-        secret: SECRET,
-        deliveryId: DELIVERY_ID,
-      }),
+      strict.deliver(
+        message(),
+        destination({ url: "http://receiver.example/hooks/inbox" }),
+      ),
     ).resolves.toEqual({ status: "permanent", error: "insecure_endpoint" });
     expect(recorder.calls).toHaveLength(0);
 
@@ -191,13 +184,10 @@ describe("generic webhook is notify-only", () => {
       allowInsecureEndpoints: true,
     });
     await expect(
-      lenient.deliver(message(), {
-        channel: "webhook",
-        endpointId: "whep_1",
-        url: "http://127.0.0.1:9999/hooks",
-        secret: SECRET,
-        deliveryId: DELIVERY_ID,
-      }),
+      lenient.deliver(
+        message(),
+        destination({ url: "http://127.0.0.1:9999/hooks" }),
+      ),
     ).resolves.toEqual({
       status: "delivered",
       providerMessageRef: DELIVERY_ID,
@@ -206,26 +196,16 @@ describe("generic webhook is notify-only", () => {
 
   it("classifies a 502 as retryable and a 403 as permanent", async () => {
     const flaky = adapter(jsonFetch("", 502));
-    await expect(
-      flaky.deliver(message(), {
-        channel: "webhook",
-        endpointId: "whep_1",
-        url: ENDPOINT_URL,
-        secret: SECRET,
-        deliveryId: DELIVERY_ID,
-      }),
-    ).resolves.toEqual({ status: "retryable", error: "status:502" });
+    await expect(flaky.deliver(message(), destination())).resolves.toEqual({
+      status: "retryable",
+      error: "status:502",
+    });
 
     const denied = adapter(jsonFetch("", 403));
-    await expect(
-      denied.deliver(message(), {
-        channel: "webhook",
-        endpointId: "whep_1",
-        url: ENDPOINT_URL,
-        secret: SECRET,
-        deliveryId: DELIVERY_ID,
-      }),
-    ).resolves.toEqual({ status: "permanent", error: "status:403" });
+    await expect(denied.deliver(message(), destination())).resolves.toEqual({
+      status: "permanent",
+      error: "status:403",
+    });
   });
 
   it("never carries a hostile receiver's response into the outcome", async () => {
@@ -233,13 +213,7 @@ describe("generic webhook is notify-only", () => {
       fetchImpl: throwingFetch().impl,
       now: () => FIXED_NOW,
     });
-    const outcome = await hook.deliver(message(), {
-      channel: "webhook",
-      endpointId: "whep_1",
-      url: ENDPOINT_URL,
-      secret: SECRET,
-      deliveryId: DELIVERY_ID,
-    });
+    const outcome = await hook.deliver(message(), destination());
     expect(outcome).toEqual({
       status: "retryable",
       error: "transport:TypeError",
