@@ -1,22 +1,19 @@
 /** @vitest-environment jsdom */
-import {
-  fakeAgentAlwaysUnavailable,
-  fakeAgentAnswering,
-} from "@opensesame/support-agent";
+import { fakeAgentAnswering } from "@opensesame/support-agent";
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   TOURING,
+  ask,
   disposeSupport,
+  launchLockTutorial,
   launcher,
   mountSupport,
-  openPanel,
+  openSupport,
   reachable,
   showQuestions,
   tabTo,
   tutorialCard,
-  walkthrough,
 } from "./harness.js";
 
 afterEach(() => {
@@ -25,9 +22,7 @@ afterEach(() => {
 });
 
 async function panel(answer = "Anything.") {
-  const user = userEvent.setup();
-  mountSupport({ agent: fakeAgentAnswering(answer) });
-  const sheet = await openPanel(user);
+  const { user, sheet } = await openSupport(fakeAgentAnswering(answer));
   const query = within(sheet);
   const button = (name: string) => query.getByRole("button", { name });
   const field = () =>
@@ -63,12 +58,7 @@ describe("the panel at a narrow viewport", () => {
   it("leaves every control reachable after a 2,000-character unbroken answer", async () => {
     const token = "x".repeat(2000);
     const { user, query, button, field } = await panel(token);
-    const input = await screen.findByLabelText<HTMLInputElement>(
-      "Ask about this screen",
-    );
-    await waitFor(() => expect(input.disabled).toBe(false));
-    await user.type(input, "say something long");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await ask(user, "say something long");
     const answer = await query.findByText(token);
     expect(answer.className).toContain("support__text");
     await tabTo(user, button("Close"));
@@ -135,14 +125,7 @@ describe("support dialog semantics", () => {
     expect([...controls].filter((node) => node.tabIndex > 0)).toEqual([]);
   });
   it("says a tutorial is live in the launcher's name, not only its colour", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-      targets: ["shell.lock"],
-    });
-    await openPanel(user);
-    await user.click(walkthrough("Lock the vault"));
+    const { user } = await launchLockTutorial();
 
     const live = await screen.findByRole("button", { name: TOURING });
     expect(live.getAttribute("title")).toBe(TOURING);

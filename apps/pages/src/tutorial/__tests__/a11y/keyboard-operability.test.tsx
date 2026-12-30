@@ -11,7 +11,6 @@
  */
 
 import {
-  fakeAgentAlwaysUnavailable,
   fakeAgentAnswering,
   fakeAgentHanging,
 } from "@opensesame/support-agent";
@@ -23,17 +22,16 @@ import {
   disposeSupport,
   launcher,
   mountSupport,
-  openPanel,
+  openSupport,
+  openWrittenHelp,
   reachable,
+  readyComposer,
   tabTo,
   walkthrough,
 } from "./harness.js";
 
 async function askByKeyboard(user: TestUser, question: string): Promise<void> {
-  const field = await screen.findByLabelText<HTMLInputElement>(
-    "Ask about this screen",
-  );
-  await waitFor(() => expect(field.disabled).toBe(false));
+  const field = await readyComposer();
   await tabTo(user, field);
   await user.keyboard(question);
   // Implicit submission: the composer is a form, so Enter in the field sends
@@ -63,11 +61,9 @@ describe("keyboard operability", () => {
   });
 
   it("asks and receives an answer with keys only", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAnswering("The lock is on the statusline."),
-    });
-    await openPanel(user);
+    const { user } = await openSupport(
+      fakeAgentAnswering("The lock is on the statusline."),
+    );
     await askByKeyboard(user, "where is the lock");
 
     expect(
@@ -76,9 +72,7 @@ describe("keyboard operability", () => {
   });
 
   it("cancels a question in flight with keys only", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentHanging() });
-    await openPanel(user);
+    const { user } = await openSupport(fakeAgentHanging());
     await askByKeyboard(user, "something slow");
 
     const cancel = await screen.findByRole("button", { name: "Cancel" });
@@ -92,9 +86,7 @@ describe("keyboard operability", () => {
   });
 
   it("clears the conversation with keys only", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Forgettable.") });
-    await openPanel(user);
+    const { user } = await openSupport(fakeAgentAnswering("Forgettable."));
     await askByKeyboard(user, "a question");
     await screen.findByText("Forgettable.");
 
@@ -106,12 +98,7 @@ describe("keyboard operability", () => {
   });
 
   it("opens a written help topic with keys only, on a browser with no model", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-    });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openWrittenHelp();
     // A fresh panel opens on Tutorials: one arrow on the tab strip — keys
     // only, as this suite promises — brings the questions forward.
     await tabTo(user, within(sheet).getByRole("tab", { name: "Tutorials" }));
@@ -129,12 +116,7 @@ describe("keyboard operability", () => {
   });
 
   it("searches the written help and starts a walkthrough with keys only", async () => {
-    const user = userEvent.setup();
-    const harness = mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-    });
-    const sheet = await openPanel(user);
+    const { user, sheet, harness } = await openWrittenHelp();
     // A fresh panel opens on Tutorials: one arrow on the tab strip — keys
     // only, as this suite promises — brings the questions forward.
     await tabTo(user, within(sheet).getByRole("tab", { name: "Tutorials" }));
@@ -201,9 +183,7 @@ describe("keyboard operability", () => {
   });
 
   it("reaches the project disclosure and each open link with keys", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openSupport();
     const summary = within(sheet).getByText("About this project");
     const project = summary.closest("details");
     if (!project) throw new Error("Project navigation needs a disclosure");
@@ -222,9 +202,7 @@ describe("keyboard operability", () => {
   });
 
   it("offers nothing that only a pointer can use", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
+    const { sheet } = await openSupport();
 
     // Everything the trap can reach is a control the platform already makes
     // operable — no `div` wearing an onClick, no `role="button"` stand-in.

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryRepositories } from "../src/index.js";
 import { ConflictError, NotFoundError } from "../src/repos/interfaces.js";
 import { createPostgresRepositories } from "../src/repos/postgres.js";
 import * as schema from "../src/schema/index.js";
@@ -645,9 +646,8 @@ describe("createPostgresRepositories", () => {
 /* ------------------------------------------------------------------ *
  * External notification channels and approval ceremonies (ADR 0084)
  *
- * The Postgres half of the parity suite. Every assertion below mirrors one in
- * `notification-repos.test.ts`: a rule the two stores disagree about is a rule
- * neither of them really has.
+ * Preferences and delivery share one contract across both stores.
+ * The remaining memory cases live in `notification-repos.test.ts`.
  * ------------------------------------------------------------------ */
 
 async function seedPrincipal(): Promise<string> {
@@ -874,129 +874,124 @@ describe("PostgresRepositories.channelBindingChallenges", () => {
   });
 });
 
-describe("PostgresRepositories.notificationPreferences", () => {
-  it("contract: preferences round-trip and upsert replaces in place", async () => {
-    const principalId = await seedPrincipal();
-    expect(await ctx.repos.notificationPreferences.get(principalId)).toBeNull();
+const notificationStores = [
+  ["MemoryRepositories", () => new MemoryRepositories()],
+  ["PostgresRepositories", () => ctx.repos],
+] as const;
 
-    await ctx.repos.notificationPreferences.upsert(
-      makeNotificationPreferences(principalId),
-    );
-    const stored = await ctx.repos.notificationPreferences.get(principalId);
-    expect(stored?.byClass).toEqual({
-      authorization_request: { channels: ["in_app"], fanOut: false },
+describe.each(notificationStores)(
+  "%s.notificationPreferences",
+  (_name, open) => {
+    it("contract: preferences round-trip and upsert replaces in place", async () => {
+      const { notificationPreferences: preferences, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      expect(await preferences.get(principalId)).toBeNull();
+
+      await preferences.upsert(makeNotificationPreferences(principalId));
+      const stored = await preferences.get(principalId);
+      expect(stored?.byClass).toEqual({
+        authorization_request: { channels: ["in_app"], fanOut: false },
+      });
+
+      await preferences.upsert(
+        makeNotificationPreferences(principalId, {
+          byClass: {
+            security_event: { channels: ["in_app", "slack"], fanOut: true },
+          },
+          version: 2,
+        }),
+      );
+      const updated = await preferences.get(principalId);
+      expect(updated?.version).toBe(2);
+      expect(updated?.byClass).toEqual({
+        security_event: { channels: ["in_app", "slack"], fanOut: true },
+      });
+    });
+  },
+);
+
+describe.each(notificationStores)(
+  "%s.notificationDeliveries",
+  (_name, open) => {
+    it("contract: existsForEvent is true after enqueue and a duplicate fan-out conflicts", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const outboxEventId = randomUUID();
+      const bindingId = `chb_${randomUUID()}`;
+      const enqueue = () =>
+        deliveries.enqueue(
+          makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
+        );
+      const exists = (kind: "slack" | "telegram", id: string) =>
+        deliveries.existsForEvent(outboxEventId, kind, id);
+
+      await enqueue();
+      expect(await exists("slack", bindingId)).toBe(true);
+      expect(await exists("slack", `chb_${randomUUID()}`)).toBe(false);
+      expect(await exists("telegram", bindingId)).toBe(false);
+
+      // The outbox is at-least-once, so the retried drain must collide.
+      await expect(enqueue()).rejects.toBeInstanceOf(ConflictError);
     });
 
-    await ctx.repos.notificationPreferences.upsert(
-      makeNotificationPreferences(principalId, {
-        byClass: {
-          security_event: { channels: ["in_app", "slack"], fanOut: true },
-        },
-        version: 2,
-      }),
-    );
-    const updated = await ctx.repos.notificationPreferences.get(principalId);
-    expect(updated?.version).toBe(2);
-    expect(updated?.byClass).toEqual({
-      security_event: { channels: ["in_app", "slack"], fanOut: true },
+    it("contract: a destination-less delivery still keys on the empty string", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const outboxEventId = randomUUID();
+      await deliveries.enqueue(
+        makeNotificationDelivery(principalId, {
+          outboxEventId,
+          kind: "in_app",
+        }),
+      );
+      expect(await deliveries.existsForEvent(outboxEventId, "in_app", "")).toBe(
+        true,
+      );
     });
-  });
-});
 
-describe("PostgresRepositories.notificationDeliveries", () => {
-  it("contract: existsForEvent is true after enqueue and a duplicate fan-out conflicts", async () => {
-    const principalId = await seedPrincipal();
-    const outboxEventId = randomUUID();
-    const bindingId = `chb_${randomUUID()}`;
-    await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
-    );
+    it("contract: claimDue burns an attempt, and failure schedules the next one", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const now = new Date();
+      const authReqId = `areq_${randomUUID()}`;
+      const delivery = await deliveries.enqueue(
+        makeNotificationDelivery(principalId, {
+          authReqId,
+          nextAttemptAt: now,
+        }),
+      );
 
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "slack",
-        bindingId,
-      ),
-    ).toBe(true);
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "slack",
-        `chb_${randomUUID()}`,
-      ),
-    ).toBe(false);
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "telegram",
-        bindingId,
-      ),
-    ).toBe(false);
+      const claimed = await deliveries.claimDue(10, now);
+      expect(claimed.map((row) => row.id)).toContain(delivery.id);
+      expect(claimed.find((row) => row.id === delivery.id)?.attempts).toBe(1);
 
-    await expect(
-      ctx.repos.notificationDeliveries.enqueue(
-        makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-  });
+      const later = new Date(now.getTime() + 60_000);
+      await deliveries.recordFailure(
+        delivery.id,
+        "provider_rejected",
+        later,
+        false,
+      );
+      const [failed] = await deliveries.listForRequest(authReqId);
+      expect(failed?.state).toBe("failed");
+      expect(failed?.lastError).toBe("provider_rejected");
+      expect(failed?.nextAttemptAt).toEqual(later);
 
-  it("contract: a destination-less delivery still keys on the empty string", async () => {
-    const principalId = await seedPrincipal();
-    const outboxEventId = randomUUID();
-    await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { outboxEventId, kind: "in_app" }),
-    );
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "in_app",
-        "",
-      ),
-    ).toBe(true);
-  });
-
-  it("contract: claimDue burns an attempt, and failure schedules the next one", async () => {
-    const principalId = await seedPrincipal();
-    const now = new Date();
-    const authReqId = `areq_${randomUUID()}`;
-    const delivery = await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { authReqId, nextAttemptAt: now }),
-    );
-
-    const claimed = await ctx.repos.notificationDeliveries.claimDue(10, now);
-    expect(claimed.map((row) => row.id)).toContain(delivery.id);
-    expect(claimed.find((row) => row.id === delivery.id)?.attempts).toBe(1);
-
-    const later = new Date(now.getTime() + 60_000);
-    await ctx.repos.notificationDeliveries.recordFailure(
-      delivery.id,
-      "provider_rejected",
-      later,
-      false,
-    );
-    const [failed] =
-      await ctx.repos.notificationDeliveries.listForRequest(authReqId);
-    expect(failed?.state).toBe("failed");
-    expect(failed?.lastError).toBe("provider_rejected");
-    expect(failed?.nextAttemptAt).toEqual(later);
-
-    await ctx.repos.notificationDeliveries.markDelivered(
-      delivery.id,
-      later,
-      "slack:1700000000.0001",
-    );
-    const [delivered] =
-      await ctx.repos.notificationDeliveries.listForRequest(authReqId);
-    expect(delivered?.state).toBe("delivered");
-    expect(delivered?.providerMessageRef).toBe("slack:1700000000.0001");
-    expect(
-      (await ctx.repos.notificationDeliveries.claimDue(10, later)).map(
-        (row) => row.id,
-      ),
-    ).not.toContain(delivery.id);
-  });
-});
+      await deliveries.markDelivered(
+        delivery.id,
+        later,
+        "slack:1700000000.0001",
+      );
+      const [delivered] = await deliveries.listForRequest(authReqId);
+      expect(delivered?.state).toBe("delivered");
+      expect(delivered?.providerMessageRef).toBe("slack:1700000000.0001");
+      // A delivered row is no longer due, whatever its next-attempt stamp says.
+      expect(
+        (await deliveries.claimDue(10, later)).map((row) => row.id),
+      ).not.toContain(delivery.id);
+    });
+  },
+);
 
 describe("PostgresRepositories.approvalActivations", () => {
   it("adversarial: two settlements racing on one activation, exactly one wins", async () => {
