@@ -32,20 +32,13 @@ describe("serializeFragmentSuccess", () => {
   });
 
   it("refuses empty or oversized id_token", () => {
-    expectCode(
-      () => serializeFragmentSuccess({ idToken: "", state: null }),
-      "limit_exceeded",
-      "limits",
-    );
-    expectCode(
-      () =>
-        serializeFragmentSuccess({
-          idToken: "x".repeat(MAX_ID_TOKEN_CHARS + 1),
-          state: null,
-        }),
-      "limit_exceeded",
-      "limits",
-    );
+    for (const idToken of ["", "x".repeat(MAX_ID_TOKEN_CHARS + 1)]) {
+      expectCode(
+        () => serializeFragmentSuccess({ idToken, state: null }),
+        "limit_exceeded",
+        "limits",
+      );
+    }
   });
 });
 
@@ -127,53 +120,37 @@ describe("parseFragmentResponse", () => {
     });
   });
 
+  function expectTokenWithoutState(fragment: string) {
+    expect(parseFragmentResponse(fragment)).toEqual({
+      kind: "success",
+      idToken: "tok",
+      state: null,
+    });
+  }
+
   it("accepts openid: URLs and hash-prefixed fragments", () => {
-    expect(parseFragmentResponse("openid://cb#id_token=tok")).toEqual({
-      kind: "success",
-      idToken: "tok",
-      state: null,
-    });
-    expect(parseFragmentResponse("#id_token=tok")).toEqual({
-      kind: "success",
-      idToken: "tok",
-      state: null,
-    });
+    expectTokenWithoutState("openid://cb#id_token=tok");
+    expectTokenWithoutState("#id_token=tok");
   });
 
   it("treats empty state as null", () => {
-    expect(parseFragmentResponse("id_token=tok&state=")).toEqual({
-      kind: "success",
-      idToken: "tok",
-      state: null,
-    });
+    expectTokenWithoutState("id_token=tok&state=");
   });
 
   it("refuses success+error together, duplicates, and empty bodies", () => {
-    expectCode(
-      () => parseFragmentResponse("id_token=tok&error=access_denied"),
-      "malformed_request",
-      "response_parse",
-    );
-    expectCode(
-      () => parseFragmentResponse("id_token=a&id_token=b"),
-      "malformed_request",
-      "response_parse",
-    );
-    expectCode(
-      () => parseFragmentResponse("error=a&error=b"),
-      "malformed_request",
-      "response_parse",
-    );
-    expectCode(
-      () => parseFragmentResponse(""),
-      "malformed_request",
-      "response_parse",
-    );
-    expectCode(
-      () => parseFragmentResponse("?id_token=tok"),
-      "malformed_request",
-      "response_parse",
-    );
+    for (const fragment of [
+      "id_token=tok&error=access_denied",
+      "id_token=a&id_token=b",
+      "error=a&error=b",
+      "",
+      "?id_token=tok",
+    ]) {
+      expectCode(
+        () => parseFragmentResponse(fragment),
+        "malformed_request",
+        "response_parse",
+      );
+    }
   });
 
   it("refuses malformed absolute URLs and oversized input", () => {
