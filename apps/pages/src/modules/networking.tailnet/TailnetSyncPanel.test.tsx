@@ -14,6 +14,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLinkedPairing } from "../../lib/pairing-link.js";
+import { stubPointer } from "../../lib/use-narrow.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { TailnetSyncPanel, tailnetPanelSeams } from "./TailnetSyncPanel.js";
 
@@ -72,6 +73,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   clearNotices();
   Object.assign(vaultHooksSeams, originalHooks);
@@ -79,6 +81,15 @@ afterEach(() => {
 });
 
 describe("TailnetSyncPanel", () => {
+  it("keeps Close focused on touch when the pairing sheet opens", () => {
+    stubPointer(true);
+    render(<TailnetSyncPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Pair with a drive" }));
+    expect(document.activeElement).toBe(
+      within(screen.getByRole("dialog")).getByTitle("Close"),
+    );
+  });
+
   it("pairs from a pasted code in a sheet the row's key opens", async () => {
     render(<TailnetSyncPanel />);
     expect(screen.queryByLabelText("Pairing code")).toBeNull();

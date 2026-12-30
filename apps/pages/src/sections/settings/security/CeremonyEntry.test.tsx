@@ -1,10 +1,31 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { stubPointer } from "../../../lib/use-narrow.test-support.js";
 import { CeremonyEntry } from "./CeremonyEntry.js";
 import { SheetFrame } from "./SheetFrame.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("keeps Close focused on touch when the address becomes editable", () => {
+  stubPointer(true);
+  const sheet = (disabled: boolean) => (
+    <SheetFrame title="Email" mark={null} onClose={() => {}}>
+      <CeremonyEntry
+        label="Address"
+        value=""
+        disabled={disabled}
+        onValueChange={() => {}}
+      />
+    </SheetFrame>
+  );
+  const view = render(sheet(true));
+  view.rerender(sheet(false));
+  expect(document.activeElement).toBe(screen.getByTitle("Close"));
+});
 
 it("lands on the address, then the enabled code field, without stealing focus on resend", () => {
   const sheet = (label: string, disabled = false) => (

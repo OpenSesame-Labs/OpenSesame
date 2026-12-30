@@ -15,6 +15,7 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import { IconConnection } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { isTouchPointer } from "../../lib/gestures.js";
 
 function driveFacts(guest: boolean): CeremonyFact[] {
   return guest
@@ -64,7 +65,7 @@ export function TailnetPairSheet({
 
   return (
     <CeremonySheet
-      {...(canPair ? { initialFocus: codeField } : {})}
+      {...(canPair && !isTouchPointer() ? { initialFocus: codeField } : {})}
       title="Pair with a drive"
       mark={<IconConnection size={20} />}
       onClose={onClose}

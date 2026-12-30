@@ -19,6 +19,7 @@ import { CeremonySheet } from "../../components/CeremonySheet.js";
 import { CeremonyShell } from "../../components/CeremonyShell.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import { IconConnection } from "../../components/Icons.js";
+import { isTouchPointer } from "../../lib/gestures.js";
 import { ErrorMark } from "./SwitchRow.js";
 
 /** What the pasted code says, before it is spent: where, as what, replacing what. */
@@ -80,7 +81,7 @@ export function PairSheet({
 
   return (
     <CeremonySheet
-      {...(canPair ? { initialFocus: codeField } : {})}
+      {...(canPair && !isTouchPointer() ? { initialFocus: codeField } : {})}
       title="Connect a device manager"
       mark={<IconConnection size={20} />}
       onClose={onClose}
