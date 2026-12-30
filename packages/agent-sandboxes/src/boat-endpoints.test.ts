@@ -62,13 +62,15 @@ describe("Boat endpoint trust", () => {
       expect(() => boatCheckoutUrl(value, "https://boat.dev")).toThrow();
   });
   it("binds the protected WSS route to the same authenticated sandbox and port", () => {
-    expect(
+    const hosted = (url: string) =>
       boatHostedRelay(
-        "https://swift-otter-8787.on.boat.dev/?_token=secret",
+        url,
         "https://swift-otter.on.boat.dev",
         "https://boat.dev",
         8787,
-      ),
+      );
+    expect(
+      hosted("https://swift-otter-8787.on.boat.dev/?_token=secret"),
     ).toEqual({
       url: "wss://swift-otter-8787.on.boat.dev/",
       cookie: "_port_auth=secret",
@@ -83,46 +85,21 @@ describe("Boat endpoint trust", () => {
       "https://swift-otter-8787.on.boat.dev/?_token=secret&next=x",
       "https://swift-otter-8787.on.boat.dev/",
     ])
-      expect(() =>
-        boatHostedRelay(
-          value,
-          "https://swift-otter.on.boat.dev",
-          "https://boat.dev",
-          8787,
-        ),
-      ).toThrow();
-    expect(
-      boatHostedRelay(
-        "http://127.0.0.1:8787",
-        "http://127.0.0.1:12345",
-        "http://127.0.0.1:12345",
-        8787,
-      ),
-    ).toEqual({ url: "ws://127.0.0.1:8787/" });
-    expect(() =>
-      boatHostedRelay(
-        "http://127.0.0.1:9999",
-        "http://127.0.0.1:12345",
-        "http://127.0.0.1:12345",
-        8787,
-      ),
-    ).toThrow();
-    expect(() =>
-      boatHostedRelay(
-        "http://127.0.0.1:8787",
-        "http://127.0.0.1:9999",
-        "http://127.0.0.1:12345",
-        8787,
-      ),
-    ).toThrow();
-    expect(() =>
-      boatHostedRelay(
-        "http://127.0.0.1:1234",
-        "http://127.0.0.1",
-        "https://boat.dev",
-        8787,
-      ),
-    ).toThrow();
+      expect(() => hosted(value)).toThrow();
+
+    const local = "http://127.0.0.1:12345";
+    const relay = "http://127.0.0.1:8787";
+    const wrongPort = "http://127.0.0.1:9999";
+    expect(boatHostedRelay(relay, local, local, 8787)).toEqual({
+      url: "ws://127.0.0.1:8787/",
+    });
+    for (const [url, sandbox, origin] of [
+      [wrongPort, local, local],
+      [relay, wrongPort, local],
+      ["http://127.0.0.1:1234", "http://127.0.0.1", "https://boat.dev"],
+    ] as const) {
+      expect(() => boatHostedRelay(url, sandbox, origin, 8787)).toThrow();
+    }
   });
 });
 
