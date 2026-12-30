@@ -1,7 +1,6 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import {
-  type ControlPlaneConfig,
   assertListenHostAllowed,
   assertSecureConfig,
   listenHostIsLoopback,
@@ -11,6 +10,7 @@ import { createControlPlane } from "../create-app.js";
 import { sanitizeCorrelationId } from "../middleware/context.js";
 import { startServer } from "../server.js";
 import { bumpUsage, createAppStores, getUsage } from "../state.js";
+import { prodBase } from "./control-plane-fixture.js";
 
 function testConfig() {
   return {
@@ -18,39 +18,6 @@ function testConfig() {
     publicUrl: "http://127.0.0.1:8788",
     issuer: "http://127.0.0.1:8788",
   } as const;
-}
-
-function prodBase(): ControlPlaneConfig {
-  return {
-    host: "127.0.0.1",
-    port: 8788,
-    publicUrl: "https://id.example",
-    issuer: "https://id.example",
-    claimPepper: "unique-test-only-claim-pepper-at-least-32-characters",
-    databaseUrl: "postgres://test@127.0.0.1/test",
-    provisionalCookieName: "os_provisional",
-    provisionalTtlMs: 86_400_000,
-    logLevel: "info",
-    allowPrincipalBearer: false,
-    allowDevDefaults: false,
-    bootstrapPersonalOrganization: false,
-    isProduction: true,
-    corsOrigins: ["https://app.example"],
-    hostApiUrl: "https://host.example",
-    operatorToken: "operator-secret",
-    mappingResolveToken: "mapping-resolve-secret",
-    trustedUpstreamIssuers: ["https://issuer.example"],
-    protocolFeatures: {
-      oid4vp: false,
-      oid4vci: false,
-      fedcm: false,
-      digitalCredentialsApi: false,
-      openidFederation: false,
-      sdJwtVc: false,
-      tokenStatusList: false,
-      presentationAgentIntents: false,
-    },
-  };
 }
 
 describe("config hardening", () => {
