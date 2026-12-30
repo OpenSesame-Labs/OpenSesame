@@ -6,6 +6,20 @@ import { createBudgetLedger } from "./ledger.js";
 import { createInMemoryBudgetStore } from "./store.js";
 import { conserves } from "./types.js";
 
+function sharedLedger(ceiling: bigint) {
+  const ledger = createBudgetLedger(createInMemoryBudgetStore());
+  ledger.openNode({ nodeId: "root", ceiling, strategy: "shared_counter" });
+  for (const nodeId of ["a", "b"]) {
+    ledger.openNode({
+      nodeId,
+      parentId: "root",
+      ceiling: 0n,
+      strategy: "shared_counter",
+    });
+  }
+  return ledger;
+}
+
 describe("conservation identity", () => {
   it("keeps disjoint buckets summing to ceiling under shared reserves", () => {
     fc.assert(
@@ -16,36 +30,12 @@ describe("conservation identity", () => {
           maxLength: 12,
         }),
         (ceiling, amounts) => {
-          const l = createBudgetLedger(createInMemoryBudgetStore());
-          l.openNode({
-            nodeId: "root",
-            ceiling,
-            strategy: "shared_counter",
-          });
-          l.openNode({
-            nodeId: "a",
-            parentId: "root",
-            ceiling: 0n,
-            strategy: "shared_counter",
-          });
-          l.openNode({
-            nodeId: "b",
-            parentId: "root",
-            ceiling: 0n,
-            strategy: "shared_counter",
-          });
-
+          const l = sharedLedger(ceiling);
           let spent = 0n;
-          for (let i = 0; i < amounts.length; i += 1) {
-            const amount = amounts[i];
-            if (amount === undefined) continue;
+          for (const [i, amount] of amounts.entries()) {
             const nodeId = i % 2 === 0 ? "a" : "b";
             try {
-              l.reserve({
-                attemptId: `t-${i}`,
-                nodeId,
-                amount,
-              });
+              l.reserve({ attemptId: `t-${i}`, nodeId, amount });
               spent += amount;
             } catch (error) {
               expect(error).toBeInstanceOf(BudgetError);
@@ -68,25 +58,7 @@ describe("conservation identity", () => {
   it("never lets two sequential full-remainder reserves both succeed", () => {
     fc.assert(
       fc.property(fc.bigInt({ min: 1n, max: 10_000n }), (remainder) => {
-        const l = createBudgetLedger(createInMemoryBudgetStore());
-        l.openNode({
-          nodeId: "root",
-          ceiling: remainder,
-          strategy: "shared_counter",
-        });
-        l.openNode({
-          nodeId: "a",
-          parentId: "root",
-          ceiling: 0n,
-          strategy: "shared_counter",
-        });
-        l.openNode({
-          nodeId: "b",
-          parentId: "root",
-          ceiling: 0n,
-          strategy: "shared_counter",
-        });
-
+        const l = sharedLedger(remainder);
         const outcomes: boolean[] = [];
         for (const [attemptId, nodeId] of [
           ["r1", "a"],
@@ -130,9 +102,7 @@ describe("conservation identity", () => {
           });
 
           let allocated = 0n;
-          for (let i = 0; i < slices.length; i += 1) {
-            const amount = slices[i];
-            if (amount === undefined) continue;
+          for (const [i, amount] of slices.entries()) {
             const childId = `c${i}`;
             l.openNode({
               nodeId: childId,
@@ -141,11 +111,7 @@ describe("conservation identity", () => {
               strategy: "shared_counter",
             });
             try {
-              l.allocateExclusive({
-                parentId: "root",
-                childId,
-                amount,
-              });
+              l.allocateExclusive({ parentId: "root", childId, amount });
               allocated += amount;
             } catch (error) {
               expect(error).toBeInstanceOf(BudgetError);
@@ -163,5 +129,25 @@ describe("conservation identity", () => {
       ),
       { numRuns: 40 },
     );
+  });
+});
+
+describe("WAL-D03 concurrent remainder", () => {
+  it("two concurrent six-unit spends against ten remaining grant at most one", async () => {
+    const l = sharedLedger(10n);
+    const results = await Promise.allSettled([
+      Promise.resolve().then(() =>
+        l.reserve({ attemptId: "six-a", nodeId: "a", amount: 6n }),
+      ),
+      Promise.resolve().then(() =>
+        l.reserve({ attemptId: "six-b", nodeId: "b", amount: 6n }),
+      ),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    const root = l.project("root");
+    expect(root && conserves(root)).toBe(true);
+    expect(root?.reservedToChildren).toBe(6n);
+    expect(root?.locallyAvailable).toBe(4n);
   });
 });
