@@ -8,11 +8,13 @@
 import {
   type BoundaryValue,
   type JsonObject,
+  asBufferSource,
   isJsonObject,
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
-import { afterEach, describe, expect, it } from "vitest";
+import { FILE_PART_BYTES } from "@opensesame/vault-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import spec from "../../../../../spec/conformance/vault-drive-protocol.json" with {
   type: "json",
 };
@@ -23,6 +25,7 @@ import {
   writeDrive,
 } from "./client.js";
 import { PAIRING_PREFIX, parsePairingCode } from "./pairing.js";
+import { listDriveParts, readDrivePart, writeDrivePart } from "./parts.js";
 import {
   DRIVE_SNAPSHOT_FORMAT,
   type DriveSnapshot,
@@ -53,31 +56,30 @@ function resolve(value: BoundaryValue): BoundaryValue {
   return value;
 }
 
-type Sent = {
-  url: string;
-  method: string;
-  auth: string | null;
-  body: BoundaryValue;
-};
-
-/** Answer the next request with `response`, recording what was sent. */
-function answerWith(response: {
-  status: number;
-  body: BoundaryValue;
-}): Sent[] {
-  const sent: Sent[] = [];
-  driveClientSeams.fetch = async (url, init) => {
-    sent.push({
-      url,
-      method: String(init.method),
-      auth: new Headers(init.headers).get("authorization"),
-      body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
-    });
-    return new Response(JSON.stringify(resolve(response.body)), {
-      status: response.status,
-    });
+function replay(
+  request: { method: string; key: string },
+  path: string,
+  status: number,
+  body: BodyInit | null,
+) {
+  const key = request.key === "slot" ? pairing.key : WRONG_KEY;
+  const send = vi.fn<typeof driveClientSeams.fetch>(
+    async () => new Response(body, { status }),
+  );
+  driveClientSeams.fetch = send;
+  return {
+    as: { ...pairing, key },
+    sentBody() {
+      expect(send).toHaveBeenCalledTimes(1);
+      const [url, init] = send.mock.calls[0] ?? [];
+      expect(url).toBe(pairing.url + path.replace("{slot}", pairing.slot));
+      expect(init?.method).toBe(request.method);
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        `Bearer ${key}`,
+      );
+      return init?.body;
+    },
   };
-  return sent;
 }
 
 afterEach(() => {
@@ -97,18 +99,16 @@ describe("drive protocol conformance", () => {
     }
   });
 
-  for (const exchange of spec.exchanges) {
-    it(exchange.name, async () => {
-      const { request, response } = exchange;
-      const as = {
-        ...pairing,
-        key: request.key === "slot" ? pairing.key : WRONG_KEY,
-      };
-      const sent = answerWith(response);
-      const sentBody = "body" in request ? resolve(request.body) : undefined;
-      const body: JsonObject | undefined = isJsonObject(sentBody)
-        ? sentBody
-        : undefined;
+  for (const { name, request, response } of spec.exchanges) {
+    it(name, async () => {
+      const { as, sentBody } = replay(
+        request,
+        spec.path,
+        response.status,
+        JSON.stringify(resolve(response.body)),
+      );
+      const expected = "body" in request ? resolve(request.body) : undefined;
+      const body = isJsonObject(expected) ? expected : undefined;
       const snapshot: DriveSnapshot = overlapCast(body?.snapshot);
       const call =
         request.method === "GET"
@@ -116,13 +116,10 @@ describe("drive protocol conformance", () => {
           : writeDrive(as, Number(body?.expected_generation), snapshot);
       const outcome = await call.catch((error: DriveError) => error);
 
-      expect(sent).toHaveLength(1);
-      expect(sent[0]).toEqual({
-        url: `${pairing.url}${spec.path.replace("{slot}", pairing.slot)}`,
-        method: request.method,
-        auth: `Bearer ${as.key}`,
+      const raw = sentBody();
+      expect(raw === undefined ? undefined : JSON.parse(String(raw))).toEqual(
         body,
-      });
+      );
 
       const answer: JsonObject = overlapCast(resolve(response.body));
       if (response.status === 200 && request.method === "GET") {
@@ -130,10 +127,11 @@ describe("drive protocol conformance", () => {
           generation: answer.generation,
           snapshot: answer.snapshot,
         });
-      } else if (response.status === 200) {
-        expect(outcome).toEqual({ ok: true, generation: answer.generation });
-      } else if (response.status === 409) {
-        expect(outcome).toEqual({ ok: false, generation: answer.generation });
+      } else if (response.status === 200 || response.status === 409) {
+        expect(outcome).toEqual({
+          ok: response.status === 200,
+          generation: answer.generation,
+        });
       } else {
         expect(outcome).toBeInstanceOf(DriveError);
         const refused: DriveError = overlapCast(outcome);
@@ -141,4 +139,51 @@ describe("drive protocol conformance", () => {
       }
     });
   }
+});
+
+function bytesOf(b64: string): Uint8Array {
+  const padded = b64.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+}
+
+describe("the parts client, exchange by exchange", () => {
+  for (const { name, request, response } of spec.parts.exchanges) {
+    it(name, async () => {
+      const { part, bytesB64 } = request;
+      const path = spec.parts.path + (part ? `/${part}` : "");
+      const body = response.bytesB64
+        ? asBufferSource(bytesOf(response.bytesB64))
+        : (JSON.stringify(response.body) ?? null);
+      const { as, sentBody } = replay(request, path, response.status, body);
+      const call = !part
+        ? listDriveParts(as)
+        : request.method === "PUT" && bytesB64
+          ? writeDrivePart(as, part, bytesOf(bytesB64))
+          : readDrivePart(as, part);
+      const outcome = await call.catch((error: Error) => {
+        if (error instanceof Error) return error;
+        throw error;
+      });
+      const raw = sentBody();
+      if (bytesB64) expect(raw).toEqual(bytesOf(bytesB64));
+      if (response.status === 401) {
+        expect(outcome).toBeInstanceOf(DriveError);
+      } else if (response.bytesB64) {
+        expect(outcome).toEqual(bytesOf(response.bytesB64));
+      } else if (response.status === 404) {
+        expect(outcome).toBeNull();
+      } else if (response.body?.parts) {
+        expect(outcome).toEqual(new Set(response.body.parts));
+      } else {
+        expect(outcome).toBeUndefined();
+      }
+    });
+  }
+
+  it("seals parts no larger than the drive accepts", () => {
+    // A part is a chunk and its 16-byte GCM tag.
+    expect(FILE_PART_BYTES + 16).toBeLessThanOrEqual(
+      spec.parts.limits.maxPartBytes,
+    );
+  });
 });
