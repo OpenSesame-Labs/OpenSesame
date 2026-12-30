@@ -59,13 +59,16 @@ describe("assertCurrentOperationAuthority", () => {
 });
 
 describe("admitOperation (LIFE-04)", () => {
+  function run(
+    op: typeof CORE_OP | typeof OPTIONAL_OP,
+    lease = compositionStore.currentLease(),
+  ) {
+    return admitOperation(op, lease, () => "ran");
+  }
+
   it("admits when the durable generation matches and the lease is current", async () => {
     await bootPersonalLocal();
-    const outcome = await admitOperation(
-      CORE_OP,
-      compositionStore.currentLease(),
-      () => "ran",
-    );
+    const outcome = await run(CORE_OP);
     expect(outcome).toEqual({
       decision: { admitted: true, committedGeneration: 0, reason: "current" },
       result: "ran",
@@ -79,7 +82,7 @@ describe("admitOperation (LIFE-04)", () => {
       GENERATION_KEY,
       JSON.stringify({ generation: 7, committedAt: NOW }),
     );
-    const outcome = await admitOperation(CORE_OP, lease, () => "ran");
+    const outcome = await run(CORE_OP, lease);
     expect(outcome).toEqual({
       decision: {
         admitted: false,
@@ -94,42 +97,27 @@ describe("admitOperation (LIFE-04)", () => {
     await bootPersonalLocal();
     const lease = compositionStore.currentLease();
     compositionStore.invalidate("lock");
-    const outcome = await admitOperation(CORE_OP, lease, () => "ran");
+    const outcome = await run(CORE_OP, lease);
     expect(outcome.decision.admitted).toBe(false);
     expect(outcome.decision.reason).toBe("stale-generation");
   });
 
-  it("refuses an unapproved operation", async () => {
+  it.each([
+    {
+      name: "refuses an unapproved operation",
+      operation: OPTIONAL_OP,
+      reason: "not-approved",
+    },
+    {
+      name: "fails closed without Web Locks",
+      operation: CORE_OP,
+      reason: "no-serialization",
+    },
+  ] as const)("$name", async ({ operation, reason }) => {
     await bootPersonalLocal();
-    const outcome = await admitOperation(
-      OPTIONAL_OP,
-      compositionStore.currentLease(),
-      () => "ran",
-    );
-    expect(outcome).toEqual({
-      decision: {
-        admitted: false,
-        committedGeneration: 0,
-        reason: "not-approved",
-      },
-      result: undefined,
-    });
-  });
-
-  it("fails closed without Web Locks", async () => {
-    await bootPersonalLocal();
-    storeSeams.locks = () => undefined;
-    const outcome = await admitOperation(
-      CORE_OP,
-      compositionStore.currentLease(),
-      () => "ran",
-    );
-    expect(outcome).toEqual({
-      decision: {
-        admitted: false,
-        committedGeneration: 0,
-        reason: "no-serialization",
-      },
+    if (reason === "no-serialization") storeSeams.locks = () => undefined;
+    expect(await run(operation)).toEqual({
+      decision: { admitted: false, committedGeneration: 0, reason },
       result: undefined,
     });
   });
