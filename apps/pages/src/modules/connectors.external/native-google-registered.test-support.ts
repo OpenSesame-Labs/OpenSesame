@@ -1,4 +1,5 @@
 /** Independent Google-shaped TLS oracle; only this fixture remaps official hosts to loopback. */
+
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -16,7 +17,6 @@ import {
   runtimeFixture,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -25,6 +25,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { expect, vi } from "vitest";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import {
   bindNativeOAuthRuntime,
   nativeCallbackUrl,
@@ -170,26 +171,10 @@ async function bindNode(fetcher: typeof fetch) {
       },
     };
   });
-  const node: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: config.hostname,
-      controlURL: config.controlURL,
-      authURL: "",
-      addresses: ["100.64.0.3"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer fixture");
-    },
-  };
+  const node = connectedBrowserNode(capture, lifetime, {
+    hostname: config.hostname,
+    controlURL: config.controlURL,
+  });
   return { lifetime, capture, release: bindTailscaleBrowserNode(node) };
 }
 export async function googleRegisteredFixture() {
