@@ -3,21 +3,24 @@ import { expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { hostAuthorizationAudiences } from "../services/host-authorization.js";
 
+function expectCeremony(page: Response) {
+  const policy = page.headers.get("content-security-policy");
+  expect(page.status).toBe(200);
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).not.toContain("unsafe-inline");
+  expect(page.headers.get("cache-control")).toBe("no-store");
+}
+
 it("refuses an IP-literal Identity RP ID before serving Host authorization", () => {
-  expect(() =>
-    hostAuthorizationAudiences(
-      { OPENSESAME_HOST_AUTHORIZATION_AUDIENCES: "http://127.0.0.1:8787" },
-      false,
-      "http://127.0.0.1:8788",
-    ),
-  ).toThrow(/Identity hostname/);
-  expect(() =>
-    hostAuthorizationAudiences(
-      { OPENSESAME_HOST_AUTHORIZATION_AUDIENCES: "http://127.0.0.1:8787" },
-      false,
-      "http://[::1]:8788",
-    ),
-  ).toThrow(/Identity hostname/);
+  const env = {
+    OPENSESAME_HOST_AUTHORIZATION_AUDIENCES: "http://127.0.0.1:8787",
+  };
+  for (const issuer of ["http://127.0.0.1:8788", "http://[::1]:8788"]) {
+    expect(
+      () => hostAuthorizationAudiences(env, false, issuer),
+      issuer,
+    ).toThrow(/Identity hostname/);
+  }
 });
 
 it("serves a non-framable ceremony only to an explicitly configured exact origin", async () => {
@@ -51,14 +54,7 @@ it("serves a non-framable ceremony only to an explicitly configured exact origin
       .status,
   ).toBe(403);
   const response = await plane.app.request(endpoint("https://pages.example"));
-  expect(response.status).toBe(200);
-  expect(response.headers.get("content-security-policy")).toContain(
-    "frame-ancestors 'none'",
-  );
-  expect(response.headers.get("content-security-policy")).not.toContain(
-    "unsafe-inline",
-  );
-  expect(response.headers.get("cache-control")).toBe("no-store");
+  expectCeremony(response);
   expect(await response.text()).toContain("Verify with passkey");
   const options = await plane.app.request("/v1/host-authorizations/options", {
     method: "POST",
@@ -67,4 +63,34 @@ it("serves a non-framable ceremony only to an explicitly configured exact origin
   expect(options.status).toBe(401);
   const script = await plane.app.request("/v1/host-authorizations/ceremony.js");
   expect(script.headers.get("content-type")).toContain("text/javascript");
+});
+
+it("serves an inert, non-framable hosted review while keeping request APIs authenticated", async () => {
+  const { app } = createControlPlane();
+  const page = await app.request("/v1/approval/ceremony");
+  expectCeremony(page);
+  expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(await page.text()).toContain('type="button" disabled');
+  const script = await app.request("/v1/approval/ceremony.js");
+  expect(script.headers.get("content-type")).toContain("text/javascript");
+  const code = await script.text();
+  expect(code).toContain('credentials:"same-origin"');
+  expect(code).not.toContain("postMessage");
+  expect(code).not.toContain("innerHTML");
+  for (const suffix of [
+    "",
+    "/requirement",
+    "/activation",
+    "/activation/complete",
+    "/approve",
+    "/deny",
+  ]) {
+    const response = await app.request(
+      `/v1/authorization-requests/areq_other${suffix}`,
+      {
+        method: ["", "/requirement"].includes(suffix) ? "GET" : "POST",
+      },
+    );
+    expect(response.status).toBe(401);
+  }
 });
