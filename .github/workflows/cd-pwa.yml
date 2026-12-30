@@ -345,8 +345,20 @@ jobs:
           PAGES_DEPLOYMENT_PROFILE: ${{ env.PAGES_DEPLOYMENT_PROFILE }}
           PAGES_HEADER_SECURITY: ${{ env.PAGES_HEADER_SECURITY }}
           VITE_BASE: ${{ env.VITE_BASE }}
-          VITE_OPENSESAME_TELEMETRY_STORES: ${{ vars.VITE_OPENSESAME_TELEMETRY_STORES }}
-          VITE_OPENSESAME_TELEMETRY_RELAY: ${{ vars.VITE_OPENSESAME_TELEMETRY_RELAY }}
+          # Only offer the verified destination on the official site. Explicit
+          # deployment settings replace the pair. Set STORES to "off" to disable.
+          VITE_OPENSESAME_TELEMETRY_STORES: >-
+            ${{ vars.VITE_OPENSESAME_TELEMETRY_STORES ||
+                (!vars.VITE_OPENSESAME_TELEMETRY_RELAY &&
+                 github.repository == 'OpenSesame-Labs/OpenSesame' &&
+                 env.PAGES_CANONICAL_ORIGIN == 'https://opensesame-labs.github.io' &&
+                 'supabase') || '' }}
+          VITE_OPENSESAME_TELEMETRY_RELAY: >-
+            ${{ vars.VITE_OPENSESAME_TELEMETRY_RELAY ||
+                (!vars.VITE_OPENSESAME_TELEMETRY_STORES &&
+                 github.repository == 'OpenSesame-Labs/OpenSesame' &&
+                 env.PAGES_CANONICAL_ORIGIN == 'https://opensesame-labs.github.io' &&
+                 'https://opensesame-telemetry-eight.vercel.app') || '' }}
         run: node scripts/lib/ci-pages-build.mjs
       - name: Stamp the Pages release
         run: node scripts/release/pages-release.mjs stamp apps/pages/dist "$GITHUB_SHA"

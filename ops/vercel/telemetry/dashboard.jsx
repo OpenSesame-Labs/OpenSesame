@@ -197,6 +197,14 @@ function Integrations(props) {
   );
 }
 
+async function savePreferences(next) {
+  try {
+    return (await store?.set(key, JSON.stringify(next))) === "stored";
+  } catch {
+    return false;
+  }
+}
+
 const refreshButton = document.getElementById("refresh");
 function Dashboard({ initial, providers }) {
   const [settings, setSettings] = useState(initial);
@@ -243,12 +251,7 @@ function Dashboard({ initial, providers }) {
     showSessions(null);
     setBusy(true);
 
-    let stored = false;
-    try {
-      stored = (await store?.set(key, JSON.stringify(next))) === "stored";
-    } catch {
-      stored = false;
-    }
+    const stored = await savePreferences(next);
     setSettings(next);
     say(
       stored
