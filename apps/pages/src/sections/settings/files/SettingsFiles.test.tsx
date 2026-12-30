@@ -29,6 +29,55 @@ import { expectInTray, inTray } from "../../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
 import { SettingsFiles } from "./SettingsFiles.js";
 
+async function withNotes(
+  files: VirtualFileProvider,
+  check: () => Promise<void>,
+) {
+  const revoke = registerContributionForTest("settings-category", {
+    id: "notes",
+    label: "Notes",
+    guideId: "settings.features",
+    Panel: () => null,
+    order: 300,
+    files,
+  });
+  try {
+    render(<Viewer category="notes" initial="config.yaml" />);
+    await check();
+  } finally {
+    revoke();
+  }
+}
+
+async function saveNote(
+  write: VirtualFileProvider["write"],
+  check: () => Promise<void>,
+) {
+  const files: VirtualFileProvider = {
+    list: () => [
+      {
+        path: "settings/notes/order.json",
+        language: "json",
+        readOnly: false,
+        removable: false,
+      },
+    ],
+    read: async () => "{}\n",
+    check: () => ({ ok: true }),
+    write,
+    remove: async () => ({ ok: false, message: "no" }),
+  };
+  await withNotes(files, async () => {
+    await waitFor(() =>
+      expect(editor("settings/notes/order.json").value).toBe("{}\n"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save settings/notes/order.json" }),
+    );
+    await check();
+  });
+}
+
 let tombs = 0;
 let tomb = "vfiles-0";
 const originalHooks = { ...vaultHooksSeams };
@@ -194,16 +243,7 @@ describe("Settings' file viewer", () => {
       },
       remove: async () => ({ ok: false, message: "no" }),
     };
-    const revoke = registerContributionForTest("settings-category", {
-      id: "notes",
-      label: "Notes",
-      guideId: "settings.features",
-      Panel: () => null,
-      order: 300,
-      files,
-    });
-    try {
-      render(<Viewer category="notes" initial="config.yaml" />);
+    await withNotes(files, async () => {
       const list = screen.getByRole("navigation", { name: "Files" });
       expect(list.textContent).not.toContain("config.yaml");
       await waitFor(() =>
@@ -213,101 +253,43 @@ describe("Settings' file viewer", () => {
       expect(
         screen.getByRole("img", { name: "Kept by the service; read-only" }),
       ).toBeTruthy();
-    } finally {
-      revoke();
-    }
+    });
   });
 });
 
 describe("a write's outcome, as the provider states it", () => {
   it("shows a session-only save as a warn mark with its message, and refreshes the text as stored", async () => {
-    const files: VirtualFileProvider = {
-      list: () => [
-        {
-          path: "settings/notes/order.json",
-          language: "json",
-          readOnly: false,
-          removable: false,
-        },
-      ],
-      read: async () => "{}\n",
-      check: () => ({ ok: true }),
-      write: async (path) => ({
+    await saveNote(
+      async (path) => ({
         ok: true,
         path,
         tone: "warn",
         message: "Saved. Kept for this session only.",
         text: '{"revision":"new"}\n',
       }),
-      remove: async () => ({ ok: false, message: "no" }),
-    };
-    const revoke = registerContributionForTest("settings-category", {
-      id: "notes",
-      label: "Notes",
-      guideId: "settings.features",
-      Panel: () => null,
-      order: 300,
-      files,
-    });
-    try {
-      render(<Viewer category="notes" initial="config.yaml" />);
-      await waitFor(() =>
-        expect(editor("settings/notes/order.json").value).toBe("{}\n"),
-      );
-      fireEvent.click(
-        screen.getByRole("button", { name: "Save settings/notes/order.json" }),
-      );
-      const mark = await screen.findByRole("img", {
-        name: "Saved. Kept for this session only.",
-      });
-      expect(mark.className).toContain("warn");
-      expect(inTray("Kept for this session only")).toBe(false);
-      expect(editor("settings/notes/order.json").value).toBe(
-        '{"revision":"new"}\n',
-      );
-    } finally {
-      revoke();
-    }
+      async () => {
+        const mark = await screen.findByRole("img", {
+          name: "Saved. Kept for this session only.",
+        });
+        expect(mark.className).toContain("warn");
+        expect(inTray("Kept for this session only")).toBe(false);
+        expect(editor("settings/notes/order.json").value).toBe(
+          '{"revision":"new"}\n',
+        );
+      },
+    );
   });
 });
 
 describe("a refused write", () => {
   it("is a mark on the file and a notice in the tray, not a sentence in the page", async () => {
-    const files: VirtualFileProvider = {
-      list: () => [
-        {
-          path: "settings/notes/order.json",
-          language: "json",
-          readOnly: false,
-          removable: false,
-        },
-      ],
-      read: async () => "{}\n",
-      check: () => ({ ok: true }),
-      write: async () => ({ ok: false, message: "The store is full." }),
-      remove: async () => ({ ok: false, message: "no" }),
-    };
-    const revoke = registerContributionForTest("settings-category", {
-      id: "notes",
-      label: "Notes",
-      guideId: "settings.features",
-      Panel: () => null,
-      order: 300,
-      files,
-    });
-    try {
-      render(<Viewer category="notes" initial="config.yaml" />);
-      await waitFor(() =>
-        expect(editor("settings/notes/order.json").value).toBe("{}\n"),
-      );
-      fireEvent.click(
-        screen.getByRole("button", { name: "Save settings/notes/order.json" }),
-      );
-      await screen.findByRole("img", { name: "The store is full." });
-      await expectInTray("The store is full.");
-    } finally {
-      revoke();
-    }
+    await saveNote(
+      async () => ({ ok: false, message: "The store is full." }),
+      async () => {
+        await screen.findByRole("img", { name: "The store is full." });
+        await expectInTray("The store is full.");
+      },
+    );
   });
 });
 
