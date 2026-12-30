@@ -1,14 +1,13 @@
 import { PERSONAL_PROJECT_SLUG } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   PERSONAL_PROJECT_TOMB_NAME,
   type ProjectStores,
 } from "../src/repos/interfaces.js";
 import { createPostgresProjectStores } from "../src/repos/postgres.js";
 import { makePrincipal, makeProject } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 let stores: ProjectStores;
 
@@ -17,14 +16,10 @@ async function principal(): Promise<string> {
   return row.id;
 }
 
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext((context) => {
+  ctx = context;
   stores = createPostgresProjectStores(ctx.db);
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 describe("PostgresProjectStore", () => {
   it("set upserts a full row and get maps optionals faithfully", async () => {

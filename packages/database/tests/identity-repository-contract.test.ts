@@ -1,26 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ConflictError,
   MemoryRepositories,
   type Repositories,
 } from "../src/index.js";
 import { makeIdentity, makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 /**
  * Identity registration must behave the same through the in-memory and SQL
  * repository ports. The SQL fixture uses migrated PGlite by default; setting
  * DATABASE_URL runs this same contract on a disposable real Postgres database.
  */
-const pgOwner = createPgOwner();
 let pg: PgTestContext | undefined;
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 interface Backend {
   name: string;
