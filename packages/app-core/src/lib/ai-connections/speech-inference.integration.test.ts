@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { inferDeepgramAi } from "./deepgram-inference.js";
 import { validateDeepgramSpeechTarget } from "./deepgram-target.js";
@@ -9,6 +8,7 @@ import {
 } from "./deepgram-tls.test-support.js";
 import { MAX_AI_AUDIO_INPUT_BYTES as limit } from "./media.js";
 import { aiConnectionFamilies, aiConnectionPreset } from "./presets.js";
+import { waitForResponseClose } from "./protocol.test-support.js";
 import { inferSpeechAi } from "./speech-inference.js";
 import type { AiSpeechTarget } from "./speech-target.js";
 import {
@@ -57,10 +57,7 @@ async function fixture(
     infer(draft, audio, port, owner);
   const answer = raw ? DEEPGRAM_TEXT : SCRIBE_TEXT;
   async function closed() {
-    const response = local.state.heldResponse;
-    if (!response) throw new Error("Expected a held TLS response");
-    if (!response.closed)
-      await once(response, "close", { signal: AbortSignal.timeout(5000) });
+    await waitForResponseClose(local.state.heldResponse, 5000);
     expect(local.records[0]?.closed).toBe(true);
   }
   return { ...local, target, audio, run, answer, closed };
