@@ -11,20 +11,20 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 119,
-    "violations": 430,
+    "files": 118,
+    "violations": 416,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
       "anti-slop/no-known-value-widening": 127,
       "anti-slop/no-object-parameters": 2,
       "anti-slop/no-reflect-get": 6,
-      "anti-slop/no-runtime-typeof": 147,
+      "anti-slop/no-runtime-typeof": 143,
       "anti-slop/no-shape-in-symbol-names": 11,
-      "anti-slop/no-unknown-parameters": 30,
+      "anti-slop/no-unknown-parameters": 26,
       "anti-slop/no-unknown-returns": 1,
-      "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 77
+      "anti-slop/no-unsafe-dictionary-type": 10,
+      "anti-slop/require-safety-comment-for-type-assertion": 73
     }
   },
   "files": {
@@ -156,12 +156,6 @@
     },
     "packages/app-core/src/lib/capabilities/migration.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "packages/app-core/src/lib/capabilities/registry.ts": {
-      "anti-slop/no-runtime-typeof": 4,
-      "anti-slop/no-unknown-parameters": 4,
-      "anti-slop/no-unsafe-dictionary-type": 2,
-      "anti-slop/require-safety-comment-for-type-assertion": 4
     },
     "packages/app-core/src/lib/capabilities/store-persist.ts": {
       "anti-slop/no-known-value-widening": 4,
