@@ -198,11 +198,41 @@ async function startAndHostClaim(
   return startedClaim;
 }
 
-describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
-  it("ensures the system principal and owns auto-admitted clients with it", async () => {
-    const doc = await startDocServer();
+async function withClaimServers(
+  run: (started: Started, doc: DocServer) => Promise<void>,
+) {
+  const doc = await startDocServer();
+  try {
     const started = await startControlPlane();
     try {
+      await run(started, doc);
+    } finally {
+      await stop(started);
+    }
+  } finally {
+    await stopDocServer(doc);
+  }
+}
+
+async function hostUserClaim(started: Started, doc: DocServer) {
+  await admit(started, doc.clientId, doc.origin);
+  const user = await verifiedUser(started.app, `user-${randomUUID()}`);
+  const startedClaim = await startAndHostClaim(
+    started,
+    doc,
+    user.accessToken,
+    user.principalId,
+  );
+  const verifyClaim = () =>
+    claimVerify(started.app, doc.clientId, user.accessToken, {
+      challenge: startedClaim.challenge,
+    });
+  return { user, startedClaim, verifyClaim };
+}
+
+describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
+  it("ensures the system principal and owns auto-admitted clients with it", async () => {
+    await withClaimServers(async (started, doc) => {
       const principal = await started.ctx.repos.principals.getById(
         started.ctx.systemOwnerPrincipalId,
       );
@@ -222,16 +252,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
         ownershipStatus: "unclaimed",
         ownerPrincipalId: started.ctx.systemOwnerPrincipalId,
       });
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("keeps unclaimed clients invisible to non-system principals (404, no oracle)", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const user = await verifiedUser(started.app, `user-${randomUUID()}`);
 
@@ -254,34 +279,14 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
       });
       const { clients } = overlapCast(await listed.json());
       expect(clients.some((client) => client.id === doc.clientId)).toBe(false);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("runs claim start → verify end to end and transfers ownership", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
+    await withClaimServers(async (started, doc) => {
+      const { user, verifyClaim } = await hostUserClaim(started, doc);
 
-      const startedClaim = await startAndHostClaim(
-        started,
-        doc,
-        user.accessToken,
-        user.principalId,
-      );
-
-      const verify = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const verify = await verifyClaim();
       expect(verify.status).toBe(200);
       const result = overlapCast(await verify.json());
       expect(result).toMatchObject({
@@ -313,16 +318,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
             event.principalId === user.principalId,
         ),
       ).toBe(true);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("requires a verified principal to start a claim", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const provisional = await started.app.request(
         "/v1/principals/provisional",
@@ -336,16 +336,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
       const res = await claimStart(started.app, doc.clientId, accessToken);
       expect(res.status).toBe(403);
       expect(overlapCast(await res.json()).error).toBe("assurance_too_low");
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("rejects malformed claim fields before ownership verification", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const user = await verifiedUser(started.app, `user-${randomUUID()}`);
 
@@ -375,16 +370,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
         { challenge: "not-used", attachAlias: "yes" },
       );
       expect(invalidAlias.status).toBe(400);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("refuses claims on unknown, foreign, and non-origin clients with 404", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const owner = await verifiedUser(started.app, `user-${randomUUID()}`);
       const other = await verifiedUser(started.app, `user-${randomUUID()}`);
@@ -441,38 +431,19 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
         other.accessToken,
       );
       expect(preRegistered.status).toBe(404);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("denies a wrong challenge document and leaves ownership unchanged", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
-      const startedClaim = await startAndHostClaim(
-        started,
-        doc,
-        user.accessToken,
-        user.principalId,
-      );
+    await withClaimServers(async (started, doc) => {
+      const { startedClaim, verifyClaim } = await hostUserClaim(started, doc);
 
       // The hosted document carries a challenge the server never minted.
       doc.host({
         ...overlapCast(startedClaim.document),
         challenge: randomBytes(32).toString("base64url"),
       });
-      const verify = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const verify = await verifyClaim();
       expect(verify.status).toBe(400);
       expect(overlapCast(await verify.json()).error).toBe("proof_mismatch");
 
@@ -482,24 +453,12 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
         ownershipStatus: "unclaimed",
       });
       expect(record?.claimedAt).toBeUndefined();
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("rejects a non-object ownership proof document", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
-      const startedClaim = await startAndHostClaim(
-        started,
-        doc,
-        user.accessToken,
-        user.principalId,
-      );
+    await withClaimServers(async (started, doc) => {
+      const { user, startedClaim } = await hostUserClaim(started, doc);
       doc.host([]);
 
       const verify = await claimVerify(
@@ -517,47 +476,25 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
       // reach the caller.
       expect(failure.message).toBe("Well-known document could not be verified");
       expect(failure.message).not.toMatch(/HTTP 5|10\.|192\.168|DNS/i);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("denies a document hosted at the wrong origin", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
-      const startedClaim = await startAndHostClaim(
-        started,
-        doc,
-        user.accessToken,
-        user.principalId,
-      );
+    await withClaimServers(async (started, doc) => {
+      const { startedClaim, verifyClaim } = await hostUserClaim(started, doc);
 
       doc.host({
         ...overlapCast(startedClaim.document),
         origin: "https://someone-else.example",
       });
-      const verify = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const verify = await verifyClaim();
       expect(verify.status).toBe(400);
       expect(overlapCast(await verify.json()).error).toBe("proof_mismatch");
       expect(
         (await started.ctx.oauth.clientStore.findById(doc.clientId))
           ?.ownerPrincipalId,
       ).toBe(started.ctx.systemOwnerPrincipalId);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("denies an expired challenge", async () => {
@@ -565,24 +502,10 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
     let now = new Date("2026-08-20T12:00:00Z");
     const started = await startControlPlane(() => now);
     try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
-      const startedClaim = await startAndHostClaim(
-        started,
-        doc,
-        user.accessToken,
-        user.principalId,
-      );
+      const { verifyClaim } = await hostUserClaim(started, doc);
 
       now = new Date(now.getTime() + 601_000);
-      const verify = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const verify = await verifyClaim();
       expect(verify.status).toBe(410);
       expect(overlapCast(await verify.json()).error).toBe("challenge_expired");
       expect(
@@ -596,36 +519,16 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
   });
 
   it("denies a replayed (consumed) challenge", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
-      await admit(started, doc.clientId, doc.origin);
-      const user = await verifiedUser(started.app, `user-${randomUUID()}`);
-      const startedClaim = await startAndHostClaim(
+    await withClaimServers(async (started, doc) => {
+      const { user, startedClaim, verifyClaim } = await hostUserClaim(
         started,
         doc,
-        user.accessToken,
-        user.principalId,
       );
 
-      const first = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const first = await verifyClaim();
       expect(first.status).toBe(200);
 
-      const replay = await claimVerify(
-        started.app,
-        doc.clientId,
-        user.accessToken,
-        {
-          challenge: startedClaim.challenge,
-        },
-      );
+      const replay = await verifyClaim();
       expect(replay.status).toBe(409);
       expect(overlapCast(await replay.json()).error).toBe("challenge_consumed");
 
@@ -643,16 +546,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
 
       const record = await started.ctx.oauth.clientStore.findById(doc.clientId);
       expect(record?.ownerPrincipalId).toBe(user.principalId);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("refuses to take a system-owned client with an unrelated origin", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const user = await verifiedUser(started.app, `user-${randomUUID()}`);
       const hijack = await claimStart(
@@ -666,16 +564,11 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
       const record = await started.ctx.oauth.clientStore.findById(doc.clientId);
       expect(record?.ownerPrincipalId).toBe(started.ctx.systemOwnerPrincipalId);
       expect(record?.ownershipStatus).toBe("unclaimed");
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("refuses a single-label claim origin", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
       const user = await verifiedUser(started.app, `user-${randomUUID()}`);
       const res = await claimStart(
@@ -686,10 +579,7 @@ describe("origin claim flow (ADR 0050 F5/R-A, slice 3b)", () => {
       );
       expect(res.status).toBe(400);
       expect(overlapCast(await res.json()).error).toBe("invalid_origin");
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("refuses to attach another application's canonical origin as an alias", async () => {
@@ -872,9 +762,7 @@ describe("origin client admin suspend/revoke (ADR 0050 R-B, slice 3b)", () => {
   }
 
   it("gates admin routes on the operator token", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
 
       const noToken = await adminCall(started, doc.clientId, "suspend");
@@ -891,16 +779,11 @@ describe("origin client admin suspend/revoke (ADR 0050 R-B, slice 3b)", () => {
       expect(
         (await started.ctx.oauth.clientStore.findById(doc.clientId))?.state,
       ).toBe("active");
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("suspends durably, audits, and the suspended client fails /auth", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       const admitted = await admit(started, doc.clientId, doc.origin);
       expect(admitted.status).toBe(303);
 
@@ -942,16 +825,11 @@ describe("origin client admin suspend/revoke (ADR 0050 R-B, slice 3b)", () => {
       // interaction.
       const rejected = await admit(started, doc.clientId, doc.origin);
       expect(rejected.status).toBe(400);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("revokes durably; revoke is terminal for suspend but idempotent itself", async () => {
-    const doc = await startDocServer();
-    const started = await startControlPlane();
-    try {
+    await withClaimServers(async (started, doc) => {
       await admit(started, doc.clientId, doc.origin);
 
       const revoked = await adminCall(
@@ -990,10 +868,7 @@ describe("origin client admin suspend/revoke (ADR 0050 R-B, slice 3b)", () => {
         OPERATOR_TOKEN,
       );
       expect(suspendAfterRevoke.status).toBe(409);
-    } finally {
-      await stop(started);
-      await stopDocServer(doc);
-    }
+    });
   });
 
   it("rejects non-origin clients and unknown ids from admin routes", async () => {
