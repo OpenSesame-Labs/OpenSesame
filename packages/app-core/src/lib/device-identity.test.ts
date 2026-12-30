@@ -5,6 +5,7 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionStore } from "../ports.js";
+import { memoryStorage } from "../test-host.js";
 import {
   IDENTITY,
   jsonResponse,
@@ -145,16 +146,7 @@ describe("Identity issuer changes", () => {
   );
 
   it("does not use one service's cookie warning to sign out another service", async () => {
-    const values = new Map<string, string>();
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-      key: (index: number) => [...values.keys()][index] ?? null,
-      get length() {
-        return values.size;
-      },
-    });
+    vi.stubGlobal("sessionStorage", memoryStorage());
     const requests = stubFetch((url) =>
       url === `${IDENTITY}/v1/principals/me`
         ? jsonResponse({ id: "old-member" })

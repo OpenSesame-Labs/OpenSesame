@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
 
 const ENTRY_A = "https://example.test/OpenSesame/assets/pages-AbCd1234.js";
 const ENTRY_B = "https://example.test/OpenSesame/assets/pages-EfGh5678.js";
@@ -8,14 +9,16 @@ afterEach(() => {
   vi.resetModules();
 });
 
+function installSession(marker?: string) {
+  const store = memoryStorage();
+  if (marker !== undefined) store.setItem("os-stale-asset-reload", marker);
+  vi.stubGlobal("sessionStorage", store);
+  return store;
+}
+
 describe("stale asset reload guard", () => {
   it("keeps a retry across the same build and permits a retry on a new build", async () => {
-    const values = new Map<string, string>();
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    });
+    installSession();
     const first = (await import("./stale-asset-reload.js")).staleAssetReload;
     first.beginBuild(ENTRY_A);
     expect(first.already()).toBe(false);
@@ -39,12 +42,7 @@ describe("stale asset reload guard", () => {
   });
 
   it("bounds retries even when several different builds are served in one tab", async () => {
-    const values = new Map<string, string>();
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    });
+    installSession();
     for (const name of ["AAAAAAAA", "BBBBBBBB", "CCCCCCCC", "DDDDDDDD"]) {
       vi.resetModules();
       const guard = (await import("./stale-asset-reload.js")).staleAssetReload;
@@ -63,12 +61,7 @@ describe("stale asset reload guard", () => {
   });
 
   it("preserves a retry recorded by the previous single-build guard", async () => {
-    const values = new Map([["os-stale-asset-reload", "pages-AbCd1234.js"]]);
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    });
+    installSession("pages-AbCd1234.js");
     const guard = (await import("./stale-asset-reload.js")).staleAssetReload;
     guard.beginBuild(ENTRY_A);
     expect(guard.already()).toBe(true);
@@ -79,20 +72,14 @@ describe("stale asset reload guard", () => {
 
   it("treats a mixed saved array as a legacy marker, not as trusted build names", async () => {
     const raw = '["pages-AbCd1234.js",42]';
-    const values = new Map([["os-stale-asset-reload", raw]]);
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    });
+    const values = installSession(raw);
     const guard = (await import("./stale-asset-reload.js")).staleAssetReload;
     guard.beginBuild(ENTRY_A);
     expect(guard.already()).toBe(false);
     expect(guard.mark()).toBe(true);
-    expect(JSON.parse(values.get("os-stale-asset-reload") ?? "null")).toEqual([
-      raw,
-      "pages-AbCd1234.js",
-    ]);
+    expect(
+      JSON.parse(values.getItem("os-stale-asset-reload") ?? "null"),
+    ).toEqual([raw, "pages-AbCd1234.js"]);
   });
 
   it("does not claim a reload can be guarded when tab storage is unavailable", async () => {

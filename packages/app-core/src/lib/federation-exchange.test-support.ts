@@ -6,20 +6,15 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { vi } from "vitest";
 import { z } from "zod";
 import { configureHost } from "../host.js";
-import type { PagePort, WebStorage } from "../ports.js";
-import { createTestHost } from "../test-host.js";
+import type { PagePort } from "../ports.js";
+import { createTestHost, memoryStorage } from "../test-host.js";
 import { resetAmbientAuthSeams } from "./ambient-auth-seam.js";
 import { federationExchangeSeams, federationStartSeams } from "./federation.js";
 import { storePending } from "./federation-pending.js";
 import { loadSettings, settingsSeams } from "./settings.js";
 
 export type TokenFault =
-  | "none"
-  | "signature"
-  | "nonce"
-  | "audience"
-  | "issuer"
-  | "expired";
+  "none" | "signature" | "nonce" | "audience" | "issuer" | "expired";
 const CLIENT = "callback-spa";
 const CODE = "one-use-code";
 const STATE = "state-original-callback";
@@ -36,28 +31,12 @@ const formSchema = z
   .strict();
 type ExchangeForm = z.infer<typeof formSchema>;
 
-function storage(): WebStorage {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    key: (index) => [...items.keys()][index] ?? null,
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => {
-      items.set(key, value);
-    },
-    removeItem: (key) => {
-      items.delete(key);
-    },
-  };
-}
 export function callbackHost() {
   let url = new URL(
     "https://app.example.test/?code=one-use-code&state=state-original-callback&keep=1",
   );
-  const local = storage();
-  const session = storage();
+  const local = memoryStorage();
+  const session = memoryStorage();
   const lifecycle = new EventTarget();
   const navigate = (href: string | URL) => {
     url = new URL(href, url);
