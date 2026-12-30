@@ -54,36 +54,8 @@ function openssl(args: string[], cwd: string): void {
 
 let serial = 0x1000;
 
-function build(dir: string, caName: string): DisposablePki {
-  const caKeyPath = join(dir, `${caName}.key`);
-  const caCertPath = join(dir, `${caName}.crt`);
-  openssl(
-    ["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", caKeyPath],
-    dir,
-  );
-  openssl(
-    [
-      "req",
-      "-x509",
-      "-new",
-      "-key",
-      caKeyPath,
-      "-days",
-      "2",
-      "-subj",
-      `/CN=${caName}`,
-      "-addext",
-      "basicConstraints=critical,CA:TRUE",
-      "-addext",
-      "keyUsage=critical,keyCertSign,cRLSign",
-      "-out",
-      caCertPath,
-    ],
-    dir,
-  );
-  const caCertPem = readFileSync(caCertPath, "utf8");
-
-  function issue(
+function createIssuer(dir: string, caCertPath: string, caKeyPath: string) {
+  return function issue(
     name: string,
     ext: string,
     days: number,
@@ -146,8 +118,39 @@ function build(dir: string, caName: string): DisposablePki {
       thumbHex: createHash("sha256").update(cert.raw).digest("hex"),
       thumbB64u: createHash("sha256").update(cert.raw).digest("base64url"),
     };
-  }
+  };
+}
 
+function build(dir: string, caName: string): DisposablePki {
+  const caKeyPath = join(dir, `${caName}.key`);
+  const caCertPath = join(dir, `${caName}.crt`);
+  openssl(
+    ["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", caKeyPath],
+    dir,
+  );
+  openssl(
+    [
+      "req",
+      "-x509",
+      "-new",
+      "-key",
+      caKeyPath,
+      "-days",
+      "2",
+      "-subj",
+      `/CN=${caName}`,
+      "-addext",
+      "basicConstraints=critical,CA:TRUE",
+      "-addext",
+      "keyUsage=critical,keyCertSign,cRLSign",
+      "-out",
+      caCertPath,
+    ],
+    dir,
+  );
+  const caCertPem = readFileSync(caCertPath, "utf8");
+
+  const issue = createIssuer(dir, caCertPath, caKeyPath);
   return {
     dir,
     caCertPath,
