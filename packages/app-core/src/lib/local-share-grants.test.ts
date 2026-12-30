@@ -23,16 +23,41 @@ import { writeFile } from "./vfs.js";
 beforeEach(fixtures.stubNodeArrays);
 afterEach(fixtures.resetLocalRequest);
 
-it("grants a vault to a person and lists it until revoked", async () => {
-  const fixture = await fixtures.localRequestFixture();
-  const shares = await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
+type Fixture = Awaited<ReturnType<typeof fixtures.localRequestFixture>>;
+function shareVault(tomb: string, principalId: string) {
+  return createLocalShare(tomb, {
+    principalId,
     resourceKind: "vault",
-    resourceId: fixture.tomb,
+    resourceId: tomb,
     resourceLabel: "personal",
     policy: "open",
     durationSeconds: 3600,
   });
+}
+function shareConnector(
+  fixture: Fixture,
+  target = { id: "github", label: "GitHub" },
+) {
+  return createLocalShare(fixture.tomb, {
+    principalId: fixture.personId,
+    resourceKind: "connection",
+    resourceId: target.id,
+    resourceLabel: target.label,
+    policy: "invoke",
+    durationSeconds: 86400,
+  });
+}
+function appAllows(
+  fixture: Fixture,
+  target: Parameters<typeof shareAllows>[1],
+  action: "read" | "write",
+) {
+  return shareAllows(fixture.tomb, target, action, fixture.applicationId);
+}
+
+it("grants a vault to a person and lists it until revoked", async () => {
+  const fixture = await fixtures.localRequestFixture();
+  const shares = await shareVault(fixture.tomb, fixture.personId);
   expect(shares).toHaveLength(1);
   expect(shares[0]?.resourceKind).toBe("vault");
   expect(shares[0]?.issuedBy).toBe(fixture.personId);
@@ -43,14 +68,7 @@ it("grants a vault to a person and lists it until revoked", async () => {
 
 it("grants a vault to the built-in All users group", async () => {
   const fixture = await fixtures.localRequestFixture();
-  const shares = await createLocalShare(fixture.tomb, {
-    principalId: ALL_USERS_GROUP_ID,
-    resourceKind: "vault",
-    resourceId: fixture.tomb,
-    resourceLabel: "personal",
-    policy: "open",
-    durationSeconds: 3600,
-  });
+  const shares = await shareVault(fixture.tomb, ALL_USERS_GROUP_ID);
   expect(shares[0]?.principalId).toBe(ALL_USERS_GROUP_ID);
   await expect(
     shareAllows(fixture.tomb, { kind: "vault" }, "read", fixture.personId),
@@ -63,14 +81,7 @@ it("grants a connector under the invoke policy", async () => {
     (target) => target.kind === "connection" && target.id === "github",
   );
   if (!github) throw new Error("missing connector");
-  const shares = await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: github.id,
-    resourceLabel: github.label,
-    policy: "invoke",
-    durationSeconds: 86400,
-  });
+  const shares = await shareConnector(fixture, github);
   expect(shares[0]?.policy).toBe("invoke");
   expect(shares[0]?.resourceId).toBe("github");
 });
@@ -83,28 +94,14 @@ async function breakAccessTrail(tomb: string): Promise<void> {
 it("a connector grant stands when the trail will not take its entry", async () => {
   const fixture = await fixtures.localRequestFixture();
   await breakAccessTrail(fixture.tomb);
-  const shares = await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "github",
-    resourceLabel: "GitHub",
-    policy: "invoke",
-    durationSeconds: 86400,
-  });
+  const shares = await shareConnector(fixture);
   expect(shares).toHaveLength(1);
   expect(await listLocalShares(fixture.tomb)).toHaveLength(1);
 });
 
 it("a connector revoke the trail will not record leaves the share for a retry", async () => {
   const fixture = await fixtures.localRequestFixture();
-  const [share] = await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "github",
-    resourceLabel: "GitHub",
-    policy: "invoke",
-    durationSeconds: 86400,
-  });
+  const [share] = await shareConnector(fixture);
   if (!share) throw new Error("expected a share");
   await breakAccessTrail(fixture.tomb);
   await expect(revokeLocalShare(fixture.tomb, share.id)).rejects.toThrow(
@@ -154,12 +151,7 @@ it("holds an application grant until it is approved", async () => {
   const submitted = await submitLocalShare(fixture.tomb, input);
   expect(submitted.outcome).toBe("pending");
   expect(
-    await shareAllows(
-      fixture.tomb,
-      { kind: "folder", id: "fold-1" },
-      "read",
-      fixture.applicationId,
-    ),
+    await appAllows(fixture, { kind: "folder", id: "fold-1" }, "read"),
   ).toBe(false);
   if (submitted.outcome !== "pending") return;
   const shares = await approvePendingShare(fixture.tomb, submitted.pending.id);
@@ -168,35 +160,23 @@ it("holds an application grant until it is approved", async () => {
   ).toBe(true);
   expect(await listPendingShares(fixture.tomb)).toEqual([]);
   expect(
-    await shareAllows(
-      fixture.tomb,
-      { kind: "folder", id: "fold-1" },
-      "read",
-      fixture.applicationId,
-    ),
+    await appAllows(fixture, { kind: "folder", id: "fold-1" }, "read"),
   ).toBe(true);
   expect(
-    await shareAllows(
-      fixture.tomb,
-      { kind: "folder", id: "fold-1" },
-      "write",
-      fixture.applicationId,
-    ),
+    await appAllows(fixture, { kind: "folder", id: "fold-1" }, "write"),
   ).toBe(false);
   expect(
-    await shareAllows(
-      fixture.tomb,
+    await appAllows(
+      fixture,
       { kind: "item", id: "item-1", folderId: "fold-1" },
       "read",
-      fixture.applicationId,
     ),
   ).toBe(true);
   expect(
-    await shareAllows(
-      fixture.tomb,
+    await appAllows(
+      fixture,
       { kind: "item", id: "item-2", folderId: "other" },
       "read",
-      fixture.applicationId,
     ),
   ).toBe(false);
 });
@@ -214,22 +194,28 @@ it("covers an item grant only for that item", async () => {
   if (submitted.outcome !== "pending") throw new Error("expected pending");
   await approvePendingShare(fixture.tomb, submitted.pending.id);
   expect(
-    await shareAllows(
-      fixture.tomb,
+    await appAllows(
+      fixture,
       { kind: "item", id: "item-1", folderId: "fold-1" },
       "write",
-      fixture.applicationId,
     ),
   ).toBe(true);
   expect(
-    await shareAllows(
-      fixture.tomb,
+    await appAllows(
+      fixture,
       { kind: "item", id: "item-2", folderId: "fold-1" },
       "write",
-      fixture.applicationId,
     ),
   ).toBe(false);
 });
+
+async function helperAgent() {
+  const fixture = await fixtures.localRequestFixture();
+  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
+  await signInLocalIdentity(fixture.tomb, fixture.personId);
+  const agent = await agentNamed(fixture.tomb, "Helper");
+  return { fixture, agent };
+}
 
 async function agentNamed(tomb: string, name: string) {
   const directory = await readLocalDirectory(tomb);
@@ -241,10 +227,7 @@ async function agentNamed(tomb: string, name: string) {
 }
 
 it("holds an agent grant until it is approved", async () => {
-  const fixture = await fixtures.localRequestFixture();
-  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
-  await signInLocalIdentity(fixture.tomb, fixture.personId);
-  const agent = await agentNamed(fixture.tomb, "Helper");
+  const { fixture, agent } = await helperAgent();
   const input = {
     principalId: agent.id,
     resourceKind: "item" as const,
@@ -278,10 +261,7 @@ it("holds an agent grant until it is approved", async () => {
 });
 
 it("refuses a grant to a disabled agent", async () => {
-  const fixture = await fixtures.localRequestFixture();
-  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
-  await signInLocalIdentity(fixture.tomb, fixture.personId);
-  const agent = await agentNamed(fixture.tomb, "Helper");
+  const { fixture, agent } = await helperAgent();
   await fixture.change({
     action: "update",
     id: agent.id,

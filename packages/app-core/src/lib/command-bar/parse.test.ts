@@ -20,89 +20,71 @@ import {
 } from "./types.js";
 
 describe("parseCommand", () => {
+  function copies(command: string, field: string, query: string) {
+    expect(parseCommand(command), command).toEqual({
+      action: "copy_field",
+      field,
+      query,
+    });
+  }
+  function navigates(command: string, path: string) {
+    expect(parseCommand(command), command).toEqual({
+      action: "navigate",
+      path,
+    });
+  }
+  function opens(command: string, path: string, label = command) {
+    expect(parseCommand(command), command).toEqual({
+      action: "open_path",
+      path,
+      label,
+    });
+  }
+
+  function opensConfig(command: string, directory: string) {
+    const path = "settings/" + directory;
+    opens(command, "/" + path + "?file=config.yaml", path + "/config.yaml");
+  }
   it("navigates to known sections", () => {
-    expect(parseCommand("go to vault")).toEqual({
-      action: "navigate",
-      path: "/vault",
-    });
-    expect(parseCommand("open settings")).toEqual({
-      action: "navigate",
-      path: "/settings",
-    });
-    expect(parseCommand("pair cli")).toEqual({
-      action: "navigate",
-      path: "/identity/authorize?cli=1",
-    });
+    navigates("go to vault", "/vault");
+    navigates("open settings", "/settings");
+    navigates("pair cli", "/identity/authorize?cli=1");
   });
 
   it("opens a setting key from the command palette registry", () => {
-    expect(parseCommand("autoLockMinutes")).toEqual({
-      action: "open_path",
-      path: "/settings",
-      label: "autoLockMinutes",
-    });
+    opens("autoLockMinutes", "/settings");
   });
 
   it("opens a settings directory's config.yaml by its path", () => {
-    expect(parseCommand("settings/security/config.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings/security?file=config.yaml",
-      label: "settings/security/config.yaml",
-    });
+    opensConfig("settings/security/config.yaml", "security");
     expect(parseCommand("settings/nowhere/config.yaml")?.action).not.toBe(
       "open_path",
     );
   });
 
   it("opens the successor of a retired settings directory's config.yaml (ADR 0189)", () => {
-    expect(parseCommand("settings/capabilities/config.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings/features?file=config.yaml",
-      label: "settings/features/config.yaml",
-    });
-    expect(parseCommand("settings/connections/config.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings/integrations?file=config.yaml",
-      label: "settings/integrations/config.yaml",
-    });
+    opensConfig("settings/capabilities/config.yaml", "features");
+    opensConfig("settings/connections/config.yaml", "integrations");
   });
 
   it("opens prefs aliases and refuses ledger path guesses", () => {
-    expect(parseCommand("settings/prefs.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings",
-      label: "settings/prefs.yaml",
-    });
-    expect(parseCommand(".config/opensesame/prefs.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings",
-      label: ".config/opensesame/prefs.yaml",
-    });
-    expect(parseCommand("config/identity-grants")).toEqual({
-      action: "refuse",
-      message: "That path is not an editable document.",
-    });
-    expect(parseCommand(".config/../config/identity-grants")).toEqual({
-      action: "refuse",
-      message: "That path is not an editable document.",
-    });
-    expect(parseCommand("open config/identity-grants")).toEqual({
-      action: "refuse",
-      message: "That path is not an editable document.",
-    });
+    opens("settings/prefs.yaml", "/settings");
+    opens(".config/opensesame/prefs.yaml", "/settings");
+    for (const command of [
+      "config/identity-grants",
+      ".config/../config/identity-grants",
+      "open config/identity-grants",
+    ]) {
+      expect(parseCommand(command), command).toEqual({
+        action: "refuse",
+        message: "That path is not an editable document.",
+      });
+    }
   });
 
   it("copies a named field", () => {
-    expect(parseCommand("copy password for GitHub")).toEqual({
-      action: "copy_field",
-      field: "password",
-      query: "GitHub",
-    });
-    expect(parseCommand("copy username of work")).toEqual({
-      action: "copy_field",
-      field: "username",
-      query: "work",
-    });
+    copies("copy password for GitHub", "password", "GitHub");
+    copies("copy username of work", "username", "work");
   });
 
   it("opens and searches", () => {
@@ -117,56 +99,24 @@ describe("parseCommand", () => {
   });
 
   it("reads slash commands the same way as the sentence forms", () => {
-    expect(parseCommand("/vault")).toEqual({
-      action: "navigate",
-      path: "/vault",
-    });
-    expect(parseCommand("/settings")).toEqual({
-      action: "navigate",
-      path: "/settings",
-    });
-    expect(parseCommand("/passwords")).toEqual({
-      action: "navigate",
-      path: "/vault",
-    });
-    expect(parseCommand("/search router")).toEqual({
-      action: "search",
-      query: "router",
-    });
-    expect(parseCommand("/? router")).toEqual({
-      action: "search",
-      query: "router",
-    });
-    expect(parseCommand("/?router")).not.toEqual({
-      action: "search",
-      query: "router",
-    });
+    navigates("/vault", "/vault");
+    navigates("/settings", "/settings");
+    navigates("/passwords", "/vault");
+    const search = { action: "search", query: "router" };
+    expect(parseCommand("/search router")).toEqual(search);
+    expect(parseCommand("/? router")).toEqual(search);
+    expect(parseCommand("/?router")).not.toEqual(search);
     expect(parseCommand("/open amazon")).toEqual({
       action: "open_item",
       query: "amazon",
     });
-    expect(parseCommand("/open settings/security/config.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings/security?file=config.yaml",
-      label: "settings/security/config.yaml",
-    });
-    expect(parseCommand("/open settings")).toEqual({
-      action: "navigate",
-      path: "/settings",
-    });
-    expect(parseCommand("/copy password for GitHub")).toEqual({
-      action: "copy_field",
-      field: "password",
-      query: "GitHub",
-    });
+    opensConfig("/open settings/security/config.yaml", "security");
+    navigates("/open settings", "/settings");
+    copies("/copy password for GitHub", "password", "GitHub");
     expect(parseCommand("/help")).toEqual({ action: "help" });
     // `/?` alone is still help; it is search only with words after it.
     expect(parseCommand("/?")).toEqual({ action: "help" });
-    expect(parseCommand("/settings/security/config.yaml")).toEqual({
-      action: "open_path",
-      path: "/settings/security?file=config.yaml",
-      label: "settings/security/config.yaml",
-    });
+    opensConfig("/settings/security/config.yaml", "security");
   });
 });
 
