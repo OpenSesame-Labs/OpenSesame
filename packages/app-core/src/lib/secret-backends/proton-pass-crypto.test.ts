@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import * as gcm from "@opensesame/vault-core/gcm.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import {
   type ProtonEncryptionTag,
   importProtonKey,
@@ -28,13 +29,6 @@ afterEach(() => {
 function owner() {
   const controller = new AbortController();
   return { controller, signal: controller.signal, assertCurrent: vi.fn() };
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 function independent(tag: string, data = plain, key = raw): string {
   const iv = Uint8Array.from({ length: 12 }, (_, index) => index + 64);
