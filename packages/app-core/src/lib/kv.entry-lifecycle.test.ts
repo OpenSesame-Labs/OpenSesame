@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { atRestReady } from "./at-rest/key.js";
 import { sealOriginFile } from "./at-rest/origin-files.js";
-import { deferred, withFixture } from "./kv.entry-lifecycle.test-support.js";
+import {
+  deferred,
+  type fixtureRoot,
+  withFixture,
+} from "./kv.entry-lifecycle.test-support.js";
 import {
   kvDelete,
   kvDeleteDurable,
@@ -16,6 +20,25 @@ import {
   kvSetDurable,
 } from "./kv.js";
 
+function pause(
+  root: ReturnType<typeof fixtureRoot>,
+  operation: keyof typeof root.hooks,
+  key?: string,
+) {
+  const entered = deferred();
+  const resume = deferred();
+  let held = false;
+  root.hooks[operation] = async (name?: string) => {
+    if (key !== undefined && name !== kvFileName(key)) return;
+    // Discovery can recur while the first probe is paused.
+    if (held && (operation === "root" || operation === "lookup")) return;
+    held = true;
+    entered.resolve();
+    await resume.promise;
+  };
+  return { entered: entered.promise, resume: resume.resolve };
+}
+
 it("keeps refresh acquisition behind the same physical writer while another entry progresses", () =>
   withFixture(async (root) => {
     const key = "lifecycle/ordered";
@@ -23,22 +46,15 @@ it("keeps refresh acquisition behind the same physical writer while another entr
     expect(kvFileName(alias)).toBe(kvFileName(key));
     await kvSetDurable(key, "before");
     root.events.length = 0;
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.write = async (name) => {
-      if (name === kvFileName(key)) {
-        entered.resolve();
-        await resume.promise;
-      }
-    };
+    const { entered, resume } = pause(root, "write", key);
     const write = kvSetDurable(key, "after");
-    await entered.promise;
+    await entered;
     const read = kvRefresh(alias, 1024);
     const independent = kvSetDurable("unrelated", "independent");
     await new Promise((resolve) => setTimeout(resolve, 0));
     const progressed = kvGet("unrelated") === "independent";
     const overlapped = root.events.includes(`file:${kvFileName(key)}`);
-    resume.resolve();
+    resume();
     await Promise.all([write, read, independent]);
     expect(progressed).toBe(true);
     expect(overlapped).toBe(false);
@@ -53,22 +69,15 @@ it("keeps the entire snapshot text read ahead of the next writer and durable cac
     const key = "lifecycle/read-first";
     await kvSetDurable(key, "before");
     root.events.length = 0;
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.read = async (name) => {
-      if (name === kvFileName(key)) {
-        entered.resolve();
-        await resume.promise;
-      }
-    };
+    const { entered, resume } = pause(root, "read", key);
     const read = kvRefresh(key, 1024);
-    await entered.promise;
+    await entered;
     const write = kvSetDurable(key, "after");
     const independent = kvSetDurable("unrelated", "independent");
     await new Promise((resolve) => setTimeout(resolve, 0));
     const progressed = kvGet("unrelated") === "independent";
     const overlapped = root.events.includes(`writer:${kvFileName(key)}`);
-    resume.resolve();
+    resume();
     await Promise.all([read, write, independent]);
     expect(progressed).toBe(true);
     expect(overlapped).toBe(false);
@@ -83,17 +92,12 @@ it("does not let an older hydrate replace a newer immediate session value", () =
     const key = "lifecycle/hydrate";
     await kvSetDurable(key, "before");
     kvForgetAll();
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.read = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "read");
     const hydrate = kvHydrate([key]);
-    await entered.promise;
+    await entered;
     kvSet(key, "new session value");
     const immediate = kvGet(key);
-    resume.resolve();
+    resume();
     await hydrate;
     expect(immediate).toBe("new session value");
     await kvFlush();
@@ -104,18 +108,11 @@ it("does not let an older durable completion replace a newer immediate session v
   withFixture(async (root) => {
     const key = "lifecycle/durable";
     await kvSetDurable(key, "before");
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.write = async (name) => {
-      if (name === kvFileName(key)) {
-        entered.resolve();
-        await resume.promise;
-      }
-    };
+    const { entered, resume } = pause(root, "write", key);
     const durable = kvSetDurable(key, "earlier durable value");
-    await entered.promise;
+    await entered;
     kvSet(key, "new session value");
-    resume.resolve();
+    resume();
     await durable;
     expect(kvGet(key)).toBe("new session value");
     await kvFlush();
@@ -125,20 +122,15 @@ it("retains prior cache on a cancelled durable turn and permits the following or
   withFixture(async (root) => {
     const key = "lifecycle/cancel";
     await kvSetDurable(key, "retained");
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.write = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "write");
     const cancelled = new Error("owned commit cancelled");
     const write = kvSetDurable(key, "not committed", () => {
       throw cancelled;
     });
     const refused = expect(write).rejects.toBe(cancelled);
-    await entered.promise;
+    await entered;
     const read = kvHydrate([key]);
-    resume.resolve();
+    resume();
     await refused;
     expect(kvGet(key)).toBe("retained");
     await read;
@@ -153,17 +145,12 @@ it.each(["all", "files"])(
     withFixture(async (root) => {
       const key = "lifecycle/forget";
       await kvSetDurable(key, "retained");
-      const entered = deferred();
-      const resume = deferred();
-      root.hooks.read = async () => {
-        entered.resolve();
-        await resume.promise;
-      };
+      const { entered, resume } = pause(root, "read");
       const read = kvHydrate([key]);
-      await entered.promise;
+      await entered;
       if (mode === "all") kvForgetAll();
       else kvForgetFiles(new Set([kvFileName(key)]));
-      resume.resolve();
+      resume();
       await read;
       expect(kvGet(key)).toBeNull();
     }),
@@ -173,19 +160,14 @@ it("refuses a refreshed snapshot superseded by immediate memory mutation", () =>
   withFixture(async (root) => {
     const key = "lifecycle/refresh-generation";
     await kvSetDurable(key, "before");
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.read = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "read");
     const refresh = kvRefresh(key, 1024);
     const refused = expect(refresh).rejects.toThrow(
       "Storage changed during refresh",
     );
-    await entered.promise;
+    await entered;
     kvSet(key, "new session value");
-    resume.resolve();
+    resume();
     await refused;
     expect(kvGet(key)).toBeNull();
     await kvFlush();
@@ -197,14 +179,9 @@ it("rechecks the original authority on entry after waiting for a writer", () =>
   withFixture(async (root) => {
     const key = "lifecycle/original";
     await kvSetDurable(key, "before");
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.write = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "write");
     const write = kvSetDurable(key, "after");
-    await entered.promise;
+    await entered;
     let current = true;
     const changed = new Error("original owner changed");
     const read = kvRefresh(key, 1024, () => {
@@ -212,7 +189,7 @@ it("rechecks the original authority on entry after waiting for a writer", () =>
     });
     const refused = expect(read).rejects.toBe(changed);
     current = false;
-    resume.resolve();
+    resume();
     await write;
     await refused;
     expect(kvGet(key)).toBeNull();
@@ -228,17 +205,12 @@ it("finishes authenticated unreadability before a following writer can overwrite
       "foreign sealed record",
     );
     root.files.set(name, foreign);
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.read = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "read");
     const read = kvHydrate([key]);
-    await entered.promise;
+    await entered;
     const write = kvSetDurable(key, "must not overwrite");
     const refused = expect(write).rejects.toThrow("refusing to overwrite");
-    resume.resolve();
+    resume();
     await read;
     await refused;
     expect(root.files.get(name)).toBe(foreign);
@@ -257,16 +229,11 @@ it("does not restore an old unreadable marker after reset forgets the pending re
         "old sealed record",
       ),
     );
-    const entered = deferred();
-    const resume = deferred();
-    root.hooks.read = async () => {
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "read");
     const read = kvHydrate([key]);
-    await entered.promise;
+    await entered;
     kvForgetAll();
-    resume.resolve();
+    resume();
     await read;
     root.files.delete(name);
     await kvSetDurable(key, "new origin value");
@@ -277,19 +244,11 @@ it("reserves a hydrate publication before its initial durability probe awaits", 
   withFixture(async (root) => {
     const key = "lifecycle/forget-probe";
     await kvSetDurable(key, "retained");
-    const entered = deferred();
-    const resume = deferred();
-    let held = false;
-    root.hooks.root = async () => {
-      if (held) return;
-      held = true;
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "root");
     const read = kvHydrate([key]);
-    await entered.promise;
+    await entered;
     kvForgetAll();
-    resume.resolve();
+    resume();
     await read;
     expect(kvGet(key)).toBeNull();
   }));
@@ -297,22 +256,14 @@ it("reserves a hydrate publication before its initial durability probe awaits", 
 it("refuses stale authoritative absence after a newer immediate session mutation", () =>
   withFixture(async (root) => {
     const key = "lifecycle/missing-generation";
-    const entered = deferred();
-    const resume = deferred();
-    let held = false;
-    root.hooks.lookup = async (name) => {
-      if (held || name !== kvFileName(key)) return;
-      held = true;
-      entered.resolve();
-      await resume.promise;
-    };
+    const { entered, resume } = pause(root, "lookup", key);
     const refresh = kvRefresh(key, 1024);
     const refused = expect(refresh).rejects.toThrow(
       "Storage changed during refresh",
     );
-    await entered.promise;
+    await entered;
     kvSet(key, "new session value");
-    resume.resolve();
+    resume();
     await refused;
     expect(kvGet(key)).toBeNull();
     await kvFlush();
@@ -327,14 +278,9 @@ it.each(["sync", "durable"])(
       const key = "lifecycle/remove";
       await kvSetDurable(key, "before");
       root.events.length = 0;
-      const entered = deferred();
-      const resume = deferred();
-      root.hooks.read = async () => {
-        entered.resolve();
-        await resume.promise;
-      };
+      const { entered, resume } = pause(root, "read");
       const read = kvHydrate([key]);
-      await entered.promise;
+      await entered;
       let removal: Promise<void>;
       if (mode === "sync") {
         kvDelete(key);
@@ -343,7 +289,7 @@ it.each(["sync", "durable"])(
       const immediate = kvGet(key);
       await new Promise((resolve) => setTimeout(resolve, 0));
       const overlapped = root.events.includes(`remove:${kvFileName(key)}`);
-      resume.resolve();
+      resume();
       await Promise.all([read, removal]);
       expect(immediate).toBeNull();
       expect(overlapped).toBe(false);
