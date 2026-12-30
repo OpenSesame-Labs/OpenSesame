@@ -89,7 +89,10 @@
       .boot-choice::backdrop { background: #0008; }
       .boot-choice p { margin: 0.6rem 0 1rem; }
       .boot-choice label { display: flex; align-items: center; min-height: 44px; gap: 0.5rem; font-weight: 600; }
-      .boot-choice button { font: inherit; min-height: 44px; padding: 0 1rem; }
+      .boot-choice label:has(select) { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); }
+      @media (max-width: 480px) { .boot-choice label:has(select) { grid-template-columns: 1fr; margin-block: 0.5rem; } }
+      .boot-choice select { font: inherit; max-width: 100%; min-height: 44px; }
+      .boot-choice button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
       .boot p { margin: 0; }
       .boot__slit { fill: var(--mark-slit, #8f8f8f); }
       @media (prefers-color-scheme: dark) {
@@ -114,9 +117,13 @@
     <dialog class="boot-choice" aria-labelledby="timeline-choice" aria-describedby="timeline-info">
       <form method="dialog">
           <label id="timeline-choice"><input type="checkbox" autocomplete="off" />Share how I use the app</label>
-          <p id="timeline-info"><strong></strong> can replay screen types, clicks, errors and timing. <span></span> Page contents and what you type stay private.</p>
+          <label>Report type <select name="reports"></select></label>
+          <label>Storage <select name="storage"></select></label>
+          <p id="timeline-info">Reports go to <strong></strong>. <span></span> Page contents and what you type stay private.</p>
           <p>Sharing stops on reload. Change it in Settings → Features.</p>
-          <button value="apply">Apply choice</button>
+          <button value="apply" aria-label="Apply choice" title="Apply choice">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+          </button>
       </form>
     </dialog>
     <div id="root">

@@ -1,67 +1,33 @@
+/** @vitest-environment jsdom */
+
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { localGitToConnection } from "@opensesame/app-core/lib/connections-local-git.js";
+import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import { listDeviceConnections } from "@opensesame/app-core/lib/device-connectors.js";
 import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import { kvForgetAll } from "@opensesame/app-core/lib/kv.js";
 import { linearApiSeams } from "@opensesame/app-core/lib/linear-http.js";
-/** @vitest-environment jsdom */
+import { bindNativeOAuthBrowserPort } from "@opensesame/app-core/lib/native-oauth-browser-port.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installConnectorIntegration } from "./connect/native-connector-integration.test-support.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import {
+  connectorIntegration,
+  installConnectorIntegration,
+} from "./connect/native-connector-integration.test-support.js";
+import { gitProvider } from "./embedded-catalog.test-support.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
-
-afterEach(() => {
-  cleanup();
-});
 
 // The connector settings page mounts guide targets `connectors.external`
 // contributes (`connections.back`, `connections.authorize`,
 // `connections.revoke`); these cases describe a deployment that approved it.
 declareConnectionsTutorial();
 
-function gitProvider(): Provider {
-  return {
-    id: "git",
-    displayName: "Git (any remote)",
-    category: "backup_recovery",
-    docsUrl: "https://git-scm.com/docs/gitcredentials",
-    authKind: "configuration",
-    supportsRefresh: false,
-    configured: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: ["git.fetch", "git.push"],
-    configurationFields: [],
-  };
-}
-
 describe("ConnectorSettingsPage git", () => {
+  afterEach(cleanup);
   it("shows the git connect ceremony when the provider is unconfigured", () => {
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/git"]}>
-        <ConnectorSettingsPage
-          provider={gitProvider()}
-          providerId="git"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
+    render(settingsPage(gitProvider("git", "Git (any remote)")));
 
     expect(screen.getByRole("heading", { name: "Connect" })).toBeTruthy();
     expect(screen.getByLabelText(/Remote URL/i)).toBeTruthy();
@@ -81,23 +47,7 @@ describe("ConnectorSettingsPage git", () => {
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     render(
-      <MemoryRouter initialEntries={["/settings/connections/git"]}>
-        <ConnectorSettingsPage
-          provider={gitProvider()}
-          providerId="git"
-          connection={connection}
-          connections={[connection]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
+      settingsPage(gitProvider("git", "Git (any remote)"), { connection }),
     );
 
     expect(screen.getByText("Add another authorization")).toBeTruthy();
@@ -141,25 +91,7 @@ describe("ConnectorSettingsPage linear", () => {
       async () => new Response(JSON.stringify(account), { status: 200 }),
     );
     const onChanged = vi.fn();
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/linear"]}>
-        <ConnectorSettingsPage
-          provider={linear()}
-          providerId="linear"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={onChanged}
-        />
-      </MemoryRouter>,
-    );
+    render(settingsPage(linear(), { onChanged }));
     await userEvent.click(
       screen.getByText("Advanced: existing OAuth app or API key"),
     );
@@ -178,5 +110,56 @@ describe("ConnectorSettingsPage linear", () => {
     expect(listDeviceConnections()).toEqual([
       expect.objectContaining({ providerId: "linear", status: "active" }),
     ]);
+  });
+});
+
+describe("ConnectorSettingsPage Codeberg", () => {
+  installConnectorIntegration();
+
+  function codebergPage() {
+    const provider = catalogProvider("codeberg");
+    if (!provider) throw new Error("Codeberg catalog row required");
+    return settingsPage(provider, { path: "/" });
+  }
+
+  it("offers Codeberg's actual provider auth without legacy backup controls requiring other credentials", () => {
+    connectorIntegration();
+    render(codebergPage());
+    expect(screen.getByRole("region", { name: "Connector" })).toBeTruthy();
+    expect(screen.queryByTestId("forge-backup-sync")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sign in to Codeberg" }),
+    ).toBeTruthy();
+  });
+  it("keeps Cancel sign-in when the saved view re-renders during pending authorization", async () => {
+    const fixture = connectorIntegration();
+    fixture.route.respond = () => new Promise<Response>(() => {});
+    const cancelAuthorization = vi.fn();
+    const releasePort = bindNativeOAuthBrowserPort({
+      redirectUri: "https://selfhost.example/auth/native-connector.html",
+      navigate: () => undefined,
+      scrubCallback: () => undefined,
+      prepareAuthorization: () => cancelAuthorization,
+      authorize: () => new Promise<string>(() => {}),
+      cancelAuthorization,
+    });
+    try {
+      const page = codebergPage();
+      const view = render(page);
+      await userEvent.type(
+        screen.getByLabelText("Codeberg public client ID"),
+        "codeberg-public-client",
+      );
+      await userEvent.click(
+        screen.getByRole("button", { name: "Sign in to Codeberg" }),
+      );
+      await screen.findByRole("button", { name: "Cancel sign-in" });
+      view.rerender(page);
+      const cancel = screen.getByRole("button", { name: "Cancel sign-in" });
+      await userEvent.click(cancel);
+      expect(cancelAuthorization).toHaveBeenCalledOnce();
+    } finally {
+      releasePort();
+    }
   });
 });

@@ -104,7 +104,10 @@ function GenericTypedFieldInputs({
                       : undefined
                   }
                 >
-                  <div className="field">
+                  <div
+                    className="field"
+                    data-required={field.required || undefined}
+                  >
                     <label htmlFor={field.id} title={field.help}>
                       {field.label}
                       {field.required === true ? " *" : ""}

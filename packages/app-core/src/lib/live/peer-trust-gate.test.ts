@@ -3,7 +3,13 @@ import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { fakeIndexedDb } from "../at-rest/fake-idb.test-support.js";
 import { PeerApprovalQueue } from "../peer-trust/approval-queue.js";
-import { FakeNet } from "./live-fakes.js";
+import { ensurePeerArkSigningKey } from "../peer-trust/ark-key.js";
+import {
+  encodePeerTrustSignal,
+  signedPeerTrustSignal,
+} from "../peer-trust/signaling.js";
+import { commitPeerTrustEnrollment } from "../peer-trust/store.js";
+import { FakeBus, FakeNet } from "./live-fakes.js";
 import { classifyDuplicateName } from "./peer-trust-join.js";
 import {
   createLivePeerJoinApproval,
@@ -20,7 +26,40 @@ const PROFILE: LiveTransport = {
   carriers: [],
 };
 
-describe("peer trust gate", () => {
+async function peerRoom(admission: "open" | "invite", bus?: FakeBus) {
+  const net = new FakeNet();
+  const owner = await startHosting({
+    title: "Peer trust",
+    scope: { kind: "vault" },
+    policy: "read",
+    admission,
+    minutes: 30,
+    transport: net.transports(),
+    routes: PROFILE,
+    ...(bus && { carriers: bus.factory() }),
+  });
+  function join(
+    name: string,
+    peerTrustSignal: string,
+    rememberedPeerFingerprint?: string,
+  ) {
+    return joinLive({
+      link: owner.link,
+      code: admission === "open" ? null : owner.code,
+      name,
+      note: "",
+      transport: net.transports(),
+      useRoutes: false,
+      peerTrustSignal,
+      ...(rememberedPeerFingerprint !== undefined && {
+        rememberedPeerFingerprint,
+      }),
+    });
+  }
+  return { owner, join };
+}
+
+function peerLifecycle() {
   beforeEach(() => {
     const { factory } = fakeIndexedDb();
     configureHost(createTestHost({ indexedDB: factory }));
@@ -31,29 +70,16 @@ describe("peer trust gate", () => {
     leaveLive();
     configureHost(createTestHost());
   });
+}
+
+describe("peer trust gate", () => {
+  peerLifecycle();
 
   it("refuses an empty signal instead of skipping the gate", async () => {
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "open",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    await expect(
-      joinLive({
-        link: owner.link,
-        code: null,
-        name: "Joiner",
-        note: "",
-        transport: net.transports(),
-        useRoutes: false,
-        peerTrustSignal: "   ",
-      }),
-    ).rejects.toThrow(/peer_trust_refused:missing-signal/);
+    const { join } = await peerRoom("open");
+    await expect(join("Joiner", "   ")).rejects.toThrow(
+      /peer_trust_refused:missing-signal/,
+    );
     expect(await gateLivePeerTrustSignal("")).toMatchObject({
       ok: false,
       reason: "missing-signal",
@@ -69,53 +95,18 @@ describe("peer trust gate", () => {
     expect(gated.ok).toBe(false);
     if (gated.ok) return;
     expect(gated.reason).toBe("changed-key");
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    await expect(
-      joinLive({
-        link: owner.link,
-        code: owner.code,
-        name: "Joiner",
-        note: "",
-        transport: net.transports(),
-        useRoutes: false,
-        peerTrustSignal: exported.signal,
-        rememberedPeerFingerprint: remembered,
-      }),
-    ).rejects.toThrow(/peer_trust_refused:changed-key/);
+    const { join } = await peerRoom("invite");
+    await expect(join("Joiner", exported.signal, remembered)).rejects.toThrow(
+      /peer_trust_refused:changed-key/,
+    );
   });
 
   it("shows the same SAS on both sides and admits an open session at once", async () => {
     const exported = await exportLivePeerTrustSignal();
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "open",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    const guest = await joinLive({
-      link: owner.link,
-      code: null,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const { join, owner } = await peerRoom("open");
+    const guest = await join("Ada", exported.signal);
     expect(guest.status.at).toBe("request");
     if (guest.status.at !== "request") return;
     const received = await owner.receive(guest.status.code);
@@ -143,39 +134,14 @@ describe("peer trust gate", () => {
     const exported = await exportLivePeerTrustSignal();
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    const first = await joinLive({
-      link: owner.link,
-      code: owner.code,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const { join, owner } = await peerRoom("invite");
+    const first = await join("Ada", exported.signal);
     expect(first.status.at).toBe("request");
     if (first.status.at !== "request") return;
     await owner.receive(first.status.code);
     expect(owner.state.guests).toHaveLength(1);
     leaveLive();
-    const second = await joinLive({
-      link: owner.link,
-      code: owner.code,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const second = await join("Ada", exported.signal);
     expect(second.status.at).toBe("request");
     if (second.status.at !== "request") return;
     const again = await owner.receive(second.status.code);
@@ -200,5 +166,107 @@ describe("queued peer approvals", () => {
       "approved",
     );
     expect(gate.queue.listPending()).toHaveLength(1);
+  });
+});
+
+describe("live peer trust peering (PWA-only)", () => {
+  peerLifecycle();
+
+  it("exports a signal after enroll and admits it on the peer", async () => {
+    const { factory } = fakeIndexedDb();
+    configureHost(createTestHost({ indexedDB: factory }));
+    const owner = await exportLivePeerTrustSignal();
+    expect(owner.ok).toBe(true);
+    if (!owner.ok) return;
+
+    const { factory: joinerDb } = fakeIndexedDb();
+    configureHost(createTestHost({ indexedDB: joinerDb }));
+    await commitPeerTrustEnrollment(undefined);
+
+    const admit = await gateLivePeerTrustSignal(owner.signal);
+    expect(admit.ok).toBe(true);
+    if (!admit.ok) return;
+    expect(admit.spkiFingerprint).toBe(owner.spkiFingerprint);
+    expect(admit.ownerDtls).toBe("absent");
+  });
+
+  it("refuses changed-key admit when a fingerprint is remembered", async () => {
+    const { factory } = fakeIndexedDb();
+    configureHost(createTestHost({ indexedDB: factory }));
+    const owner = await exportLivePeerTrustSignal();
+    expect(owner.ok).toBe(true);
+    if (!owner.ok) return;
+
+    const otherFp = `${"a".repeat(62)}bb`;
+    const admit = await gateLivePeerTrustSignal(owner.signal, otherFp);
+    expect(admit.ok).toBe(false);
+    if (admit.ok) return;
+    expect(admit.reason).toBe("changed-key");
+  });
+
+  it("refuses epoch downgrade when minimumEpoch is ahead of the signal", async () => {
+    const { factory } = fakeIndexedDb();
+    configureHost(createTestHost({ indexedDB: factory }));
+    const committed = await commitPeerTrustEnrollment(undefined);
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    const ark = await ensurePeerArkSigningKey();
+    expect(ark).not.toBeNull();
+    if (!ark) return;
+    const signal = await signedPeerTrustSignal(
+      ark.privateKey,
+      committed.envelope,
+      "absent",
+    );
+    expect(signal).not.toBeNull();
+    if (!signal) return;
+    const raw = encodePeerTrustSignal(signal);
+    const behind = await gateLivePeerTrustSignal(raw, undefined, 99);
+    expect(behind.ok).toBe(false);
+    if (behind.ok) return;
+    expect(behind.reason).toBe("epoch-behind");
+  });
+
+  it("serialises concurrent peer join approvals without dropping one", () => {
+    const gate = createLivePeerJoinApproval();
+    const first = gate.requestJoinApproval("peer-a");
+    const second = gate.requestJoinApproval("peer-b");
+    expect(gate.queue.listPending()).toHaveLength(2);
+    expect(gate.queue.approve(first.requestId ?? "", "peer-a").status).toBe(
+      "approved",
+    );
+    expect(
+      gate.queue.listPending().map((row) => row.terminalSessionId),
+    ).toEqual(["peer-b"]);
+    expect(gate.queue.approve(second.requestId ?? "", "peer-b").status).toBe(
+      "approved",
+    );
+  });
+
+  it("blocks software passkeys on high-risk peer verbs", () => {
+    const gate = createLivePeerJoinApproval();
+    expect(gate.passkeyAllowsVerb("software-passkey", "peer-reveal")).toBe(
+      false,
+    );
+    expect(gate.passkeyAllowsVerb("passkey", "peer-reveal")).toBe(true);
+    expect(gate.passkeyAllowsVerb("software-passkey", "peer-join")).toBe(true);
+  });
+
+  it("joinLive refuses an invalid peer trust signal before connecting", async () => {
+    const { join } = await peerRoom("open", new FakeBus());
+    await expect(join("Joiner", "not-a-valid-signal")).rejects.toThrow(
+      /peer_trust_refused:invalid-signal/,
+    );
+  });
+
+  it("joinLive admits a valid exported signal on the joiner", async () => {
+    const ownerExport = await exportLivePeerTrustSignal();
+    expect(ownerExport.ok).toBe(true);
+    if (!ownerExport.ok) return;
+
+    const { join } = await peerRoom("open", new FakeBus());
+    const guest = await join("Joiner", ownerExport.signal);
+    expect(guest).toBeTruthy();
+    guest.leave();
   });
 });

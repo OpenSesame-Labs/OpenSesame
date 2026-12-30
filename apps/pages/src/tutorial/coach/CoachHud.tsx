@@ -5,6 +5,11 @@
  */
 
 import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
+import {
+  isReadyGuideTarget,
+  subscribeGuideActivation,
+  subscribeToGuideTargets,
+} from "@opensesame/app-core/tutorial/registry/targets.js";
 import type {
   GuideRuntimeSnapshot,
   GuideTourView,
@@ -17,6 +22,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { type SupportController, useSupport } from "../session.js";
 import { useStepAside } from "../tutorial-exit.js";
@@ -156,6 +162,37 @@ function cardClassName(
     .join(" ");
 }
 
+// Optional steps have no blocking wait. A completed field offers Next again.
+const OPTIONAL_TARGETS = new Set([
+  "item.editor.name",
+  "setup.connectors",
+  "setup.ways",
+  "setup.keep",
+  "setup.tabs",
+  "unlock.setup",
+]);
+
+function useSkip(
+  tour: GuideTourView,
+  ready: boolean,
+  support: SupportController,
+) {
+  // Opening setup leaves this screen. Finish the step on activation too,
+  // so the optional prompt cannot follow the person into setup.
+  useLayoutEffect(() => {
+    if (ready && tour.target === "unlock.setup" && !tour.action)
+      return subscribeGuideActivation(tour.target, () => support.nextStep());
+  }, [ready, tour.target, tour.action, support]);
+  return useSyncExternalStore(
+    subscribeToGuideTargets,
+    () =>
+      tour.target !== null &&
+      OPTIONAL_TARGETS.has(tour.target) &&
+      !tour.action &&
+      !isReadyGuideTarget(tour.target),
+  );
+}
+
 function CoachCard({
   guide,
   tour,
@@ -192,6 +229,7 @@ function CoachCard({
   const facing = placement?.kind === "anchored" ? placement.facing : undefined;
   const notch = placement?.kind === "anchored" ? placement.notch : 0;
   const counter = counterOf(displayTour);
+  const skip = useSkip(tour, ready, support);
 
   return (
     <section
@@ -204,7 +242,6 @@ function CoachCard({
         height: shortScroll ? maxHeight : undefined,
         minHeight: awaitingAction ? Math.min(maxHeight ?? 52, 52) : undefined,
       }}
-      // biome-ignore lint/a11y/useSemanticElements: a native <dialog open> would inert the page, and a tour must leave it live.
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
@@ -234,6 +271,7 @@ function CoachCard({
         compactMissing={constrained && missing}
       />
       <Foot
+        skip={skip}
         tour={tour}
         missing={missing && !constrained}
         support={support}
@@ -294,14 +332,12 @@ function Coach({
     const text = cardRef.current.querySelector<HTMLElement>(".coach__text");
     if (text) text.scrollTop = 0;
   }, [stepKey, shortScroll]);
-  useCoachFocus(
-    placement !== null,
-    stepKey,
-    cardRef,
-    primaryRef,
-    awaitingAction,
-    tour.action && !missing ? tour.target : null,
-  );
+  useCoachFocus(placement !== null, stepKey, cardRef, primaryRef, {
+    actionOnly: awaitingAction,
+    target: missing ? null : tour.target,
+    required: tour.action,
+    goal: guide.goal,
+  });
   useEscapeToExit(support);
   useStepAside(support, guide.goal, tour, support.view().route);
   const view: CardPresentation = {

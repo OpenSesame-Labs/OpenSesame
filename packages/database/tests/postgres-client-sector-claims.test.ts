@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { overlapCast } from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type ClientRecordStore,
   type OAuthClientRecord,
@@ -10,20 +10,15 @@ import {
 } from "../src/index.js";
 import { oauthClients } from "../src/schema/index.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 let clients: ClientRecordStore;
 
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext((context) => {
+  ctx = context;
   clients = createPostgresClientRecordStore(ctx.db);
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 async function principal(): Promise<string> {
   return (await ctx.repos.principals.create(makePrincipal())).id;

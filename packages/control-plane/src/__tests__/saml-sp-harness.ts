@@ -12,9 +12,6 @@ type LoginPage = { jar: Jar; uid: string; html: string };
 type StartedSamlLeg = { jar: Jar; uid: string; binding: PostBindingForm };
 
 const RP_ORIGIN = "http://127.0.0.1:4331";
-const RP_CLIENT_ID = `origin:${RP_ORIGIN}`;
-const RP_REDIRECT = `${RP_ORIGIN}/opensesame/callback`;
-
 /** Minimal cookie jar: a superset of browser path-scoping, fine for tests. */
 export class Jar {
   private cookies = new Map<string, string>();
@@ -108,14 +105,17 @@ function decodeHtml(value: string): string {
     .replaceAll("&amp;", "&");
 }
 
-export async function openLoginPage(base: string): Promise<LoginPage> {
+export async function openLoginPage(
+  base: string,
+  rpOrigin = RP_ORIGIN,
+): Promise<LoginPage> {
   const jar = new Jar();
   const res = await req(
     base,
     jar,
     `/auth?${new URLSearchParams({
-      client_id: RP_CLIENT_ID,
-      redirect_uri: RP_REDIRECT,
+      client_id: `origin:${rpOrigin}`,
+      redirect_uri: `${rpOrigin}/opensesame/callback`,
       response_type: "code",
       scope: "openid",
       state: "s-1",
@@ -143,8 +143,9 @@ export async function openLoginPage(base: string): Promise<LoginPage> {
 export async function runSamlLegToPostBinding(
   base: string,
   slug: string,
+  rpOrigin = RP_ORIGIN,
 ): Promise<StartedSamlLeg> {
-  const { jar, uid, html } = await openLoginPage(base);
+  const { jar, uid, html } = await openLoginPage(base, rpOrigin);
   const start = await req(base, jar, `/interaction/${uid}/federated/saml`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

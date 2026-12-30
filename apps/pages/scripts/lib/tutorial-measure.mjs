@@ -26,21 +26,35 @@ export function measureStep(tools) {
     readableInstruction,
   } = tools();
   const target = root.getAttribute("data-coach-target") ?? "";
-  const candidates = target
-    ? [
-        ...document.querySelectorAll(`[data-guide-targets~="${target}"]`),
-      ].filter(pointable)
-    : [];
-  const control =
-    candidates.find((candidate) => visiblePart(candidate, null)) ??
-    candidates[0] ??
-    null;
+  function measuredControl() {
+    const candidates = target
+      ? [
+          ...document.querySelectorAll(`[data-guide-targets~="${target}"]`),
+        ].filter(pointable)
+      : [];
+    let control =
+      candidates.find((candidate) => visiblePart(candidate, null)) ??
+      candidates[0] ??
+      null;
+    const active = document.activeElement;
+    if (
+      target === "connections.connect.commit" &&
+      control instanceof HTMLButtonElement &&
+      (active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement) &&
+      active.form &&
+      active.form === control.form
+    )
+      control = active;
+    return control;
+  }
+  const control = measuredControl();
   const card = root.querySelector(".coach__card");
   const ring = root.querySelector(".coach__ring");
   const go = root.querySelector(".coach__btn--go");
   const exit = root.querySelector('button[aria-label="Exit tutorial"]');
   const back = [...root.querySelectorAll(".coach__btn")].find((b) =>
-    /Back|Replay/.test(b.textContent ?? ""),
+    /Back|Replay/.test(b.getAttribute("aria-label") ?? ""),
   );
   const ringBox = box(ring);
   const goInfo = button(go);
@@ -79,6 +93,7 @@ export function measureStep(tools) {
     exitVisible: exitInfo.visible,
     exitReachable: exitInfo.reachable,
     backDisabled: back ? back.disabled : null,
+    focusInTarget: Boolean(control?.contains(document.activeElement)),
     focusInCard: Boolean(card?.contains(document.activeElement)),
     viewport,
   };

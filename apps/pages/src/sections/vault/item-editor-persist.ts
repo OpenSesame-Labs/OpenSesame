@@ -10,12 +10,17 @@ import {
 import { contributionsSnapshot } from "@opensesame/app-core/lib/contributions.js";
 import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
+import {
+  hasWebsiteRule,
+  validateWebsitePatterns,
+} from "@opensesame/app-core/lib/vault/website-pattern.js";
 import { isString } from "@opensesame/os-domain";
 import {
   type Folder,
+  type LoginUri,
   type VaultItem,
   definitionFor,
+  newUri,
 } from "@opensesame/vault-core";
 import {
   definitionFields,
@@ -51,8 +56,28 @@ export type EditorPersistInput = {
   clearDelivery: () => void;
 };
 
+function hostError(
+  draft: Extract<VaultItem, { kind: "typed" }>,
+  definition: NonNullable<ReturnType<typeof definitionFor>>,
+) {
+  for (const field of definitionFields(definition)) {
+    if (field.type !== "host-port") continue;
+    const value = draft.values[field.id];
+    if (!value || isString(value) || Array.isArray(value)) continue;
+    const port = value.port?.trim();
+    if (!port) continue;
+    if (!value.host?.trim()) return `Enter a host for ${field.label}.`;
+    if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535)
+      return "Enter a port from 1 to 65535.";
+  }
+  return null;
+}
+function websitesChanged(uris: LoginUri[], existing: VaultItem | undefined) {
+  return existing?.kind !== "account" || uris !== existing.uris;
+}
+
 /** What the editor says before it tries to seal. Null when the draft can be saved. */
-export function editorDraftError(draft: VaultItem): string | null {
+function nameError(draft: VaultItem): string | null {
   // Only issuance supplies a missing name from the common name.
   if (
     !draft.name.trim() &&
@@ -67,7 +92,10 @@ export function editorDraftError(draft: VaultItem): string | null {
   ) {
     return "Enter the certificate's common name before issuing it.";
   }
-  const error = itemFieldError(draft);
+  return null;
+}
+export function editorDraftError(draft: VaultItem): string | null {
+  const error = nameError(draft) ?? itemFieldError(draft);
   if (error) return error;
   if (draft.kind === "typed") {
     const definition = definitionFor(draft);
@@ -76,16 +104,8 @@ export function editorDraftError(draft: VaultItem): string | null {
       if (missing.length > 0) {
         return `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`;
       }
-      for (const field of definitionFields(definition)) {
-        if (field.type !== "host-port") continue;
-        const value = draft.values[field.id];
-        if (!value || isString(value) || Array.isArray(value)) continue;
-        const port = value.port?.trim();
-        if (!port) continue;
-        if (!value.host?.trim()) return `Enter a host for ${field.label}.`;
-        if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535)
-          return "Enter a port from 1 to 65535.";
-      }
+      const invalid = hostError(draft, definition);
+      if (invalid) return invalid;
       const problem = contributionsSnapshot("item-kind")
         .find((entry) => entry.kind === definition.metadata.id)
         ?.typed?.problem(draft.name, draft.values);
@@ -117,6 +137,16 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
+function normalizedWebsites(uris: LoginUri[]) {
+  const sites = uris.filter(hasWebsiteRule);
+  return sites.length
+    ? sites.map((site) => ({
+        ...site,
+        uri: site.match === "never" ? site.uri.trim() || "*" : site.uri.trim(),
+      }))
+    : [newUri("*", "wildcard")];
+}
+
 type PreparedEditorDraft = {
   next: VaultItem;
   deliveryId: string | undefined;
@@ -132,7 +162,12 @@ async function prepareEditorDraft(
 ): Promise<PreparedEditorDraft> {
   let next = located;
   let deliveryId = input.pendingDeliveryId;
-  if (next.kind === "account") await validateWebsitePatterns(next.uris);
+  // The editor replaces the URI array on a website edit. Leave untouched
+  // legacy rows intact: an absent site already matches all domains.
+  if (next.kind === "account" && websitesChanged(next.uris, input.existing)) {
+    next = { ...next, uris: normalizedWebsites(next.uris) };
+    await validateWebsitePatterns(next.uris);
+  }
   if (next.kind === "certificate" && !next.certificatePem) {
     const issued = await issueCertificate({
       commonName: next.commonName.trim(),

@@ -271,7 +271,9 @@ class FakeCa {
     }
     return this.respond(this.orderBody(order), next, {
       headers: new Headers(
-        order.state === "processing" ? { "Retry-After": "1" } : {},
+        order.state === "processing"
+          ? { "Retry-After": this.options.retryAfter ?? "1" }
+          : {},
       ),
     });
   }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ByoUpstream, Organization } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   MemoryRepositories,
   PostgresRepositories,
@@ -14,16 +14,12 @@ import {
   createPostgresScimStores,
 } from "../src/scim-store.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let pg: PgTestContext;
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-afterAll(async () => {
-  await pgOwner.close();
-});
 const engines = [
   { name: "memory", repos: (): Repositories => new MemoryRepositories() },
   { name: "postgres", repos: (): Repositories => pg.repos },

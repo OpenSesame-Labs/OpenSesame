@@ -32,6 +32,9 @@ describe("the embeddable sign-in snippet", () => {
     expect(snippet).toContain('integrity="sha384-release"');
     expect(snippet).toContain('crossorigin="anonymous"');
     expect(snippet).not.toContain("console.log");
+    expect(snippet).toMatch(
+      /<button[^>]*aria-label="Sign in" title="Sign in"[^>]*>\s*<svg[^>]*aria-hidden="true">.*<\/svg>\s*<\/button>/,
+    );
     expect(snippet).toContain("pages_passthrough_loopback");
 
     const explicit = staticSiteExplicitSnippet({

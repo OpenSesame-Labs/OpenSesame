@@ -1,14 +1,16 @@
 /** @vitest-environment jsdom */
-import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { toB64url } from "@opensesame/app-core/lib/quorum/bytes.js";
-import type { Armed } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import {
+  type Armed,
   Clock,
   armedCircle,
+  device,
   oneGroup,
 } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import {
   askToShare,
+  readDraft,
   reissue,
 } from "@opensesame/app-core/lib/quorum/desk/index.js";
 import { PAYLOAD } from "@opensesame/app-core/lib/quorum/world.test-support.js";
@@ -21,39 +23,34 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CirclesPanel } from "../CirclesPanel.js";
-import { declareTargets } from "../trusted-contacts.test-support.js";
+import { declareTargets, deskOf } from "../trusted-contacts.test-support.js";
 import {
-  openVaultWith,
-  recordCopies,
+  addContact,
+  installSheetHarness,
   serveLiveDesk,
   sheetKey,
-  someItems,
 } from "./circles.test-support.js";
+import { InviteMoreSheet } from "./InviteMoreSheet.js";
+import { makeCircle } from "./new-circle.test-support.js";
 
-let restores: (() => void)[] = [];
-let undeclare: () => void = () => undefined;
+const h = installSheetHarness(declareTargets);
 
-beforeEach(() => {
-  undeclare = declareTargets();
-  restores = [recordCopies().restore, openVaultWith(someItems())];
-});
-
-afterEach(() => {
-  cleanup();
-  for (const restore of restores.reverse()) restore();
-  undeclare();
-  clearNotices();
-});
-
-async function panel(armed: Armed) {
+async function panel(armed: Pick<Armed, "owner">) {
   const live = serveLiveDesk(armed.owner);
-  restores.push(live.restore);
+  h.restores.push(live.restore);
   await live.ready;
   const user = userEvent.setup();
   render(<CirclesPanel />);
   return { user, live };
+}
+
+async function openCircle(circle: Pick<Armed, "owner">) {
+  const { user, live } = await panel(circle);
+  await user.click(screen.getByRole("button", { name: "Open Family" }));
+  const sheet = await screen.findByRole("dialog", { name: "Family" });
+  return { user, live, sheet };
 }
 
 const dialog = () => screen.getByRole("dialog");
@@ -97,9 +94,7 @@ describe("the Circles panel", () => {
 describe("a circle's sheet", () => {
   it("shows the rule, the epoch, what it protects, who holds a share, and no secret", async () => {
     const armed = await armedCircle(new Clock());
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    const sheet = await screen.findByRole("dialog", { name: "Family" });
+    const { sheet } = await openCircle(armed);
     expect(within(sheet).getByText("2 of 3")).toBeTruthy();
     expect(within(sheet).getByText("Epoch")).toBeTruthy();
     expect(within(sheet).getByText("Emergency")).toBeTruthy();
@@ -139,9 +134,7 @@ describe("a circle's sheet", () => {
       rule: oneGroup(armed.guardianIds, 3),
       payload: PAYLOAD,
     });
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    const sheet = await screen.findByRole("dialog", { name: "Family" });
+    const { sheet } = await openCircle(armed);
     expect(
       await within(sheet).findByRole("img", {
         name: "Waiting for Ada's receipt",
@@ -162,9 +155,7 @@ describe("a circle's sheet", () => {
 
   it("has no share marks on a circle of approvals only", async () => {
     const armed = await armedCircle(new Clock(), { recovers: false });
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    const sheet = await screen.findByRole("dialog", { name: "Family" });
+    const { sheet } = await openCircle(armed);
     expect(within(sheet).getByText("Emergency")).toBeTruthy();
     expect(
       within(sheet).queryByRole("img", { name: /holds a share|Waiting for/ }),
@@ -174,9 +165,7 @@ describe("a circle's sheet", () => {
 
   it("gives the sheet to a ceremony and takes it back with the keyboard on the key that opened it", async () => {
     const armed = await armedCircle(new Clock());
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    await screen.findByRole("dialog", { name: "Family" });
+    const { user } = await openCircle(armed);
     await user.click(sheetKey("Cancel a request"));
     expect(
       await screen.findByRole("dialog", { name: "Cancel a request" }),
@@ -202,9 +191,7 @@ describe("a circle's sheet", () => {
       policy: "read",
       durationSeconds: 3600,
     });
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    const sheet = await screen.findByRole("dialog", { name: "Family" });
+    const { user, sheet } = await openCircle(armed);
     const list = await within(sheet).findByRole("list", { name: "Requests" });
     expect(within(list).getByText("Bank login · read")).toBeTruthy();
     expect(within(list).getByText("0 of 3 approved")).toBeTruthy();
@@ -229,9 +216,7 @@ describe("a circle's sheet", () => {
 describe("retiring a circle", () => {
   it("takes two presses, forgets the circle, closes the sheet and puts the keyboard on the head key", async () => {
     const armed = await armedCircle(new Clock());
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    await screen.findByRole("dialog", { name: "Family" });
+    const { user } = await openCircle(armed);
     const retire = sheetKey("Retire this circle");
     await user.click(retire);
     // The first press only changes what the key says.
@@ -262,9 +247,7 @@ describe("retiring a circle", () => {
         },
       },
     });
-    const { user } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    await screen.findByRole("dialog", { name: "Family" });
+    const { user } = await openCircle(armed);
     await user.click(sheetKey("Retire this circle"));
     await user.click(sheetKey("Retire this circle for good"));
     expect(
@@ -283,9 +266,7 @@ describe("retiring a circle", () => {
 
   it("closes the sheet of a circle that is gone when the records are read again", async () => {
     const armed = await armedCircle(new Clock());
-    const { user, live } = await panel(armed);
-    await user.click(screen.getByRole("button", { name: "Open Family" }));
-    await screen.findByRole("dialog", { name: "Family" });
+    const { live } = await openCircle(armed);
     await armed.owner.records.removeOwned(armed.circleId);
     await act(() => live.refresh());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -294,6 +275,113 @@ describe("retiring a circle", () => {
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: "Start a circle" }),
       ),
+    );
+  });
+});
+
+describe("a circle closed halfway through being dealt", () => {
+  it("is kept for a circle of approvals only, with no file and no receipts to wait for", async () => {
+    const made = await makeCircle(h.copies, ["Ada", "Ben"], "Approvals only");
+    await made.user.click(sheetKey("Close"));
+    cleanup();
+    const { user, sheet } = await openCircle(made);
+    // It is armed from the start, and still has people to hand a packet to.
+    expect(within(sheet).getByRole("img", { name: /^Armed/ })).toBeTruthy();
+    await user.click(
+      await screen.findByRole("button", { name: "Hand out the packets" }),
+    );
+    const packets = within(
+      await screen.findByRole("dialog", { name: "Hand out the packets" }),
+    );
+    expect(
+      await packets.findByRole("button", { name: "Copy Ada's packet" }),
+    ).toBeTruthy();
+    expect(
+      packets.getByRole("button", { name: "Copy Ben's packet" }),
+    ).toBeTruthy();
+    expect(
+      packets.queryByRole("button", { name: "Save the recovery file" }),
+    ).toBeNull();
+    expect(packets.queryByLabelText("A contact's receipt")).toBeNull();
+  });
+});
+
+describe("a circle with nothing to hand out", () => {
+  it("offers no packets: the key is not drawn once every contact holds a share", async () => {
+    const armed = await armedCircle(new Clock());
+    const { sheet } = await openCircle(armed);
+    await within(sheet).findByRole("img", { name: "Ada holds a share" });
+    expect(
+      within(sheet).queryByRole("button", { name: "Hand out the packets" }),
+    ).toBeNull();
+  });
+});
+
+async function openInvitation(armed: Armed) {
+  const onClose = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <InviteMoreSheet
+      desk={await deskOf(armed.owner)}
+      circleId={armed.circleId}
+      onClose={onClose}
+    />,
+  );
+  await screen.findByRole("button", { name: "Copy invitation" });
+  async function copyInvitation() {
+    await user.click(screen.getByRole("button", { name: "Copy invitation" }));
+    return h.copies.at(-1) ?? "";
+  }
+  return { user, onClose, copyInvitation };
+}
+
+describe("inviting more people to a circle", () => {
+  it("makes an invitation for the circle that exists and takes answers to it, with no way to set a rule", async () => {
+    const clock = new Clock();
+    const armed = await armedCircle(clock);
+    const { user, copyInvitation } = await openInvitation(armed);
+    expect(
+      screen.getByRole("dialog", { name: "Invite more people" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set the rule" })).toBeNull();
+    const invite = await copyInvitation();
+    expect(invite.startsWith("osq1.invite.")).toBe(true);
+    await addContact(user, invite, "Dee", device(clock));
+    expect(
+      (await readDraft(armed.owner, armed.circleId))?.guardians.map(
+        (g) => g.name,
+      ),
+    ).toEqual(["Dee"]);
+    // The circle itself is not changed by inviting.
+    expect(
+      (await armed.owner.records.owned())[0]?.signedPolicy.policy.guardians,
+    ).toHaveLength(3);
+  });
+
+  it("picks an invitation round up again with the people who answered it, and lets an empty one go", async () => {
+    const clock = new Clock();
+    const armed = await armedCircle(clock);
+    const first = await openInvitation(armed);
+    const invite = await first.copyInvitation();
+    await addContact(first.user, invite, "Dee", device(clock));
+    await first.user.click(sheetKey("Close"));
+    expect(first.onClose).toHaveBeenCalled();
+    cleanup();
+
+    const again = await openInvitation(armed);
+    expect(
+      await screen.findByRole("img", { name: "Dee has answered" }),
+    ).toBeTruthy();
+    expect(await again.copyInvitation()).toBe(invite);
+    await again.user.click(screen.getByRole("button", { name: "Remove Dee" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("img", { name: "Dee has answered" }),
+      ).toBeNull(),
+    );
+    await again.user.click(sheetKey("Close"));
+    await waitFor(async () =>
+      expect(await readDraft(armed.owner, armed.circleId)).toBeNull(),
     );
   });
 });

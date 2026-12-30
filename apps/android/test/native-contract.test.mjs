@@ -105,3 +105,40 @@ test("app links and OID4VC schemes follow spec/config/ceremony-routes.json", asy
     assert.match(manifest, new RegExp(`android:scheme="${scheme}"`, "u"));
   }
 });
+
+test("wallet actions use named icon keys within their available challenges", async () => {
+  const activity = await read(
+    "android/app/src/main/java/dev/opensesame/authenticator/MainActivity.kt",
+  );
+  const challenge = (name) => {
+    const guard = new RegExp(
+      `^([ \\t]*)if \\(${name} != null\\) \\{([\\s\\S]*?)^\\1\\}`,
+      "mu",
+    );
+    const body = activity.match(guard)?.[2];
+    assert.ok(body, `missing guard for ${name}`);
+    assert.doesNotMatch(
+      body,
+      /\b(?:Text|Outlined|Elevated|FilledTonal)?Button\s*\(/u,
+    );
+    return body;
+  };
+  const oauth = challenge("oauth");
+  assert.match(
+    oauth,
+    /AuthorizationAction\("Continue with issuer", R\.drawable\.open_external\)/u,
+  );
+  assert.match(oauth, /startActivity\(/u);
+  const code = challenge("secret");
+  assert.match(code, /OutlinedTextField\(/u);
+  assert.match(
+    code,
+    /AuthorizationAction\(\s*label = "Confirm code",\s*icon = R\.drawable\.check,/u,
+  );
+  assert.match(code, /enabled = value\.isNotEmpty\(\)/u);
+  assert.match(activity, /PlainTooltip \{ Text\(label\) \}/u);
+  assert.match(
+    activity,
+    /FilledIconButton\([^{}]*\) \{\s*Icon\(painterResource\(icon\), contentDescription = label\)\s*\}/u,
+  );
+});

@@ -16,9 +16,6 @@ import { forgetDeviceIdentityKeyInFlightForTests } from "../device-identity-key.
 import { kvDelete } from "../kv.js";
 import {
   BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
   PERSONAL_TOMB,
   readSealedFile,
   tombFileKey,
@@ -26,22 +23,9 @@ import {
 } from "../vfs.js";
 /** @vitest-environment jsdom */
 import { sealTestVault } from "./passkey.test-support.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { VaultStore } from "./store.js";
 import { bodyPortOf } from "./store-device-key.js";
-
-function wipe(): void {
-  for (const path of [
-    BODY_PATH,
-    HEADER_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-    "config/device-identity-key",
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-  kvDelete(ATTEMPTS_KEY);
-  forgetDeviceIdentityKeyInFlightForTests();
-}
+import { clearVault } from "./store-ops.fixture.js";
 
 /**
  * The tabs a case opened. Each holds the vault's open lease for as long as it
@@ -52,7 +36,9 @@ const openTabs: VaultStore[] = [];
 
 beforeEach(async () => {
   await vfsFlush();
-  wipe();
+  clearVault();
+  kvDelete(tombFileKey(PERSONAL_TOMB, "config/device-identity-key"));
+  forgetDeviceIdentityKeyInFlightForTests();
 });
 
 afterEach(async () => {

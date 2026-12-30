@@ -98,6 +98,10 @@ describe("the tutorials for what a person does with an item", () => {
       const steps = guide.split("\n");
       for (const [index, line] of steps.entries()) {
         const target = /^focus "([^"]+)"/.exec(line)?.[1];
+        if (target === "item.editor.name") {
+          expect(steps[index + 1], id).toContain('focus "item.editor.save"');
+          continue;
+        }
         if (target)
           expect(steps[index + 1], id).toContain(
             `wait target "${target}" event=activate`,

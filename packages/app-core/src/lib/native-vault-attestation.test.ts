@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { configureHost } from "../host.js";
-import { createTestHost } from "../test-host.js";
-import { forgetAtRestKeyForTest } from "./at-rest/key.js";
+import { expect, it, vi } from "vitest";
 import * as kv from "./kv.js";
 import { removeNativeConnectorWithCleanup } from "./native-connector-lifecycle.js";
 import {
@@ -19,6 +16,15 @@ import {
   nativeOAuthGuard,
 } from "./native-oauth-session.js";
 import {
+  backend,
+  input,
+  installNativeVaultFixture,
+  provider,
+  redirectUri,
+  state,
+  token,
+} from "./native-vault.test-support.js";
+import {
   attestNativeVaultRevocation,
   nativeVaultRevocationInstructions,
 } from "./native-vault-attestation.js";
@@ -28,24 +34,8 @@ import {
   configureNativeVault,
   nativeVaultClassification,
 } from "./native-vault-session.js";
-import {
-  backend,
-  disposers,
-  input,
-  provider,
-  redirectUri,
-  state,
-  token,
-} from "./native-vault.test-support.js";
 
-beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  for (const dispose of disposers.splice(0).reverse()) dispose();
-  vi.restoreAllMocks();
-  vi.useRealTimers();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+installNativeVaultFixture();
 
 async function cleanup(providerId: "vault" | "openbao" = "vault") {
   backend();
@@ -61,7 +51,7 @@ async function cleanup(providerId: "vault" | "openbao" = "vault") {
     "cleanup failed",
   );
   const record = loadNativeConnectorRecord(id);
-  if (!record || !record.privateState.recovery[0])
+  if (!record?.privateState.recovery[0])
     throw new Error("Expected cleanup record");
   return {
     ...runtime,

@@ -28,7 +28,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createActivation } from "../../modules/activation.js";
 import { bindNativeRuntime } from "../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../modules/test-context.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { nativeConnectorHeaderStatus } from "./SettingsPageNativeStatus.js";
 import { AuthorizedAccount } from "./SettingsPageStatus.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
@@ -70,25 +70,7 @@ function draw(connectionId: string) {
   );
   if (!row) throw new Error("Missing native header fixture");
   const connection = deviceConnectorView(row);
-  const result = render(
-    <MemoryRouter initialEntries={["/settings/connections/algolia"]}>
-      <ConnectorSettingsPage
-        provider={provider}
-        providerId={provider.id}
-        connection={connection}
-        connections={[connection]}
-        loading={false}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
+  const result = render(settingsPage(provider, { connection }));
   const header = result.container.querySelector("header.conn-settings__head");
   if (!header) throw new Error("Missing connector page header");
   return { header, connection };

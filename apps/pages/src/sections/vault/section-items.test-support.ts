@@ -1,11 +1,4 @@
-/**
- * The vault records `VaultSection`'s suites build on — one account, one note, one
- * secret, one drop — each with every field the model requires and an override
- * hook for the one a test cares about. Test support: never imported by the
- * app. Lifted out of `VaultSection.test.tsx` to keep that file inside the
- * module-size budget (ADR 0093).
- */
-
+/** Vault item fixtures with fresh mutable fields for each test. */
 import { itemManifest } from "@opensesame/app-core/lib/item-kinds.test-support.js";
 import {
   type DropItem,
@@ -19,18 +12,24 @@ import {
 
 export { makeAccount } from "./account.test-support.js";
 
+function itemDefaults(notes = "") {
+  return {
+    folderId: null,
+    favorite: false,
+    notes,
+    fields: [],
+    createdAt: "2026-08-01T00:00:00Z",
+    updatedAt: "2026-08-01T00:00:00Z",
+    deletedAt: null,
+  };
+}
+
 export function makeNote(overrides: Partial<NoteItem> = {}): NoteItem {
   return {
     id: "itm_2",
     kind: "note",
     name: "Scratch pad",
-    folderId: null,
-    favorite: false,
-    notes: "remember the milk",
-    fields: [],
-    createdAt: "2026-08-01T00:00:00Z",
-    updatedAt: "2026-08-01T00:00:00Z",
-    deletedAt: null,
+    ...itemDefaults("remember the milk"),
     ...overrides,
   };
 }
@@ -40,13 +39,7 @@ export function makeSecret(overrides: Partial<SecretItem> = {}): SecretItem {
     id: "itm_secret",
     kind: "secret",
     name: "Deploy token",
-    folderId: null,
-    favorite: false,
-    notes: "",
-    fields: [],
-    createdAt: "2026-08-01T00:00:00Z",
-    updatedAt: "2026-08-01T00:00:00Z",
-    deletedAt: null,
+    ...itemDefaults(),
     value: "sk_live_not_a_real_token",
     ceiling: [],
     grantees: [],
@@ -60,13 +53,7 @@ export function makeDrop(overrides: Partial<DropItem> = {}): DropItem {
     id: "itm_drop",
     kind: "drop",
     name: "amber-falcon-breeze",
-    folderId: null,
-    favorite: false,
-    notes: "",
-    fields: [],
-    createdAt: "2026-08-01T00:00:00Z",
-    updatedAt: "2026-08-01T00:00:00Z",
-    deletedAt: null,
+    ...itemDefaults(),
     state: "pending",
     claimId: "clm_1",
     bearerToken: "osc_clm_clm_1.secret",

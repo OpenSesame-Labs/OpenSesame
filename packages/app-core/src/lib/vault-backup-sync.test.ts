@@ -6,8 +6,8 @@ import {
   readLocalBackupTarget,
   writeLocalBackupTarget,
 } from "./backup-target-local.js";
-import { readBackupWriteConfirmation } from "./vault-backup-sync-confirmation.js";
 import { syncVaultBackup, vaultBackupSyncSeams } from "./vault-backup-sync.js";
+import { readBackupWriteConfirmation } from "./vault-backup-sync-confirmation.js";
 
 const original = { ...vaultBackupSyncSeams };
 const originalGate = { ...backupEgressGate };
@@ -29,25 +29,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const githubTarget = {
+  kind: "github_app",
+  providerId: "github",
+  connectionId: null,
+  integrationId: "",
+  installationId: "9",
+  owner: "acme",
+  repo: "vault",
+  branch: "main",
+  enabled: true,
+  status: "pending",
+  lastCommitSha: null,
+  lastSyncedAt: null,
+  lastError: null,
+  config: null,
+  pendingEvents: 0,
+};
+
+function setupForge(forge: "gitlab" | "bitbucket", commitSha: string | null) {
+  const bitbucket = forge === "bitbucket";
+  writeLocalBackupTarget({
+    ...githubTarget,
+    kind: "git_remote",
+    providerId: forge,
+    connectionId: bitbucket ? "git_local_bitbucket" : "git_local_abc",
+    installationId: "",
+    config: {
+      remoteUrl: bitbucket
+        ? "https://bitbucket.org/acme/vault.git"
+        : "https://gitlab.com/acme/vault.git",
+    },
+  });
+  const putForgeContents = vi.fn(async () => ({ commitSha }));
+  Object.assign(vaultBackupSyncSeams, {
+    putForgeContents,
+    sealedEnvelopeJson: () => '{"v":1}',
+    resolveForgeCredentials: () => ({
+      forge,
+      token: bitbucket ? "bb-token" : "glpat-x",
+      username: bitbucket ? "acme" : null,
+    }),
+  });
+  return putForgeContents;
+}
+
+describe("Bitbucket backup confirmation", () => {
+  it("accepts a forge write without a commit object", async () => {
+    const putForgeContents = setupForge("bitbucket", null);
+    const result = await syncVaultBackup("bitbucket");
+    expect(putForgeContents).toHaveBeenCalled();
+    expect(result?.status).toBe("ok");
+    expect(result?.lastCommitSha).toBeNull();
+    expect(readLocalBackupTarget("bitbucket")?.status).toBe("ok");
+  });
+});
+
 describe("syncVaultBackup", () => {
   it("no-ops when backup is disabled", async () => {
-    writeLocalBackupTarget({
-      kind: "github_app",
-      providerId: "github",
-      connectionId: null,
-      integrationId: "",
-      installationId: "9",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: false,
-      status: "ok",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: null,
-      pendingEvents: 0,
-    });
+    writeLocalBackupTarget({ ...githubTarget, enabled: false, status: "ok" });
     const putContents = vi.fn(async () => ({ commitSha: "x" }));
     Object.assign(vaultBackupSyncSeams, {
       putContents,
@@ -60,23 +100,7 @@ describe("syncVaultBackup", () => {
   });
 
   it("pushes sealed ciphertext for a GitHub App target", async () => {
-    writeLocalBackupTarget({
-      kind: "github_app",
-      providerId: "github",
-      connectionId: null,
-      integrationId: "",
-      installationId: "9",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "pending",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: null,
-      pendingEvents: 0,
-    });
+    writeLocalBackupTarget(githubTarget);
     const putContents = vi.fn(async () => ({ commitSha: COMMIT_SHA1 }));
     Object.assign(vaultBackupSyncSeams, {
       putContents,
@@ -90,33 +114,7 @@ describe("syncVaultBackup", () => {
   });
 
   it("pushes sealed ciphertext for a GitLab git_remote target", async () => {
-    writeLocalBackupTarget({
-      kind: "git_remote",
-      providerId: "gitlab",
-      connectionId: "git_local_abc",
-      integrationId: "",
-      installationId: "",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "pending",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: { remoteUrl: "https://gitlab.com/acme/vault.git" },
-      pendingEvents: 0,
-    });
-    const putForgeContents = vi.fn(async () => ({ commitSha: COMMIT_SHA1 }));
-    Object.assign(vaultBackupSyncSeams, {
-      putForgeContents,
-      sealedEnvelopeJson: () => '{"v":1}',
-      resolveForgeCredentials: () => ({
-        forge: "gitlab" as const,
-        token: "glpat-x",
-        username: null,
-      }),
-    });
+    const putForgeContents = setupForge("gitlab", COMMIT_SHA1);
     const result = await syncVaultBackup("gitlab");
     expect(putForgeContents).toHaveBeenCalled();
     expect(result?.lastCommitSha).toBe(COMMIT_SHA1);
@@ -124,54 +122,13 @@ describe("syncVaultBackup", () => {
   });
 
   it("syncs remaining targets when one fails and rejects with the first error", async () => {
-    writeLocalBackupTarget({
-      kind: "github_app",
-      providerId: "github",
-      connectionId: null,
-      integrationId: "",
-      installationId: "9",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "pending",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: null,
-      pendingEvents: 0,
-    });
-    writeLocalBackupTarget({
-      kind: "git_remote",
-      providerId: "gitlab",
-      connectionId: "git_local_abc",
-      integrationId: "",
-      installationId: "",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "pending",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: { remoteUrl: "https://gitlab.com/acme/vault.git" },
-      pendingEvents: 0,
-    });
-    const putContents = vi.fn(async () => {
-      throw new Error("relay down");
-    });
-    const putForgeContents = vi.fn(async () => ({ commitSha: COMMIT_SHA256 }));
+    writeLocalBackupTarget(githubTarget);
+    const putForgeContents = setupForge("gitlab", COMMIT_SHA256);
     Object.assign(vaultBackupSyncSeams, {
-      putContents,
-      putForgeContents,
-      sealedEnvelopeJson: () => '{"v":1}',
-      resolveCredentials: () => ({ appId: "1", pem: "PEM" }),
-      resolveForgeCredentials: () => ({
-        forge: "gitlab" as const,
-        token: "glpat-x",
-        username: null,
+      putContents: vi.fn(async () => {
+        throw new Error("relay down");
       }),
+      resolveCredentials: () => ({ appId: "1", pem: "PEM" }),
     });
     await expect(syncVaultBackup()).rejects.toThrow("relay down");
     expect(putForgeContents).toHaveBeenCalled();
@@ -184,20 +141,13 @@ describe("syncVaultBackup", () => {
 
 function enabledConfirmedTarget(providerId: "github" | "gitlab"): void {
   writeLocalBackupTarget({
+    ...githubTarget,
     kind: providerId === "github" ? "github_app" : "git_remote",
     providerId,
     connectionId: "git_local_confirmed",
-    integrationId: "",
-    installationId: "9",
-    owner: "acme",
-    repo: "vault",
-    branch: "main",
-    enabled: true,
     status: "ok",
     lastCommitSha: PRIOR_COMMIT,
     lastSyncedAt: PRIOR_SYNC,
-    lastError: null,
-    config: null,
     pendingEvents: 3,
   });
   Object.assign(backupEgressGate, {
@@ -250,28 +200,30 @@ const INVALID_CONFIRMATIONS = [
   ],
 ];
 
-/** Response/status unit boundary; actual direct App authority and HTTP are exercised separately. */
-function installConfirmationBoundary(
-  providerId: "github" | "gitlab",
-  response: () => Promise<Response>,
-) {
-  const put = vi.fn(async () => readBackupWriteConfirmation(await response()));
-  Object.assign(
-    vaultBackupSyncSeams,
-    providerId === "github" ? { putContents: put } : { putForgeContents: put },
-  );
-  return put;
-}
-
 describe.each(["github", "gitlab"] as const)(
   "%s shared adapter response confirmation",
   (providerId) => {
+    beforeEach(() => enabledConfirmedTarget(providerId));
+
+    /** Response/status unit boundary; actual direct App authority and HTTP are exercised separately. */
+    function installConfirmationBoundary(response: () => Promise<Response>) {
+      const put = vi.fn(async () =>
+        readBackupWriteConfirmation(await response()),
+      );
+      Object.assign(
+        vaultBackupSyncSeams,
+        providerId === "github"
+          ? { putContents: put }
+          : { putForgeContents: put },
+      );
+      return put;
+    }
+
     it.each(INVALID_CONFIRMATIONS)(
       "rejects %s without advancing the previous successful backup",
       async (_label, body) => {
-        enabledConfirmedTarget(providerId);
         const response = vi.fn(async () => new Response(body));
-        const put = installConfirmationBoundary(providerId, response);
+        const put = installConfirmationBoundary(response);
         await expect(syncVaultBackup(providerId)).rejects.toThrow(/Backup/);
         expect(response).toHaveBeenCalledTimes(1);
         expect(put).toHaveBeenCalledTimes(1);
@@ -282,7 +234,6 @@ describe.each(["github", "gitlab"] as const)(
     it.each([COMMIT_SHA1, COMMIT_SHA256])(
       "preserves a confirmed Git object %s",
       async (commitSha) => {
-        enabledConfirmedTarget(providerId);
         const response = vi.fn(async () =>
           Response.json(
             commitSha === COMMIT_SHA1
@@ -290,7 +241,7 @@ describe.each(["github", "gitlab"] as const)(
               : { commitSha, ok: true, error: null },
           ),
         );
-        const put = installConfirmationBoundary(providerId, response);
+        const put = installConfirmationBoundary(response);
         const result = await syncVaultBackup(providerId);
         expect(result?.status).toBe("ok");
         expect(result?.lastCommitSha).toBe(commitSha);
@@ -306,8 +257,7 @@ describe.each(["github", "gitlab"] as const)(
     it.each([401, 503])(
       "reports HTTP %s without reflecting provider credentials",
       async (status) => {
-        enabledConfirmedTarget(providerId);
-        installConfirmationBoundary(providerId, async () =>
+        installConfirmationBoundary(async () =>
           Response.json({ error: PRIVATE_VALUE }, { status }),
         );
         await expect(syncVaultBackup(providerId)).rejects.toThrow(
@@ -318,15 +268,13 @@ describe.each(["github", "gitlab"] as const)(
     );
 
     it("preserves an actual transport failure without reporting a write", async () => {
-      enabledConfirmedTarget(providerId);
       const failure = new TypeError("Network request failed");
-      installConfirmationBoundary(providerId, () => Promise.reject(failure));
+      installConfirmationBoundary(() => Promise.reject(failure));
       await expect(syncVaultBackup(providerId)).rejects.toBe(failure);
       expectPreviousSuccessPreserved(providerId);
     });
 
     it("does not create first-success metadata for a missing confirmation", async () => {
-      enabledConfirmedTarget(providerId);
       const previous = readLocalBackupTarget(providerId);
       if (!previous) throw new Error("Missing fixture target");
       writeLocalBackupTarget({
@@ -335,7 +283,7 @@ describe.each(["github", "gitlab"] as const)(
         lastCommitSha: null,
         lastSyncedAt: null,
       });
-      installConfirmationBoundary(providerId, async () => Response.json({}));
+      installConfirmationBoundary(async () => Response.json({}));
       await expect(syncVaultBackup(providerId)).rejects.toThrow(/Backup/);
       const stored = readLocalBackupTarget(providerId);
       expect(stored?.status).toBe("error");

@@ -3,10 +3,9 @@
  * An approvals-only circle through the desk, against a real vault tomb and the
  * existing share ledger: ask, collect, wait out the delay, apply, once.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { localRequestFixture } from "../../local-request.fixture.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as fixtures from "../../local-request.fixture.js";
 import { listLocalShares } from "../../local-share-grants.js";
-import { lockAllTombs } from "../../vfs.js";
 import { Clock, armedCircle, who } from "./harness.test-support.js";
 import {
   DEFAULT_TIMING,
@@ -20,20 +19,12 @@ import {
   takeWelcome,
 } from "./index.js";
 
-beforeEach(() => {
-  // The share-ledger tests run jsdom with Node's typed arrays; so do these.
-  vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
-  vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
-});
+beforeEach(fixtures.stubNodeArrays);
 
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(fixtures.resetLocalRequest);
 
 async function setup() {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const clock = new Clock();
   const armed = await armedCircle(clock, {
     recovers: false,

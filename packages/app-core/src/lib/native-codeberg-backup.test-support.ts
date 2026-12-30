@@ -4,7 +4,6 @@ import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Duplex } from "node:stream";
-import type { BoundaryObject } from "@opensesame/os-domain";
 import { expect, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -12,11 +11,21 @@ import {
   configureNativeBrowserOAuthConnector,
 } from "./native-browser-oauth-connectors.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
+import {
+  type Exchange,
+  type RepositoryState,
+  readContent,
+  reply,
+  repositoryState,
+  writeContent,
+} from "./native-github-backup.test-support.js";
 import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { oauthDraft } from "./native-oauth.test-support.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
+
+export { gitBlob } from "./native-github-backup.test-support.js";
 export const codebergBackupToken = "codeberg-owned-backup-issued-secret";
 export const codebergBackupTarget = {
   owner: "owned-user",
@@ -24,26 +33,7 @@ export const codebergBackupTarget = {
   branch: "backup/encrypted",
 };
 const base = "/api/v1/repos/owned-user/sealed-vault";
-type Blob = { bytes: Buffer; sha: string };
-type Exchange = {
-  method: string;
-  url: string;
-  body: string;
-  closed: boolean;
-  premature: boolean;
-};
-type State = {
-  files: Map<string, Blob>;
-  snapshots: Map<string, Map<string, Blob>>;
-  head: string;
-  requests: Exchange[];
-  errors: Error[];
-  deny: number;
-  hold: string;
-  held?: Exchange;
-  heldResponse?: ServerResponse;
-  corrupt: string;
-  race: boolean;
+type State = RepositoryState & {
   challenge: string;
   token: string;
   refresh: string;
@@ -52,95 +42,6 @@ type State = {
   callback: string;
   received: { path: string; status: number }[];
 };
-export function gitBlob(bytes: Buffer): string {
-  return createHash("sha1")
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest("hex");
-}
-function commit(state: State) {
-  state.head = createHash("sha1")
-    .update(`commit-${state.snapshots.size}`)
-    .digest("hex");
-  state.snapshots.set(state.head, new Map(state.files));
-}
-function reply(response: ServerResponse, body: BoundaryObject, status = 200) {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-}
-function readContent(state: State, url: URL, response: ServerResponse) {
-  const id = decodeURIComponent(url.pathname.slice(`${base}/contents/`.length));
-  const stored = state.snapshots
-    .get(url.searchParams.get("ref") ?? "")
-    ?.get(id);
-  if (!stored) return reply(response, {}, 404);
-  const content = {
-    type: "file",
-    path: id,
-    sha: stored.sha,
-    size: stored.bytes.length,
-    encoding: "base64",
-    content:
-      stored.bytes
-        .toString("base64")
-        .match(/.{1,60}/g)
-        ?.join("\n") ?? "",
-  };
-  if (state.corrupt === "sha") content.sha = "f".repeat(40);
-  if (state.corrupt === "path") content.path = "foreign.json";
-  if (state.corrupt === "encoding") content.encoding = "none";
-  if (state.corrupt === "size") content.size += 1;
-  if (state.corrupt === "ciphertext")
-    content.content = Buffer.from("plaintext").toString("base64");
-  if (state.corrupt === "large") content.content = "A".repeat(1024 * 1024);
-  return reply(response, content);
-}
-const payload = z
-  .object({
-    message: z.literal("Back up encrypted OpenSesame vault"),
-    branch: z.literal("backup/encrypted"),
-    content: z.string(),
-    sha: z.string().optional(),
-  })
-  .strict();
-function writeContent(
-  state: State,
-  url: URL,
-  body: string,
-  response: ServerResponse,
-  method: string,
-) {
-  const input = payload.parse(JSON.parse(body));
-  const id = decodeURIComponent(url.pathname.slice(`${base}/contents/`.length));
-  let prior = state.files.get(id);
-  expect(method).toBe(input.sha === undefined ? "POST" : "PUT");
-  if (state.race) {
-    state.race = false;
-    if (!prior) throw new Error("CAS race needs an existing encrypted blob");
-    const bytes = Buffer.concat([prior.bytes, Buffer.from("\n")]);
-    prior = { bytes, sha: gitBlob(bytes) };
-    state.files.set(id, prior);
-    commit(state);
-  }
-  if (prior ? input.sha !== prior.sha : input.sha !== undefined)
-    return reply(response, {}, prior && input.sha ? 409 : 422);
-  const bytes = Buffer.from(input.content, "base64");
-  const sha = gitBlob(bytes);
-  expect(bytes.toString("base64")).toBe(input.content);
-  expect(JSON.parse(bytes.toString()).format).toBe("opensesame-offline-backup");
-  state.files.set(id, { bytes, sha });
-  commit(state);
-  if (state.corrupt === "write")
-    return reply(response, { content: { type: "file", path: id, sha } }, 201);
-  return reply(
-    response,
-    {
-      content: { type: "file", path: id, sha },
-      commit: { sha: state.corrupt === "commit" ? "f".repeat(40) : state.head },
-    },
-    prior ? 200 : 201,
-  );
-}
 const callback = "https://selfhost.example/auth/native-connector.html";
 function tokenResponse(state: State, body: string, response: ServerResponse) {
   const form = new URLSearchParams(body);
@@ -219,9 +120,9 @@ async function receive(
     });
   if (!url.pathname.startsWith(`${base}/contents/`))
     return reply(response, {}, 404);
-  if (row.method === "GET") return readContent(state, url, response);
+  if (row.method === "GET") return readContent(state, base, url, response);
   if (["POST", "PUT"].includes(row.method))
-    return writeContent(state, url, row.body, response, row.method);
+    return writeContent(state, base, url, row, "codeberg", response);
   return reply(response, {}, 405);
 }
 function browserPort(state: State) {
@@ -252,15 +153,7 @@ type CodebergFixtureOptions = {
 };
 function initialState(options: CodebergFixtureOptions): State {
   return {
-    files: new Map(),
-    snapshots: new Map(),
-    head: "",
-    requests: [],
-    errors: [],
-    deny: 0,
-    hold: "",
-    corrupt: "",
-    race: false,
+    ...repositoryState(),
     challenge: "",
     token: "",
     refresh: "codeberg-issued-refresh",
@@ -290,7 +183,6 @@ export async function nativeCodebergBackupFixture(
     "native-codeberg-backup-",
   );
   const state = initialState(options);
-  commit(state);
   const server = createServer({ key, cert }, (request, response) => {
     void receive(request, response, state).catch((error: Error) => {
       state.errors.push(error);

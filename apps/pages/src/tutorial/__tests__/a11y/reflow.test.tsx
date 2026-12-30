@@ -1,111 +1,151 @@
 /** @vitest-environment jsdom */
-
-/**
- * What survives a narrow viewport — and, honestly, what cannot be checked here.
- *
- * jsdom performs no layout: every box is zero by zero, no media query is
- * evaluated, and nothing can overflow. So none of these tests can show that
- * the panel is *legible* at 320 CSS pixels or at 400% zoom; that is what a
- * browser-driven suite is for, and `tests/visual-contract` is where it
- * would go. What is provable here is the structural half, and it is the half
- * that actually breaks: that no control is dropped or hidden at a narrow
- * width, that the panel's commit controls never live in the region that
- * scrolls, and that a single hostile 2,000-character token cannot push the way
- * out of the sheet beyond reach.
- */
-
 import { fakeAgentAnswering } from "@opensesame/support-agent";
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  type TestUser,
+  TOURING,
+  ask,
   disposeSupport,
+  launchLockTutorial,
+  launcher,
   mountSupport,
-  openPanel,
+  openSupport,
   reachable,
   showQuestions,
   tabTo,
+  tutorialCard,
 } from "./harness.js";
 
-/** One unbroken token, the length a model answer is allowed to reach. */
-const HOSTILE_TOKEN = "x".repeat(2000);
+afterEach(() => {
+  disposeSupport();
+  vi.unstubAllGlobals();
+});
 
-async function ask(user: TestUser, question: string): Promise<void> {
-  const field = await screen.findByLabelText<HTMLInputElement>(
-    "Ask about this screen",
-  );
-  await waitFor(() => expect(field.disabled).toBe(false));
-  await user.type(field, question);
-  await user.click(screen.getByRole("button", { name: "Ask" }));
+async function panel(answer = "Anything.") {
+  const { user, sheet } = await openSupport(fakeAgentAnswering(answer));
+  const query = within(sheet);
+  const button = (name: string) => query.getByRole("button", { name });
+  const field = () =>
+    query.getByLabelText<HTMLInputElement>("Ask about this screen");
+  return { user, sheet, query, button, field };
 }
 
-function narrowTo(width: number): void {
-  Object.defineProperty(window, "innerWidth", {
-    configurable: true,
-    value: width,
-  });
-  window.dispatchEvent(new Event("resize"));
-}
-
-afterEach(disposeSupport);
-
+// jsdom checks structure and keyboard reachability. Measuring text wrapping
+// or legibility at 320 CSS pixels and 400% zoom needs a browser.
 describe("the panel at a narrow viewport", () => {
   it("drops no control when the window narrows to a phone", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
-
+    const { sheet, field, button } = await panel();
     const before = reachable(sheet);
-    narrowTo(320);
-
-    // The responsive behaviour is entirely in the stylesheet, which is the
-    // point: there is no width at which a script removes a control, so a
-    // phone gets the same panel a desktop does.
+    vi.stubGlobal("innerWidth", 320);
+    window.dispatchEvent(new Event("resize"));
     expect(reachable(sheet)).toEqual(before);
-    expect(within(sheet).getByLabelText("Ask about this screen")).toBeTruthy();
-    expect(within(sheet).getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(field()).toBeTruthy();
+    expect(button("Close")).toBeTruthy();
   });
 
   it("keeps the way out and the way in outside the region that scrolls", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
-
+    const { user, sheet, query, button, field } = await panel();
     const scrolling = sheet.querySelector(".sheet__body");
     if (!scrolling) throw new Error("the sheet has no scrolling body");
-    const close = within(sheet).getByRole("button", { name: "Close" });
-    const compose = within(sheet).getByLabelText("Ask about this screen");
-    const send = within(sheet).getByRole("button", { name: "Ask" });
-
-    for (const control of [close, compose, send]) {
+    for (const control of [button("Close"), field(), button("Ask")]) {
       expect(scrolling.contains(control)).toBe(false);
     }
-    // The help, which is the long part, is what scrolls.
     await showQuestions(user);
-    expect(
-      scrolling.contains(
-        within(sheet).getByRole("region", { name: "Questions" }),
-      ),
-    ).toBe(true);
+    const questions = query.getByRole("region", { name: "Questions" });
+    expect(scrolling.contains(questions)).toBe(true);
   });
 
   it("leaves every control reachable after a 2,000-character unbroken answer", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering(HOSTILE_TOKEN) });
-    const sheet = await openPanel(user);
+    const token = "x".repeat(2000);
+    const { user, query, button, field } = await panel(token);
     await ask(user, "say something long");
-
-    const answer = await within(sheet).findByText(HOSTILE_TOKEN);
-    // The prose lands in the wrapping element, not in a control, and the sheet
-    // gains no scroll region of its own to hide the rest behind.
+    const answer = await query.findByText(token);
     expect(answer.className).toContain("support__text");
+    await tabTo(user, button("Close"));
+    await tabTo(user, field());
+    await tabTo(user, button("Clear conversation"));
+  });
+});
 
-    await tabTo(user, within(sheet).getByRole("button", { name: "Close" }));
-    await tabTo(user, within(sheet).getByLabelText("Ask about this screen"));
-    await tabTo(
-      user,
-      within(sheet).getByRole("button", { name: "Clear conversation" }),
+describe("support dialog semantics", () => {
+  it("names the launcher and says what it opens", async () => {
+    mountSupport({ agent: fakeAgentAnswering("Anything.") });
+    const affordance = launcher();
+    expect(affordance.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(affordance.querySelector("[aria-hidden='true']")).not.toBeNull();
+  });
+
+  it("opens one modal dialog, named, headed and closable", async () => {
+    const { sheet, query } = await panel();
+    expect(screen.getAllByRole("dialog", { name: "Support" })).toHaveLength(1);
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(
+      query.getByRole("heading", { level: 2, name: "Support" }),
+    ).toBeTruthy();
+    expect(query.getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    // This exact selector suspends the vault keymap behind the dialog.
+    expect(
+      document.querySelectorAll('[role="dialog"][aria-modal="true"]'),
+    ).toHaveLength(1);
+  });
+
+  it("puts the scrim outside the dialog rather than inside its reading order", async () => {
+    const { sheet } = await panel();
+    const closers = screen.getAllByRole("button", { name: "Close" });
+    const outside = closers.filter((node) => !sheet.contains(node));
+    expect(outside).toHaveLength(1);
+    expect(sheet.contains(outside[0] ?? sheet)).toBe(false);
+  });
+
+  it("labels every field programmatically, not by placeholder", async () => {
+    const { field } = await panel();
+    expect(field().tagName).toBe("INPUT");
+    expect(field().id).toBeTruthy();
+  });
+
+  it("names each region of the sheet so it can be navigated by landmark", async () => {
+    const { user, query, button } = await panel();
+    const region = (name: string) => query.getByRole("region", { name });
+    expect(region("Tutorials")).toBeTruthy();
+    await showQuestions(user);
+    expect(region("Questions")).toBeTruthy();
+    // The live region must exist before the first announcement.
+    const conversation = region("Conversation");
+    expect(conversation.getAttribute("aria-live")).toBe("polite");
+    expect(conversation.textContent).toBe("");
+    await user.click(button("Where do I lock the vault?"));
+    expect(
+      await query.findByRole("region", { name: "Conversation" }),
+    ).toBeTruthy();
+  });
+
+  it("never orders the sheet with a positive tabindex", async () => {
+    const { sheet } = await panel();
+    const controls = sheet.querySelectorAll<HTMLElement>("[tabindex]");
+    expect([...controls].filter((node) => node.tabIndex > 0)).toEqual([]);
+  });
+  it("says a tutorial is live in the launcher's name, not only its colour", async () => {
+    const { user } = await launchLockTutorial();
+
+    const live = await screen.findByRole("button", { name: TOURING });
+    expect(live.getAttribute("title")).toBe(TOURING);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
     );
+
+    const card = await tutorialCard();
+    expect(card.getAttribute("aria-modal")).toBe("false");
+    expect(card.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(card.getAttribute("aria-describedby")).toBeTruthy();
+    const title = document.getElementById(
+      card.getAttribute("aria-labelledby") ?? "",
+    );
+    expect(title?.textContent).toBe("Tutorial: Lock the vault");
+
+    await user.click(live);
+    const sheet = await screen.findByRole("dialog", { name: "Support" });
+    expect(
+      within(sheet).queryByRole("region", { name: "Walkthrough in progress" }),
+    ).toBeNull();
   });
 });

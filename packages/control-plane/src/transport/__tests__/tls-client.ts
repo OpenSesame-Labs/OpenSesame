@@ -1,7 +1,7 @@
 /** Real TLS clients for the listener tests: `https.request` and raw `tls.connect`. */
 import https from "node:https";
 import tls from "node:tls";
-import type { Issued } from "./pki.js";
+import type { Issued } from "@opensesame/testing/pki";
 
 export interface TlsResponse {
   status: number;
@@ -40,17 +40,16 @@ export function tlsRequest(options: TlsRequestOptions): Promise<TlsResponse> {
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () =>
+        res.on("end", () => {
+          if (!socket) return reject(new Error("Missing request socket"));
           resolve({
             status: res.statusCode ?? 0,
             headers: res.headers,
             body: Buffer.concat(chunks).toString("utf8"),
-            // SAFETY: an https request's socket is the TLSSocket it ran on;
-            // captured on assignment because a keep-alive agent detaches it
-            // from the response before `end`.
-            socket: socket as tls.TLSSocket,
-          }),
-        );
+            // Keep-alive agents can detach the socket from the response before end.
+            socket,
+          });
+        });
       },
     );
     req.on("socket", (assigned: tls.TLSSocket) => {

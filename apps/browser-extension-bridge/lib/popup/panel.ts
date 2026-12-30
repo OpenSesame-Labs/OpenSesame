@@ -44,6 +44,10 @@ function key(label: string, path: string, run: () => void): HTMLButtonElement {
   return button;
 }
 
+export function retryKey(run: () => void) {
+  return key("Retry", "M3 11a9 9 0 1 1 2 7M3 4v7h7", run);
+}
+
 function hostRow(row: HostRow, action: HTMLButtonElement): HTMLLIElement {
   const item = document.createElement("li");
   const text = document.createElement("div");

@@ -11,6 +11,7 @@
  */
 import { createApiClient } from "@opensesame/api-client";
 import { overlapCast } from "@opensesame/os-domain";
+import { mountKeys } from "../../runner/action-key";
 import { backupId, createRecoveryKey, openBackup } from "../../runner/backup";
 import {
   type FormError,
@@ -30,6 +31,8 @@ import { bindProvider } from "./provider";
 import { bindRecovery } from "./recovery";
 import { type Row, rows } from "./rows";
 import { bindVaultAppNavigation } from "./vault-app";
+
+mountKeys(document);
 
 const kv = new SealedKv(browserStore());
 const settings = new RunnerSettings(kv);
