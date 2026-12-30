@@ -22,18 +22,49 @@ import { discardUnsubmittedExchange } from "./native-mcp-submission.js";
 import { nativeOAuthGuard } from "./native-oauth-session.js";
 
 installNativeMcpConnectorTests();
+async function failedExchange() {
+  const context = await mcpConnectorFixture({ tokenFailure: true });
+  await beginNativeMcpAuthorization(context.id);
+  const pending = requireNativeMcpRecord(context.id).privateState.pending.user;
+  await expect(
+    finishNativeMcpAuthorization(
+      `?native_state=${pending.state}&native_code=actual-provider-code`,
+    ),
+  ).rejects.toThrow();
+  const record = requireNativeMcpRecord(context.id);
+  return { context, record };
+}
+
+async function whileLocked(id: string, run: () => Promise<void>) {
+  const locks = lockManager();
+  if (!locks) throw new Error("Expected test locks");
+  let unblock = () => {};
+  const blocker = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  let entered = () => {};
+  const acquired = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const held = locks.request(
+    `opensesame:native-mcp-mutation:${id}`,
+    async () => {
+      entered();
+      await blocker;
+    },
+  );
+  await acquired;
+  try {
+    await run();
+  } finally {
+    unblock();
+    await held;
+  }
+}
+
 describe("MCP cross-realm credential fencing", () => {
   it("rejects confirmation rather than queuing behind another realm even after the deadline", async () => {
-    const context = await mcpConnectorFixture({ tokenFailure: true });
-    await beginNativeMcpAuthorization(context.id);
-    const pending = requireNativeMcpRecord(context.id).privateState.pending
-      .user;
-    await expect(
-      finishNativeMcpAuthorization(
-        `?native_state=${pending.state}&native_code=actual-provider-code`,
-      ),
-    ).rejects.toThrow();
-    const record = requireNativeMcpRecord(context.id);
+    const { context, record } = await failedExchange();
     const recoveryId = record.privateState.recovery[0].id;
     await updateNativeConnector(
       context.id,
@@ -47,25 +78,7 @@ describe("MCP cross-realm credential fencing", () => {
         return current;
       },
     );
-    const locks = lockManager();
-    if (!locks) throw new Error("Expected test locks");
-    let unblock = () => {};
-    const blocker = new Promise<void>((resolve) => {
-      unblock = resolve;
-    });
-    let entered = () => {};
-    const acquired = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const held = locks.request(
-      `opensesame:native-mcp-mutation:${context.id}`,
-      async () => {
-        entered();
-        await blocker;
-      },
-    );
-    await acquired;
-    try {
+    await whileLocked(context.id, async () => {
       await expect(
         nativeMcpRevocationInstructions(context.id, recoveryId),
       ).rejects.toThrow();
@@ -75,26 +88,14 @@ describe("MCP cross-realm credential fencing", () => {
       expect(
         requireNativeMcpRecord(context.id).privateState.recovery,
       ).toHaveLength(1);
-    } finally {
-      unblock();
-      await held;
-    }
+    });
     expect(
       (await nativeMcpRevocationInstructions(context.id, recoveryId))
         .canConfirm,
     ).toBe(false);
   });
   it("rejects a guide after the durable record changes", async () => {
-    const context = await mcpConnectorFixture({ tokenFailure: true });
-    await beginNativeMcpAuthorization(context.id);
-    const pending = requireNativeMcpRecord(context.id).privateState.pending
-      .user;
-    await expect(
-      finishNativeMcpAuthorization(
-        `?native_state=${pending.state}&native_code=actual-provider-code`,
-      ),
-    ).rejects.toThrow();
-    const record = requireNativeMcpRecord(context.id);
+    const { context, record } = await failedExchange();
     const recoveryId = record.privateState.recovery[0].id;
     await updateNativeConnector(
       context.id,
@@ -152,17 +153,7 @@ describe("MCP cross-realm credential fencing", () => {
     );
   });
   it("only clears a persisted pre-submit intent when no other realm holds the fence", async () => {
-    const options = { tokenFailure: true };
-    const context = await mcpConnectorFixture(options);
-    await beginNativeMcpAuthorization(context.id);
-    const pending = requireNativeMcpRecord(context.id).privateState.pending
-      .user;
-    await expect(
-      finishNativeMcpAuthorization(
-        `?native_state=${pending.state}&native_code=actual-provider-code`,
-      ),
-    ).rejects.toThrow();
-    const record = requireNativeMcpRecord(context.id);
+    const { context, record } = await failedExchange();
     expect(record.privateState.recovery[0].credentials?.submission).toBe(
       "submitting",
     );
@@ -195,25 +186,7 @@ describe("MCP cross-realm credential fencing", () => {
         return current;
       },
     );
-    const locks = lockManager();
-    if (!locks) throw new Error("Expected test locks");
-    let unblock = () => {};
-    const blocker = new Promise<void>((resolve) => {
-      unblock = resolve;
-    });
-    let entered = () => {};
-    const acquired = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const held = locks.request(
-      `opensesame:native-mcp-mutation:${context.id}`,
-      async () => {
-        entered();
-        await blocker;
-      },
-    );
-    await acquired;
-    try {
+    await whileLocked(context.id, async () => {
       await expect(prepareNativeMcpCleanup(context.id)).rejects.toThrow();
       expect(
         requireNativeMcpRecord(context.id).privateState.recovery.map(
@@ -224,10 +197,7 @@ describe("MCP cross-realm credential fencing", () => {
         requireNativeMcpRecord(context.id).privateState.recovery[0].credentials
           ?.submission,
       ).toBe("prepared");
-    } finally {
-      unblock();
-      await held;
-    }
+    });
     await prepareNativeMcpCleanup(context.id);
     const remaining = requireNativeMcpRecord(context.id).privateState.recovery;
     expect(remaining.map((entry) => entry.kind)).toEqual(["registration"]);
@@ -242,16 +212,7 @@ describe("MCP cross-realm credential fencing", () => {
   it.each(["registration", "exchange", "refresh"])(
     "recovers a persisted %s prepared intent without assuming a submitted one is safe",
     async (phase) => {
-      const context = await mcpConnectorFixture({ tokenFailure: true });
-      await beginNativeMcpAuthorization(context.id);
-      const pending = requireNativeMcpRecord(context.id).privateState.pending
-        .user;
-      await expect(
-        finishNativeMcpAuthorization(
-          `?native_state=${pending.state}&native_code=actual-provider-code`,
-        ),
-      ).rejects.toThrow();
-      let record = requireNativeMcpRecord(context.id);
+      const { context, record } = await failedExchange();
       await updateNativeConnector(
         context.id,
         nativeOAuthGuard(record),
@@ -265,16 +226,16 @@ describe("MCP cross-realm credential fencing", () => {
         },
       );
       await prepareNativeMcpCleanup(context.id);
-      record = requireNativeMcpRecord(context.id);
-      expect(record.privateState.recovery.map((entry) => entry.kind)).toEqual([
-        "registration",
-      ]);
+      const remaining = requireNativeMcpRecord(context.id);
       expect(
-        record.privateState.recovery[0].credentials?.registration_mode,
+        remaining.privateState.recovery.map((entry) => entry.kind),
+      ).toEqual(["registration"]);
+      expect(
+        remaining.privateState.recovery[0].credentials?.registration_mode,
       ).toBe("dcr");
-      expect(record.privateState.credentials.mcp_client).toBeTruthy();
+      expect(remaining.privateState.credentials.mcp_client).toBeTruthy();
       expect(
-        record.privateState.recovery.some(
+        remaining.privateState.recovery.some(
           (entry) => entry.credentials?.submission === "prepared",
         ),
       ).toBe(false);

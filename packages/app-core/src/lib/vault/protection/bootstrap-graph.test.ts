@@ -8,16 +8,18 @@ import {
 } from "./bootstrap-graph.js";
 import { ProtectionError } from "./errors.js";
 
+function node(
+  kind: BootstrapDependencyNode["kind"],
+  name: string,
+  availability: BootstrapDependencyNode["availability"],
+  ...dependsOn: string[]
+): BootstrapDependencyNode {
+  return { id: kind + ":" + name, kind, availability, dependsOn };
+}
+
 describe("bootstrap-graph (KP-26 / KP-37)", () => {
   it("accepts a password protector with no vault-sealed dependency", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:password",
-        kind: "protector",
-        availability: "independent",
-        dependsOn: [],
-      },
-    ];
+    const nodes = [node("protector", "password", "independent")];
     expect(findBootstrapCycles(nodes)).toEqual([]);
     expect(hasIndependentBootstrapPath(nodes, ["protector:password"])).toBe(
       true,
@@ -28,19 +30,9 @@ describe("bootstrap-graph (KP-26 / KP-37)", () => {
   });
 
   it("detects age identity sealed only inside the locked vault (KP-26)", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:age",
-        kind: "protector",
-        availability: "vault-sealed",
-        dependsOn: ["age-identity:primary"],
-      },
-      {
-        id: "age-identity:primary",
-        kind: "age-identity",
-        availability: "vault-sealed",
-        dependsOn: ["protector:age"],
-      },
+    const nodes = [
+      node("protector", "age", "vault-sealed", "age-identity:primary"),
+      node("age-identity", "primary", "vault-sealed", "protector:age"),
     ];
     const cycles = findBootstrapCycles(nodes);
     expect(cycles.length).toBeGreaterThan(0);
@@ -59,19 +51,9 @@ describe("bootstrap-graph (KP-26 / KP-37)", () => {
   });
 
   it("rejects cloud protector whose only credential is vault-sealed (KP-37)", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:aws-kms",
-        kind: "protector",
-        availability: "vault-sealed",
-        dependsOn: ["cloud-credential:aws"],
-      },
-      {
-        id: "cloud-credential:aws",
-        kind: "cloud-credential",
-        availability: "vault-sealed",
-        dependsOn: [],
-      },
+    const nodes = [
+      node("protector", "aws-kms", "vault-sealed", "cloud-credential:aws"),
+      node("cloud-credential", "aws", "vault-sealed"),
     ];
     expect(hasIndependentBootstrapPath(nodes, ["protector:aws-kms"])).toBe(
       false,
@@ -82,25 +64,10 @@ describe("bootstrap-graph (KP-26 / KP-37)", () => {
   });
 
   it("allows cloud protector when an independent native session can recover", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:aws-kms",
-        kind: "protector",
-        availability: "independent",
-        dependsOn: ["native-session:aws"],
-      },
-      {
-        id: "native-session:aws",
-        kind: "native-session",
-        availability: "independent",
-        dependsOn: [],
-      },
-      {
-        id: "cloud-credential:in-vault",
-        kind: "cloud-credential",
-        availability: "vault-sealed",
-        dependsOn: [],
-      },
+    const nodes = [
+      node("protector", "aws-kms", "independent", "native-session:aws"),
+      node("native-session", "aws", "independent"),
+      node("cloud-credential", "in-vault", "vault-sealed"),
     ];
     expect(hasIndependentBootstrapPath(nodes, ["protector:aws-kms"])).toBe(
       true,
@@ -111,39 +78,17 @@ describe("bootstrap-graph (KP-26 / KP-37)", () => {
   });
 
   it("does not treat external-unproven alone as an independent path", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:age-recovery",
-        kind: "protector",
-        availability: "external-unproven",
-        dependsOn: [],
-      },
-    ];
+    const nodes = [node("protector", "age-recovery", "external-unproven")];
     expect(hasIndependentBootstrapPath(nodes, ["protector:age-recovery"])).toBe(
       false,
     );
   });
 
   it("ignores cycles that never enter vault-sealed material", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:password",
-        kind: "protector",
-        availability: "independent",
-        dependsOn: [],
-      },
-      {
-        id: "hardware:a",
-        kind: "hardware",
-        availability: "independent",
-        dependsOn: ["hardware:b"],
-      },
-      {
-        id: "hardware:b",
-        kind: "hardware",
-        availability: "independent",
-        dependsOn: ["hardware:a"],
-      },
+    const nodes = [
+      node("protector", "password", "independent"),
+      node("hardware", "a", "independent", "hardware:b"),
+      node("hardware", "b", "independent", "hardware:a"),
     ];
     expect(findBootstrapCycles(nodes)).toEqual([]);
     expect(() =>
@@ -152,25 +97,10 @@ describe("bootstrap-graph (KP-26 / KP-37)", () => {
   });
 
   it("still reports a cycle mixing in a vault-sealed node only when fully sealed", () => {
-    const nodes: BootstrapDependencyNode[] = [
-      {
-        id: "protector:password",
-        kind: "protector",
-        availability: "independent",
-        dependsOn: [],
-      },
-      {
-        id: "vault-secret:a",
-        kind: "vault-secret",
-        availability: "vault-sealed",
-        dependsOn: ["vault-secret:b"],
-      },
-      {
-        id: "vault-secret:b",
-        kind: "vault-secret",
-        availability: "vault-sealed",
-        dependsOn: ["vault-secret:a"],
-      },
+    const nodes = [
+      node("protector", "password", "independent"),
+      node("vault-secret", "a", "vault-sealed", "vault-secret:b"),
+      node("vault-secret", "b", "vault-sealed", "vault-secret:a"),
     ];
     const cycles = findBootstrapCycles(nodes);
     expect(cycles.length).toBeGreaterThan(0);
