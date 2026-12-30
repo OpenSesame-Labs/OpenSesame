@@ -1,5 +1,5 @@
 import type { AuditEvent } from "@opensesame/os-domain";
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { appendAuditEvent } from "../append.js";
 import {
   AUDIT_CHAIN_GENESIS,
@@ -79,4 +79,55 @@ it("fails closed after bounded predecessor contention without advancing the loca
   ).rejects.toThrow("query rejected");
   expect(attempts).toBe(32);
   expect(sink.tip()).toBe(AUDIT_CHAIN_GENESIS);
+});
+
+/** What a sealed store raises for a newest row that will not open (ADR 0157). */
+class Unreadable extends Error {
+  readonly code = "event_unreadable";
+}
+
+describe("a chain whose newest row will not open", () => {
+  function fixture(error: Error) {
+    const rows: AuditEvent[] = [];
+    const tip = vi.fn<() => Promise<string>>().mockRejectedValue(error);
+    const sink = createChainedAuditSink(
+      {
+        async append(event) {
+          rows.push(event);
+          return event;
+        },
+      },
+      { tip },
+    );
+    const append = (eventType = "a.one") =>
+      appendAuditEvent(sink, { eventType, outcome: "succeeded" });
+    return { rows, append, tip };
+  }
+
+  it("refuses to append rather than restart at genesis", async () => {
+    const { rows, append } = fixture(
+      new Unreadable("a sealed audit payload could not be opened"),
+    );
+    await expect(append()).rejects.toBeInstanceOf(Unreadable);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("reads the tip again on the next append, never assuming genesis", async () => {
+    const { rows, append, tip } = fixture(new Unreadable("unreadable"));
+    await expect(append()).rejects.toBeInstanceOf(Unreadable);
+    tip.mockResolvedValue("recovered-tip");
+    await append("a.two");
+    expect(tip).toHaveBeenCalledTimes(2);
+    expect(rows[0]?.previousDigest).toBe("recovered-tip");
+    expect(rows[0]?.previousDigest).not.toBe(AUDIT_CHAIN_GENESIS);
+  });
+
+  it.each([
+    new Error("store unavailable"),
+    Object.assign(new Error("connect refused"), { code: "ECONNREFUSED" }),
+  ])("still tolerates an ordinary read failure: %s", async (failure) => {
+    const { rows, append } = fixture(failure);
+    await append();
+    expect(rows[0]?.previousDigest).toBe(AUDIT_CHAIN_GENESIS);
+  });
 });

@@ -6,14 +6,17 @@
  * that will not start. The store under the panel is a fake; the panel is not.
  */
 import { FakeBus, FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
-import { liveSeams } from "@opensesame/app-core/lib/live/session.js";
-import { endHosting } from "@opensesame/app-core/lib/live/session.js";
-import { TransportRefused } from "@opensesame/app-core/lib/live/transport-store.js";
+import {
+  endHosting,
+  liveSeams,
+} from "@opensesame/app-core/lib/live/session.js";
 import {
   DIRECT_TRANSPORT,
   type LiveTransport,
   type TransportRead,
+  transportFileText,
 } from "@opensesame/app-core/lib/live/transport.js";
+import { TransportRefused } from "@opensesame/app-core/lib/live/transport-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { TRANSPORT_FILE } from "@opensesame/app-core/sections/settings/live-transport-files.js";
 import { createItem } from "@opensesame/vault-core";
@@ -85,7 +88,11 @@ afterEach(() => {
   Object.assign(transportSeams, original.transport);
 });
 
-const type = (where: ReturnType<typeof within>, label: string, value: string) =>
+type Panel = ReturnType<typeof within>;
+const renderRoutes = () => within(render(<LiveRoutesPanel />).container);
+const invalidProfile = "The profile is not valid JSON.";
+const warning = "Credentials in this profile travel in the link";
+const type = (where: Panel, label: string, value: string) =>
   fireEvent.change(where.getByLabelText(label), { target: { value } });
 
 describe("the Routes panel", () => {
@@ -93,7 +100,7 @@ describe("the Routes panel", () => {
     const errors = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    const panel = within(render(<LiveRoutesPanel />).container);
+    const panel = renderRoutes();
     await panel.findByLabelText("Tailnet, VPN or LAN address");
     for (const _ of [1, 2]) {
       type(panel, "Tailnet, VPN or LAN address", "100.64.0.1");
@@ -113,7 +120,7 @@ describe("the Routes panel", () => {
   });
 
   it("takes the same carrier and the same server once", async () => {
-    const panel = within(render(<LiveRoutesPanel />).container);
+    const panel = renderRoutes();
     await panel.findByLabelText("Code carrier");
     for (const _ of [1, 2]) {
       type(panel, "Server (https://)", "https://ntfy.example.com");
@@ -140,7 +147,7 @@ describe("the Routes panel", () => {
       ],
       relay: true,
     };
-    const panel = within(render(<LiveRoutesPanel />).container);
+    const panel = renderRoutes();
     fireEvent.click(
       await panel.findByRole("button", {
         name: "Remove turn:turn.example.com",
@@ -152,16 +159,23 @@ describe("the Routes panel", () => {
   });
 
   it("shows a profile it cannot read, not an empty one to be saved over", async () => {
-    readError = new TransportRefused("The profile is not valid JSON.");
-    const panel = within(render(<LiveRoutesPanel />).container);
-    await panel.findByRole("img", { name: "The profile is not valid JSON." });
+    readError = new TransportRefused(invalidProfile);
+    const panel = renderRoutes();
+    await panel.findByRole("img", { name: invalidProfile });
     expect(panel.queryByLabelText("Tailnet, VPN or LAN address")).toBeNull();
     expect(
       panel.queryByRole("img", { name: "Reading this vault's routes" }),
     ).toBeNull();
   });
 
-  it("opens its file from the heading, where a TURN REST secret is written", async () => {
+  it.each([
+    [
+      "opens its file from the heading, where a TURN REST secret is written",
+      false,
+    ],
+    ["offers the file over a profile it cannot read, where it is fixed", true],
+  ] as const)("%s", async (_, invalid) => {
+    if (invalid) readError = new TransportRefused(invalidProfile);
     const openFile = vi.fn();
     const panel = within(
       render(
@@ -170,55 +184,40 @@ describe("the Routes panel", () => {
         </SettingsFileContext.Provider>,
       ).container,
     );
+    if (invalid) await panel.findByRole("img", { name: invalidProfile });
+    const open = { name: "Open transport.json" };
     fireEvent.click(
-      await panel.findByRole("button", { name: "Open transport.json" }),
+      invalid
+        ? panel.getByRole("button", open)
+        : await panel.findByRole("button", open),
     );
-    expect(openFile).toHaveBeenCalledWith(TRANSPORT_FILE);
-  });
-
-  it("offers the file over a profile it cannot read, where it is fixed", async () => {
-    readError = new TransportRefused("The profile is not valid JSON.");
-    const openFile = vi.fn();
-    const panel = within(
-      render(
-        <SettingsFileContext.Provider value={{ openFile }}>
-          <LiveRoutesPanel />
-        </SettingsFileContext.Provider>,
-      ).container,
-    );
-    await panel.findByRole("img", { name: "The profile is not valid JSON." });
-    fireEvent.click(panel.getByRole("button", { name: "Open transport.json" }));
     expect(openFile).toHaveBeenCalledWith(TRANSPORT_FILE);
   });
 
   it("says when the profile's credentials travel in the link, and only then", async () => {
-    const view = render(<LiveRoutesPanel />);
-    const panel = within(view.container);
+    const panel = renderRoutes();
     await panel.findByLabelText("Code carrier");
-    const warning = "Credentials in this profile travel in the link";
     expect(panel.queryByRole("img", { name: warning })).toBeNull();
     stored = {
       ...DIRECT_TRANSPORT,
       carriers: [{ kind: "nats", url: "wss://n.example.com", token: "t" }],
     };
     cleanup();
-    const again = within(render(<LiveRoutesPanel />).container);
+    const again = renderRoutes();
     await again.findByRole("img", { name: warning });
   });
 });
 
 describe("the start form", () => {
-  async function fill(form: ReturnType<typeof within>) {
+  async function fill(form: Panel) {
     await form.findByLabelText("Session name");
     type(form, "Session name", "Team");
-    fireEvent.change(form.getByLabelText("Share"), {
-      target: { value: "items" },
-    });
+    type(form, "Share", "items");
     fireEvent.click(
       form.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
     );
   }
-  const start = (form: ReturnType<typeof within>) =>
+  const start = (form: Panel) =>
     form.getByRole("button", { name: /^Share this vault/ });
 
   it("does not start on a profile it cannot read, and says why", async () => {
@@ -227,16 +226,26 @@ describe("the start form", () => {
     await form.findByRole("img", {
       name: "relay needs at least one TURN server.",
     });
-    type(form, "Session name", "Team");
-    fireEvent.change(form.getByLabelText("Share"), {
-      target: { value: "items" },
-    });
-    fireEvent.click(
-      form.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
-    );
+    await fill(form);
     expect(start(form)).toHaveProperty("disabled", true);
     expect(form.queryByRole("img", { name: "Direct only" })).toBeNull();
   });
+
+  async function expectFailure(message: string | RegExp, retry = false) {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const form = within(render(<LiveHostForm />).container);
+      await fill(form);
+      fireEvent.click(start(form));
+      await form.findByRole("img", { name: message });
+      if (retry) expect(start(form)).toHaveProperty("disabled", false);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  }
 
   it("says when a link cannot carry the routes, and starts nothing", async () => {
     stored = {
@@ -249,16 +258,7 @@ describe("the start form", () => {
         token: "t".repeat(500),
       })),
     };
-    const unhandled = vi.fn();
-    process.on("unhandledRejection", unhandled);
-    const form = within(render(<LiveHostForm />).container);
-    await fill(form);
-    fireEvent.click(start(form));
-    await form.findByRole("img", { name: /too long for a link/ });
-    expect(start(form)).toHaveProperty("disabled", false);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(unhandled).not.toHaveBeenCalled();
-    process.off("unhandledRejection", unhandled);
+    await expectFailure(/too long for a link/, true);
   });
 
   it("names a failure to start, never leaves it unhandled", async () => {
@@ -267,14 +267,102 @@ describe("the start form", () => {
         throw new Error("boom");
       },
     });
-    const unhandled = vi.fn();
-    process.on("unhandledRejection", unhandled);
-    const form = within(render(<LiveHostForm />).container);
-    await fill(form);
-    fireEvent.click(start(form));
-    await form.findByRole("img", { name: "The live session could not start" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(unhandled).not.toHaveBeenCalled();
-    process.off("unhandledRejection", unhandled);
+    await expectFailure("The live session could not start");
+  });
+});
+
+/** NATS sessions and their credential boundaries (ADR 0167). */
+async function natsForm(): Promise<Panel> {
+  const panel = renderRoutes();
+  await panel.findByLabelText("Code carrier");
+  type(panel, "Code carrier", "nats");
+  type(panel, "Server (wss://)", "wss://nats.example.com");
+  return panel;
+}
+
+const add = (panel: Panel) =>
+  panel.getByRole("button", { name: "Add the carrier" });
+
+async function saveNats(panel: Panel) {
+  fireEvent.click(add(panel));
+  await waitFor(() => expect(stored.carriers).toHaveLength(1));
+  return stored.carriers[0];
+}
+
+describe("a NATS server in the Routes panel", () => {
+  it("mints per session from an account signing key, kept out of the link", async () => {
+    // Well formed is all the form checks; the session's mint signs with it.
+    const account = `A${"B".repeat(55)}`;
+    const signingKey = `SA${"C".repeat(56)}`;
+    const panel = await natsForm();
+    type(panel, "Sign-in", "mint");
+    type(panel, "Account public key", "not a key");
+    await panel.findByRole("img", { name: "Not an account public key" });
+    expect(add(panel)).toHaveProperty("disabled", true);
+    type(panel, "Account public key", account);
+    type(panel, "Account signing key", signingKey);
+    type(panel, "Session over this server", "always");
+    expect(await saveNats(panel)).toEqual({
+      kind: "nats",
+      url: "wss://nats.example.com",
+      session: "always",
+      mint: { account, signingKey },
+    });
+    expect(transportFileText(stored)).toContain(signingKey);
+    // A minted credential is not one the link hands out in the clear.
+    expect(
+      panel.queryByRole("img", {
+        name: warning,
+      }),
+    ).toBeNull();
+  });
+
+  it("takes a user credential, and warns that it travels in the link", async () => {
+    const seed = `SU${"D".repeat(56)}`;
+    const jwt = `${"a".repeat(20)}.${"b".repeat(40)}.${"c".repeat(20)}`;
+    const panel = await natsForm();
+    type(panel, "Sign-in", "creds");
+    type(panel, "User JWT", jwt);
+    expect(add(panel)).toHaveProperty("disabled", true);
+    type(panel, "User seed", seed);
+    expect(await saveNats(panel)).toEqual({
+      kind: "nats",
+      url: "wss://nats.example.com",
+      jwt,
+      seed,
+    });
+    await panel.findByRole("img", {
+      name: warning,
+    });
+  });
+
+  it("changes a server's session route in place, and fallback is the default", async () => {
+    stored = {
+      ...DIRECT_TRANSPORT,
+      carriers: [{ kind: "nats", url: "wss://nats.example.com" }],
+    };
+    const panel = renderRoutes();
+    const choice = await panel.findByLabelText(
+      "Session over wss://nats.example.com",
+    );
+    expect(choice).toHaveProperty("value", "fallback");
+    fireEvent.change(choice, { target: { value: "off" } });
+    await waitFor(() => expect(stored.carriers[0]?.session).toBe("off"));
+    fireEvent.change(
+      await panel.findByLabelText("Session over wss://nats.example.com"),
+      { target: { value: "fallback" } },
+    );
+    await waitFor(() => expect(stored.carriers[0]?.session).toBeUndefined());
+  });
+
+  it("asks nothing more of a carrier that is not NATS", async () => {
+    stored = {
+      ...DIRECT_TRANSPORT,
+      carriers: [{ kind: "ntfy", url: "https://ntfy.example.com" }],
+    };
+    const panel = renderRoutes();
+    await panel.findByText("https://ntfy.example.com");
+    expect(panel.queryByLabelText(/^Session over/)).toBeNull();
+    expect(panel.queryByLabelText("Sign-in")).toBeNull();
   });
 });

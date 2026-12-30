@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { removeDeviceConfigurationDurable } from "../device-connector-records.js";
 import {
@@ -5,6 +6,7 @@ import {
   updateNativeConnector,
 } from "../native-connector-store.js";
 import { runtimeFixture } from "../secret-backends/runtime.test-support.js";
+import { itemText } from "../vault/item-departure.js";
 import { vaultStore } from "../vault/store.js";
 import {
   deleteAiConnection,
@@ -61,22 +63,26 @@ function observePendingRead(response: Response, pending: () => void) {
     headers: response.headers,
   });
 }
-async function setup() {
+async function setup(subject: "row" | "custody" = "row") {
   const vault = await runtimeFixture();
+  closes.push(vault.close);
   const http = await speechTlsFixture();
-  closes.push(vault.close, http.close);
+  closes.push(http.close);
   let pendingRead = () => {};
   const bodyPending = new Promise<void>((resolve) => {
     pendingRead = resolve;
   });
-  const port = {
-    ...http.port,
-    async fetch(input: string | URL, init?: RequestInit) {
-      const held = http.state.mode === "held";
-      const response = await http.port.fetch(input, init);
-      return held ? observePendingRead(response, pendingRead) : response;
-    },
-  };
+  const port =
+    subject === "custody"
+      ? http.port
+      : {
+          ...http.port,
+          async fetch(input: string | URL, init?: RequestInit) {
+            const held = http.state.mode === "held";
+            const response = await http.port.fetch(input, init);
+            return held ? observePendingRead(response, pendingRead) : response;
+          },
+        };
   const capture = vi.fn(() => port);
   const release = bindAiConnectionTransport({ ...port, capture });
   closes.push(async () => release());
@@ -85,7 +91,8 @@ async function setup() {
   });
   const draft: AiConnectionDraft = {
     providerId: "elevenlabs",
-    name: "Owned saved-row Scribe",
+    name:
+      subject === "custody" ? "Owned saved custody" : "Owned saved-row Scribe",
     family: "elevenlabs_scribe",
     baseUrl: http.baseUrl,
     model: "scribe_v2",
@@ -97,27 +104,43 @@ async function setup() {
     audio: ownedSpeechAudio(),
   });
   const input = { model: draft.model, messages: [], media: ownedSpeechAudio() };
-  return { vault, http, draft, view, input, capture, ambient, bodyPending };
+  return { http, draft, view, input, capture, ambient, bodyPending };
 }
 type Fixture = Awaited<ReturnType<typeof setup>>;
 type Workflow = "inference" | "test" | "save";
 function workflow(f: Fixture, kind: Workflow) {
   if (kind === "inference")
     return performSavedAiInference(f.view.connectionId, f.input);
-  if (kind === "test")
-    return testAiConnection(
-      { ...f.draft, apiKey: "" },
-      f.view.connectionId,
-      undefined,
-      { audio: ownedSpeechAudio() },
-    );
-  return saveAiConnection(
-    { ...f.draft, apiKey: "" },
-    f.view.connectionId,
-    undefined,
-    { audio: ownedSpeechAudio() },
-  );
+  const run = kind === "test" ? testAiConnection : saveAiConnection;
+  return run({ ...f.draft, apiKey: "" }, f.view.connectionId, undefined, {
+    audio: ownedSpeechAudio(),
+  });
 }
+
+async function holdResponse(
+  f: Fixture,
+  run: () => ReturnType<typeof workflow>,
+) {
+  f.http.state.mode = "held";
+  const result = run().then(
+    () => "accepted",
+    () => "refused",
+  );
+  await f.http.held;
+  await f.bodyPending;
+  return { result };
+}
+
+async function expectClosed(f: Fixture, result: Promise<string>) {
+  expect(await result).toBe("refused");
+  const response = f.http.state.heldResponse;
+  if (!response) throw new Error("Missing held Scribe response");
+  if (!f.http.records[1]?.closed)
+    await once(response, "close", { signal: AbortSignal.timeout(1000) });
+  expect(f.http.records[1]?.closed).toBe(true);
+  expect(f.http.records[1]?.ended).toBe(false);
+}
+
 async function edit(id: string) {
   const row = loadNativeConnectorRecord(id);
   if (!row) throw new Error("Missing exact saved Scribe row");
@@ -146,20 +169,11 @@ it.each([
   async (kind, change) => {
     const f = await setup();
     const count = f.capture.mock.calls.length;
-    f.http.state.mode = "held";
-    const result = workflow(f, kind).then(
-      () => "accepted",
-      () => "refused",
-    );
-    await f.http.held;
-    await f.bodyPending;
+    const { result } = await holdResponse(f, () => workflow(f, kind));
     expect(f.capture).toHaveBeenCalledTimes(count + 1);
     if (change === "remove") await deleteAiConnection(f.view.connectionId);
     else await edit(f.view.connectionId);
-    expect(await result).toBe("refused");
-    await vi.waitFor(() =>
-      expect(f.http.records[1]).toMatchObject({ closed: true, ended: false }),
-    );
+    await expectClosed(f, result);
     f.http.release();
     expect(f.http.records).toHaveLength(2);
     expect(f.capture).toHaveBeenCalledTimes(count + 1);
@@ -209,39 +223,85 @@ it.each(["caller", "vault", "route"] as const)(
   async (change) => {
     const f = await setup();
     const caller = new AbortController();
-    f.http.state.mode = "held";
-    const result = performSavedAiInference(f.view.connectionId, f.input, {
-      signal: caller.signal,
-      assertCurrent: () => caller.signal.throwIfAborted(),
-    }).then(
-      () => "accepted",
-      () => "refused",
+    const { result } = await holdResponse(f, () =>
+      performSavedAiInference(f.view.connectionId, f.input, {
+        signal: caller.signal,
+        assertCurrent: () => caller.signal.throwIfAborted(),
+      }),
     );
-    await f.http.held;
-    await f.bodyPending;
     if (change === "caller") caller.abort();
     else if (change === "vault") vaultStore.lock();
     else f.http.abort.abort();
-    expect(await result).toBe("refused");
-    await vi.waitFor(() =>
-      expect(f.http.records[1]).toMatchObject({ closed: true, ended: false }),
-    );
+    await expectClosed(f, result);
     expect(f.ambient).not.toHaveBeenCalled();
   },
 );
 
 it("physical deletion of an exact committed row has the same withdrawal semantics", async () => {
   const f = await setup();
-  f.http.state.mode = "held";
-  const result = performSavedAiInference(f.view.connectionId, f.input).then(
-    () => "accepted",
-    () => "refused",
-  );
-  await f.http.held;
-  await f.bodyPending;
+  const { result } = await holdResponse(f, () => workflow(f, "inference"));
   await removeDeviceConfigurationDurable(f.view.connectionId);
-  expect(await result).toBe("refused");
-  await vi.waitFor(() =>
-    expect(f.http.records[1]).toMatchObject({ closed: true, ended: false }),
-  );
+  await expectClosed(f, result);
 });
+
+// Custody tests use the original TLS response, without wrapping its body reader.
+async function heldCustody() {
+  const f = await setup("custody");
+  const token = vaultStore
+    .getSnapshot()
+    .items.find((item) => item.kind === "credential");
+  if (token?.kind !== "credential" || token.method.type !== "token")
+    throw new Error("Expected actual saved token");
+  expect(token.method.token).toBe(SCRIBE_TOKEN);
+  const count = f.capture.mock.calls.length;
+  f.http.state.mode = "held";
+  const result = performSavedAiInference(f.view.connectionId, f.input);
+  void result.catch(() => undefined);
+  await f.http.held;
+  expect(f.capture).toHaveBeenCalledTimes(count + 1);
+  return { ...f, token, result };
+}
+
+it("unchanged saved Scribe custody consumes a held actual TLS transcript with one original route and no ambient fetch", async () => {
+  const f = await heldCustody();
+  f.http.release();
+  await expect(f.result).resolves.toMatchObject({ answer: SCRIBE_TEXT });
+  f.http.state.mode = "complete";
+  await expect(
+    performSavedAiInference(f.view.connectionId, f.input),
+  ).resolves.toMatchObject({ answer: SCRIBE_TEXT });
+  expect(f.http.records).toHaveLength(3);
+  expect(f.ambient).not.toHaveBeenCalled();
+});
+it.each(["edit", "trash", "delete", "withdraw", "forget"])(
+  "actual saved Scribe token %s during a held response prevents the old transcript and all later authentication",
+  async (change) => {
+    const f = await heldCustody();
+    const result = expect(f.result).rejects.toThrow();
+    if (change === "edit") {
+      if (f.token.method.type !== "token")
+        throw new Error("Expected valid Token method");
+      await vaultStore.saveItem({
+        ...f.token,
+        method: { ...f.token.method, token: "edited-unverified-token" },
+      });
+    } else if (change === "trash") await vaultStore.trashItem(f.token.id);
+    else if (change === "delete") {
+      await vaultStore.trashItem(f.token.id);
+      await vaultStore.purgeItem(f.token.id);
+    } else if (change === "withdraw")
+      await vaultStore.withdrawItems({
+        items: { [f.token.id]: itemText(f.token) },
+        folderIds: [],
+      });
+    else await deleteAiConnection(f.view.connectionId);
+    f.http.release();
+    await result;
+    const dispatched = f.http.records.length;
+    await expect(
+      performSavedAiInference(f.view.connectionId, f.input),
+    ).rejects.toThrow();
+    expect(f.http.records).toHaveLength(dispatched);
+    expect(f.ambient).not.toHaveBeenCalled();
+  },
+);
