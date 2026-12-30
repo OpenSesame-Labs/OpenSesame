@@ -2,7 +2,6 @@ import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
 import {
   type LocalDirectoryChange,
   readLocalDirectory,
@@ -13,6 +12,7 @@ import {
   readLocalOrganization,
 } from "./local-organizations.js";
 import { enrollLocalPasskey } from "./local-passkeys.js";
+import { directoryActions } from "./local-request.fixture.js";
 import { signInLocalIdentity } from "./local-sessions.js";
 import { vaultStore } from "./vault/store.js";
 import { lockAllTombs, unlockTomb } from "./vfs.js";
@@ -28,16 +28,8 @@ let agent: string;
 let device: Awaited<ReturnType<typeof authenticator>>;
 const devices = new Map<string, Awaited<ReturnType<typeof authenticator>>>();
 
-async function change(command: LocalDirectoryChange) {
-  const current = await readLocalDirectory(tomb);
-  return changeLocalDirectory(tomb, current.revision, command);
-}
-async function create(kind: "person" | "agent" | "organization", name: string) {
-  const result = await change({ action: "create", kind, name });
-  const record = result.entries.find((row) => row.name === name);
-  if (!record) throw new Error("Missing identity");
-  return record.id;
-}
+const { change, create } = directoryActions(() => tomb);
+
 async function signIn(principalId: string) {
   const saved = devices.get(principalId);
   device = saved ?? (await authenticator());

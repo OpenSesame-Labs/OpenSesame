@@ -9,9 +9,7 @@ import {
   revokeLocalAgentKey,
 } from "./local-agent-keys.js";
 import { approveLocalApplication } from "./local-authorization.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
 import {
-  type LocalDirectoryChange,
   commitLocalDirectoryUnderLock,
   readLocalDirectory,
   withLocalDirectoryLock,
@@ -21,6 +19,7 @@ import {
   changeLocalOrganizationMembership,
   readLocalOrganization,
 } from "./local-organizations.js";
+import { directoryActions } from "./local-request.fixture.js";
 import {
   currentLocalIdentitySession,
   resetLocalSessions,
@@ -38,13 +37,7 @@ let owner: string;
 let organization: string;
 let credentialId: string;
 let key: Awaited<ReturnType<typeof createLocalAgentKey>>;
-async function change(command: LocalDirectoryChange) {
-  return changeLocalDirectory(
-    tomb,
-    (await readLocalDirectory(tomb)).revision,
-    command,
-  );
-}
+const { change } = directoryActions(() => tomb);
 async function create(kind: "agent" | "person" | "organization") {
   const directory = await change({ action: "create", kind, name: kind });
   const entry = directory.entries.find((row) => row.kind === kind);

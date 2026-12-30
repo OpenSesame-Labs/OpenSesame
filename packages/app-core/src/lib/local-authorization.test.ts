@@ -13,11 +13,6 @@ import {
   revokeLocalApplicationGrant,
   withLocalApplicationGrant,
 } from "./local-authorization.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
-import {
-  type LocalDirectoryChange,
-  readLocalDirectory,
-} from "./local-directory.js";
 import {
   listRecordedLocalGrants,
   revokeRecordedLocalGrant,
@@ -27,6 +22,7 @@ import { enrollLocalPasskey } from "./local-passkeys.js";
 import {
   authorizationConfiguration,
   consumedApplicationRequest,
+  directoryActions,
 } from "./local-request.fixture.js";
 import {
   type LocalSession,
@@ -49,22 +45,8 @@ let org: string;
 let session: LocalSession;
 let request: LocalAuthorizationRequest;
 let verifier: string;
-async function change(command: LocalDirectoryChange) {
-  return changeLocalDirectory(
-    tomb,
-    (await readLocalDirectory(tomb)).revision,
-    command,
-  );
-}
-async function create(
-  kind: "person" | "application" | "organization",
-  name: string = kind,
-) {
-  const next = await change({ action: "create", kind, name });
-  const entry = next.entries.find((row) => row.name === name);
-  if (!entry) throw new Error("Missing test identity");
-  return entry.id;
-}
+const { change, create } = directoryActions(() => tomb);
+
 function configuration() {
   return authorizationConfiguration(app, org, request.redirectUri);
 }
