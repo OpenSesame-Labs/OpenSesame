@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ConflictError,
   MemoryRepositories,
   type Repositories,
 } from "../src/index.js";
 import { makePrincipal, makePushSubscription } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 /**
  * A push endpoint is a capability URL, so the row's owner is part of what it
@@ -15,16 +15,11 @@ import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
  * registration for an endpoint a live row already holds must never move it.
  */
 
-const pgOwner = createPgOwner();
 let pg: PgTestContext;
 
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 type Engine = {
   name: string;

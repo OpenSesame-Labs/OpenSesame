@@ -4,7 +4,7 @@ import {
   isNumber,
   overlapCast,
 } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createEventSealer } from "../src/event-seal.js";
 import {
   type OidcStore,
@@ -14,23 +14,18 @@ import {
 } from "../src/index.js";
 import { oidcLookup } from "../src/oidc-seal.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
 const sealer = createEventSealer("oidc-persistence-test-deployment-key");
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 let oidc: OidcStore;
 let pairwise: PairwiseSubjectStore;
 
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext((context) => {
+  ctx = context;
   oidc = createPostgresOidcStore(ctx.db, sealer);
   pairwise = createPostgresPairwiseStore(ctx.db);
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 describe("createPostgresOidcStore", () => {
   it("upserts, finds, and overwrites a payload", async () => {
