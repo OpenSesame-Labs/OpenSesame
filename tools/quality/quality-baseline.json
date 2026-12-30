@@ -18,7 +18,7 @@
   "totals": {
     "files": 423,
     "violations": 676,
-    "oversizedLines": 201418
+    "oversizedLines": 201095
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
