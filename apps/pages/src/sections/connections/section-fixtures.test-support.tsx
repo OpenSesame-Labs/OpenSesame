@@ -247,6 +247,13 @@ export function backendProvider(
   };
 }
 
+export function identityProvider(id: string, displayName = id): Provider {
+  return {
+    ...backendProvider(id, displayName, "https://example.com/docs"),
+    category: "identity",
+  };
+}
+
 export function backendConnection(overrides: Partial<Connection>): Connection {
   return connectionRecord({
     connectionId: "backend-one",
