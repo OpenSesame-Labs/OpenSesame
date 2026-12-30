@@ -24,21 +24,14 @@ describe("settings rest paths", () => {
   it("reads a category from the path, then the hash", () => {
     // Connections and Backups became the providers of Settings › Capabilities
     // (ADR 0135), which split into Features and Integrations (ADR 0189).
-    expect(settingsCategoryFromLocation("/settings/connections", "")).toBe(
-      "integrations",
-    );
-    expect(settingsCategoryFromLocation("/settings/connectivity", "")).toBe(
-      "integrations",
-    );
-    expect(settingsCategoryFromLocation("/settings/backups", "")).toBe(
-      "integrations",
-    );
-    expect(settingsCategoryFromLocation("/settings/capabilities", "")).toBe(
-      "features",
-    );
-    expect(settingsCategoryFromLocation("/settings", "#security")).toBe(
-      "security",
-    );
+    for (const [path, hash, expected] of [
+      ["/settings/connections", "", "integrations"],
+      ["/settings/connectivity", "", "integrations"],
+      ["/settings/backups", "", "integrations"],
+      ["/settings/capabilities", "", "features"],
+      ["/settings", "#security", "security"],
+    ] as const)
+      expect(settingsCategoryFromLocation(path, hash), path).toBe(expected);
     expect(settingsCategoryFromHash("#import")).toBeNull();
     expect(settingsCategoryFromLocation("/settings", "")).toBe("general");
   });
@@ -62,14 +55,12 @@ describe("crumbsFor", () => {
     expect(crumbsFor("/settings")).toEqual([{ label: "Settings" }]);
     expect(crumbsFor("/identity")).toEqual([{ label: "Identity" }]);
     expect(crumbsFor("/access")).toEqual([{ label: "Access" }]);
-    expect(crumbsFor("/access/new")).toEqual([
-      { label: "Access", to: "/access" },
-      { label: "new" },
-    ]);
-    expect(crumbsFor("/access/import")).toEqual([
-      { label: "Access", to: "/access" },
-      { label: "import" },
-    ]);
+    for (const label of ["new", "import"]) {
+      expect(crumbsFor(`/access/${label}`)).toEqual([
+        { label: "Access", to: "/access" },
+        { label },
+      ]);
+    }
     expect(crumbsFor("/access/connectors/new")).toEqual([
       { label: "Access", to: "/access" },
       { label: "connectors", to: "/access/connectors" },
@@ -116,13 +107,9 @@ describe("crumbsFor", () => {
   });
 
   it("links vault filters and folders", () => {
-    expect(crumbsFor("/vault", "?f=account")).toEqual([
-      { label: "Vault", to: "/vault" },
-      { label: "Accounts" },
-    ]);
-    // Links handed out before accounts still land on them.
-    for (const legacy of ["?f=login", "?f=logins"]) {
-      expect(crumbsFor("/vault", legacy)).toEqual([
+    // Legacy login links open the same account filter.
+    for (const query of ["?f=account", "?f=login", "?f=logins"]) {
+      expect(crumbsFor("/vault", query), query).toEqual([
         { label: "Vault", to: "/vault" },
         { label: "Accounts" },
       ]);
@@ -174,28 +161,19 @@ describe("crumbsFor", () => {
 
 describe("a settings directory's config.yaml", () => {
   it("is a file inside its directory, whose category it keeps", () => {
-    expect(crumbsFor("/settings", "?file=config.yaml")).toEqual([
-      { label: "Settings", to: "/settings" },
-      { label: "General", to: "/settings" },
-      { label: "config.yaml" },
-    ]);
-    expect(crumbsFor("/settings/features", "?file=config.yaml")).toEqual([
-      { label: "Settings", to: "/settings" },
-      { label: "Features", to: "/settings/features" },
-      { label: "config.yaml" },
-    ]);
-    // An older Capabilities link reads as the page its switches moved to, and
-    // an older Connections link as the one its providers did.
-    expect(crumbsFor("/settings/capabilities", "?file=config.yaml")).toEqual([
-      { label: "Settings", to: "/settings" },
-      { label: "Features", to: "/settings/features" },
-      { label: "config.yaml" },
-    ]);
-    expect(crumbsFor("/settings/connections", "?file=config.yaml")).toEqual([
-      { label: "Settings", to: "/settings" },
-      { label: "Integrations", to: "/settings/integrations" },
-      { label: "config.yaml" },
-    ]);
+    // Older links keep the destination of their switches or providers.
+    for (const [path, label, to] of [
+      ["/settings", "General", "/settings"],
+      ["/settings/features", "Features", "/settings/features"],
+      ["/settings/capabilities", "Features", "/settings/features"],
+      ["/settings/connections", "Integrations", "/settings/integrations"],
+    ] as const) {
+      expect(crumbsFor(path, "?file=config.yaml"), path).toEqual([
+        { label: "Settings", to: "/settings" },
+        { label, to },
+        { label: "config.yaml" },
+      ]);
+    }
   });
 });
 
