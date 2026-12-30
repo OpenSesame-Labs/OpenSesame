@@ -1,4 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  type DisposablePki,
+  type Issued,
+  createDisposablePki,
+} from "@opensesame/testing/pki";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type TransportListenerConfig,
@@ -12,7 +18,6 @@ import {
 } from "../listener.js";
 import { bindingPeerOf, requestEvidenceOf } from "../request-evidence.js";
 import { EMPTY_BINDINGS } from "../service-admission.js";
-import { type DisposablePki, type Issued, createDisposablePki } from "./pki.js";
 import { pinnedAgent, rawHandshake, tlsRequest } from "./tls-client.js";
 
 /** Whether any RFC 9440 field survived to the handler. */
@@ -63,9 +68,7 @@ function listenerConfig(
   };
 }
 
-async function startListener(
-  config: TransportListenerConfig,
-): Promise<{ listener: TransportListener; port: number }> {
+async function startListener(config: TransportListenerConfig) {
   const listener = createTransportListener({
     config,
     material: loadTransportMaterial(config),
@@ -304,8 +307,8 @@ describe("identity TLS listener", () => {
     });
     await new Promise<void>((r) => plain.listen(0, "127.0.0.1", r));
     try {
-      // SAFETY: a listening TCP server reports an AddressInfo.
-      const port = (plain.address() as { port: number }).port;
+      // SAFETY: Node's contract: a server listening on TCP reports an AddressInfo.
+      const { port } = plain.address() as AddressInfo;
       const res = await fetch(`http://127.0.0.1:${port}/x`, {
         headers: {
           "x-client-cert": clientA.certPem.replace(/\n/g, ""),

@@ -1,6 +1,11 @@
 import type { X509Certificate } from "node:crypto";
 import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
+import {
+  type DisposablePki,
+  type Issued,
+  createDisposablePki,
+} from "@opensesame/testing/pki";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { StartedControlPlane } from "../../server.js";
 import { attestPeer } from "../peer-evidence.js";
@@ -15,7 +20,6 @@ import {
   evaluateCertificateBinding,
 } from "../resource-binding.js";
 import { EMPTY_BINDINGS } from "../service-admission.js";
-import { type DisposablePki, type Issued, createDisposablePki } from "./pki.js";
 import { bootWithTls, shutdown } from "./server-helpers.js";
 import { tlsRequest } from "./tls-client.js";
 
