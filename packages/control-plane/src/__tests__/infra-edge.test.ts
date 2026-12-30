@@ -11,14 +11,7 @@ import { sanitizeCorrelationId } from "../middleware/context.js";
 import { startServer } from "../server.js";
 import { bumpUsage, createAppStores, getUsage } from "../state.js";
 import { prodBase } from "./control-plane-fixture.js";
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
+import { baseTestConfig as testConfig } from "./organization-tenant-fixture.js";
 
 describe("config hardening", () => {
   it("recognizes every loopback spelling and nothing else", () => {
