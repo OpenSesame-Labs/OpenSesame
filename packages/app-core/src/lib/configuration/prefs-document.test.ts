@@ -1,4 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
+import {
+  ATTEMPTS_KEY,
+  PREFS_CONFIG_PATH,
+  PREFS_SOURCE_CONFIG_PATH,
+  VaultStore,
+} from "../vault/store.js";
+import { LEGACY_PREFS_KEY } from "../vault/tomb-migration.js";
+import {
+  BODY_PATH,
+  HEADER_PATH,
+  INDEX_PATH,
+  MIGRATION_MARKER_PATH,
+  PERSONAL_TOMB,
+  readFile,
+  tombFileKey,
+  vfsFlush,
+} from "../vfs.js";
 import { PREFS as defaults } from "./adv-fixtures.js";
 import type { CoupledRecord } from "./cas.js";
 import {
@@ -193,5 +212,78 @@ describe("commitPrefsCoupled", () => {
     expect(result.status).toBe("refused");
     expect(record.semantic).toEqual(defaults);
     expect(record.orphanSource).toContain("theme: dark");
+  });
+});
+
+describe("durable prefs commit through VaultStore/VFS", () => {
+  beforeEach(async () => {
+    await vfsFlush();
+    kvDelete(ATTEMPTS_KEY);
+    kvDelete(LEGACY_PREFS_KEY);
+    for (const path of [
+      HEADER_PATH,
+      BODY_PATH,
+      PREFS_CONFIG_PATH,
+      PREFS_SOURCE_CONFIG_PATH,
+      MIGRATION_MARKER_PATH,
+      INDEX_PATH,
+    ])
+      kvDelete(tombFileKey(PERSONAL_TOMB, path));
+  });
+  it("Save writes JSON and YAML sidecar; comments survive lock/unlock", async () => {
+    const store = new VaultStore();
+    await sealTestVault(store);
+    const comment =
+      "# keep this comment; autoLockMinutes 7 is a supported custom value\n";
+    const source = `${comment}${prefsToYaml({ ...defaults, theme: "dark", autoLockMinutes: 7 })}`;
+    const result = await commitPrefsSource(
+      {
+        readPrefs: () => store.getSnapshot().prefs,
+        tomb: () => store.activeTomb(),
+        revisionToken: () =>
+          String(store.getSnapshot().prefs.prefsRevision ?? 0),
+        writeSemantic: (next) => store.commitPrefs(next),
+        writeSource: (yaml) => store.writePrefsSource(yaml),
+        readSource: () => store.readPrefsSource(),
+      },
+      {
+        source,
+        baseRevision: String(store.getSnapshot().prefs.prefsRevision ?? 0),
+      },
+    );
+    expect(result.status).toBe("applied_durable");
+    const sealed = await readFile(store.activeTomb(), PREFS_CONFIG_PATH);
+    expect(JSON.parse(new TextDecoder().decode(sealed)).autoLockMinutes).toBe(
+      7,
+    );
+    const sidecar = await store.readPrefsSource();
+    expect(sidecar).toContain("keep this comment");
+    expect(sidecar).toContain("autoLockMinutes: 7");
+
+    store.lock();
+    const reopened = new VaultStore();
+    await reopened.unlockWithPasskey();
+    expect(reopened.getSnapshot().prefs.theme).toBe("dark");
+    expect(reopened.getSnapshot().prefs.autoLockMinutes).toBe(7);
+    expect(await reopened.readPrefsSource()).toContain("keep this comment");
+  });
+
+  it("does not claim durable success when the sealed write fails", async () => {
+    const store = new VaultStore();
+    const result = await commitPrefsSource(
+      {
+        readPrefs: () => store.getSnapshot().prefs,
+        tomb: () => store.activeTomb(),
+        revisionToken: () => "0",
+        writeSemantic: (next) => store.commitPrefs(next),
+      },
+      {
+        source: prefsToYaml({ ...defaults, theme: "dark" }),
+        baseRevision: "0",
+      },
+    );
+    expect(result.status).toBe("refused");
+    expect(result.message).toMatch(/Unlock|stored|lock/i);
+    expect(store.getSnapshot().prefs.theme).toBe("system");
   });
 });
