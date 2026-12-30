@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, it } from "node:test";
-import { connectBrowser } from "./harness/cdp.mjs";
+import { connectBrowser } from "../../../scripts/test/extension-popup-cdp.mjs";
 import { askDaemonFor } from "./harness/extension.mjs";
 import { fieldValue, openLogin } from "./harness/pages.mjs";
 import {
