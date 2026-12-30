@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
+
 import type { SecretBackendHandle } from "@opensesame/app-core/lib/secret-backends/runtime-admission.js";
 import type { SecretBackend } from "@opensesame/app-core/lib/secret-backends/types.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { backendProvider } from "../section-fixtures.test-support.js";
 import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
 import { useSecretBackendConnection } from "./useSecretBackendConnection.js";
 import {
@@ -88,21 +89,7 @@ function begin(
   if (!attempt) throw new Error("Missing session attempt");
   return attempt;
 }
-const provider: Provider = {
-  id: "byo-secret-backend",
-  displayName: "BYO",
-  category: "developer",
-  authKind: "configuration",
-  configured: false,
-  docsUrl: "https://example.com",
-  supportsRefresh: false,
-  autoConfigurable: false,
-  missingConfig: [],
-  callbackUrl: null,
-  scopes: [],
-  egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-  operations: [],
-};
+const provider = backendProvider("byo-secret-backend", "BYO");
 function connectionHook() {
   const onFlash = vi.fn();
   const onChanged = vi.fn();

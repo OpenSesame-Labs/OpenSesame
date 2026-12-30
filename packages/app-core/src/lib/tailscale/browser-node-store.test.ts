@@ -4,12 +4,14 @@ import {
   readDeviceSecrets,
 } from "../device-connector-records.js";
 import {
+  deferred,
   runtimeFixture,
-  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import * as custody from "../vault-credential-custody.js";
 import {
   browserNodeCredentialFingerprint,
+  forgetBrowserNodeState,
   openBrowserNodeState,
   readBrowserNodeState,
   savedBrowserNodeConfiguration,
@@ -22,14 +24,19 @@ const config = {
   controlURL: "https://controlplane.tailscale.com",
 };
 beforeEach(async () => {
-  fixture = await runtimeFixture(sealRuntimeVault);
+  fixture = await runtimeFixture();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await fixture.close();
 });
 function check() {
   if (vaultStore.getSnapshot().status !== "unlocked") throw new Error("locked");
 }
+function openCurrentNode() {
+  return openBrowserNodeState(config, vaultStore.getSnapshot().tomb, check);
+}
+
 it("keeps real SDK private state in a vault Token credential, seals it on disk and restores it only for the exact node", async () => {
   const tomb = vaultStore.getSnapshot().tomb;
   const initial = await openBrowserNodeState(config, tomb, check);
@@ -73,11 +80,7 @@ it("keeps real SDK private state in a vault Token credential, seals it on disk a
   expect(readBrowserNodeState(initial.record)).toEqual(state);
 });
 it("refuses private state replacement, retired credentials and cancelled writes", async () => {
-  const initial = await openBrowserNodeState(
-    config,
-    vaultStore.getSnapshot().tomb,
-    check,
-  );
+  const initial = await openCurrentNode();
   await writeBrowserNodeState(initial.record, {}, { key: "first" }, check);
   await expect(
     writeBrowserNodeState(initial.record, {}, { key: "stale" }, check),
@@ -101,19 +104,11 @@ it("refuses private state replacement, retired credentials and cancelled writes"
   expect(() => readBrowserNodeState(initial.record)).toThrow();
 });
 it("refuses an actual user credential edit queued ahead of the node's pending write", async () => {
-  const initial = await openBrowserNodeState(
-    config,
-    vaultStore.getSnapshot().tomb,
-    check,
-  );
+  const initial = await openCurrentNode();
   const credential = vaultStore
     .getSnapshot()
     .items.find((item) => item.kind === "credential");
-  if (
-    !credential ||
-    credential.kind !== "credential" ||
-    credential.method.type !== "token"
-  )
+  if (credential?.kind !== "credential" || credential.method.type !== "token")
     throw new Error("Expected node token");
   const edited = structuredClone(credential);
   if (edited.method.type === "token")
@@ -135,11 +130,7 @@ it("refuses an actual user credential edit queued ahead of the node's pending wr
   ).rejects.toThrow("changed");
 });
 it("does not publish a pending node-state write after lock or reopen it in another session", async () => {
-  const initial = await openBrowserNodeState(
-    config,
-    vaultStore.getSnapshot().tomb,
-    check,
-  );
+  const initial = await openCurrentNode();
   const pending = writeBrowserNodeState(
     initial.record,
     {},
@@ -153,11 +144,7 @@ it("does not publish a pending node-state write after lock or reopen it in anoth
 });
 
 it("returns the exact committed normalized item versions rather than a later credential", async () => {
-  const initial = await openBrowserNodeState(
-    config,
-    vaultStore.getSnapshot().tomb,
-    check,
-  );
+  const initial = await openCurrentNode();
   const receipt = await writeBrowserNodeState(
     initial.record,
     {},
@@ -166,7 +153,7 @@ it("returns the exact committed normalized item versions rather than a later cre
   );
   expect(receipt).toBe(browserNodeCredentialFingerprint(initial.record));
   const item = vaultStore.getSnapshot().items[0];
-  if (!item || item.kind !== "credential" || item.method.type !== "token")
+  if (item?.kind !== "credential" || item.method.type !== "token")
     throw new Error("Expected node Token");
   await vaultStore.saveItem({
     ...item,
@@ -179,11 +166,7 @@ it("returns the exact committed normalized item versions rather than a later cre
 });
 
 it("seals the validated next-state snapshot even if the caller mutates its object during persistence", async () => {
-  const initial = await openBrowserNodeState(
-    config,
-    vaultStore.getSnapshot().tomb,
-    check,
-  );
+  const initial = await openCurrentNode();
   const next = { key: "captured-next-state" };
   const save = vaultStore.saveItems.bind(vaultStore);
   vi.spyOn(vaultStore, "saveItems").mockImplementation(async (...args) => {
@@ -195,4 +178,39 @@ it("seals the validated next-state snapshot even if the caller mutates its objec
     key: "captured-next-state",
   });
   expect(receipt).toBe(browserNodeCredentialFingerprint(initial.record));
+});
+
+const credentials = () =>
+  vaultStore.getSnapshot().items.filter((item) => item.kind === "credential");
+
+it("keeps the saved row until the node's credential is discarded", async () => {
+  const tomb = vaultStore.getSnapshot().tomb;
+  await openBrowserNodeState(
+    {
+      hostname: "forget-order",
+      controlURL: "https://controlplane.tailscale.com",
+    },
+    tomb,
+    check,
+  );
+  expect(credentials()).toHaveLength(1);
+  const discard = custody.discardVaultCredentials;
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  vi.spyOn(custody, "discardVaultCredentials").mockImplementation(
+    async (...args) => {
+      entered.resolve();
+      await release.promise;
+      return discard(...args);
+    },
+  );
+  const forgetting = forgetBrowserNodeState(tomb, check);
+  await entered.promise;
+  expect(savedBrowserNodeConfiguration()).not.toBeNull();
+  expect(readDeviceRows()).toHaveLength(1);
+  release.resolve();
+  await forgetting;
+  expect(credentials()).toEqual([]);
+  expect(savedBrowserNodeConfiguration()).toBeNull();
+  expect(readDeviceRows()).toEqual([]);
 });
