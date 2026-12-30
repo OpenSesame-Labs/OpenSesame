@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { readDeviceSecrets } from "./device-connector-records.js";
+import {
+  readDeviceRows,
+  readDeviceSecrets,
+} from "./device-connector-records.js";
 import { deviceConnection } from "./device-connectors.js";
 import { kvSeams } from "./kv.js";
 import { linearApiSeams } from "./linear-api.js";
@@ -7,6 +10,8 @@ import { retainCleanupGrant } from "./linear-cleanup-queue.js";
 import {
   configureLinearConnector,
   finishLinearAuthorization,
+  linearActorCleanupPending,
+  retryLinearActorCleanup,
 } from "./linear-connectors.js";
 import { cleanupRejectedLinearGrant } from "./linear-rejected-grant.js";
 import { removeLinearActor, revokeLinearConnector } from "./linear-revoke.js";
@@ -27,7 +32,7 @@ import {
 } from "./linear-store.js";
 
 installLinearRuntimeTests();
-async function authorized(user = false) {
+async function authorized(user = false, code: "app" | "valid" = "app") {
   const saved = await configureLinearConnector(linearDraft("oauth"), {
     ...linearOptions,
     userScopes: user ? ["read"] : [],
@@ -35,7 +40,7 @@ async function authorized(user = false) {
   const pending = pendingLinear(saved.connectionId);
   linearAnswers({ body: linearToken }, { body: { data: linearAccount } });
   await finishLinearAuthorization(
-    `?linear_state=${pending.state}&linear_code=app`,
+    `?linear_state=${pending.state}&linear_code=${code}`,
   );
   if (user) {
     const next = pendingLinear(saved.connectionId);
@@ -252,5 +257,56 @@ describe("cleanup rotation durability and exact deletion", () => {
     expect(queue).toContain("replacement-refresh");
     expect(queue).not.toContain("rejected-refresh");
     expect(deviceConnection(saved.connectionId)?.status).toBe("pending");
+  });
+});
+
+async function retainUnselectedUser(id: string) {
+  await updateLinearRecord(id, async (record, runtime) =>
+    linearPublicRecord(
+      {
+        ...record,
+        secrets: {
+          ...record.secrets,
+          linear_cleanup_user: JSON.stringify([
+            {
+              kind: "oauth",
+              accessToken: "stranded-access",
+              refreshToken: "stranded-refresh",
+              expiresAt: Date.now() + 86_400_000,
+              scopes: ["read"],
+            },
+          ]),
+        },
+      },
+      runtime,
+    ),
+  );
+}
+describe("reachable cleanup for unselected Linear actors", () => {
+  it("keeps a rejected unselected grant inactive and retries cleanup without obtaining unwanted consent", async () => {
+    const id = await authorized(false, "valid");
+    await retainUnselectedUser(id);
+    expect(linearActorCleanupPending(id, "user")).toBe(true);
+    expect(deviceConnection(id)?.status).toBe("pending");
+    expect(JSON.stringify(readDeviceRows())).not.toContain("stranded-access");
+    const provider = linearAnswers({ body: null }, { body: null });
+    const connected = await retryLinearActorCleanup(id, "user");
+    expect(connected.status).toBe("active");
+    expect(linearActorCleanupPending(id, "user")).toBe(false);
+    expect(readDeviceSecrets()[id]?.linear_pending).toBeUndefined();
+    expect(linearGrant(id, "app")?.accessToken).toBe("private-access");
+    expect(
+      provider.mock.calls.map(([, init]) =>
+        new URLSearchParams(String(init?.body)).get("token"),
+      ),
+    ).toEqual(["stranded-refresh", "stranded-access"]);
+  });
+  it("requires reconnecting selected actors instead of treating their consent as unselected cleanup", async () => {
+    const id = await authorized(false, "valid");
+    await expect(retryLinearActorCleanup(id, "app")).rejects.toThrow(
+      "Reconnect the selected Linear account",
+    );
+    expect(linearGrant(id, "app")?.accessToken).toBe("private-access");
+    expect(deviceConnection(id)?.status).toBe("active");
   });
 });
