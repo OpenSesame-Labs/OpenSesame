@@ -2,6 +2,7 @@ import type { BoundaryValue } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { expectRefused } from "./harness.test-support.js";
 import { paramsFromSearch, parseExchangeRequest } from "./request.js";
+import { canonicalResource } from "./resource.js";
 import { ACCESS_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT } from "./vocabulary.js";
 
 const KEY = `osk_${"A".repeat(43)}`;
@@ -12,6 +13,9 @@ const base = {
 };
 const refused = (input: BoundaryValue, error: string, reason: string) =>
   expectRefused(() => parseExchangeRequest(input), error, reason);
+
+const invalid = (input: BoundaryValue, reason: string) =>
+  refused(input, "invalid_request", reason);
 
 describe("RFC 8693 request parameters", () => {
   it("reads the smallest valid request, and a full one", () => {
@@ -54,14 +58,10 @@ describe("RFC 8693 request parameters", () => {
       new Date(),
       () => base,
     ]) {
-      await refused(input, "invalid_request", "request.shape");
+      await invalid(input, "request.shape");
     }
-    await refused(
-      Object.create({ ...base }),
-      "invalid_request",
-      "request.shape",
-    );
-    await refused({}, "invalid_request", "request.size");
+    await invalid(Object.create({ ...base }), "request.shape");
+    await invalid({}, "request.size");
     await refused(
       {
         ...base,
@@ -75,6 +75,8 @@ describe("RFC 8693 request parameters", () => {
   });
 
   it("names the grant type this exchange speaks", async () => {
+    const unsupported = (input: BoundaryValue) =>
+      refused(input, "unsupported_grant_type", "grant_type");
     for (const grant_type of [
       undefined,
       "",
@@ -83,16 +85,14 @@ describe("RFC 8693 request parameters", () => {
       TOKEN_EXCHANGE_GRANT.toUpperCase(),
       `${TOKEN_EXCHANGE_GRANT} `,
     ]) {
-      await refused(
-        { ...base, grant_type },
-        "invalid_request",
-        "param.value",
-      ).catch(() => undefined);
-      await expectRefused(
-        () => parseExchangeRequest({ ...base, grant_type: grant_type ?? "" }),
-        "unsupported_grant_type",
-        "grant_type",
-      );
+      const direct = { ...base, grant_type };
+      if (grant_type === undefined) await invalid(direct, "param.value");
+      else await unsupported(direct);
+      const query = new URLSearchParams({
+        ...base,
+        grant_type: grant_type ?? "",
+      });
+      await unsupported(paramsFromSearch(query.toString()));
     }
   });
 
@@ -117,16 +117,8 @@ describe("RFC 8693 request parameters", () => {
       "urn:ietf:params:oauth:token-type:saml2",
       "access_token",
     ]) {
-      await refused(
-        { ...base, subject_token_type: type },
-        "invalid_request",
-        "subject.type",
-      );
-      await refused(
-        { ...base, requested_token_type: type },
-        "invalid_request",
-        "requested.type",
-      );
+      await invalid({ ...base, subject_token_type: type }, "subject.type");
+      await invalid({ ...base, requested_token_type: type }, "requested.type");
     }
   });
 
@@ -153,41 +145,24 @@ describe("RFC 8693 request parameters", () => {
   });
 
   it("refuses a parameter it does not define, and says plainly that it will not take an actor token", async () => {
-    await refused(
-      { ...base, client_id: "app-1" },
-      "invalid_request",
-      "param.unknown",
-    );
-    await refused(
-      { ...base, client_secret: "x" },
-      "invalid_request",
-      "param.unknown",
-    );
-    await refused(
-      { ...base, actor_token: KEY },
-      "invalid_request",
-      "param.actor_token",
-    );
-    await refused(
-      { ...base, actor_token_type: ACCESS_TOKEN_TYPE },
-      "invalid_request",
-      "param.actor_token_type",
-    );
+    for (const [key, value, reason] of [
+      ["client_id", "app-1", "param.unknown"],
+      ["client_secret", "x", "param.unknown"],
+      ["actor_token", KEY, "param.actor_token"],
+      ["actor_token_type", ACCESS_TOKEN_TYPE, "param.actor_token_type"],
+    ] as const)
+      await invalid({ ...base, [key]: value }, reason);
     const hostile = JSON.parse(
       '{"grant_type":"x","__proto__":{"subject_token":"y"}}',
     );
-    await refused(hostile, "invalid_request", "param.unknown");
+    await invalid(hostile, "param.unknown");
   });
 
   it("takes strings only, and none longer than a bound", async () => {
     for (const scope of [1, null, ["model.invoke"], { a: 1 }, true]) {
-      await refused({ ...base, scope }, "invalid_request", "param.value");
+      await invalid({ ...base, scope }, "param.value");
     }
-    await refused(
-      { ...base, scope: "x".repeat(4097) },
-      "invalid_request",
-      "param.value",
-    );
+    await invalid({ ...base, scope: "x".repeat(4097) }, "param.value");
   });
 
   it("holds a scope to the actions there are, once each", async () => {
@@ -226,35 +201,21 @@ describe("RFC 8693 request parameters", () => {
   });
 
   it("holds authorization_details to a small JSON array", async () => {
-    await refused(
-      { ...base, authorization_details: "{" },
-      "invalid_authorization_details",
-      "details.json",
-    );
-    await refused(
-      { ...base, authorization_details: "{}" },
-      "invalid_authorization_details",
-      "details.shape",
-    );
-    await refused(
-      { ...base, authorization_details: "[]" },
-      "invalid_authorization_details",
-      "details.shape",
-    );
-    await refused(
-      { ...base, authorization_details: JSON.stringify(Array(5).fill({})) },
-      "invalid_authorization_details",
-      "details.shape",
-    );
-    await refused(
+    for (const [authorization_details, reason] of [
+      ["{", "details.json"],
+      ["{}", "details.shape"],
+      ["[]", "details.shape"],
+      [JSON.stringify(Array(5).fill({})), "details.shape"],
+      ["null", "details.shape"],
+    ] as const)
+      await refused(
+        { ...base, authorization_details },
+        "invalid_authorization_details",
+        reason,
+      );
+    await invalid(
       { ...base, authorization_details: `[${'"x",'.repeat(2000)}"x"]` },
-      "invalid_request",
       "param.value",
-    );
-    await refused(
-      { ...base, authorization_details: "null" },
-      "invalid_authorization_details",
-      "details.shape",
     );
   });
 
@@ -276,7 +237,7 @@ describe("RFC 8693 request parameters", () => {
       `${"A".repeat(42)}=`,
       `${"A".repeat(42)}+`,
     ]) {
-      await refused({ ...base, dpop_jkt }, "invalid_request", "dpop_jkt.shape");
+      await invalid({ ...base, dpop_jkt }, "dpop_jkt.shape");
     }
   });
 
@@ -296,23 +257,91 @@ describe("RFC 8693 request parameters", () => {
     );
     const query = new URLSearchParams(base);
     query.append("__proto__", "x");
-    await refused(
-      paramsFromSearch(query.toString()),
-      "invalid_request",
-      "param.unknown",
-    );
+    await invalid(paramsFromSearch(query.toString()), "param.unknown");
   });
 
   it("refuses a __proto__ parameter given twice as a duplicate", async () => {
-    await expectRefused(
-      () => paramsFromSearch("__proto__=x&__proto__=y"),
-      "invalid_request",
-      "param.duplicate",
-    );
-    await expectRefused(
-      () => paramsFromSearch("constructor=x&constructor=y"),
-      "invalid_request",
-      "param.duplicate",
-    );
+    for (const query of [
+      "__proto__=x&__proto__=y",
+      "constructor=x&constructor=y",
+    ]) {
+      await expectRefused(
+        () => paramsFromSearch(query),
+        "invalid_request",
+        "param.duplicate",
+      );
+    }
+  });
+});
+
+describe("RFC 8707 resource indicators", () => {
+  it("keeps the one spelling a resource has", () => {
+    for (const ok of [
+      "https://api.openai.com/v1",
+      "https://openrouter.ai/api/v1",
+      "https://generativelanguage.googleapis.com/v1beta",
+      "https://api.deepseek.com",
+      "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      "https://api.synthetic.new/openai/v1",
+    ]) {
+      expect(canonicalResource(ok)).toBe(ok);
+    }
+  });
+
+  it("refuses every other spelling rather than repairing it", () => {
+    for (const bad of [
+      "",
+      "api.openai.com/v1",
+      "http://api.openai.com/v1",
+      "ftp://api.openai.com/v1",
+      "//api.openai.com/v1",
+      "https://",
+      "https:///v1",
+      "https://API.openai.com/v1",
+      "https://api.OpenAI.com/v1",
+      "https://api.openai.com/v1/",
+      "https://api.openai.com/",
+      "https://api.openai.com:443/v1",
+      "https://api.openai.com:8443/v1",
+      "https://user@api.openai.com/v1",
+      "https://user:pw@api.openai.com/v1",
+      "https://api.openai.com@evil.test/v1",
+      "https://evil.test#@api.openai.com/v1",
+      "https://api.openai.com/v1?x=1",
+      "https://api.openai.com/v1#frag",
+      "https://api.openai.com/v1?",
+      "https://api.openai.com/./v1",
+      "https://api.openai.com/../v1",
+      "https://api.openai.com/v1/..",
+      "https://api.openai.com//v1",
+      "https://api.openai.com/v1//x",
+      "https://api.openai.com/%2e%2e/v1",
+      "https://api.openai.com/v1%2fx",
+      "https://api.openai.com/v1\\x",
+      "https://api.openai.com/v1 x",
+      "https://api.openai.com/v1\n",
+      "https://api.openai.com\t/v1",
+      "https://apí.openai.com/v1",
+      "https://xn--pi-hpa.openai.com./v1",
+      "https://api.openai.com./v1",
+      "https://127.0.0.1/v1",
+      "https://localhost/v1",
+      "https://[::1]/v1",
+      "https://-bad.example.com/v1",
+      `https://${"a".repeat(64)}.example.com/v1`,
+      `https://api.openai.com/${"a".repeat(600)}`,
+    ]) {
+      expect(() => canonicalResource(bad), JSON.stringify(bad)).toThrow();
+    }
+    for (const notAString of [
+      null,
+      undefined,
+      4,
+      {},
+      [],
+      ["https://api.openai.com/v1"],
+    ]) {
+      expect(() => canonicalResource(notAString)).toThrow();
+    }
   });
 });
