@@ -174,20 +174,28 @@ describe("placeCoach", () => {
     ).toBe(54);
   });
 
+  function expectBottomDock(
+    viewport: PlacementInput["viewport"],
+    target: Box,
+    width: number,
+  ) {
+    const height = phoneCardHeightLimit(viewport, target, {
+      top: 0,
+      bottom: 0,
+    });
+    const card = { width, height };
+    expect(placeCoach(input({ viewport, target, card, phone: true }))).toEqual({
+      kind: "dock",
+      edge: "bottom",
+    });
+    return card;
+  }
+
   it("never enlarges a card over a control when the keyboard shortens the viewport", () => {
     const viewport = { width: 390, height: 240 };
     const target = { left: 30, top: 98, width: 140, height: 44 };
-    const limit = phoneCardHeightLimit(viewport, target, { top: 0, bottom: 0 });
+    const { height: limit } = expectBottomDock(viewport, target, 366);
     expect(limit).toBe(72);
-    const placed = placeCoach(
-      input({
-        viewport,
-        target,
-        card: { width: 366, height: limit },
-        phone: true,
-      }),
-    );
-    expect(placed).toEqual({ kind: "dock", edge: "bottom" });
     expect(viewport.height - COACH_MARGIN - limit).toBeGreaterThanOrEqual(
       target.top + target.height + COACH_GAP,
     );
@@ -196,50 +204,23 @@ describe("placeCoach", () => {
   it("uses the available gap on a zoomed phone with the keyboard open", () => {
     const viewport = { width: 160, height: 120 };
     const target = { left: 0, top: -6, width: 160, height: 56 };
-    const card = {
-      width: 144,
-      height: phoneCardHeightLimit(viewport, target, { top: 0, bottom: 0 }),
-    };
+    const card = expectBottomDock(viewport, target, 144);
     expect(card.height).toBe(70);
-    expect(placeCoach(input({ viewport, target, card, phone: true }))).toEqual({
-      kind: "dock",
-      edge: "bottom",
-    });
     expect(clearOfDock(target, viewport, card, "bottom")).toEqual(target);
   });
 
   it("leaves room for the exit control on a short zoomed phone", () => {
     const viewport = { width: 160, height: 240 };
     const target = { left: 0, top: 70, width: 160, height: 100 };
-    const limit = phoneCardHeightLimit(viewport, target, { top: 0, bottom: 0 });
+    const { height: limit } = expectBottomDock(viewport, target, 144);
     expect(limit).toBeGreaterThanOrEqual(52);
-    expect(
-      placeCoach(
-        input({
-          viewport,
-          target,
-          card: { width: 144, height: limit },
-          phone: true,
-        }),
-      ),
-    ).toEqual({ kind: "dock", edge: "bottom" });
   });
 
   it("limits a long card to the space clear of a phone control", () => {
     const viewport = { width: 320, height: 568 };
     const target = { left: 20, top: 230, width: 44, height: 44 };
-    const limit = phoneCardHeightLimit(viewport, target, { top: 0, bottom: 0 });
+    const { height: limit } = expectBottomDock(viewport, target, 296);
     expect(limit).toBe(568 - 274 - COACH_MARGIN - COACH_GAP);
-    expect(
-      placeCoach(
-        input({
-          viewport,
-          target,
-          card: { width: 296, height: limit },
-          phone: true,
-        }),
-      ),
-    ).toEqual({ kind: "dock", edge: "bottom" });
   });
 });
 

@@ -16,10 +16,19 @@ import {
   carrierAllowed,
   carrierRefusal,
 } from "./allowed.js";
-import { ALLOW_ALL, gateFor, planUnder, policy } from "./plan-kit.js";
+import { ALLOW_ALL, type Net, gateFor, planUnder, policy } from "./plan-kit.js";
 
 const nostr = (url: string): CarrierSpec => ({ kind: "nostr", url });
 const ntfy = (url: string): CarrierSpec => ({ kind: "ntfy", url });
+
+function serviceGate(
+  externalServices: Net["externalServices"],
+  ...allowedServiceOrigins: string[]
+) {
+  return gateFor(
+    planUnder(policy({ externalServices, allowedServiceOrigins })),
+  );
+}
 
 describe("the declared purpose", () => {
   it("is the one the catalog declares for external services", () => {
@@ -45,14 +54,7 @@ describe("a WebSocket carrier (Nostr, MQTT, NATS)", () => {
   });
 
   it("under a narrowed policy needs its own wss:// origin listed", () => {
-    const listed = gateFor(
-      planUnder(
-        policy({
-          externalServices: "allow",
-          allowedServiceOrigins: ["wss://relay.example.test:8443"],
-        }),
-      ),
-    );
+    const listed = serviceGate("allow", "wss://relay.example.test:8443");
     expect(
       carrierRefusal(nostr("wss://relay.example.test:8443/x"), listed),
     ).toBeNull();
@@ -65,28 +67,14 @@ describe("a WebSocket carrier (Nostr, MQTT, NATS)", () => {
   });
 
   it("is not stood for by an https:// entry, which a CSP does not honour for a socket", () => {
-    const gate = gateFor(
-      planUnder(
-        policy({
-          externalServices: "allow",
-          allowedServiceOrigins: ["https://relay.example.test"],
-        }),
-      ),
-    );
+    const gate = serviceGate("allow", "https://relay.example.test");
     expect(carrierRefusal(nostr("wss://relay.example.test"), gate)).toBe(
       "origin-not-allowed",
     );
   });
 
   it("is refused when external services are off, whatever is listed", () => {
-    const gate = gateFor(
-      planUnder(
-        policy({
-          externalServices: "deny",
-          allowedServiceOrigins: ["wss://relay.example.test"],
-        }),
-      ),
-    );
+    const gate = serviceGate("deny", "wss://relay.example.test");
     expect(carrierRefusal(nostr("wss://relay.example.test"), gate)).toBe(
       "external-services-denied",
     );
@@ -137,14 +125,7 @@ describe("a WebSocket carrier (Nostr, MQTT, NATS)", () => {
 
 describe("an ntfy carrier, held to egress's own decision", () => {
   it("is allowed at a listed https origin and refused elsewhere", () => {
-    const gate = gateFor(
-      planUnder(
-        policy({
-          externalServices: "allow",
-          allowedServiceOrigins: ["https://ntfy.example.test"],
-        }),
-      ),
-    );
+    const gate = serviceGate("allow", "https://ntfy.example.test");
     expect(carrierRefusal(ntfy("https://ntfy.example.test"), gate)).toBeNull();
     expect(carrierRefusal(ntfy("https://ntfy.sh"), gate)).toBe(
       "origin-not-allowed",
@@ -158,16 +139,9 @@ describe("an ntfy carrier, held to egress's own decision", () => {
         gateFor(planUnder(policy(ALLOW_ALL, [CAPABILITY]))),
       ),
     ).toBe("capability-not-approved");
-    expect(
-      carrierRefusal(
-        ntfy("https://ntfy.sh"),
-        gateFor(
-          planUnder(
-            policy({ externalServices: "deny", allowedServiceOrigins: [] }),
-          ),
-        ),
-      ),
-    ).toBe("external-services-denied");
+    expect(carrierRefusal(ntfy("https://ntfy.sh"), serviceGate("deny"))).toBe(
+      "external-services-denied",
+    );
   });
 
   it("reaches this device over plain http, and nothing else over it", () => {
@@ -188,14 +162,7 @@ describe("an ntfy carrier, held to egress's own decision", () => {
 describe("BroadcastChannel", () => {
   it("never leaves the browser, so no policy is asked", () => {
     expect(
-      carrierRefusal(
-        { kind: "broadcast", url: "" },
-        gateFor(
-          planUnder(
-            policy({ externalServices: "deny", allowedServiceOrigins: [] }),
-          ),
-        ),
-      ),
+      carrierRefusal({ kind: "broadcast", url: "" }, serviceGate("deny")),
     ).toBeNull();
   });
 });
