@@ -11,20 +11,20 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 120,
-    "violations": 432,
+    "files": 119,
+    "violations": 430,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
       "anti-slop/no-known-value-widening": 127,
       "anti-slop/no-object-parameters": 2,
       "anti-slop/no-reflect-get": 6,
-      "anti-slop/no-runtime-typeof": 148,
+      "anti-slop/no-runtime-typeof": 147,
       "anti-slop/no-shape-in-symbol-names": 11,
       "anti-slop/no-unknown-parameters": 30,
       "anti-slop/no-unknown-returns": 1,
       "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 78
+      "anti-slop/require-safety-comment-for-type-assertion": 77
     }
   },
   "files": {
