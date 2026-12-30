@@ -21,6 +21,7 @@ import { leaseIsCurrent } from "./lease.js";
 import {
   activateApprovedCapability,
   deactivateGeneration,
+  loadApprovedModule,
   loaderSeams,
 } from "./loader.js";
 import { contributions } from "./registry.js";
@@ -69,6 +70,7 @@ function startBackgroundJobs(signal: AbortSignal): void {
 export const changeSeams = {
   activateApprovedCapability,
   deactivateGeneration,
+  loadApprovedModule,
 };
 
 /**
@@ -130,8 +132,18 @@ export function activatePlan(
     const plan = store.getSnapshot().plan;
     if (!plan) return;
     const lease = store.currentLease();
-    for (const id of modularApproved(plan)) {
-      if (!selected(id, early, previous === generation)) continue;
+    const ids = modularApproved(plan).filter((id) =>
+      selected(id, early, previous === generation),
+    );
+    // Overlap imports for this pass only. The loader checks the lease and
+    // shares pending imports. Activation still runs in plan order and owns
+    // retries, diagnostics, and registration under each child lease.
+    for (const module of plan.approvedModules) {
+      if (module.endsWith("/worker")) continue;
+      if (!ids.some((id) => module.startsWith(`${id}/`))) continue;
+      void changeSeams.loadApprovedModule(module, lease).catch(() => undefined);
+    }
+    for (const id of ids) {
       if (!leaseIsCurrent(lease, store.getSnapshot().generation)) return;
       try {
         await changeSeams.activateApprovedCapability(id, lease);
