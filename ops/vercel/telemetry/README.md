@@ -4,11 +4,11 @@ The dashboard belongs to the private replay deployment. Require Vercel Authentic
 
 ## Operate the relay
 
-Under **Integrations → Relay storage**, select **Upstash Redis** or **Supabase**, save and use **Test connection** to read the session index. A successful read can show zero sessions. To verify the decryption key, open a known synthetic session and play it.
+Under **Integrations → Relay storage**, a single available provider opens automatically on first use. With multiple providers, choose **Connect** beside the one to read. A missing saved provider never redirects reads to a different store. A successful read can show zero sessions. To verify the decryption key, open a known synthetic session and play it.
 
-Choose a 5, 15 or 30 minute window and a maximum of 25, 100 or 200 sessions. **Save settings** applies the choices in this browser. **Paused** clears the viewer and stops reads in this tab. Reload other open tabs to apply saved settings there. These controls leave collection consent and the server’s fixed 30-minute expiry unchanged.
+Open **Session filters** to choose a 5, 15 or 30 minute window and a maximum of 25, 100 or 200 sessions. Changes apply immediately in this browser. **Pause reads** clears the viewer and stops reads in this tab. Reload other open tabs to apply saved settings there. These controls leave collection consent and the server’s fixed 30-minute expiry unchanged.
 
-Under **Browser notifications**, choose new sessions, storage problems or both, then save and select **Start notifications**. Allow notifications in the browser. The open tab checks the index for up to 30 minutes, backing off to five minutes between checks when nothing changes. Stop checks with **Stop notifications**. A failed read, reload or closing the tab also stops them. The browser displays generic alerts without session identifiers or event details.
+Under **Browser notifications**, select **Start notifications**. To customize alerts first, open **Notification preferences** and choose new sessions, storage problems or both. Allow notifications in the browser. The open tab checks the index for up to 30 minutes, backing off to five minutes between checks when nothing changes. Stop checks with **Stop notifications**. A failed read, reload or closing the tab also stops them. The browser displays generic alerts without session identifiers or event details.
 
 Preferences use the same encrypted browser storage package as other OpenSesame clients. They are scoped to the browser profile. If storage is blocked, the dashboard reports that changes apply only to the open tab.
 
@@ -41,7 +41,7 @@ The database enforces a 30-minute cutoff from first receipt on both list and det
 
 ### User choices
 
-Requires the Pages sender in #3774. Until that release, use Supabase only for synthetic requests. Older Pages builds send bare events to Upstash.
+The Pages sender in #3774 supports both providers. Older Pages builds send bare events to Upstash.
 
 Publish only verified stores in the Pages build variable `VITE_OPENSESAME_TELEMETRY_STORES` as `supabase`, `upstash`, or `supabase,upstash`. Set `VITE_OPENSESAME_TELEMETRY_RELAY` to the intake origin only after an encrypted synthetic round trip. On the hosted relay an empty list disables the offer. No automatic failover or replication occurs.
 
