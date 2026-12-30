@@ -8,11 +8,26 @@ import { type Deliveries, watchInbox } from "./watch.js";
 
 import { ALL_PLACES, REF_A, REF_B, rig, row } from "./watch-rig.js";
 
+type WatchOptions = Parameters<typeof rig>[0];
+
+async function arrivingRequest(options: WatchOptions) {
+  const r = rig(options);
+  await r.settle();
+  r.state.rows = [row(REF_A)];
+  await r.fire("other-tab");
+  return r;
+}
+
+async function waitingRequest(options?: WatchOptions) {
+  const r = rig(options);
+  r.state.rows = [row(REF_A)];
+  await r.settle();
+  return r;
+}
+
 describe("at start", () => {
   it("marks the bell and the tab for what waits, and rings no doorbell", async () => {
-    const r = rig({ hidden: true });
-    r.state.rows = [row(REF_A)];
-    await r.settle();
+    const r = await waitingRequest({ hidden: true });
     expect(r.calls).toContain("inApp:1");
     expect(r.calls).toContain("tab:1");
     expect(r.deliver.system).not.toHaveBeenCalled();
@@ -29,10 +44,7 @@ describe("at start", () => {
 
 describe("a request that arrives", () => {
   it("rings a system notification once, naming nothing, when the tab is hidden", async () => {
-    const r = rig({ hidden: true });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: true });
     expect(r.deliver.system).toHaveBeenCalledOnce();
     expect(r.deliver.system).toHaveBeenCalledWith(
       { kind: "local-access", action: "review", ref: REF_A },
@@ -45,9 +57,7 @@ describe("a request that arrives", () => {
   });
 
   it("rings for the next one, with how many now wait", async () => {
-    const r = rig({ hidden: true });
-    r.state.rows = [row(REF_A)];
-    await r.settle();
+    const r = await waitingRequest({ hidden: true });
     r.state.rows = [row(REF_B), row(REF_A)];
     await r.fire("other-tab");
     expect(r.calls).toContain(`system:${REF_B}:2`);
@@ -55,20 +65,14 @@ describe("a request that arrives", () => {
   });
 
   it("does not ring while the person is looking, but still marks the bell", async () => {
-    const r = rig({ hidden: false });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: false });
     expect(r.deliver.system).not.toHaveBeenCalled();
     expect(r.calls).toContain("inApp:1");
     await r.stop();
   });
 
   it("toasts in the page, and never also rings the desktop, while the person is here", async () => {
-    const r = rig({ hidden: false });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: false });
     expect(r.deliver.toast).toHaveBeenCalledOnce();
     expect(r.deliver.toast).toHaveBeenCalledWith(
       { kind: "local-access", action: "review", ref: REF_A },
@@ -79,10 +83,7 @@ describe("a request that arrives", () => {
   });
 
   it("rings the desktop once, and no toast, when the person is away and desktop is on", async () => {
-    const r = rig({ hidden: true });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: true });
     await r.fire("change");
     expect(r.deliver.system).toHaveBeenCalledOnce();
     expect(r.deliver.toast).not.toHaveBeenCalled();
@@ -90,13 +91,10 @@ describe("a request that arrives", () => {
   });
 
   it("neither rings nor toasts when away and desktop is off: the tray alone", async () => {
-    const r = rig({
+    const r = await arrivingRequest({
       hidden: true,
       preference: { version: 1, destinations: ["in_app", "tab_title"] },
     });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
     expect(r.deliver.system).not.toHaveBeenCalled();
     expect(r.deliver.toast).not.toHaveBeenCalled();
     expect(r.calls).toContain("inApp:1");
@@ -121,10 +119,10 @@ describe("a request that arrives", () => {
 
   it("does not ring when the browser has not permitted it", async () => {
     for (const system of ["default", "denied", "unsupported"] as const) {
-      const r = rig({ hidden: true, environment: { tabTitle: true, system } });
-      await r.settle();
-      r.state.rows = [row(REF_A)];
-      await r.fire("other-tab");
+      const r = await arrivingRequest({
+        hidden: true,
+        environment: { tabTitle: true, system },
+      });
       expect(r.deliver.system, system).not.toHaveBeenCalled();
       expect(r.calls, system).toContain("inApp:1");
       await r.stop();
@@ -132,23 +130,18 @@ describe("a request that arrives", () => {
   });
 
   it("does not ring when the person narrowed the preference to leave it out", async () => {
-    const r = rig({
+    const r = await arrivingRequest({
       hidden: true,
       preference: { version: 1, destinations: ["in_app", "tab_title"] },
     });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
     expect(r.deliver.system).not.toHaveBeenCalled();
     await r.stop();
   });
 
   it("leaves the tab's title alone when the preference leaves it out, and the bell on", async () => {
-    const r = rig({
+    const r = await waitingRequest({
       preference: { version: 1, destinations: ["in_app"] },
     });
-    r.state.rows = [row(REF_A)];
-    await r.settle();
     expect(r.calls).toContain("inApp:1");
     expect(r.calls).toContain("tab:0");
     expect(r.calls).not.toContain("tab:1");
@@ -158,9 +151,7 @@ describe("a request that arrives", () => {
 
 describe("what takes the marks down", () => {
   it("clears them when the last request is decided, and withdraws the doorbell", async () => {
-    const r = rig({ hidden: true });
-    r.state.rows = [row(REF_A)];
-    await r.settle();
+    const r = await waitingRequest({ hidden: true });
     r.calls.length = 0;
     r.state.rows = [];
     await r.fire("change");
@@ -169,10 +160,7 @@ describe("what takes the marks down", () => {
   });
 
   it("withdraws a doorbell once the person is back in front of the page", async () => {
-    const r = rig({ hidden: true });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: true });
     r.calls.length = 0;
     r.state.hidden = false;
     await r.fire("visible");
@@ -182,9 +170,7 @@ describe("what takes the marks down", () => {
   });
 
   it("clears every mark when the inbox cannot be read, rather than keep a stale one", async () => {
-    const r = rig();
-    r.state.rows = [row(REF_A)];
-    await r.settle();
+    const r = await waitingRequest();
     r.calls.length = 0;
     r.state.unreadable = true;
     await r.fire("change");
@@ -193,9 +179,7 @@ describe("what takes the marks down", () => {
   });
 
   it("clears every mark and stops listening when the vault locks", async () => {
-    const r = rig();
-    r.state.rows = [row(REF_A)];
-    await r.settle();
+    const r = await waitingRequest();
     r.calls.length = 0;
     await r.stop();
     expect(r.calls).toEqual(["inApp:null", "tab:0", "close"]);
@@ -248,10 +232,7 @@ describe("what takes the marks down", () => {
 
 describe("what a failure does not do", () => {
   it("does not ring a request again because one read failed in between", async () => {
-    const r = rig({ hidden: true });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: true });
     expect(r.deliver.system).toHaveBeenCalledOnce();
     r.state.unreadable = true;
     await r.fire("change");
@@ -326,10 +307,7 @@ describe("a flood of triggers", () => {
 
 describe("what it never does", () => {
   it("carries the contract and no content through any place it rings", async () => {
-    const r = rig({ hidden: true });
-    await r.settle();
-    r.state.rows = [row(REF_A)];
-    await r.fire("other-tab");
+    const r = await arrivingRequest({ hidden: true });
     const [notice] = vi.mocked(r.deliver.system).mock.calls[0] ?? [];
     expect(Object.keys(notice ?? {}).sort()).toEqual(["action", "kind", "ref"]);
     await r.stop();
