@@ -1,72 +1,23 @@
-import { type KeyObject, createSign, generateKeyPairSync } from "node:crypto";
-import { type JsonObject, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { startServer } from "../server.js";
+import {
+  type RsaPair,
+  rsaPair,
+  signJwt,
+  verified,
+} from "./cc-token-helpers.js";
 import { onFreePort } from "./free-port.js";
 
 type Started = Awaited<ReturnType<typeof startServer>>;
 
-function publicJwk(key: KeyObject): JsonObject {
-  const jwk = overlapCast(key.export({ format: "jwk" }));
-  jwk.kid = "cc-identity-1";
-  jwk.use = "sig";
-  jwk.alg = "RS256";
-  jwk.d = undefined;
-  jwk.p = undefined;
-  jwk.q = undefined;
-  jwk.dp = undefined;
-  jwk.dq = undefined;
-  jwk.qi = undefined;
-  return jwk;
-}
-
-function signJwt(
-  key: KeyObject,
-  header: JsonObject,
-  payload: JsonObject,
-): string {
-  const head = Buffer.from(JSON.stringify(header)).toString("base64url");
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const data = `${head}.${body}`;
-  const sig = createSign("RSA-SHA256").update(data).sign(key, "base64url");
-  return `${data}.${sig}`;
-}
-
-async function verified(app: Started["app"], subject: string) {
-  const minted = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  const body = overlapCast(await minted.json());
-  expect(
-    (
-      await app.request("/v1/principals/link-identities", {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${body.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          kind: "oidc",
-          issuer: "https://mock.example",
-          subject,
-          assurance: "verified",
-        }),
-      })
-    ).status,
-  ).toBe(201);
-  return body;
-}
-
 describe("Identity /token client_credentials", () => {
   let started: Started;
   let base: string;
-  let jwtPrivate: KeyObject;
-  let jwtPublic: JsonObject;
+  let pair: RsaPair;
 
   beforeAll(async () => {
-    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-    jwtPrivate = pair.privateKey;
-    jwtPublic = publicJwk(pair.publicKey);
+    pair = rsaPair("cc-identity-1");
     const { startServer: start } = await import("../server.js");
     started = await onFreePort((port) =>
       start({
@@ -102,7 +53,7 @@ describe("Identity /token client_credentials", () => {
         grantTypes: ["client_credentials"],
         responseTypes: [],
         tokenEndpointAuthMethod: "private_key_jwt",
-        jwks: { keys: [jwtPublic] },
+        jwks: { keys: [pair.jwk] },
       }),
     });
     expect(created.status).toBe(201);
@@ -110,7 +61,7 @@ describe("Identity /token client_credentials", () => {
 
     const now = Math.floor(Date.now() / 1000);
     const assertion = signJwt(
-      jwtPrivate,
+      pair.privateKey,
       { alg: "RS256", kid: "cc-identity-1", typ: "JWT" },
       {
         iss: client.id,

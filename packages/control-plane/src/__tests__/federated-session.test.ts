@@ -7,6 +7,12 @@ import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetFederatedDiscoveryCache } from "../interactions/federated.js";
 import type { startServer } from "../server.js";
+import {
+  Jar,
+  extractCsrf,
+  pkce,
+  req as requestWithCookies,
+} from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 import { hopUrl } from "./upstream-hop.js";
 
@@ -33,42 +39,6 @@ type BrokeredSignIn = { accessToken: string; principalId: string };
 const RP_ORIGIN = "http://127.0.0.1:4402";
 const RP_CLIENT_ID = `origin:${RP_ORIGIN}`;
 const RP_REDIRECT = `${RP_ORIGIN}/opensesame/callback`;
-
-/** Minimal cookie jar: a superset of browser path-scoping, fine for tests. */
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
-}
-
-function pkce() {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
-}
-
-function extractCsrf(html: string): string {
-  const match = html.match(/name="_csrf" value="([^"]+)"/);
-  if (!match?.[1]) throw new Error("no csrf token in page");
-  return match[1];
-}
 
 describe("POST /v1/principals/federated-session", () => {
   let upstream: ReferenceIdp;
@@ -105,18 +75,8 @@ describe("POST /v1/principals/federated-session", () => {
     resetFederatedDiscoveryCache();
   });
 
-  async function req(
-    jar: Jar,
-    path: string,
-    init: RequestInit = {},
-  ): Promise<Response> {
-    const res = await fetch(path.startsWith("http") ? path : `${base}${path}`, {
-      redirect: "manual",
-      ...init,
-      headers: { ...jar.header(), ...overlapCast(init.headers) },
-    });
-    jar.absorb(res);
-    return res;
+  function req(jar: Jar, path: string, init: RequestInit = {}) {
+    return requestWithCookies(base, jar, path, init);
   }
 
   /**

@@ -5,10 +5,14 @@ import {
 } from "@opensesame/mock-upstream-idp/ldap-server";
 import type { OrgLdapConfig } from "@opensesame/os-domain";
 import { overlapCast } from "@opensesame/os-domain";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { syncLdapDirectory } from "../interactions/ldap.js";
 import { resetLdapAttemptBudget } from "../routes/interactions-ldap.js";
 import type { startServer } from "../server.js";
+import {
+  Jar,
+  req as requestWithCookies,
+} from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 import { registerLdapSyncRaceCases } from "./ldap-sync-race-cases.js";
 import { hopUrl } from "./upstream-hop.js";
@@ -27,29 +31,6 @@ const RP_ORIGIN = "http://127.0.0.1:4341";
 
 function secret(): string {
   return randomBytes(24).toString("base64url");
-}
-
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
 }
 
 describe("LDAP directory sync", () => {
@@ -99,7 +80,7 @@ describe("LDAP directory sync", () => {
     };
   }
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     directory = await startReferenceLdapServer({
       baseDn: BASE_DN,
       entries: [
@@ -143,25 +124,16 @@ describe("LDAP directory sync", () => {
     await started.ctx.stores.orgFederation.ldapConfigs.put(config());
   }, 30_000);
 
-  afterAll(async () => {
+  afterEach(async () => {
+    resetLdapAttemptBudget();
     await new Promise<void>((resolve, reject) =>
       started.server.close((err) => (err ? reject(err) : resolve())),
     );
     await directory.close();
   });
 
-  afterEach(() => {
-    resetLdapAttemptBudget();
-  });
-
-  async function req(jar: Jar, path: string, init: RequestInit = {}) {
-    const res = await fetch(path.startsWith("http") ? path : `${base}${path}`, {
-      redirect: "manual",
-      ...init,
-      headers: { ...jar.header(), ...overlapCast(init.headers) },
-    });
-    jar.absorb(res);
-    return res;
+  function req(jar: Jar, path: string, init: RequestInit = {}) {
+    return requestWithCookies(base, jar, path, init);
   }
 
   async function signIn(username: string, password: string) {
@@ -255,6 +227,8 @@ describe("LDAP directory sync", () => {
   });
 
   it("deactivates a leaver and revokes the sessions that membership authorized", async () => {
+    // Keep an unrelated member present throughout the deactivation.
+    const carol = await signIn("carol", carolPassword);
     const dan = await signIn("dan", danPassword);
     const ctx = started.ctx;
 
@@ -282,6 +256,10 @@ describe("LDAP directory sync", () => {
     });
     expect(after.status).toBe(401);
 
+    expect(
+      await ctx.stores.organizationMemberships.find(ORG_ID, carol.principalId),
+    ).toBeDefined();
+
     const events = await ctx.repos.auditEvents.list({ limit: 500 });
     expect(
       events.some(
@@ -296,6 +274,7 @@ describe("LDAP directory sync", () => {
 
   it("treats an empty scan as a broken configuration, not a mass resignation", async () => {
     const ctx = started.ctx;
+    await signIn("carol", carolPassword);
     const before =
       await ctx.stores.organizationMemberships.listByOrganization(ORG_ID);
     expect(before.length).toBeGreaterThan(0);
@@ -317,6 +296,7 @@ describe("LDAP directory sync", () => {
   it("runs from the owner-triggered route, and only for an owner", async () => {
     const ctx = started.ctx;
     const jar = new Jar();
+    directory.removeEntry(`uid=dan,${PEOPLE_DN}`);
     const ownerSession = overlapCast(
       await (
         await req(jar, "/v1/principals/provisional", { method: "POST" })
@@ -403,5 +383,12 @@ describe("LDAP directory sync", () => {
     config,
     carolUuid,
     danUuid,
+    async linkDanBeforeDeparture() {
+      await signIn("dan", danPassword);
+      directory.removeEntry(`uid=dan,${PEOPLE_DN}`);
+    },
+    async linkCarol() {
+      await signIn("carol", carolPassword);
+    },
   }));
 });

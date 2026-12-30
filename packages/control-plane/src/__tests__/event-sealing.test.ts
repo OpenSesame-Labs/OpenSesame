@@ -1,15 +1,13 @@
 import { createCipheriv, hkdfSync, randomBytes, randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
 import { verifyAuditChain } from "@opensesame/audit";
 import { SEALED_FIELD } from "@opensesame/database";
 import * as schema from "@opensesame/database/schema";
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { resolveEventSealer } from "../event-sealing.js";
+import { type SuiteDatabase, useSuiteDatabase } from "./migrated-pglite.js";
 
 /**
  * The Identity plane seals its event rows (ADR 0157). The rows are read
@@ -17,23 +15,12 @@ import { resolveEventSealer } from "../event-sealing.js";
  * would see. The hash chain is computed over the plaintext before the row is
  * sealed, so it must still verify from what the repository lists.
  */
-const MIGRATIONS = new URL(
-  "../../../../packages/database/drizzle",
-  import.meta.url,
-).pathname;
 const PEPPER = "e".repeat(48);
 const SENTINEL = "SENTINEL-hunter2";
 
-let client: PGlite;
-let db: ReturnType<typeof drizzle<typeof schema>>;
-
-beforeAll(async () => {
-  client = new PGlite();
-  db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: MIGRATIONS });
-}, 60_000);
-afterAll(async () => {
-  await client.close();
+let db: SuiteDatabase;
+useSuiteDatabase((database) => {
+  db = database;
 });
 
 describe("resolveEventSealer", () => {

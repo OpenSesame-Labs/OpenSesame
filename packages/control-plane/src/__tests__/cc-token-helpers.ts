@@ -1,5 +1,7 @@
 import { type KeyObject, createSign, generateKeyPairSync } from "node:crypto";
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
+import { expect } from "vitest";
+import type { startServer } from "../server.js";
 
 export function publicJwk(key: KeyObject, kid: string): JsonObject {
   const jwk = overlapCast(key.export({ format: "jwk" }));
@@ -77,4 +79,31 @@ export function ccBody(clientId: string, assertion: string): URLSearchParams {
       "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
     client_assertion: assertion,
   });
+}
+
+type Started = Awaited<ReturnType<typeof startServer>>;
+
+export async function verified(app: Started["app"], subject: string) {
+  const minted = await app.request("/v1/principals/provisional", {
+    method: "POST",
+  });
+  const body = overlapCast(await minted.json());
+  expect(
+    (
+      await app.request("/v1/principals/link-identities", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${body.accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          kind: "oidc",
+          issuer: "https://mock.example",
+          subject,
+          assurance: "verified",
+        }),
+      })
+    ).status,
+  ).toBe(201);
+  return body;
 }

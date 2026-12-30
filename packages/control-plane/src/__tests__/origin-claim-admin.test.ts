@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import {
   type BoundaryValue,
@@ -7,17 +7,12 @@ import {
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { startServer } from "../server.js";
+import { pkce } from "./federated-interaction-helpers.js";
 
 type Started = Awaited<ReturnType<typeof startServer>>;
 type App = Started["app"];
 
 const OPERATOR_TOKEN = "test-operator-token";
-
-function pkce() {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
-}
 
 /**
  * A static-site stand-in: serves (or refuses) the F5 well-known claim
