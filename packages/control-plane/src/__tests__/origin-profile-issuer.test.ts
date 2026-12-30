@@ -1,16 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
 import { type JsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { startServer } from "../server.js";
+import { pkce } from "./federated-interaction-helpers.js";
+
 type Started = Awaited<ReturnType<typeof startServer>>;
 const ORIGIN = "http://127.0.0.1:4101";
 const CLIENT_ID = `origin:${ORIGIN}`;
 const REDIRECT_URI = `${ORIGIN}/opensesame/callback`;
-function pkce() {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
-}
 function authUrl(port: number, challenge: string): string {
   const params = new URLSearchParams({
     client_id: CLIENT_ID,

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   type ReferenceIdp,
   startReferenceIdp,
@@ -23,6 +23,7 @@ import {
   resetFederatedDiscoveryCache,
 } from "../interactions/federated.js";
 import type { startServer } from "../server.js";
+import { extractCsrf, pkce } from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 import {
   TestCookieJar as Jar,
@@ -59,12 +60,6 @@ const RP_ORIGIN = "http://127.0.0.1:4317";
 const RP_CLIENT_ID = `origin:${RP_ORIGIN}`;
 const RP_REDIRECT = `${RP_ORIGIN}/opensesame/callback`;
 
-function pkce() {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
-}
-
 async function startControlPlane(
   upstreamIssuer: string,
   port: number,
@@ -86,12 +81,6 @@ async function startControlPlane(
       OPENSESAME_TRUSTED_UPSTREAMS: upstreamIssuer,
     },
   });
-}
-
-function extractCsrf(html: string): string {
-  const match = html.match(/name="_csrf" value="([^"]+)"/);
-  if (!match?.[1]) throw new Error("no csrf token in page");
-  return match[1];
 }
 
 function postForm(fields: ByoForm): RequestInit {
@@ -500,6 +489,8 @@ describe("bring-your-own upstream", () => {
     });
 
     it("refuses a new durable issuer when the deployment capacity is full", async () => {
+      // This issuer must be new even after the round-trip cases have run.
+      const fresh = await startReferenceIdp();
       const count = vi
         .spyOn(started.ctx.repos.byoUpstreams, "count")
         // The preflight is only an optimization. Simulate another process
@@ -513,8 +504,8 @@ describe("bring-your-own upstream", () => {
           await registerByoUpstream(
             started.ctx,
             {
-              issuer: roundTripIdp.issuer,
-              clientId: roundTripIdp.clientId,
+              issuer: fresh.issuer,
+              clientId: fresh.clientId,
             },
             "fp-capacity",
           ),
@@ -525,6 +516,7 @@ describe("bring-your-own upstream", () => {
       } finally {
         count.mockRestore();
         createWithinLimit.mockRestore();
+        await fresh.close();
       }
     });
   });
