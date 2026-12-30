@@ -98,136 +98,79 @@ describe("usage accounting", () => {
       updatedAt: now,
     };
 
-    stores.projects.set("prj_personal", {
-      ...base,
-      id: "prj_personal",
-      kind: "personal",
-      state: "active",
-      ownerPrincipalId: "prn_1",
-    });
-    stores.projects.set("prj_expired", {
-      ...base,
-      id: "prj_expired",
-      kind: "temporary",
-      state: "provisional",
-      ownerPrincipalId: "prn_1",
-      expiresAt: new Date("2026-08-08T09:00:00Z"),
-    });
-    stores.projects.set("prj_temp", {
-      ...base,
-      id: "prj_temp",
-      kind: "temporary",
-      state: "provisional",
-      ownerPrincipalId: "prn_1",
-      expiresAt: new Date("2026-08-08T11:00:00Z"),
-    });
-    stores.projects.set("prj_standard", {
-      ...base,
-      id: "prj_standard",
-      kind: "standard",
-      state: "active",
-      ownerPrincipalId: "prn_1",
-    });
-    stores.projects.set("prj_deleted", {
-      ...base,
-      id: "prj_deleted",
-      kind: "standard",
-      state: "deleted",
-      ownerPrincipalId: "prn_1",
-    });
-    stores.projects.set("prj_other", {
-      ...base,
-      id: "prj_other",
-      kind: "standard",
-      state: "active",
-      ownerPrincipalId: "prn_2",
-    });
+    for (const [id, kind, state, ownerPrincipalId, expiry] of [
+      ["prj_personal", "personal", "active", "prn_1"],
+      [
+        "prj_expired",
+        "temporary",
+        "provisional",
+        "prn_1",
+        "2026-08-08T09:00:00Z",
+      ],
+      ["prj_temp", "temporary", "provisional", "prn_1", "2026-08-08T11:00:00Z"],
+      ["prj_standard", "standard", "active", "prn_1"],
+      ["prj_deleted", "standard", "deleted", "prn_1"],
+      ["prj_other", "standard", "active", "prn_2"],
+    ] as const) {
+      const project = { ...base, id, kind, state, ownerPrincipalId };
+      stores.projects.set(
+        id,
+        expiry ? { ...project, expiresAt: new Date(expiry) } : project,
+      );
+    }
 
-    stores.agents.set("agt_live", {
-      id: "agt_live",
-      projectId: "prj_standard",
-      ownerPrincipalId: "prn_1",
-      displayName: "a",
-      state: "claimed",
-      createdAt: now,
-    });
-    stores.agents.set("agt_revoked", {
-      id: "agt_revoked",
-      projectId: "prj_standard",
-      ownerPrincipalId: "prn_1",
-      displayName: "b",
-      state: "revoked",
-      createdAt: now,
-    });
-    stores.agents.set("agt_other", {
-      id: "agt_other",
-      projectId: "prj_standard",
-      ownerPrincipalId: "prn_2",
-      displayName: "c",
-      state: "claimed",
-      createdAt: now,
-    });
+    for (const [id, displayName, state, ownerPrincipalId] of [
+      ["agt_live", "a", "claimed", "prn_1"],
+      ["agt_revoked", "b", "revoked", "prn_1"],
+      ["agt_other", "c", "claimed", "prn_2"],
+    ] as const) {
+      stores.agents.set(id, {
+        id,
+        projectId: "prj_standard",
+        ownerPrincipalId,
+        displayName,
+        state,
+        createdAt: now,
+      });
+    }
 
-    stores.organizations.set("org_own", {
-      id: "org_own",
-      slug: "own",
-      displayName: "Own",
-      state: "active",
-      createdBy: "prn_1",
-      createdAt: now,
-      updatedAt: now,
-    });
-    stores.organizations.set("org_deleted", {
-      id: "org_deleted",
-      slug: "del",
-      displayName: "Del",
-      state: "deleted",
-      createdBy: "prn_1",
-      createdAt: now,
-      updatedAt: now,
-    });
-    stores.organizations.set("org_other", {
-      id: "org_other",
-      slug: "other",
-      displayName: "Other",
-      state: "active",
-      createdBy: "prn_2",
-      createdAt: now,
-      updatedAt: now,
-    });
+    for (const [id, slug, displayName, state, createdBy] of [
+      ["org_own", "own", "Own", "active", "prn_1"],
+      ["org_deleted", "del", "Del", "deleted", "prn_1"],
+      ["org_other", "other", "Other", "active", "prn_2"],
+    ] as const) {
+      stores.organizations.set(id, {
+        id,
+        slug,
+        displayName,
+        state,
+        createdBy,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
 
-    await stores.oauthClients.insertAtomic({
-      id: "cli_active",
-      ownerPrincipalId: "prn_1",
-      admissionMode: "pre_registered",
-      displayName: "c",
-      redirectUris: [],
-      sectorIdentifier: "https://a.example",
-      grantTypes: [],
-      responseTypes: [],
-      tokenEndpointAuthMethod: "none",
-      allowedScopes: [],
-      allowedResources: [],
-      state: "active",
-      createdAt: now,
-      updatedAt: now,
-    });
-    await stores.oauthClients.insertAtomic({
-      id: "cli_revoked",
-      ownerPrincipalId: "prn_1",
-      admissionMode: "pre_registered",
-      displayName: "r",
-      redirectUris: [],
-      sectorIdentifier: "https://r.example",
-      grantTypes: [],
-      responseTypes: [],
-      tokenEndpointAuthMethod: "none",
-      allowedScopes: [],
-      allowedResources: [],
-      state: "revoked",
-      createdAt: now,
-      updatedAt: now,
-    });
+    for (const [id, displayName, sectorIdentifier, state] of [
+      ["cli_active", "c", "https://a.example", "active"],
+      ["cli_revoked", "r", "https://r.example", "revoked"],
+    ] as const) {
+      await stores.oauthClients.insertAtomic({
+        id,
+        ownerPrincipalId: "prn_1",
+        admissionMode: "pre_registered",
+        displayName,
+        redirectUris: [],
+        sectorIdentifier,
+        grantTypes: [],
+        responseTypes: [],
+        tokenEndpointAuthMethod: "none",
+        allowedScopes: [],
+        allowedResources: [],
+        state,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
 
     const usage = await getUsage(stores, "prn_1", now);
     expect(usage).toEqual({

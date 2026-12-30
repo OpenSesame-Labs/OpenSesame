@@ -14,6 +14,7 @@ import {
   type AssemblyPhase,
   assemblyTlsFixture,
 } from "./assemblyai-tls.test-support.js";
+import { waitForResponseClose } from "./protocol.test-support.js";
 import { ownedSpeechAudio } from "./speech-tls.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 
@@ -45,10 +46,7 @@ function userOperation(local: Local, deletionAcknowledged: boolean) {
 }
 
 async function expectClosed(local: Local, phase?: AssemblyPhase) {
-  const response = local.state.heldResponse;
-  if (!response) throw new Error("Expected a held TLS response");
-  if (!response.closed)
-    await once(response, "close", { signal: AbortSignal.timeout(1000) });
+  await waitForResponseClose(local.state.heldResponse);
   const row = phase
     ? local.records.find((record) => record.phase === phase)
     : local.records.at(-1);

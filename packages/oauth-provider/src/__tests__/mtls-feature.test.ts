@@ -57,7 +57,7 @@ describe("RFC 8705 feature (unit)", () => {
         return peer;
       },
     }).mTLS;
-    const getCertificate = feature.getCertificate;
+    const getCertificate: unknown = feature.getCertificate;
     if (!(getCertificate instanceof Function)) throw new Error("no hook");
     expect(getCertificate({ req })).toBe("PEM");
     // Behind a trusted ingress the socket belongs to the ingress hop; only
@@ -91,57 +91,21 @@ describe("RFC 8705 feature (unit)", () => {
       dnsNames: () => ["host.mapping.example"],
       uris: () => ["spiffe://td.example/host"],
     };
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_dns",
-        "host.mapping.example",
-      ),
-    ).toBe(true);
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_dns",
-        "HOST.mapping.example",
-      ),
-    ).toBe(true);
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_dns",
-        "*.mapping.example",
-      ),
-    ).toBe(false);
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_dns",
-        "mapping.example",
-      ),
-    ).toBe(false);
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_uri",
-        "spiffe://td.example/host",
-      ),
-    ).toBe(true);
-    expect(
-      certificateSubjectMatches(
-        peer,
-        "tls_client_auth_san_uri",
-        "spiffe://td.example/",
-      ),
-    ).toBe(false);
-    expect(
-      certificateSubjectMatches(peer, "tls_client_auth_subject_dn", "CN=host"),
-    ).toBe(false);
-    expect(
-      certificateSubjectMatches(peer, "tls_client_auth_san_ip", "127.0.0.1"),
-    ).toBe(false);
-    expect(
-      certificateSubjectMatches(peer, "tls_client_auth_san_email", "a@b"),
-    ).toBe(false);
+    for (const [property, subject, matches] of [
+      ["tls_client_auth_san_dns", "host.mapping.example", true],
+      ["tls_client_auth_san_dns", "HOST.mapping.example", true],
+      ["tls_client_auth_san_dns", "*.mapping.example", false],
+      ["tls_client_auth_san_dns", "mapping.example", false],
+      ["tls_client_auth_san_uri", "spiffe://td.example/host", true],
+      ["tls_client_auth_san_uri", "spiffe://td.example/", false],
+      ["tls_client_auth_subject_dn", "CN=host", false],
+      ["tls_client_auth_san_ip", "127.0.0.1", false],
+      ["tls_client_auth_san_email", "a@b", false],
+    ] as const) {
+      expect(certificateSubjectMatches(peer, property, subject), subject).toBe(
+        matches,
+      );
+    }
     expect(
       certificateSubjectMatches(
         undefined,

@@ -235,52 +235,37 @@ describe("access domain forest", () => {
   });
 });
 
+function temporary(
+  forest: AccessDomainForest,
+  slug: string,
+  days: number,
+  parentId?: string,
+) {
+  const input = {
+    id: `d_${slug}`,
+    realm: forest.realm,
+    slug,
+    displayName: slug.charAt(0).toUpperCase() + slug.slice(1),
+    createdAt: NOW,
+    lifetime: temporaryUntil(later(days)),
+  };
+  return insertDomain(
+    forest,
+    makeAccessDomain(parentId === undefined ? input : { ...input, parentId }),
+  );
+}
+
 describe("temporary access domains", () => {
   it("refuses a permanent domain under a temporary one, and a child that outlives its parent", () => {
-    const realm = standardRealm();
-    let forest = insertDomain(
-      emptyForest(realm),
-      makeAccessDomain({
-        id: "d_visit",
-        realm,
-        slug: "visit",
-        displayName: "Visit",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(2)),
-      }),
-    );
+    let forest = temporary(emptyForest(standardRealm()), "visit", 2);
     expect(
       reason(() => withChild(forest, "d_forever", "d_visit", "forever")),
     ).toBe("lifetime");
-    expect(
-      reason(() =>
-        insertDomain(
-          forest,
-          makeAccessDomain({
-            id: "d_later",
-            realm,
-            parentId: "d_visit",
-            slug: "later",
-            displayName: "Later",
-            createdAt: NOW,
-            lifetime: temporaryUntil(later(3)),
-          }),
-        ),
-      ),
-    ).toBe("lifetime");
-
-    forest = insertDomain(
-      forest,
-      makeAccessDomain({
-        id: "d_inner",
-        realm,
-        parentId: "d_visit",
-        slug: "inner",
-        displayName: "Inner",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(1)),
-      }),
+    expect(reason(() => temporary(forest, "later", 3, "d_visit"))).toBe(
+      "lifetime",
     );
+
+    forest = temporary(forest, "inner", 1, "d_visit");
     expect(domainDeadlines(forest).map((entry) => entry.id)).toEqual([
       "d_inner",
       "d_visit",
@@ -288,30 +273,8 @@ describe("temporary access domains", () => {
   });
 
   it("treats a live child under a spent parent as unreachable, then prunes both", () => {
-    const realm = standardRealm();
-    let forest = insertDomain(
-      emptyForest(realm),
-      makeAccessDomain({
-        id: "d_visit",
-        realm,
-        slug: "visit",
-        displayName: "Visit",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(2)),
-      }),
-    );
-    forest = insertDomain(
-      forest,
-      makeAccessDomain({
-        id: "d_inner",
-        realm,
-        parentId: "d_visit",
-        slug: "inner",
-        displayName: "Inner",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(1)),
-      }),
-    );
+    let forest = temporary(emptyForest(standardRealm()), "visit", 2);
+    forest = temporary(forest, "inner", 1, "d_visit");
     forest = withRoot(forest, "d_keep", "keeper");
 
     expect(() => assertReachable(forest, "d_inner", NOW)).not.toThrow();
@@ -325,30 +288,8 @@ describe("temporary access domains", () => {
   });
 
   it("refuses a lifetime that would escape a parent or orphan a child", () => {
-    const realm = standardRealm();
-    let forest = insertDomain(
-      emptyForest(realm),
-      makeAccessDomain({
-        id: "d_outer",
-        realm,
-        slug: "outer",
-        displayName: "Outer",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(4)),
-      }),
-    );
-    forest = insertDomain(
-      forest,
-      makeAccessDomain({
-        id: "d_inner",
-        realm,
-        parentId: "d_outer",
-        slug: "inner",
-        displayName: "Inner",
-        createdAt: NOW,
-        lifetime: temporaryUntil(later(2)),
-      }),
-    );
+    let forest = temporary(emptyForest(standardRealm()), "outer", 4);
+    forest = temporary(forest, "inner", 2, "d_outer");
 
     expect(
       reason(() => setLifetime(forest, "d_outer", temporaryUntil(later(1)))),
