@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { catalogProviders } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   readDeviceRows,
   withDeviceConfigurationLock,
@@ -6,7 +7,11 @@ import {
 import { deviceProviderRevokers } from "@opensesame/app-core/lib/device-connectors.js";
 import { modelMemoryBackend } from "@opensesame/app-core/lib/hosted-model.test-support.js";
 import { kvSeams } from "@opensesame/app-core/lib/kv.js";
-import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import { nativeCatalogConfiguration } from "@opensesame/app-core/lib/native-catalog-configuration.js";
+import {
+  hasNativeConnectorDriver,
+  nativeConnectorDriver,
+} from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { nativeConnectorController } from "../../sections/connections/connect/native-connector-controller.js";
@@ -46,6 +51,18 @@ afterEach(async () => {
   for (const dispose of disposers.splice(0).reverse()) dispose();
   await closeGenuineRuntimeFixture();
   vi.restoreAllMocks();
+});
+
+it("matches the full local configuration contract across the catalog", () => {
+  activate();
+  for (const { id } of catalogProviders()) {
+    expect(hasNativeConnectorDriver("native-local", id), id).toBe(
+      nativeCatalogConfiguration(id) !== null,
+    );
+  }
+  expect(hasNativeConnectorDriver("native-local", "unknown-provider")).toBe(
+    false,
+  );
 });
 
 it("configures, verifies, reviews and removes Google Wallet with zero provider calls", async () => {

@@ -8,6 +8,7 @@ import {
   resetGuideVaultAnnouncerForTest,
 } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as tiles from "../sections/settings/provider-tile-items.js";
 import { buildTutorialGateOptions } from "./tutorial-gate-options.js";
 
 afterEach(() => {
@@ -20,6 +21,28 @@ afterEach(() => {
 });
 
 describe("buildTutorialGateOptions", () => {
+  it("groups providers only for integration questions and only once per gate", () => {
+    const group = vi.spyOn(tiles, "integrationCandidates");
+    const draws = vi.spyOn(tiles, "integrationDraws").mockReturnValue(false);
+    const gate = buildTutorialGateOptions(false);
+    gate.sectionDrawn?.("feature.telemetry");
+    expect(gate.sectionDrawn?.("integration.ai")).toBe(true);
+    expect(gate.sectionDrawn?.("integration.unknown")).toBe(false);
+    expect(group).not.toHaveBeenCalled();
+
+    expect(gate.sectionDrawn?.("integration.identity")).toBe(false);
+    expect(gate.sectionDrawn?.("integration.identity")).toBe(false);
+    expect(gate.sectionDrawn?.("integration.services")).toBe(false);
+    expect(group).toHaveBeenCalledOnce();
+    expect(draws).toHaveBeenCalledTimes(2);
+
+    draws.mockReturnValue(true);
+    const next = buildTutorialGateOptions(false);
+    expect(next.sectionDrawn?.("integration.identity")).toBe(true);
+    expect(group).toHaveBeenCalledTimes(2);
+    expect(gate.sectionDrawn?.("integration.identity")).toBe(false);
+  });
+
   it("defaults identityApi from isRemoteIdentityConfigured", () => {
     const identitySpy = vi
       .spyOn(identity, "isRemoteIdentityConfigured")
