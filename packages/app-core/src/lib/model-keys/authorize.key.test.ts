@@ -2,9 +2,18 @@ import { describe, expect, it } from "vitest";
 import { ready } from "./harness.fixtures.test-support.js";
 import { FULL_BUDGET, expectRefused, wireOf } from "./harness.test-support.js";
 
+async function keyFixture(options?: Parameters<typeof ready>[0]) {
+  const fixture = await ready(options);
+  const { h, signer, token } = fixture;
+  const call = (key = token) => h.call(key, signer, { body: h.chat() });
+  const refused = (reason: string, key = token) =>
+    expectRefused(call(key), "invalid_token", reason);
+  return { ...fixture, call, refused };
+}
+
 describe("a key that is not valid", () => {
   it("is refused the same way however it is wrong", async () => {
-    const { h, signer, token } = await ready();
+    const { h, token, call } = await keyFixture();
     const expected = {
       error: "invalid_token",
       error_description: "The key is not valid.",
@@ -18,34 +27,22 @@ describe("a key that is not valid", () => {
       `osk_${"!".repeat(43)}`,
       `osk_${"A".repeat(43)}`,
     ]) {
-      expect(await wireOf(h.call(bad, signer, { body: h.chat() }))).toEqual(
-        expected,
-      );
+      expect(await wireOf(call(bad))).toEqual(expected);
     }
     await h.broker.revoke({ token });
-    expect(await wireOf(h.call(token, signer, { body: h.chat() }))).toEqual(
-      expected,
-    );
+    expect(await wireOf(call())).toEqual(expected);
   });
 
   it("is refused once it has expired, to the millisecond, and a rolled-back clock does not revive it", async () => {
-    const { h, signer, token, root } = await ready({ lifetimeSeconds: 60 });
+    const { h, call, refused, root } = await keyFixture({
+      lifetimeSeconds: 60,
+    });
     h.clock.now = root.expiresAt - 1;
-    await expect(
-      h.call(token, signer, { body: h.chat() }),
-    ).resolves.toBeDefined();
+    await expect(call()).resolves.toBeDefined();
     h.clock.now = root.expiresAt;
-    await expectRefused(
-      h.call(token, signer, { body: h.chat() }),
-      "invalid_token",
-      "key.inactive",
-    );
+    await refused("key.inactive");
     h.clock.now = root.expiresAt - 30_000;
-    await expectRefused(
-      h.call(token, signer, { body: h.chat() }),
-      "invalid_token",
-      "key.inactive",
-    );
+    await refused("key.inactive");
   });
 
   it("belongs to the client it was issued to, and no other", async () => {
@@ -58,23 +55,15 @@ describe("a key that is not valid", () => {
   });
 
   it("dies with its connection", async () => {
-    const { h, signer, token } = await ready();
+    const { h, refused } = await keyFixture();
     h.connections.delete("conn-openai");
-    await expectRefused(
-      h.call(token, signer, { body: h.chat() }),
-      "invalid_token",
-      "connection.unavailable",
-    );
+    await refused("connection.unavailable");
     h.connections.set("conn-openai", { providerId: "openai", verified: false });
-    await expectRefused(
-      h.call(token, signer, { body: h.chat() }),
-      "invalid_token",
-      "connection.unavailable",
-    );
+    await refused("connection.unavailable");
   });
 
   it("dies when anything above it is revoked", async () => {
-    const { h, signer, token, root } = await ready();
+    const { h, signer, token, root, call, refused } = await keyFixture();
     const child = await h.exchange(
       token,
       { models: ["gpt-4o"], actions: ["model.invoke"], budget: FULL_BUDGET },
@@ -89,16 +78,10 @@ describe("a key that is not valid", () => {
       },
       { signer },
     );
-    await expect(
-      h.call(grandchild.access_token, signer, { body: h.chat() }),
-    ).resolves.toBeDefined();
+    await expect(call(grandchild.access_token)).resolves.toBeDefined();
     await h.broker.revoke({ id: root.id });
     for (const key of [token, child.access_token, grandchild.access_token]) {
-      await expectRefused(
-        h.call(key, signer, { body: h.chat() }),
-        "invalid_token",
-        "key.inactive",
-      );
+      await refused("key.inactive", key);
     }
   });
 });
