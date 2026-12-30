@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { detail, ready } from "./harness.fixtures.test-support.js";
 import {
   FULL_BUDGET,
@@ -273,5 +274,100 @@ describe("the audit trail", () => {
       "insufficient_scope",
       "escalation.model",
     );
+  });
+});
+
+async function holdExchange(
+  {
+    h,
+    root,
+    signer,
+  }: Pick<Awaited<ReturnType<typeof ready>>, "h" | "root" | "signer">,
+  request = detail(),
+) {
+  const entered = deferred();
+  const held = deferred();
+  // An exchange hashes the subject token first and the new key second.
+  h.gate.holdOn = h.gate.calls + 2;
+  h.gate.hold = () => {
+    entered.resolve();
+    return held.promise;
+  };
+  const settled = h.exchange(root.token, request, { signer }).then(
+    () => null,
+    (error) => error,
+  );
+  await entered.promise;
+  h.gate.hold = null;
+  return { settled, release: held.resolve };
+}
+describe("an exchange that is overtaken", () => {
+  it("does not extend a key that was revoked while the exchange was in flight", async () => {
+    const { h, signer, root } = await ready();
+    const { release, settled } = await holdExchange({ h, root, signer });
+    await h.broker.revoke({ id: root.id });
+    release();
+    const error = await settled;
+    expect(error).toMatchObject({
+      error: "invalid_grant",
+      reason: "subject.inactive",
+    });
+    expect(h.broker.list().filter((view) => view.status === "active")).toEqual(
+      [],
+    );
+    expect(h.broker.list()).toHaveLength(1);
+  });
+
+  it("does not extend a key that expired while the exchange was in flight", async () => {
+    const { h, signer, root } = await ready({ lifetimeSeconds: 60 });
+    const { release, settled } = await holdExchange({ h, root, signer });
+    h.clock.now = root.expiresAt + 1;
+    release();
+    expect(await settled).toMatchObject({ reason: "subject.inactive" });
+  });
+
+  it("checks the budget again when it commits, not when it began", async () => {
+    const { h, signer, root } = await ready();
+    const { release, settled } = await holdExchange(
+      { h, root, signer },
+      detail({ budget: { ...FULL_BUDGET, requests: 60 } }),
+    );
+    await h.exchange(
+      root.token,
+      detail({ budget: { ...FULL_BUDGET, requests: 60 } }),
+      { signer },
+    );
+    release();
+    expect(await settled).toMatchObject({
+      reason: "escalation.budget_remaining",
+    });
+  });
+});
+
+describe("a call that is overtaken", () => {
+  it("is not authorized when the key is revoked while its proof is being checked", async () => {
+    const { h, signer, root } = await ready();
+    const before = h.broker.list()[0]?.remaining;
+    // the clock is read once at the start and once after the proof is awaited
+    let reads = 0;
+    h.clockHooks.push(() => {
+      reads += 1;
+      if (reads === 2) void h.broker.revoke({ id: root.id });
+    });
+    await expectRefused(
+      h.call(root.token, signer, { body: h.chat() }),
+      "invalid_token",
+      "key.inactive",
+    );
+    expect(h.broker.list()[0]?.remaining).toEqual({
+      requests: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+    });
+    expect(before).toEqual({
+      requests: 100,
+      input_tokens: 100_000,
+      output_tokens: 50_000,
+    });
   });
 });
