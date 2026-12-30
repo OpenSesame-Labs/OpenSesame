@@ -1,34 +1,38 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   compareLedger,
   cycles,
   importEdges,
   layeringReport,
 } from "./app-core-layering.mjs";
+import { findBrowserGlobals, mustBePortable } from "./app-core-portability.mjs";
+import { isShippedBrowserSource } from "./browser-shipped-source.mjs";
 
-const files = (entries) => new Map(Object.entries(entries));
+function files(entries, empty = []) {
+  const sources = new Map(Object.entries(entries));
+  for (const name of empty) sources.set(`src/${name}.ts`, "");
+  return sources;
+}
 
 describe("importEdges", () => {
   it("tells static, type-only and lazy imports apart", () => {
     const edges = importEdges(
-      files({
-        "src/a.ts": [
-          'import { b } from "./b.js";',
-          'import type { C } from "./c.js";',
-          'import { type D } from "./d.js";',
-          'export { e } from "./e.js";',
-          'const f = await import("./f.js");',
-          'type G = import("./g.js").G;',
-          'import { t } from "./a.test.js";',
-        ].join("\n"),
-        "src/b.ts": "",
-        "src/c.ts": "",
-        "src/d.ts": "",
-        "src/e.ts": "",
-        "src/f.ts": "",
-        "src/g.ts": "",
-        "src/a.test.ts": "",
-      }),
+      files(
+        {
+          "src/a.ts": `import { b } from "./b.js";
+import type { C } from "./c.js";
+import { type D } from "./d.js";
+export { e } from "./e.js";
+const f = await import("./f.js");
+type G = import("./g.js").G;
+import { t } from "./a.test.js";`,
+        },
+        ["b", "c", "d", "e", "f", "g", "a.test"],
+      ),
     );
     expect(edges.map(({ to, kind }) => `${to}:${kind}`)).toEqual([
       "src/b.ts:static",
@@ -95,4 +99,111 @@ describe("compareLedger", () => {
       removed: ["e -> f"],
     });
   });
+});
+
+describe("findBrowserGlobals", () => {
+  const SOURCES = {
+    "src/lib/storage.ts": `export const read = () => localStorage.getItem("k");
+export const viaGlobal = () => globalThis.sessionStorage;`,
+    "src/lib/contract.ts": [
+      "export async function digest(bytes: Uint8Array) {",
+      '  const url = new URL("https://example.test");',
+      '  return [url, await crypto.subtle.digest("SHA-256", bytes), setTimeout];',
+      "}",
+    ].join("\n"),
+    "src/lib/types-only.ts": `export type Credential = PublicKeyCredential;
+export function id(credential: PublicKeyCredential): string {
+  return credential.id;
+}`,
+    "src/lib/instance.ts": `export const isCredential = (value: object) =>
+  value instanceof PublicKeyCredential;`,
+    "src/lib/shadowed.ts": `export function start(Worker: new (url: URL) => object) {
+  return new Worker(new URL("./x.worker.ts", import.meta.url));
+}`,
+  };
+
+  let dir = "";
+  let found = [];
+
+  // Builds a TypeScript program with the DOM lib: under a second alone, but on
+  // a loaded runner it outlasted the 10s hook default and failed npm run quality.
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "app-core-portability-"));
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
+    for (const [path, source] of Object.entries(SOURCES))
+      writeFileSync(join(dir, path), source);
+    writeFileSync(
+      join(dir, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          target: "ES2022",
+          lib: ["ES2022", "DOM"],
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          strict: true,
+          noEmit: true,
+          types: [],
+        },
+        include: ["src"],
+      }),
+    );
+    found = findBrowserGlobals(join(dir, "tsconfig.json"), () => true).map(
+      ({ file, name }) => `${file.slice(dir.length + 1)} ${name}`,
+    );
+  }, 60_000);
+
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("reports browser-only globals, bare or through globalThis", () => {
+    expect(found).toContain("src/lib/storage.ts localStorage");
+    expect(found).toContain("src/lib/storage.ts sessionStorage");
+  });
+
+  it("reports a browser interface used as a value", () => {
+    expect(found).toContain("src/lib/instance.ts PublicKeyCredential");
+  });
+
+  it("allows the runtime contract, type positions and shadowed names", () => {
+    const clean = ["contract.ts", "types-only.ts", "shadowed.ts"];
+    expect(
+      found.filter((row) => clean.some((file) => row.includes(file))),
+    ).toEqual([]);
+  });
+});
+
+describe("mustBePortable", () => {
+  it("exempts the browser host, worker entries and tests", () => {
+    expect(mustBePortable("src/lib/kv.ts")).toBe(true);
+    expect(mustBePortable("src/node/host.ts")).toBe(true);
+    expect(mustBePortable("src/browser/host.ts")).toBe(false);
+    expect(mustBePortable("src/lib/sops/sops.worker.ts")).toBe(false);
+    expect(mustBePortable("src/lib/kv.test.ts")).toBe(false);
+    expect(mustBePortable("src/test-host.ts")).toBe(false);
+  });
+});
+
+it("browser source inspection excludes Node-only test support by the shared boundary", () => {
+  for (const path of [
+    "src/lib/native-s3-backup.test-support.ts",
+    "src/lib/secret-fs/s3-response.test-support.ts",
+    "src/lib/provider.test.ts",
+    "src/ui/provider.test.tsx",
+    "src/lib/provider.spec.mjs",
+    "src/lib/__tests__/provider.ts",
+    "src/lib/test/provider.ts",
+    "src/node/provider.ts",
+  ])
+    assert.equal(isShippedBrowserSource(path), false, path);
+});
+
+it("ordinary browser adapters remain inspected even beside test and Node modules", () => {
+  for (const path of [
+    "src/lib/native-s3-backup.ts",
+    "src/lib/secret-fs/s3-response.ts",
+    "src/lib/native-response-json.ts",
+    "src/browser/native-transport.ts",
+    "src/lib/node-adapter.ts",
+    "src/lib/latest/provider.ts",
+  ])
+    assert.equal(isShippedBrowserSource(path), true, path);
 });
