@@ -1,11 +1,22 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import {
+  PEM_CHAIN,
+  expectedTxt,
+  fakeAcme,
+  jwkThumbprint,
+} from "./native-acme.test-support.js";
+import {
+  beginAcmeOrder,
+  finishAcmeOrder,
+  registerAcmeAccount,
+} from "./native-acme-order.js";
 import {
   acmeAccountKey,
   acmeDnsTxtValue,
   acmeOwn,
   generateAcmeAccountJwk,
+  openAcme,
 } from "./native-acme-protocol.js";
-import { expectedTxt, jwkThumbprint } from "./native-acme.test-support.js";
 
 it("makes a P-256 key whose thumbprint is the RFC 7638 one", async () => {
   const text = await generateAcmeAccountJwk();
@@ -60,4 +71,38 @@ it("holds an address to the CA's host, HTTPS, the /acme/ tree, and nothing else"
     42,
   ])
     expect(own(other)).toBe(false);
+});
+
+async function opened(processingPolls: number, retryAfter?: string) {
+  const ca = fakeAcme({ publish: true, processingPolls, retryAfter });
+  const key = await acmeAccountKey(await generateAcmeAccountJwk());
+  const client = await openAcme("staging", key, ca.transport);
+  const account = await registerAcmeAccount(client);
+  const order = await beginAcmeOrder(client, key, account, ["example.org"]);
+  return { client, account, order };
+}
+
+it("waits as long as the CA says between looks at an order it is still issuing", async () => {
+  const wait = vi.fn(async () => undefined);
+  const { client, account, order } = await opened(2);
+  const done = await finishAcmeOrder(client, account, order.orderUrl, wait);
+  expect(done.chain).toBe(PEM_CHAIN);
+  // Retry-After: 1 is a second, in milliseconds, each time the order was not yet valid.
+  expect(wait.mock.calls).toEqual([[1000], [1000]]);
+});
+
+it("stops asking after a bounded number of looks, and says to try again", async () => {
+  const wait = vi.fn(async () => undefined);
+  const { client, account, order } = await opened(1000);
+  await expect(
+    finishAcmeOrder(client, account, order.orderUrl, wait),
+  ).rejects.toThrow("Try Finish again");
+  expect(wait).toHaveBeenCalledTimes(20);
+});
+
+it("never waits longer than ten seconds, whatever Retry-After says", async () => {
+  const wait = vi.fn(async () => undefined);
+  const { client, account, order } = await opened(1, "86400");
+  await finishAcmeOrder(client, account, order.orderUrl, wait);
+  expect(wait.mock.calls).toEqual([[10_000]]);
 });
