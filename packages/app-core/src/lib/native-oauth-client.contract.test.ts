@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { updateNativeConnector } from "./native-connector-store.js";
+import { nativeOAuthClientFixture } from "./native-oauth-client.test-support.js";
 import {
   beginNativeOAuthClient,
   configureNativeOAuthClient,
+  nativeOAuthClientClassification,
 } from "./native-oauth-client-config.js";
 import { exchangeNativeOAuthClient } from "./native-oauth-client-exchange.js";
-import { nativeOAuthClientFixture } from "./native-oauth-client.test-support.js";
-import { requireNativeOAuthRecord } from "./native-oauth-session.js";
+import { verifyNativeOAuthMcpResource } from "./native-oauth-mcp-operations.js";
+import { verifyNativeOAuthResource } from "./native-oauth-resource.js";
+import {
+  nativeOAuthGuard,
+  requireNativeOAuthRecord,
+} from "./native-oauth-session.js";
 
 const closing: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -33,6 +40,12 @@ async function setup(
   if (answer.tokenType !== undefined)
     fixture.state.tokenType = answer.tokenType;
   if (answer.expiresAsText) fixture.state.expiresAsText = true;
+  return authorize(fixture);
+}
+
+async function authorize(
+  fixture: Awaited<ReturnType<typeof nativeOAuthClientFixture>>,
+) {
   const saved = await configureNativeOAuthClient(fixture.input, fixture.owner);
   const authorization = new URL(
     await beginNativeOAuthClient(saved.connectionId, fixture.owner),
@@ -129,4 +142,44 @@ describe("the token answer is read as the provider gives it", () => {
       exchangeNativeOAuthClient(f.search, f.owner),
     ).rejects.toMatchObject({ code: "provider" });
   });
+});
+
+it("requires selected permission evidence when the token endpoint returns scopes", async () => {
+  const f = await nativeOAuthClientFixture("none");
+  closing.push(f.close);
+  const { saved, search } = await authorize(f);
+  f.state.scope = "different:scope";
+  await expect(
+    exchangeNativeOAuthClient(search, f.owner),
+  ).rejects.toMatchObject({ code: "scope" });
+  const record = requireNativeOAuthRecord(saved.connectionId);
+  expect(record.privateState.grants).toEqual({});
+  expect(record.privateState.recovery[0]).toMatchObject({
+    credentials: { phase: "verify", protocol_valid: "false" },
+    grant: { accessToken: "issued-access-1", scopes: ["different:scope"] },
+  });
+  async function expectBlocked(code: "cleanup" | "scope") {
+    for (const verify of [
+      verifyNativeOAuthResource,
+      verifyNativeOAuthMcpResource,
+    ]) {
+      await expect(verify(saved.connectionId, f.owner)).rejects.toMatchObject({
+        code,
+      });
+    }
+  }
+  await expectBlocked("cleanup");
+  await updateNativeConnector(
+    record.connectionId,
+    nativeOAuthGuard(record),
+    nativeOAuthClientClassification(),
+    (current) => {
+      const intent = current.privateState.recovery[0];
+      if (!intent?.credentials) throw new Error("Missing retained grant");
+      intent.credentials.protocol_valid = "true";
+      return current;
+    },
+  );
+  await expectBlocked("scope");
+  expect(f.requests).toHaveLength(1);
 });
