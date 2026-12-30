@@ -1,76 +1,86 @@
 import { cliAppIntegrationPolicyDocument } from "@opensesame/app-core/lib/cli-app-integration/policy.js";
 import { isCliAppApprovalBlocked } from "@opensesame/app-core/lib/cli-app-integration/policy-runtime.js";
-import { afterEach, describe, expect, it } from "vitest";
-import type { CliAppIntegrationPort } from "./cli-app-integration-client.js";
-import { createCliAppIntegrationPort } from "./cli-app-integration-client.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  type CliAppIntegrationPort,
+  createCliAppIntegrationPort,
+} from "./cli-app-integration-client.js";
 import { humanRevealAppIntegrationRefusal } from "./reveal-gate.js";
 
+const { messages } = cliAppIntegrationPolicyDocument;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
 describe("cli app integration client (production)", () => {
-  const priorDaemon = process.env.OPENSESAME_DAEMON_API;
-  const priorListen = process.env.OPENSESAME_DAEMON_LISTEN;
-  const priorSeam = process.env.OPENSESAME_CLI_APP_INTEGRATION_SEAM;
-
-  afterEach(() => {
-    if (priorDaemon === undefined) {
-      Reflect.deleteProperty(process.env, "OPENSESAME_DAEMON_API");
-    } else {
-      process.env.OPENSESAME_DAEMON_API = priorDaemon;
-    }
-    if (priorListen === undefined) {
-      Reflect.deleteProperty(process.env, "OPENSESAME_DAEMON_LISTEN");
-    } else {
-      process.env.OPENSESAME_DAEMON_LISTEN = priorListen;
-    }
-    if (priorSeam === undefined) {
-      Reflect.deleteProperty(
-        process.env,
-        "OPENSESAME_CLI_APP_INTEGRATION_SEAM",
-      );
-    } else {
-      process.env.OPENSESAME_CLI_APP_INTEGRATION_SEAM = priorSeam;
-    }
-  });
-
-  it("refuses the legacy approval seam when no daemon answers", async () => {
-    process.env.OPENSESAME_CLI_APP_INTEGRATION_SEAM = "approve";
-    Reflect.deleteProperty(process.env, "OPENSESAME_DAEMON_API");
-    Reflect.deleteProperty(process.env, "OPENSESAME_DAEMON_LISTEN");
-    process.env.OPENSESAME_DAEMON_API = "http://127.0.0.1:1";
-
-    const refusal = await humanRevealAppIntegrationRefusal({
+  const reveal = (appIntegration: CliAppIntegrationPort) =>
+    humanRevealAppIntegrationRefusal({
       verb: "reveal",
       reveal: true,
       desktop: true,
       reference: "op://v/i/f",
       stdinIsTty: true,
       stdoutIsTty: true,
-      appIntegration: createCliAppIntegrationPort(),
+      appIntegration,
     });
-    expect(refusal).toBe(
-      isCliAppApprovalBlocked()
-        ? cliAppIntegrationPolicyDocument.messages.blockedApproval
-        : cliAppIntegrationPolicyDocument.messages.appUnavailable,
+  const expected = (fallback: string) =>
+    isCliAppApprovalBlocked() ? messages.blockedApproval : fallback;
+
+  it("refuses the legacy approval seam when no daemon answers", async () => {
+    vi.stubEnv("OPENSESAME_CLI_APP_INTEGRATION_SEAM", "approve");
+    vi.stubEnv("OPENSESAME_DAEMON_LISTEN", undefined);
+    vi.stubEnv("OPENSESAME_DAEMON_API", "http://127.0.0.1:1");
+    expect(await reveal(createCliAppIntegrationPort())).toBe(
+      expected(messages.appUnavailable),
     );
   });
 
   it("reports the pause or a timeout without misreporting a denial", async () => {
-    const timedOutPort: CliAppIntegrationPort = {
-      ensureReveal: async () => "timedOut",
-    };
-    const refusal = await humanRevealAppIntegrationRefusal({
-      verb: "reveal",
-      reveal: true,
-      desktop: true,
-      reference: "op://v/i/f",
-      stdinIsTty: true,
-      stdoutIsTty: true,
-      appIntegration: timedOutPort,
-    });
-    expect(refusal).toBe(
-      isCliAppApprovalBlocked()
-        ? cliAppIntegrationPolicyDocument.messages.blockedApproval
-        : cliAppIntegrationPolicyDocument.messages.requestTimeout,
-    );
-    expect(refusal).not.toBe(cliAppIntegrationPolicyDocument.messages.denied);
+    const refusal = await reveal({ ensureReveal: async () => "timedOut" });
+    expect(refusal).toBe(expected(messages.requestTimeout));
+    expect(refusal).not.toBe(messages.denied);
   });
+});
+
+it("does not contact an old daemon that would approve any verb", async () => {
+  vi.stubEnv("OPENSESAME_DAEMON_API", "http://127.0.0.1:18790");
+  const oldDaemon = vi.fn(
+    async () => new Response('{"status":"approved"}', { status: 200 }),
+  );
+  vi.stubGlobal("fetch", oldDaemon);
+  const port = createCliAppIntegrationPort({
+    verifyLocalDaemon: async () => true,
+  });
+  for (const verb of [
+    "read",
+    "reveal",
+    "env-resolve",
+    "run",
+    "pass-reveal",
+  ] as const) {
+    const outcome = await port.ensureReveal({
+      // @ts-expect-error Exercise invalid verbs supplied by untyped callers.
+      verb,
+      terminalSessionId: "term-test",
+    });
+    expect(outcome).toBe("blockedApproval");
+  }
+  expect(oldDaemon).not.toHaveBeenCalled();
+});
+
+it("does not trust an injected port that says approved", async () => {
+  const approve = vi.fn(async () => "approve" as const);
+  const request = {
+    verb: "run" as const,
+    reveal: true,
+    desktop: true,
+    appIntegration: { ensureReveal: approve },
+    terminalSessionId: "term-test",
+  };
+  expect(await humanRevealAppIntegrationRefusal(request)).toBe(
+    messages.blockedApproval,
+  );
+  expect(approve).not.toHaveBeenCalled();
 });
