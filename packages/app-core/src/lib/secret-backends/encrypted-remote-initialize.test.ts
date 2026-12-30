@@ -1,8 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createEncryptedRemoteBackend } from "./encrypted-remote.js";
 import {
-  encryptedRemoteFixture,
   independentOpen,
+  useEncryptedRemote,
 } from "./encrypted-remote.test-support.js";
 import { deferred, remoteDraft } from "./runtime.test-support.js";
 import {
@@ -10,13 +10,10 @@ import {
   guardSecretBackendTransport,
 } from "./transport.js";
 import type { SecretBackendSession } from "./types.js";
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-});
+
+const { trackedRemote } = useEncryptedRemote();
 it("fences separate explicit initialization while ordinary authentication leaves a missing object untouched", async () => {
-  const f = await encryptedRemoteFixture();
-  closes.push(f.close);
+  const f = await trackedRemote();
   f.state.missing = true;
   const backend = fenceSecretBackend(
     createEncryptedRemoteBackend(f.transport),
@@ -24,10 +21,7 @@ it("fences separate explicit initialization while ordinary authentication leaves
   );
   const config = {
     ...remoteDraft(),
-    baseUrl: f.config.objectUrl,
-    remoteStoreId: f.config.storeId,
-    encryptionKey: f.config.encryptionKey,
-    token: f.config.bearerToken,
+    ...f.fields,
   };
   await expect(backend.authenticate(config)).rejects.toMatchObject({
     code: "not-found",
@@ -54,8 +48,7 @@ it("fences separate explicit initialization while ordinary authentication leaves
 it.each(["owner", "target"] as const)(
   "discards an initialized opaque session returned after its %s is withdrawn",
   async (reason) => {
-    const f = await encryptedRemoteFixture();
-    closes.push(f.close);
+    const f = await trackedRemote();
     const source = createEncryptedRemoteBackend(f.transport);
     const session = await source.authenticate(f.config);
     const entered = deferred<void>();
@@ -64,9 +57,11 @@ it.each(["owner", "target"] as const)(
       entered.resolve();
       return completed.promise;
     });
-    const disconnect = vi.fn((held: SecretBackendSession) =>
-      source.disconnect(held),
-    );
+    const disconnected = deferred<void>();
+    const disconnect = vi.fn(async (held: SecretBackendSession) => {
+      await source.disconnect(held);
+      disconnected.resolve();
+    });
     const owner = new AbortController();
     let current = true;
     const transport = guardSecretBackendTransport(
@@ -89,23 +84,22 @@ it.each(["owner", "target"] as const)(
     if (reason === "owner") {
       owner.abort();
       await rejected;
+      expect(disconnect).not.toHaveBeenCalled();
       completed.resolve(session);
     } else {
       current = false;
       completed.resolve(session);
       await rejected;
     }
-    await vi.waitFor(() =>
-      expect(disconnect).toHaveBeenCalledExactlyOnceWith(session),
-    );
+    await disconnected.promise;
+    expect(disconnect).toHaveBeenCalledExactlyOnceWith(session);
     expect(session.signal?.aborted).toBe(true);
     expect(initialize).toHaveBeenCalledOnce();
   },
 );
 
 it("refuses initialization before invoking the adapter when its owner already ended", async () => {
-  const f = await encryptedRemoteFixture();
-  closes.push(f.close);
+  const f = await trackedRemote();
   const source = createEncryptedRemoteBackend(f.transport);
   const initialize = vi.fn(source.initialize.bind(source));
   const owner = new AbortController();
