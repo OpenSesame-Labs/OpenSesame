@@ -1,53 +1,50 @@
 import type { JsonObject } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { narrow } from "./harness.fixtures.test-support.js";
+import { narrow, ready } from "./harness.fixtures.test-support.js";
 import {
   ANTHROPIC,
+  ENDPOINT,
   FULL_BUDGET,
   expectRefused,
-  harness,
+  makeProof,
   newSigner,
+  wireOf,
 } from "./harness.test-support.js";
 
 describe("what an exchange refuses to widen", () => {
-  async function ready(overrides = {}) {
-    const h = harness();
-    const signer = await newSigner();
-    const parent = await h.root(signer, overrides);
+  async function exchangeFixture(overrides = {}) {
+    const { h, signer, token } = await ready(overrides);
     const before = JSON.stringify(h.broker.list());
     const attempt = (
       details: JsonObject | null,
       options: Parameters<typeof h.exchange>[2] = {},
-    ) => h.exchange(parent.token, details, { signer, ...options });
-    return { h, signer, parent, before, attempt };
+    ) => h.exchange(token, details, { signer, ...options });
+    return { h, before, attempt };
   }
 
   it("another provider's resource", async () => {
-    const { attempt, h, before } = await ready();
-    await expectRefused(
-      attempt(narrow({ locations: [ANTHROPIC.baseUrl] })),
-      "invalid_target",
-      "escalation.resource",
-    );
-    await expectRefused(
-      attempt(narrow({ locations: undefined }), {
-        extra: { resource: ANTHROPIC.baseUrl },
-      }),
-      "invalid_target",
-      "escalation.resource",
-    );
-    await expectRefused(
-      attempt(narrow(), {
-        extra: { audience: "urn:opensesame:model:anthropic" },
-      }),
-      "invalid_target",
-      "escalation.resource",
-    );
+    const { attempt, h, before } = await exchangeFixture();
+    const wrongResource = (
+      details: JsonObject,
+      extra?: { resource: string } | { audience: string },
+    ) =>
+      expectRefused(
+        attempt(details, extra ? { extra } : {}),
+        "invalid_target",
+        "escalation.resource",
+      );
+    await wrongResource(narrow({ locations: [ANTHROPIC.baseUrl] }));
+    await wrongResource(narrow({ locations: undefined }), {
+      resource: ANTHROPIC.baseUrl,
+    });
+    await wrongResource(narrow(), {
+      audience: "urn:opensesame:model:anthropic",
+    });
     expect(JSON.stringify(h.broker.list())).toBe(before);
   });
 
   it("two resources that disagree, or one spelled another way", async () => {
-    const { attempt } = await ready();
+    const { attempt } = await exchangeFixture();
     await expectRefused(
       attempt(narrow(), { extra: { resource: ANTHROPIC.baseUrl } }),
       "invalid_target",
@@ -69,7 +66,7 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("models outside the parent's list, including a wildcard over an exact list", async () => {
-    const { attempt, h, before } = await ready();
+    const { attempt, h, before } = await exchangeFixture();
     for (const models of [
       ["gpt-4"],
       ["gpt-4o", "gpt-4"],
@@ -91,9 +88,11 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("a subtree wider than the one the parent holds", async () => {
-    const h = harness();
-    const signer = await newSigner();
-    const parent = await h.root(signer, {
+    const {
+      h,
+      signer,
+      root: parent,
+    } = await ready({
       connectionId: "conn-openrouter",
       resource: "https://openrouter.ai/api/v1",
       models: ["anthropic/*", "openai/gpt-4o"],
@@ -126,7 +125,7 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("an action the parent does not hold, or two statements of the actions that disagree", async () => {
-    const { attempt, h } = await ready({ actions: ["model.invoke"] });
+    const { attempt, h } = await exchangeFixture({ actions: ["model.invoke"] });
     await expectRefused(
       attempt(narrow({ actions: ["model.list"] })),
       "invalid_scope",
@@ -153,30 +152,19 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("more of any budget than the parent was given, or than it has left", async () => {
-    const { attempt, h, before } = await ready();
-    for (const key of ["requests", "input_tokens", "output_tokens"] as const) {
+    const { attempt, h, before } = await exchangeFixture();
+    for (const excess of [
+      { requests: 101 },
+      { input_tokens: 100_001 },
+      { output_tokens: 50_001 },
+      { max_output_tokens: 4097 },
+    ]) {
       await expectRefused(
-        attempt(
-          narrow({
-            budget: {
-              ...FULL_BUDGET,
-              [key]: {
-                requests: 101,
-                input_tokens: 100_001,
-                output_tokens: 50_001,
-              }[key],
-            },
-          }),
-        ),
+        attempt(narrow({ budget: { ...FULL_BUDGET, ...excess } })),
         "invalid_authorization_details",
         "escalation.budget",
       );
     }
-    await expectRefused(
-      attempt(narrow({ budget: { ...FULL_BUDGET, max_output_tokens: 4097 } })),
-      "invalid_authorization_details",
-      "escalation.budget",
-    );
     expect(JSON.stringify(h.broker.list())).toBe(before);
     // spend most of the parent's requests on one child; the next cannot exceed what is left
     await attempt(narrow({ budget: { ...FULL_BUDGET, requests: 95 } }));
@@ -191,28 +179,22 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("an exchange that does not say what budget it wants", async () => {
-    const { attempt } = await ready();
-    await expectRefused(
-      attempt(narrow({ budget: undefined })),
-      "invalid_authorization_details",
-      "budget.required",
-    );
-    await expectRefused(
-      attempt(null),
-      "invalid_authorization_details",
-      "budget.required",
-    );
-    await expectRefused(
-      attempt(narrow({ budget: { requests: 1 } })),
-      "invalid_authorization_details",
-      "budget.required",
-    );
+    const { attempt } = await exchangeFixture();
+    for (const details of [
+      narrow({ budget: undefined }),
+      null,
+      narrow({ budget: { requests: 1 } }),
+    ]) {
+      await expectRefused(
+        attempt(details),
+        "invalid_authorization_details",
+        "budget.required",
+      );
+    }
   });
 
   it("a delegation chain longer than the root allows", async () => {
-    const h = harness();
-    const signer = await newSigner();
-    const root = await h.root(signer, { maximumDelegationDepth: 2 });
+    const { h, signer, root } = await ready({ maximumDelegationDepth: 2 });
     const first = await h.exchange(
       root.token,
       narrow({ budget: { ...FULL_BUDGET, requests: 9 } }),
@@ -241,27 +223,75 @@ describe("what an exchange refuses to widen", () => {
   });
 
   it("a key whose connection was removed, or never verified", async () => {
-    const { attempt, h } = await ready();
+    const { attempt, h } = await exchangeFixture();
+    const unavailable = () =>
+      expectRefused(
+        attempt(narrow()),
+        "invalid_grant",
+        "connection.unavailable",
+      );
     h.connections.delete("conn-openai");
-    await expectRefused(
-      attempt(narrow()),
-      "invalid_grant",
-      "connection.unavailable",
-    );
+    await unavailable();
     h.connections.set("conn-openai", { providerId: "openai", verified: false });
-    await expectRefused(
-      attempt(narrow()),
-      "invalid_grant",
-      "connection.unavailable",
-    );
+    await unavailable();
     h.connections.set("conn-openai", {
       providerId: "anthropic",
       verified: true,
     });
+    await unavailable();
+  });
+});
+
+describe("who may exchange", () => {
+  it("only the client the key was issued to", async () => {
+    const { h, signer, root: parent } = await ready();
     await expectRefused(
-      attempt(narrow()),
+      h.exchange(parent.token, narrow(), { signer, clientId: "app-2" }),
       "invalid_grant",
-      "connection.unavailable",
+      "subject.foreign_client",
     );
+  });
+
+  it("answers an unknown, an ended and a malformed key the same way", async () => {
+    const { h, signer, root: parent } = await ready();
+    const revoked = await h.exchange(parent.token, narrow(), { signer });
+    await h.broker.revoke({ token: revoked.access_token });
+    const wire = async (token: string) =>
+      wireOf(h.exchange(token, narrow(), { signer }));
+    const unknown = await wire(`osk_${"A".repeat(43)}`);
+    const ended = await wire(revoked.access_token);
+    const malformed = await wire("not-a-key");
+    expect(unknown).toEqual({
+      error: "invalid_grant",
+      error_description: "The subject token is not valid.",
+    });
+    expect(ended).toEqual(unknown);
+    expect(malformed).toEqual(unknown);
+  });
+
+  it("only with the proof of the key the subject token is bound to", async () => {
+    const { h, signer, token } = await ready();
+    const thief = await newSigner();
+    const exchange = (options: Parameters<typeof h.exchange>[2]) =>
+      h.exchange(token, narrow(), options);
+    const refused = (
+      options: Parameters<typeof h.exchange>[2],
+      reason: string,
+    ) => expectRefused(exchange(options), "invalid_dpop_proof", reason);
+    const sign = (htu = ENDPOINT, now = h.clock.now) =>
+      makeProof(signer, { htm: "POST", htu, token, now });
+    await refused({ signer: null }, "dpop.required");
+    await refused({ signer: thief }, "dpop.key_mismatch");
+    await refused(
+      { proof: await sign(ENDPOINT, h.clock.now - 10 * 60_000) },
+      "dpop.iat",
+    );
+    await refused(
+      { proof: await sign("https://evil.example.test/token") },
+      "dpop.htu",
+    );
+    const proof = await sign();
+    await exchange({ proof });
+    await refused({ proof }, "dpop.replay");
   });
 });
