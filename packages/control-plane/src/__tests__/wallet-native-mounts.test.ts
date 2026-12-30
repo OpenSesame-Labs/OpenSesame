@@ -6,6 +6,7 @@ import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { verifiedPrincipal } from "./authentication-fixture.js";
+import { protocolFeatures } from "./control-plane-fixture.js";
 
 function testConfig() {
   return {
@@ -77,16 +78,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     const { app } = createControlPlane({
       config: {
         ...testConfig(),
-        protocolFeatures: {
-          oid4vp: true,
-          oid4vci: false,
-          fedcm: false,
-          digitalCredentialsApi: false,
-          openidFederation: false,
-          sdJwtVc: false,
-          tokenStatusList: false,
-          presentationAgentIntents: false,
-        },
+        protocolFeatures: protocolFeatures({ oid4vp: true }),
       },
     });
     const caps = await app.request("/v1/wallet-native/capabilities");
@@ -104,16 +96,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     const { app } = createControlPlane({
       config: {
         ...testConfig(),
-        protocolFeatures: {
-          oid4vp: false,
-          oid4vci: true,
-          fedcm: false,
-          digitalCredentialsApi: false,
-          openidFederation: false,
-          sdJwtVc: false,
-          tokenStatusList: false,
-          presentationAgentIntents: false,
-        },
+        protocolFeatures: protocolFeatures({ oid4vci: true }),
       },
     });
     const caps = await app.request("/v1/wallet-native/capabilities");
