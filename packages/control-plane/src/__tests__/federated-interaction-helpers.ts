@@ -30,6 +30,10 @@ export class Jar {
     }
   }
 
+  has(prefix: string): boolean {
+    return [...this.cookies.keys()].some((name) => name.startsWith(prefix));
+  }
+
   get(name: string): string | undefined {
     return this.cookies.get(name);
   }
