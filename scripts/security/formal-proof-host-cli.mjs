@@ -11,6 +11,22 @@ const GATEWAY_INPUTS = [
   "patches/vendor/Cargo.toml",
   ...GATEWAY_MANIFESTS.map((path) => path.replace(/Cargo\.toml$/u, "build.rs")),
 ];
+const relayStorage = (names) =>
+  names.map((name) => `spec/formal/relay-storage/${name}`);
+
+export const RELAY_STORAGE_SUITE = {
+  id: "relay-storage",
+  implementation: ["ops/vercel/telemetry/supabase.sql"],
+  proofs: [
+    ...relayStorage(["RelayStorage.lean", "required-theorems.lean"]),
+    ...relayStorage(["replay.mjs", "verify.sh", "README.md"]),
+    "spec/formal/required-theorem-command.lean",
+    "spec/formal/check-axioms.sh",
+    "spec/formal/check-axioms.test.mjs",
+  ],
+  command: ["npm", "run", "verify:relay-storage-formal"],
+};
+
 export const HOST_CLI_SUITE = {
   id: "host-cli",
   implementation: [
