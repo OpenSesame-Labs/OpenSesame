@@ -130,6 +130,14 @@ export const VAULT_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: "vault.items.write_meta",
   },
   {
+    id: "item.editor.password",
+    authoredOnly: true,
+    description: "Enter an existing password.",
+    role: "surface",
+    routes: ["/vault"],
+    capabilityId: "vault.items.write_meta",
+  },
+  {
     id: "item.editor.save",
     description: "Save the item to the encrypted vault.",
     role: "action",
