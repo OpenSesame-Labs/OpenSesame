@@ -3,10 +3,28 @@ import { describe, expect, it } from "vitest";
 import { BudgetError } from "./errors.js";
 import { createBudgetLedger } from "./ledger.js";
 import { createInMemoryBudgetStore } from "./store.js";
-import { type BudgetProjection, conserves } from "./types.js";
+import {
+  type AllocationStrategy,
+  type BudgetProjection,
+  conserves,
+} from "./types.js";
 
-function ledger() {
-  return createBudgetLedger(createInMemoryBudgetStore());
+function ledger(
+  ceiling: bigint,
+  strategy: AllocationStrategy,
+  ...children: string[]
+) {
+  const l = createBudgetLedger(createInMemoryBudgetStore());
+  l.openNode({ nodeId: "root", ceiling, strategy });
+  for (const nodeId of children) {
+    l.openNode({
+      nodeId,
+      parentId: "root",
+      ceiling: 0n,
+      strategy: "shared_counter",
+    });
+  }
+  return l;
 }
 
 function expectConserves(p: BudgetProjection | undefined): BudgetProjection {
@@ -20,24 +38,7 @@ function expectConserves(p: BudgetProjection | undefined): BudgetProjection {
 
 describe("budget ledger — exclusive allocation", () => {
   it("opens a root and allocates exclusive slices to children", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 100n,
-      strategy: "exclusive_allocation",
-    });
-    l.openNode({
-      nodeId: "a",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
-    l.openNode({
-      nodeId: "b",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(100n, "exclusive_allocation", "a", "b");
 
     const { parent, child } = l.allocateExclusive({
       parentId: "root",
@@ -57,7 +58,7 @@ describe("budget ledger — exclusive allocation", () => {
   });
 
   it("reserves, commits, and releases against an exclusive child", () => {
-    const l = ledger();
+    const l = createBudgetLedger(createInMemoryBudgetStore());
     l.transact((tx) => {
       tx.openNode({
         nodeId: "root",
@@ -97,24 +98,7 @@ describe("budget ledger — exclusive allocation", () => {
 
 describe("budget ledger — shared counter", () => {
   it("lets sibling children compete for the parent remainder", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 100n,
-      strategy: "shared_counter",
-    });
-    l.openNode({
-      nodeId: "a",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
-    l.openNode({
-      nodeId: "b",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(100n, "shared_counter", "a", "b");
 
     l.reserve({ attemptId: "a1", nodeId: "a", amount: 70n });
     expect(() =>
@@ -128,18 +112,7 @@ describe("budget ledger — shared counter", () => {
   });
 
   it("is idempotent on logical payment attempt id", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 25n,
-      strategy: "shared_counter",
-    });
-    l.openNode({
-      nodeId: "child",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(25n, "shared_counter", "child");
 
     const first = l.reserve({
       attemptId: "same",
@@ -160,13 +133,7 @@ describe("budget ledger — shared counter", () => {
   });
 
   it("rolls back a failed transaction without publishing holds", () => {
-    const store = createInMemoryBudgetStore();
-    const l = createBudgetLedger(store);
-    l.openNode({
-      nodeId: "root",
-      ceiling: 10n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(10n, "shared_counter");
 
     expect(() =>
       l.transact((tx) => {
@@ -180,12 +147,7 @@ describe("budget ledger — shared counter", () => {
   });
 
   it("keeps exposure when a fresh instrument id is used (WAL-D10)", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 1000n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(1000n, "shared_counter");
     l.reserve({ attemptId: "pass-v1", nodeId: "root", amount: 400n });
     l.commit("pass-v1");
     // New temporary instrument / key id must not mint a fresh ceiling.
@@ -204,12 +166,7 @@ describe("budget ledger — shared counter", () => {
 
 describe("budget ledger — close and ceiling", () => {
   it("raises a root ceiling and refuses a cut below posted spend", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 100n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(100n, "shared_counter");
     l.reserve({ attemptId: "p", nodeId: "root", amount: 40n });
     l.commit("p");
     expect(
@@ -221,12 +178,7 @@ describe("budget ledger — close and ceiling", () => {
   });
 
   it("closes an idle root and refuses a reserved one", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 50n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(50n, "shared_counter");
     l.reserve({ attemptId: "hold", nodeId: "root", amount: 10n });
     expect(() => l.closeNode("root")).toThrow(BudgetError);
     l.release("hold");
@@ -235,18 +187,7 @@ describe("budget ledger — close and ceiling", () => {
   });
 
   it("returns unused exclusive carve-out to the parent on close", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 100n,
-      strategy: "exclusive_allocation",
-    });
-    l.openNode({
-      nodeId: "child",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(100n, "exclusive_allocation", "child");
     l.allocateExclusive({ parentId: "root", childId: "child", amount: 40n });
     l.reserve({ attemptId: "p", nodeId: "child", amount: 10n });
     l.commit("p");
@@ -259,18 +200,7 @@ describe("budget ledger — close and ceiling", () => {
   });
 
   it("returns shared-child committed spend to the parent on close", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 100n,
-      strategy: "shared_counter",
-    });
-    l.openNode({
-      nodeId: "child",
-      parentId: "root",
-      ceiling: 0n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(100n, "shared_counter", "child");
     l.reserve({ attemptId: "p", nodeId: "child", amount: 25n });
     l.commit("p");
     l.closeNode("child");
@@ -282,12 +212,7 @@ describe("budget ledger — close and ceiling", () => {
   });
 
   it("refuses to close a root with posted spend", () => {
-    const l = ledger();
-    l.openNode({
-      nodeId: "root",
-      ceiling: 50n,
-      strategy: "shared_counter",
-    });
+    const l = ledger(50n, "shared_counter");
     l.reserve({ attemptId: "p", nodeId: "root", amount: 10n });
     l.commit("p");
     expect(() => l.closeNode("root")).toThrow(BudgetError);
