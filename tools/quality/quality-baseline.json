@@ -821,7 +821,7 @@
       "max-lines": 418
     },
     "packages/control-plane/src/__tests__/origin-claim-admin.test.ts": {
-      "max-lines": 1041
+      "max-lines": 916
     },
     "packages/control-plane/src/__tests__/origin-consent-ui.test.ts": {
       "max-lines": 700
