@@ -5,6 +5,7 @@ import { memoryStorage } from "../test-host.js";
 import {
   ACTIVITY_LOG_PATH,
   activitySeams,
+  flushActivityLog,
   listActivityEvents,
 } from "./activity-log.js";
 import { kvDelete } from "./kv.js";
@@ -22,9 +23,24 @@ import {
   unlockTomb,
   vfsFlush,
 } from "./vfs.js";
+import {
+  assignInstrumentBudget,
+  budgetIdForInstrument,
+  clearInstrumentBudgets,
+  instrumentIdsForBudget,
+  setBudgetInstruments,
+  unbindBudget,
+} from "./wallet-assignments.js";
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", memoryStorage());
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 async function walletEvents(): Promise<string[]> {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await flushActivityLog();
   const events = await listActivityEvents(PERSONAL_TOMB);
   return events
     .filter((event) => event.category === "wallet")
@@ -38,7 +54,6 @@ async function walletEvents(): Promise<string[]> {
  */
 describe("wallet budget activity", () => {
   beforeEach(async () => {
-    vi.stubGlobal("localStorage", memoryStorage());
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
     await vfsFlush();
@@ -54,7 +69,6 @@ describe("wallet budget activity", () => {
     activitySeams.activeTomb = () => null;
     clearSpendingLedgerStorage();
     resetSpendingLedgerCache();
-    vi.unstubAllGlobals();
   });
 
   it("logs nothing when an empty ledger is only read", async () => {
@@ -64,13 +78,20 @@ describe("wallet budget activity", () => {
 
   it("logs a budget that was actually created", async () => {
     createBudget({ name: "Groceries", ceiling: 250n });
-    // The activity write is fire-and-forget; wait for it rather than for a
-    // fixed delay, which a loaded runner can outlast.
-    await vi.waitFor(
-      async () => {
-        expect(await walletEvents()).toEqual(["Wallet budget updated"]);
-      },
-      { timeout: 5000, interval: 50 },
-    );
+    expect(await walletEvents()).toEqual(["Wallet budget updated"]);
+  });
+});
+
+describe("wallet assignments", () => {
+  beforeEach(clearInstrumentBudgets);
+  afterEach(clearInstrumentBudgets);
+  it("binds a vault item to a budget and lists both directions", () => {
+    assignInstrumentBudget("itm_card", "b-1");
+    expect(budgetIdForInstrument("itm_card")).toBe("b-1");
+    expect(instrumentIdsForBudget("b-1")).toEqual(["itm_card"]);
+    setBudgetInstruments("b-1", ["itm_card", "itm_bank"]);
+    expect(instrumentIdsForBudget("b-1")).toEqual(["itm_card", "itm_bank"]);
+    unbindBudget("b-1");
+    expect(budgetIdForInstrument("itm_card")).toBeNull();
   });
 });
