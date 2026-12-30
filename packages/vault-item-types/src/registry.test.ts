@@ -118,6 +118,17 @@ describe("the built-in corpus", () => {
   });
 });
 
+function published(id: string, publisher: string, version = "1.0.0") {
+  return communityDefinition(id, { publisher, version });
+}
+
+function releases(id: string, publisher: string) {
+  const registry = builtinRegistry();
+  const install = (version: string) =>
+    registry.install(published(id, publisher, version), "vault");
+  return { registry, install };
+}
+
 describe("ItemTypeRegistry", () => {
   it("installs a community definition with no build step", () => {
     const registry = builtinRegistry();
@@ -138,9 +149,7 @@ describe("ItemTypeRegistry", () => {
     expect(registry.check(text).ok).toBe(true);
     expect(registry.has("field-notes")).toBe(false);
     registry.install(text, "vault");
-    const takeover = communityDefinition("field-notes", {
-      publisher: "https://other.test",
-    });
+    const takeover = published("field-notes", "https://other.test");
     const older = communityDefinition("field-notes", { version: "0.9.0" });
     for (const refused of [takeover, older, "{}"]) {
       const checked = registry.check(refused);
@@ -184,81 +193,39 @@ describe("ItemTypeRegistry", () => {
     expect(outcome.errors[0]?.message).toContain("account");
   });
 
-  it("refuses an install that claims another installed type's extension", () => {
-    const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("first", { publisher: "https://a.test" }),
-      "vault",
-    );
-    const outcome = registry.install(
-      communityDefinition("second", { publisher: "https://b.test" }),
-      "vault",
-    );
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.errors[0]?.code).toBe("extension");
-  });
-
+  for (const { name, first, next, code } of [
+    {
+      name: "refuses an install that claims another installed type's extension",
+      first: published("first", "https://a.test"),
+      next: published("second", "https://b.test"),
+      code: "extension",
+    },
+    {
+      name: "refuses a second publisher taking over an installed id",
+      first: published("shared", "https://first.test"),
+      next: published("shared", "https://second.test"),
+      code: "publisher",
+    },
+  ]) {
+    it(name, () => {
+      const registry = builtinRegistry();
+      registry.install(first, "vault");
+      const outcome = registry.install(next, "vault");
+      expect(outcome.ok).toBe(false);
+      if (!outcome.ok) expect(outcome.errors[0]?.code).toBe(code);
+    });
+  }
   it("lets a type keep its own extension across an upgrade", () => {
-    const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("same", {
-        publisher: "https://a.test",
-        version: "1.0.0",
-      }),
-      "vault",
-    );
-    expect(
-      registry.install(
-        communityDefinition("same", {
-          publisher: "https://a.test",
-          version: "1.1.0",
-        }),
-        "vault",
-      ).ok,
-    ).toBe(true);
-  });
-
-  it("refuses a second publisher taking over an installed id", () => {
-    const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("shared", { publisher: "https://first.test" }),
-      "vault",
-    );
-    const outcome = registry.install(
-      communityDefinition("shared", { publisher: "https://second.test" }),
-      "vault",
-    );
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.errors[0]?.code).toBe("publisher");
+    const { install } = releases("same", "https://a.test");
+    install("1.0.0");
+    expect(install("1.1.0").ok).toBe(true);
   });
 
   it("accepts an upgrade and refuses a downgrade from the same publisher", () => {
-    const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("shared", {
-        publisher: "https://first.test",
-        version: "1.2.0",
-      }),
-      "vault",
-    );
-    expect(
-      registry.install(
-        communityDefinition("shared", {
-          publisher: "https://first.test",
-          version: "1.3.0",
-        }),
-        "vault",
-      ).ok,
-    ).toBe(true);
-    const downgrade = registry.install(
-      communityDefinition("shared", {
-        publisher: "https://first.test",
-        version: "1.0.0",
-      }),
-      "vault",
-    );
+    const { registry, install } = releases("shared", "https://first.test");
+    install("1.2.0");
+    expect(install("1.3.0").ok).toBe(true);
+    const downgrade = install("1.0.0");
     expect(downgrade.ok).toBe(false);
     if (downgrade.ok) return;
     expect(downgrade.errors[0]?.code).toBe("version");
@@ -267,14 +234,8 @@ describe("ItemTypeRegistry", () => {
 
   it("reports only vault-installed definitions for persistence", () => {
     const registry = builtinRegistry();
-    registry.install(
-      communityDefinition("from-vault", { publisher: "https://a.test" }),
-      "vault",
-    );
-    registry.install(
-      communityDefinition("from-host", { publisher: "https://b.test" }),
-      "host",
-    );
+    registry.install(published("from-vault", "https://a.test"), "vault");
+    registry.install(published("from-host", "https://b.test"), "host");
     expect(registry.installed().map((d) => d.metadata.id)).toEqual([
       "from-vault",
     ]);
