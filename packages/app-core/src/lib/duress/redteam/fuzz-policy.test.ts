@@ -17,6 +17,37 @@ import {
 } from "../peer/envelope.js";
 import { RT_CATALOG, alertOnlyPolicy } from "./fixtures.js";
 
+type Profile = ReturnType<typeof PolicyProfileSchema.parse>;
+function mutatedPolicy({
+  profileId,
+  triggerKind,
+  ...effects
+}: Partial<Pick<Profile, "profileId" | "triggerKind">> &
+  Partial<Profile["effects"]>) {
+  const base = alertOnlyPolicy();
+  const profile = defined(base.profiles[0], "value");
+  return PolicyDocumentSchema.parse({
+    ...base,
+    profiles: [
+      PolicyProfileSchema.parse({
+        ...profile,
+        profileId: profileId ?? profile.profileId,
+        triggerKind: triggerKind ?? profile.triggerKind,
+        effects: {
+          hold: { kind: "none" },
+          alert: null,
+          quarantinePeerRefs: [],
+          providerRevocationRefs: [],
+          removal: { kind: "none" },
+          recoveryPolicyRef: null,
+          operationCeilingRef: "ceiling-restricted",
+          ...effects,
+        },
+      }),
+    ],
+  });
+}
+
 describe("REDTEAM-C fuzz: policy mutations", () => {
   it("unknown security-altering fields fail closed", () => {
     const result = compileDuressPolicy(
@@ -36,27 +67,10 @@ describe("REDTEAM-C fuzz: policy mutations", () => {
   });
 
   it("decoy with shared-root compartment rejected", () => {
-    const base = alertOnlyPolicy();
-    const profile0 = defined(base.profiles[0], "value");
-    const doc = PolicyDocumentSchema.parse({
-      ...base,
-      profiles: [
-        PolicyProfileSchema.parse({
-          ...profile0,
-          profileId: "decoy",
-          effects: {
-            presentation: "decoy",
-            presentationCompartmentRef: "comp-normal",
-            hold: { kind: "none" },
-            alert: null,
-            quarantinePeerRefs: [],
-            providerRevocationRefs: [],
-            removal: { kind: "none" },
-            recoveryPolicyRef: null,
-            operationCeilingRef: "ceiling-restricted",
-          },
-        }),
-      ],
+    const doc = mutatedPolicy({
+      profileId: "decoy",
+      presentation: "decoy",
+      presentationCompartmentRef: "comp-normal",
     });
     const result = compileDuressPolicy(doc, RT_CATALOG);
     expect(result.ok).toBe(false);
@@ -74,27 +88,10 @@ describe("REDTEAM-C fuzz: policy mutations", () => {
         { label: "legacy-password-wrap", bypassesClaim: true },
       ],
     };
-    const base = alertOnlyPolicy();
-    const profile0 = defined(base.profiles[0], "value");
-    const doc = PolicyDocumentSchema.parse({
-      ...base,
-      profiles: [
-        PolicyProfileSchema.parse({
-          ...profile0,
-          triggerKind: "prf_and_code",
-          effects: {
-            presentation: "restricted",
-            presentationCompartmentRef: "comp-restricted",
-            hold: { kind: "none" },
-            alert: null,
-            quarantinePeerRefs: [],
-            providerRevocationRefs: [],
-            removal: { kind: "none" },
-            recoveryPolicyRef: null,
-            operationCeilingRef: "ceiling-restricted",
-          },
-        }),
-      ],
+    const doc = mutatedPolicy({
+      triggerKind: "prf_and_code",
+      presentation: "restricted",
+      presentationCompartmentRef: "comp-restricted",
     });
     const result = compileDuressPolicy(doc, RT_CATALOG);
     // Use mutated catalog
@@ -109,38 +106,24 @@ describe("REDTEAM-C fuzz: policy mutations", () => {
   });
 
   it("canary + removal is contradictory", () => {
-    const base = alertOnlyPolicy();
-    const profile0 = defined(base.profiles[0], "value");
-    const doc = PolicyDocumentSchema.parse({
-      ...base,
-      profiles: [
-        PolicyProfileSchema.parse({
-          ...profile0,
-          triggerKind: "canary_activation",
-          effects: {
-            presentation: "unchanged",
-            presentationCompartmentRef: null,
-            hold: { kind: "none" },
-            alert: {
-              routeRef: "route-alert-1",
-              templateRef: "tpl",
-              retainOutboxAcrossRemoval: false,
-              maxRetries: 1,
-              expiryMs: 60_000,
-            },
-            quarantinePeerRefs: [],
-            providerRevocationRefs: [],
-            removal: {
-              kind: "local_enumerated",
-              resourceRefs: ["comp-normal"],
-              preserveSealedOutbox: false,
-              acceptUnrecoverability: true,
-            },
-            recoveryPolicyRef: null,
-            operationCeilingRef: null,
-          },
-        }),
-      ],
+    const doc = mutatedPolicy({
+      triggerKind: "canary_activation",
+      presentation: "unchanged",
+      presentationCompartmentRef: null,
+      operationCeilingRef: null,
+      alert: {
+        routeRef: "route-alert-1",
+        templateRef: "tpl",
+        retainOutboxAcrossRemoval: false,
+        maxRetries: 1,
+        expiryMs: 60_000,
+      },
+      removal: {
+        kind: "local_enumerated",
+        resourceRefs: ["comp-normal"],
+        preserveSealedOutbox: false,
+        acceptUnrecoverability: true,
+      },
     });
     const result = compileDuressPolicy(doc, RT_CATALOG);
     expect(result.ok).toBe(false);
@@ -175,31 +158,20 @@ describe("REDTEAM-C fuzz: peer envelope mutations", () => {
     };
     const env = await signPeerEnvelope(base, kp.privateKey);
     const seen = new Set<string>();
-    expect(
-      await verifyPeerEnvelope(
+    const verify = (audience: string, nonces: Set<string>) =>
+      verifyPeerEnvelope(
         env,
         kp.publicKey,
-        { audience: "receiver-1", permittedOperations: ["quarantine_device"] },
-        seen,
-      ),
-    ).toEqual({ ok: true });
-    expect(
-      await verifyPeerEnvelope(
-        env,
-        kp.publicKey,
-        { audience: "receiver-1", permittedOperations: ["quarantine_device"] },
-        seen,
-      ),
-    ).toMatchObject({ ok: false, code: "ambiguous_trigger" });
+        { audience, permittedOperations: ["quarantine_device"] },
+        nonces,
+      );
+    expect(await verify("receiver-1", seen)).toEqual({ ok: true });
+    expect(await verify("receiver-1", seen)).toMatchObject({
+      ok: false,
+      code: "ambiguous_trigger",
+    });
 
-    expect(
-      await verifyPeerEnvelope(
-        env,
-        kp.publicKey,
-        { audience: "other", permittedOperations: ["quarantine_device"] },
-        new Set(),
-      ),
-    ).toMatchObject({ ok: false });
+    expect(await verify("other", new Set())).toMatchObject({ ok: false });
 
     const shortLived = await signPeerEnvelope(
       {
