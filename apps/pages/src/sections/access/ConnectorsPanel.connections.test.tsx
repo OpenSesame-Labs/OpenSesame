@@ -55,6 +55,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function shareConnection(
+  fixture: Awaited<ReturnType<typeof localRequestFixture>>,
+  resourceId: string,
+  resourceLabel: string,
+) {
+  return createLocalShare(fixture.tomb, {
+    principalId: fixture.personId,
+    resourceKind: "connection",
+    resourceId,
+    resourceLabel,
+    policy: "use",
+    durationSeconds: 3600,
+  });
+}
+
 function mount(tomb: string, resourceId?: string) {
   const initialEntries = resourceId
     ? [
@@ -71,14 +86,7 @@ function mount(tomb: string, resourceId?: string) {
 it("lists a Connections-page connector someone holds, and links back to it", async () => {
   connectRoadSeams.pagesOpen = () => true;
   const fixture = await localRequestFixture();
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "host:scn_slack",
-    resourceLabel: "Slack",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "host:scn_slack", "Slack");
   mount(fixture.tomb, "host:scn_slack");
   await screen.findByRole("heading", { name: "Slack" });
   expect(screen.queryByLabelText("Directory endpoint")).toBeNull();
@@ -95,14 +103,7 @@ it("lists a Connections-page connector someone holds, and links back to it", asy
 
 it("offers no link back while Connections is off: its pages are not routed", async () => {
   const fixture = await localRequestFixture();
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "host:scn_slack",
-    resourceLabel: "Slack",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "host:scn_slack", "Slack");
   mount(fixture.tomb, "host:scn_slack");
   await screen.findByRole("heading", { name: "Slack" });
   const scoped = within(
@@ -134,14 +135,7 @@ it("grants a Connections-page connector from Add, on the one share ledger", asyn
 it("lists a provider-wide grant on the connection it covers, and revokes it there", async () => {
   const fixture = await localRequestFixture();
   // Keyed by provider id — the standing grants' shape — not by connection.
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "slack",
-    resourceLabel: "Slack",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "slack", "Slack");
   mount(fixture.tomb, "host:scn_slack");
   await screen.findByRole("heading", { name: "Slack" });
   const bound = within(
@@ -158,23 +152,9 @@ it("lists a provider-wide grant on the connection it covers, and revokes it ther
 it("lists access whose connector is not listed here, so it can be revoked", async () => {
   const fixture = await localRequestFixture();
   // A standing grant, keyed by provider, with no GitHub connection here.
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "github",
-    resourceLabel: "GitHub",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "github", "GitHub");
   // A grant on a connector that was removed from Connections.
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "host:scn_gone",
-    resourceLabel: "Linear",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "host:scn_gone", "Linear");
   mount(fixture.tomb);
   // Slack is configured but nobody holds it: not listed.
   await screen.findByRole("treeitem", { name: /GitHub/ });
@@ -231,14 +211,7 @@ it("a Connections list that did not answer claims nothing about its grants", asy
     throw new Error("unreachable");
   });
   const fixture = await localRequestFixture();
-  await createLocalShare(fixture.tomb, {
-    principalId: fixture.personId,
-    resourceKind: "connection",
-    resourceId: "host:scn_slack",
-    resourceLabel: "Slack",
-    policy: "use",
-    durationSeconds: 3600,
-  });
+  await shareConnection(fixture, "host:scn_slack", "Slack");
   mount(fixture.tomb, "host:scn_slack");
   await screen.findByRole("heading", { name: "Slack" });
   const list = within(screen.getByRole("region", { name: "Connector access" }));
