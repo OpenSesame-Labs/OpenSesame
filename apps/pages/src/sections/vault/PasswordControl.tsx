@@ -48,6 +48,36 @@ function attemptGeneration(
   };
 }
 
+/** The generate key's action, and what to say when nothing could be made. */
+function useGeneration(
+  method: PasswordMethod,
+  onEdit: (next: PasswordMethod) => void,
+  onMade: () => void,
+) {
+  const [failure, setFailure] = useState<{
+    generator: PasswordMethod["generator"];
+    message: string;
+  } | null>(null);
+  const { generator } = method;
+  const failed =
+    failure?.generator === generator &&
+    (failure.message !== EMPTY_PEPPER_FAILURE ||
+      hasNoGeneratedPassword(method));
+  function generate() {
+    const result = attemptGeneration(method);
+    if ("error" in result) {
+      setFailure({ generator, message: result.error });
+      return;
+    }
+    onEdit(result.made);
+    onMade();
+    setFailure(null);
+    signalRecommendation("password.generated");
+    reportGuideActivation("editor.generate-password");
+  }
+  return { generate, failure, message: failed ? failure.message : null };
+}
+
 /**
  * The password itself: typed, generated or computed, with its reveal,
  * regenerate and options keys inside its rule. An algorithmic password is computed from its root, and its
@@ -66,10 +96,9 @@ export function PasswordControl({
   options: { open: boolean; controls: string; onToggle: () => void };
 }) {
   const [reveal, setReveal] = useState(false);
-  const [generationFailure, setGenerationFailure] = useState<{
-    generator: PasswordMethod["generator"];
-    message: string;
-  } | null>(null);
+  const { generate, failure, message } = useGeneration(method, onEdit, () =>
+    setReveal(true),
+  );
   const passwordRef = useOptionalGuideTarget<HTMLInputElement>(
     isKnownGuideTarget("item.editor.password")
       ? "item.editor.password"
@@ -83,11 +112,6 @@ export function PasswordControl({
     "editor.password-options",
     options.open ? "editor.password-options-open" : undefined,
   );
-  const { generator } = method;
-  const generationFailed =
-    generationFailure?.generator === generator &&
-    (generationFailure.message !== EMPTY_PEPPER_FAILURE ||
-      hasNoGeneratedPassword(method));
   return (
     <div className="editor__inline editor__inline--adorned">
       <input
@@ -108,35 +132,21 @@ export function PasswordControl({
       >
         {reveal ? <IconEyeOff size={17} /> : <IconEye size={17} />}
       </IconKey>
-      {GENERATED.has(generator.id) ? (
+      {GENERATED.has(method.generator.id) ? (
         <IconKey
           label="Generate another password"
           keyRef={generateRef}
           data-guide-pepper-recovery={
-            generationFailed &&
-            generationFailure.message === EMPTY_PEPPER_FAILURE
-              ? "generate"
-              : undefined
+            message === EMPTY_PEPPER_FAILURE ? "generate" : undefined
           }
-          onClick={() => {
-            const result = attemptGeneration(method);
-            if ("error" in result) {
-              setGenerationFailure({ generator, message: result.error });
-              return;
-            }
-            onEdit(result.made);
-            setReveal(true);
-            setGenerationFailure(null);
-            signalRecommendation("password.generated");
-            reportGuideActivation("editor.generate-password");
-          }}
+          onClick={generate}
         >
           <IconRefresh size={17} />
         </IconKey>
       ) : null}
-      {generationFailed ? (
+      {message ? (
         <span className="editor__generation-status">
-          <StatusMark tone="err" label={generationFailure.message} />
+          <StatusMark tone="err" label={message} />
         </span>
       ) : null}
       <IconKey
@@ -151,8 +161,8 @@ export function PasswordControl({
       <FailureNotice
         id={`password-generation:${method.id}`}
         title="Password"
-        message={generationFailed ? generationFailure.message : null}
-        occurrence={generationFailure}
+        message={message}
+        occurrence={failure}
         clearOnUnmount
       />
     </div>
