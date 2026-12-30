@@ -21,25 +21,29 @@ import {
   failureOf,
 } from "../lib/secret-fs/files.conformance.js";
 import { makeFileSystemSecretFiles } from "../lib/secret-fs/filesystem.js";
+import { describeVaultOnFiles } from "../lib/secret-fs/vault-on-files.conformance.js";
 import { nodeSecretFiles } from "./secret-files.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-describeSecretFiles("a directory on disk", async () => {
+async function diskFixture() {
   const root = mkdtempSync(join(tmpdir(), "secret-files-"));
   return {
     files: await Effect.runPromise(nodeSecretFiles(root)),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
-});
+}
 
-let root = "";
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "secret-files-"));
-});
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+describeSecretFiles("a directory on disk", diskFixture);
+describeVaultOnFiles("a directory on disk", diskFixture);
 
 describe("a directory on disk", () => {
+  let root = "";
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "secret-files-"));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
   it("holds each secret as a plain file at the path it was given", async () => {
     const files = await Effect.runPromise(nodeSecretFiles(root));
     await Effect.runPromise(
