@@ -14,6 +14,28 @@ async function sealingMaterial() {
   return importAlertSealingKey(raw);
 }
 
+type AlertTiming = Required<
+  Pick<Parameters<typeof sealAlertPackage>[0], "now" | "expiryMs">
+>;
+
+async function sealedAlert(incidentId: string, timing?: AlertTiming) {
+  const { encryptKey, macKey } = await sealingMaterial();
+  const pkg = await sealAlertPackage({
+    incidentId,
+    profileId: "p",
+    routeRef: "r",
+    templateRef: "t",
+    payload: { kind: "duress_alert" },
+    encryptKey,
+    macKey,
+    expiryMs: 60_000,
+    policyRevision: 1,
+    keyEpoch: 1,
+    ...timing,
+  });
+  return { pkg, macKey };
+}
+
 describe("ALERT sealed package", () => {
   it("seals without protected root and authenticates evidence", async () => {
     const { encryptKey, macKey } = await sealingMaterial();
@@ -39,19 +61,7 @@ describe("ALERT sealed package", () => {
 
 describe("ALERT outbox statuses", () => {
   it("keeps queued ≠ delivered ≠ recipient_received ≠ human_acknowledged", async () => {
-    const { encryptKey, macKey } = await sealingMaterial();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-1",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const { pkg, macKey } = await sealedAlert("inc-1");
     const box = new AlertOutbox();
     box.enqueue(pkg, 3);
     expect(box.get(pkg.packageId)?.status).toBe("queued");
@@ -72,19 +82,7 @@ describe("ALERT outbox statuses", () => {
 
   it("retries, fails after max, and survives restart", async () => {
     const store = createMemoryOutboxStore();
-    const { encryptKey, macKey } = await sealingMaterial();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-2",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const { pkg, macKey } = await sealedAlert("inc-2");
     const box = new AlertOutbox({ store });
     box.enqueue(pkg, 1);
     await box.attemptDelivery(pkg.packageId, async () => "rejected", macKey);
@@ -107,19 +105,7 @@ describe("ALERT outbox statuses", () => {
 
   it("scrubs a secret a relay error echoes before it is kept", async () => {
     const store = createMemoryOutboxStore();
-    const { encryptKey, macKey } = await sealingMaterial();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-scrub",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const { pkg, macKey } = await sealedAlert("inc-scrub");
     const box = new AlertOutbox({ store });
     box.enqueue(pkg, 0);
     await box.attemptDelivery(
@@ -137,21 +123,8 @@ describe("ALERT outbox statuses", () => {
   });
 
   it("dedupes enqueue and expires overdue queued packages", async () => {
-    const { encryptKey, macKey } = await sealingMaterial();
     const now = Date.now();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-3",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 1_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-      now,
-    });
+    const { pkg } = await sealedAlert("inc-3", { now: now, expiryMs: 1_000 });
     const box = new AlertOutbox();
     box.enqueue(pkg, 2, now);
     box.enqueue(pkg, 2, now);
@@ -161,19 +134,7 @@ describe("ALERT outbox statuses", () => {
   });
 
   it("applies late-delivery cancel without escalating to destruction", async () => {
-    const { encryptKey, macKey } = await sealingMaterial();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-4",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const { pkg, macKey } = await sealedAlert("inc-4");
     const box = new AlertOutbox({ latePolicy: { kind: "cancel_if_resolved" } });
     box.enqueue(pkg, 2);
     box.markIncidentResolved(true);
@@ -183,20 +144,10 @@ describe("ALERT outbox statuses", () => {
   });
 
   it("rejects clock-skewed expired packages at delivery", async () => {
-    const { encryptKey, macKey } = await sealingMaterial();
     const issued = Date.now() - 120_000;
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-5",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
+    const { pkg, macKey } = await sealedAlert("inc-5", {
       now: issued,
+      expiryMs: 60_000,
     });
     const box = new AlertOutbox();
     box.enqueue(pkg, 2, issued);
@@ -310,19 +261,7 @@ describe("ALERT-E/F failure policies, queue delete, duplicates, diagnostics", ()
   });
 
   it("keeps diagnostics secret-free and supports duplicate delivery refusal", async () => {
-    const { encryptKey, macKey } = await sealingMaterial();
-    const pkg = await sealAlertPackage({
-      incidentId: "inc-diag",
-      profileId: "p",
-      routeRef: "r",
-      templateRef: "t",
-      payload: { kind: "duress_alert" },
-      encryptKey,
-      macKey,
-      expiryMs: 60_000,
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const { pkg, macKey } = await sealedAlert("inc-diag");
     const box = new AlertOutbox();
     box.enqueue(pkg, 2);
     await box.attemptDelivery(pkg.packageId, async () => "accepted", macKey);
