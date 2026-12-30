@@ -13,6 +13,17 @@ import { lintFile } from "./design-lint.test-support.js";
 const runLint = (file: string, contents: string) =>
   lintFile(`apps/pages/src/sections/${file}`, contents);
 
+function rejection(file: string, rule: string) {
+  return (source: string) => {
+    const result = runLint(file, source);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(rule);
+  };
+}
+
+const rejectMarkup = rejection("Broken.tsx", "no-in-page-error");
+const rejectCss = rejection("../broken.css", "no-error-box-css");
+
 describe("a clean file passes", () => {
   it("reports nothing", () => {
     const result = runLint("Clean.tsx", "export const A = () => null;\n");
@@ -40,21 +51,13 @@ describe("the lint refuses every spelling of an in-page failure", () => {
     ["a connections flash", '<output className="note conn-flash">x</output>'],
     ["a connections error", '<div className="note conn-error">x</div>'],
   ])("rejects %s", (_name, markup) => {
-    const result = runLint(
-      "Broken.tsx",
-      `export const A = () => (${markup});\n`,
-    );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-in-page-error");
+    rejectMarkup(`export const A = () => (${markup});\n`);
   });
 
   it("rejects a multi-line role=alert", () => {
-    const result = runLint(
-      "Broken.tsx",
+    rejectMarkup(
       'export const A = () => (\n  <p\n    className="hint"\n    role="alert"\n  >\n    {e}\n  </p>\n);\n',
     );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-in-page-error");
   });
 
   it.each([
@@ -74,30 +77,17 @@ describe("the lint refuses every spelling of an in-page failure", () => {
       '<span className="visually-hidden">x</span><p role="alert">{e}</p>',
     ],
   ])("rejects a visible alert with %s", (_name, markup) => {
-    const result = runLint(
-      "Broken.tsx",
-      `export const A = () => (<>${markup}</>);\n`,
-    );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-in-page-error");
+    rejectMarkup(`export const A = () => (<>${markup}</>);\n`);
   });
 
   it("rejects a failing class after a // inside a string on the same line", () => {
-    const result = runLint(
-      "Broken.tsx",
+    rejectMarkup(
       'export const A = () => <a href="//cdn.example/x" className="form-error">{e}</a>;\n',
     );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-in-page-error");
   });
 
   it("rejects a failing rule after a // inside a CSS string", () => {
-    const result = runLint(
-      "../broken.css",
-      '.a { content: "//"; } .thing__error { color: var(--err); }\n',
-    );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-error-box-css");
+    rejectCss('.a { content: "//"; } .thing__error { color: var(--err); }\n');
   });
 
   it.each([
@@ -144,9 +134,7 @@ describe("the lint refuses CSS that paints a failure into the page", () => {
     ],
     [".conn-flash { padding: 0; }"],
   ])("rejects %s", (rule) => {
-    const result = runLint("../broken.css", `${rule}\n`);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no-error-box-css");
+    rejectCss(`${rule}\n`);
   });
 
   it.each([
@@ -154,7 +142,6 @@ describe("the lint refuses CSS that paints a failure into the page", () => {
     [".status-mark--err { color: var(--err); }"],
     ['.field input[aria-invalid="true"] { border-color: var(--err); }'],
   ])("allows %s", (rule) => {
-    const result = runLint("../fine.css", `${rule}\n`);
-    expect(result.code).toBe(0);
+    expect(runLint("../fine.css", `${rule}\n`).code).toBe(0);
   });
 });
