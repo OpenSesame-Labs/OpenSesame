@@ -1,25 +1,14 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../../test-host.js";
 import { issueAccessContext } from "../access/context.js";
 import { createMemoryFenceStore, preferDurableFence } from "./durable.js";
 import { DuressSessionFence } from "./fence.js";
 
 describe("durable fence (AUTH-C/E/F)", () => {
-  let store: Map<string, string>;
-
   beforeEach(() => {
-    store = new Map();
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-      removeItem: (k: string) => {
-        store.delete(k);
-      },
-      clear: () => store.clear(),
-    });
+    vi.stubGlobal("localStorage", memoryStorage());
   });
 
   afterEach(() => {
