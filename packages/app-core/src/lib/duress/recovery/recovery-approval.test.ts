@@ -108,31 +108,35 @@ describe("target device proof", () => {
   });
 });
 
+async function quorum() {
+  const secrets = keys();
+  const request = await recoveryRequest();
+  const ledger = new ApprovalQuorumLedger(
+    secrets.registry,
+    secrets.device,
+    config,
+  );
+  const sign = (principal: string, domain: string, id?: string) =>
+    approve(
+      request,
+      grant("recovery_approver", principal, domain),
+      secrets,
+      id,
+    );
+  return { request, ledger, secrets, sign };
+}
+
 describe("ApprovalQuorumLedger", () => {
   it("meets quorum at K independent custody domains, and yields no key", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
-    const first = await approve(
-      request,
-      grant("recovery_approver", "a1", "phone"),
-      secrets,
-    );
+    const { request, ledger, sign } = await quorum();
+    const first = await sign("a1", "phone");
     expect(await ledger.submit({ ...first, request, nowMs: NOW })).toEqual({
       kind: "approval_accepted",
       independentApprovers: 1,
       quorumMet: false,
     });
     expect(ledger.quorumMet(request.digest)).toBe(false);
-    const second = await approve(
-      request,
-      grant("recovery_approver", "a2", "hardware-token"),
-      secrets,
-    );
+    const second = await sign("a2", "hardware-token");
     expect(await ledger.submit({ ...second, request, nowMs: NOW })).toEqual({
       kind: "approval_accepted",
       independentApprovers: 2,
@@ -143,24 +147,9 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("refuses a second custody domain from the same approver principal", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
-    const first = await approve(
-      request,
-      grant("recovery_approver", "a1", "phone"),
-      secrets,
-    );
-    const secondDomain = await approve(
-      request,
-      grant("recovery_approver", "a1", "hardware-token"),
-      secrets,
-      "ap-a1-b",
-    );
+    const { request, ledger, sign } = await quorum();
+    const first = await sign("a1", "phone");
+    const secondDomain = await sign("a1", "hardware-token", "ap-a1-b");
     await ledger.submit({ ...first, request, nowMs: NOW });
     expect(
       await ledger.submit({ ...secondDomain, request, nowMs: NOW }),
@@ -172,23 +161,9 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("counts two approvers on one synced domain once", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
-    const a = await approve(
-      request,
-      grant("recovery_approver", "a1", "icloud-sync"),
-      secrets,
-    );
-    const b = await approve(
-      request,
-      grant("recovery_approver", "a2", "icloud-sync"),
-      secrets,
-    );
+    const { request, ledger, sign } = await quorum();
+    const a = await sign("a1", "icloud-sync");
+    const b = await sign("a2", "icloud-sync");
     await ledger.submit({ ...a, request, nowMs: NOW });
     expect(await ledger.submit({ ...b, request, nowMs: NOW })).toEqual({
       kind: "approval_rejected",
@@ -198,18 +173,8 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("refuses a replayed approval, nonce or device challenge", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
-    const once = await approve(
-      request,
-      grant("recovery_approver", "a1", "phone"),
-      secrets,
-    );
+    const { request, ledger, sign } = await quorum();
+    const once = await sign("a1", "phone");
     await ledger.submit({ ...once, request, nowMs: NOW });
     const replay = await ledger.submit({ ...once, request, nowMs: NOW });
     expect(replay).toMatchObject({ reason: "replay: approval already used" });
@@ -220,11 +185,7 @@ describe("ApprovalQuorumLedger", () => {
       nowMs: NOW,
     });
     expect(renamed).toMatchObject({ reason: /replay: approval nonce/ });
-    const sameChallenge = await approve(
-      request,
-      grant("recovery_approver", "a2", "hardware-token"),
-      secrets,
-    );
+    const sameChallenge = await sign("a2", "hardware-token");
     const reused = await ledger.submit({
       approval: {
         ...sameChallenge.approval,
@@ -238,14 +199,8 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("refuses an approval for another request, an edited one, or a forged MAC", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
+    const { request, ledger, secrets } = await quorum();
     const other = await recoveryRequest({ requestId: "req-2" });
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
     const approver = grant("recovery_approver", "a1", "phone");
     const forOther = await approve(other, approver, secrets, "x1");
     expect(
@@ -277,18 +232,8 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("refuses an expired request and a stale device proof", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
-    const fresh = await approve(
-      request,
-      grant("recovery_approver", "a1", "phone"),
-      secrets,
-    );
+    const { request, ledger, sign } = await quorum();
+    const fresh = await sign("a1", "phone");
     expect(
       await ledger.submit({ ...fresh, request, nowMs: NOW + 700_000 }),
     ).toMatchObject({ reason: "expired: recovery request" });
@@ -298,13 +243,7 @@ describe("ApprovalQuorumLedger", () => {
   });
 
   it("refuses a proof made by a different device", async () => {
-    const secrets = keys();
-    const request = await recoveryRequest();
-    const ledger = new ApprovalQuorumLedger(
-      secrets.registry,
-      secrets.device,
-      config,
-    );
+    const { request, ledger, secrets } = await quorum();
     const challenge = issueTargetDeviceChallenge({
       targetDeviceBinding: DEVICE,
       nowMs: NOW,
