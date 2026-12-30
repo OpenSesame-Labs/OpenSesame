@@ -1,5 +1,5 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { vaultStore } from "../vault/store.js";
 import {
   backUpVaultToSecretBackend,
@@ -13,11 +13,11 @@ import {
   BEARER_TOKEN,
   ENCRYPTION_KEY,
   ITEM_ID,
-  encryptedRemoteFixture,
   freshLocalVault,
   independentOpen,
   independentSeal,
   initialStore,
+  useEncryptedRemote,
 } from "./encrypted-remote.test-support.js";
 import {
   openRemoteStore,
@@ -26,15 +26,9 @@ import {
   sealRemoteStore,
 } from "./encrypted-remote-codec.js";
 
-const closes: (() => Promise<void>)[] = [];
-const operations: Promise<unknown>[] = [];
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-  await Promise.allSettled(operations.splice(0));
-});
+const { pending: operations, trackedRemote } = useEncryptedRemote();
 async function setup() {
-  const fixture = await encryptedRemoteFixture();
-  closes.push(fixture.close);
+  const fixture = await trackedRemote();
   return {
     ...fixture,
     backend: createEncryptedRemoteBackend(fixture.transport),

@@ -1,5 +1,5 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
 import { vaultStore } from "../vault/store.js";
@@ -8,9 +8,9 @@ import {
   restoreVaultFromSecretBackend,
 } from "./backup-transfer.js";
 import {
-  encryptedRemoteFixture,
   freshLocalVault,
   independentOpen,
+  useEncryptedRemote,
 } from "./encrypted-remote.test-support.js";
 import { createSecretBackend } from "./factory.js";
 import { secretBackendDraft } from "./presets.js";
@@ -26,13 +26,9 @@ import {
 } from "./store.js";
 import { bindSecretBackendTransport } from "./transport.js";
 
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-});
+const { closes, trackedRemote } = useEncryptedRemote();
 async function setup() {
-  const f = await encryptedRemoteFixture();
-  closes.push(f.close);
+  const f = await trackedRemote();
   const bind = () => {
     const unbind = bindSecretBackendTransport(f.capture().transport);
     closes.push(async () => unbind());
@@ -40,10 +36,7 @@ async function setup() {
   bind();
   const draft = {
     ...secretBackendDraft("encrypted-remote"),
-    baseUrl: f.config.objectUrl,
-    remoteStoreId: f.config.storeId,
-    encryptionKey: f.config.encryptionKey,
-    token: f.config.bearerToken,
+    ...f.fields,
   };
   return { ...f, draft, bind };
 }

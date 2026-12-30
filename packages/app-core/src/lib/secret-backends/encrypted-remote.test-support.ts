@@ -9,7 +9,7 @@ import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Duplex } from "node:stream";
-import { expect } from "vitest";
+import { afterEach, expect } from "vitest";
 import { z } from "zod";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
@@ -244,7 +244,7 @@ async function receive(
     return putObject(response, state, row, entered, release);
   return getObject(response, state, row, entered, release);
 }
-export async function encryptedRemoteFixture(seal?: () => Promise<void>) {
+async function encryptedRemoteFixture(seal?: () => Promise<void>) {
   const local = await runtimeFixture(seal);
   const tls = loopbackCertificate("encrypted-remote-");
   const entered = deferred<void>();
@@ -332,4 +332,28 @@ export async function freshLocalVault(files: Map<string, string>, pin: string) {
   vaultStore.rehydrate();
   await sealTestVault(vaultStore);
   await vaultStore.enrollPin(pin);
+}
+
+export function useEncryptedRemote() {
+  const closes: (() => Promise<void>)[] = [];
+  const pending: Promise<unknown>[] = [];
+  afterEach(async () => {
+    for (const close of closes.splice(0).reverse()) await close();
+    await Promise.allSettled(pending.splice(0));
+  });
+  return {
+    closes,
+    pending,
+    async trackedRemote() {
+      const f = await encryptedRemoteFixture();
+      closes.push(f.close);
+      const fields = {
+        baseUrl: f.config.objectUrl,
+        remoteStoreId: f.config.storeId,
+        encryptionKey: f.config.encryptionKey,
+        token: f.config.bearerToken,
+      };
+      return { ...f, fields };
+    },
+  };
 }
