@@ -51,6 +51,13 @@ export function pfHandoff(origin: string) {
     /verification code|código de verificación|code de vérification/i.test(text)
   )
     return "provider";
+  if (
+    document.querySelector("[data-sitekey],iframe[title*='captcha' i]") ||
+    /captcha|verify (?:that )?you|human verification|robot check|security check/i.test(
+      text,
+    )
+  )
+    return "verification";
   // A password field alone can still belong to the submitted document.
   // Keep polling without focusing the tab or repeating the submission.
   return null;
