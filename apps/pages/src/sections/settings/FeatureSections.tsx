@@ -38,8 +38,13 @@ import { useComposition } from "../../bindings/capabilities.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
+  chooseReports,
+  destinations,
   featureEnv,
+  reportTypes,
+  reportingChoice,
   sharingTimelines,
+  storeNames,
   telemetryRelay,
   timelineDisclosure,
   watchTimelineSharing,
@@ -342,11 +347,49 @@ export function FeatureSections({
 
 export function TimelineNotice({ feature }: { feature: Feature }) {
   if (feature.id !== "telemetry" || !telemetryRelay()) return null;
+  return <ReportingOptions />;
+}
+
+function ReportingOptions() {
+  const { mode, store } = useSyncExternalStore(
+    watchTimelineSharing,
+    reportingChoice,
+  );
+  const enabled = useSyncExternalStore(watchTimelineSharing, sharingTimelines);
+  const providers = destinations();
   return (
-    <p>
-      {telemetryRelay()} can replay screen types, clicks, load times and errors.{" "}
-      {timelineDisclosure()} Page contents and what you type stay private.
-      Sharing stops on reload.
-    </p>
+    <>
+      <label>
+        Report type{" "}
+        <select
+          disabled={enabled}
+          value={mode}
+          onChange={(e) => chooseReports(e.target.value, store)}
+        >
+          {reportTypes.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </label>{" "}
+      <label>
+        Storage{" "}
+        <select
+          disabled={enabled || providers.length < 2}
+          value={store}
+          onChange={(e) => chooseReports(mode, e.target.value)}
+        >
+          {providers.map((id) => (
+            <option key={id} value={id}>
+              {storeNames[id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        Reports go to {telemetryRelay()}. {timelineDisclosure()} Page contents
+        and what you type stay private. Sharing stops on reload.{" "}
+        {enabled ? "Turn off usage reports to change these choices." : ""}
+      </p>
+    </>
   );
 }
