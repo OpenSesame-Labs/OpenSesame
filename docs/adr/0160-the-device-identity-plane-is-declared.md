@@ -511,7 +511,7 @@ this ADR does not repeat it.
   time), `vault/device-key-stale-tab.test.ts` (two tabs),
   `vault/device-key-concurrency.test.ts` (an ordinary edit from a tab that is
   behind keeps the other tab's key and edit; a delete and a publish settle in
-  either order), `vault/device-key-clock.test.ts` (a key dated outside the
+  either order, a key dated outside the
   window, three unlocks, one revision), `vault/device-key-restore-guards.test.ts`
   (the second freshness check and its rollback, a browser with no Web Locks, an
   unreadable own record), `device-identity-trust.test.ts` (the door, with a
