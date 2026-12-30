@@ -1,8 +1,8 @@
+import type { DisposablePki, Issued } from "@opensesame/testing/pki";
 import { onFreePort } from "../../__tests__/free-port.js";
 import type { StartedControlPlane } from "../../server.js";
 /** Boot a real control-plane with the optional TLS listener for transport tests. */
 import type { TransportConfig, TransportListenerConfig } from "../config.js";
-import type { DisposablePki, Issued } from "./pki.js";
 
 export interface BootOptions {
   pki: DisposablePki;
@@ -67,7 +67,7 @@ export async function shutdown(
 }
 
 /** The mapping binding for a Host presenting `dns`. */
-export function mappingBindings(dns: string, extra: object[] = []): object {
+export function mappingBindings(dns: string) {
   return {
     revision: 1,
     bindings: [
@@ -86,7 +86,6 @@ export function mappingBindings(dns: string, extra: object[] = []): object {
         not_after: null,
         denied_thumbprints: [],
       },
-      ...extra,
     ],
   };
 }

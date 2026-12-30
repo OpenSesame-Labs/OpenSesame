@@ -1,11 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { StartedControlPlane } from "../../server.js";
 import {
   type DisposablePki,
   type Issued,
   createDisposablePki,
   writeBindings,
-} from "./pki.js";
+} from "@opensesame/testing/pki";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { StartedControlPlane } from "../../server.js";
 import { bootWithTls, mappingBindings, shutdown } from "./server-helpers.js";
 import { tlsRequest } from "./tls-client.js";
 

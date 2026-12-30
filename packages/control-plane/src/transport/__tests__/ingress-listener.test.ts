@@ -1,5 +1,11 @@
 import { X509Certificate } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  type DisposablePki,
+  type Issued,
+  createDisposablePki,
+  writeBindings,
+} from "@opensesame/testing/pki";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type TransportListenerConfig,
@@ -11,12 +17,6 @@ import {
 } from "../listener.js";
 import { identityMtlsTransport } from "../oauth-transport.js";
 import { bindingPeerOf, requestEvidenceOf } from "../request-evidence.js";
-import {
-  type DisposablePki,
-  type Issued,
-  createDisposablePki,
-  writeBindings,
-} from "./pki.js";
 import { pinnedAgent, tlsRequest } from "./tls-client.js";
 
 /** The OAuth issuer's mTLS view, as the listener under test configures it. */
@@ -39,9 +39,7 @@ function echo(req: IncomingMessage, res: ServerResponse): void {
   );
 }
 
-async function startListener(
-  config: TransportListenerConfig,
-): Promise<{ listener: TransportListener; port: number }> {
+async function startListener(config: TransportListenerConfig) {
   issuer = identityMtlsTransport({
     listener: config,
     mappingAuth: "mtls",
