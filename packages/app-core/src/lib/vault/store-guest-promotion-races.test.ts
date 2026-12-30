@@ -21,22 +21,72 @@ installUnlockRacesFixture();
 beforeEach(() => {
   installTestPasskeys();
 });
-it("does not publish or retain a half-protected guest after lock interrupts header publication", async () => {
+async function guest() {
   const store = newStore();
   await store.createGuest();
   const tomb = store.activeTomb();
+  async function reopen() {
+    store.prepareGuestUnlock(tomb);
+    await store.unlockWithPasskey();
+    return store.getSnapshot().items.map((item) => item.name);
+  }
+  return { store, tomb, reopen };
+}
+function pauseHeader(
+  tomb: Awaited<ReturnType<typeof guest>>["tomb"],
+  phase: "before" | "after",
+) {
   const started = deferred();
   const gate = deferred();
   const actual = kvSeams.kvSetDurable;
   vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
     async (key, value, check) => {
-      if (key === tombFileKey(tomb, HEADER_PATH)) {
-        started.release();
-        await gate.promise;
-      }
-      await actual(key, value, check);
+      const write = () => actual(key, value, check);
+      if (key !== tombFileKey(tomb, HEADER_PATH)) return write();
+      if (phase === "after") await write();
+      started.release();
+      await gate.promise;
+      if (phase === "before") await write();
     },
   );
+  return { started, gate };
+}
+async function ambiguousGuest(name: string, failure: "once" | "until-lock") {
+  const { store, tomb, reopen } = await guest();
+  await store.saveItem(createItem("note", name));
+  const header = tombFileKey(tomb, HEADER_PATH);
+  const set = kvSeams.kvSetDurable;
+  const refresh = kv.kvRefresh;
+  let uncertain = false;
+  let failed = false;
+  vi.spyOn(kv, "kvRefresh").mockImplementation(async (key, limit, check) => {
+    if (uncertain && key === header) throw new Error("storage unavailable");
+    return refresh(key, limit, check);
+  });
+  vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
+    async (key, value, check) => {
+      await set(key, value, check);
+      if (key === header && (!failed || failure === "until-lock")) {
+        failed = true;
+        uncertain = true;
+        throw new Error("storage returned an ambiguous result");
+      }
+    },
+  );
+  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
+
+  return {
+    store,
+    reopen,
+    recover() {
+      uncertain = false;
+    },
+  };
+}
+
+it("does not publish or retain a half-protected guest after lock interrupts header publication", async () => {
+  const { store, tomb } = await guest();
+  const { started, gate } = pauseHeader(tomb, "before");
   const enrolling = store.enrollPasskey();
   const refused = expect(enrolling).rejects.toThrow();
   await started.promise;
@@ -54,99 +104,40 @@ it("does not publish or retain a half-protected guest after lock interrupts head
 });
 
 it("freezes edits after an uncertain header commit and safely retries protection", async () => {
-  const store = newStore();
-  await store.createGuest();
-  const tomb = store.activeTomb();
-  await store.saveItem(createItem("note", "Before protection"));
-  const header = tombFileKey(tomb, HEADER_PATH);
-  const set = kvSeams.kvSetDurable;
-  const refresh = kv.kvRefresh;
-  let uncertain = false;
-  let failOnce = true;
-  vi.spyOn(kv, "kvRefresh").mockImplementation(async (key, limit, check) => {
-    if (uncertain && key === header) throw new Error("storage unavailable");
-    return refresh(key, limit, check);
-  });
-  vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value, check) => {
-      await set(key, value, check);
-      if (key === header && failOnce) {
-        failOnce = false;
-        uncertain = true;
-        throw new Error("storage returned an ambiguous result");
-      }
-    },
+  const { store, reopen, recover } = await ambiguousGuest(
+    "Before protection",
+    "once",
   );
-  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
-  uncertain = false;
+  recover();
   await expect(
     store.saveItem(createItem("note", "Must not be lost")),
   ).rejects.toThrow(/protect/i);
   await store.enrollPasskey();
   store.lock();
-  store.prepareGuestUnlock(tomb);
-  await store.unlockWithPasskey();
-  expect(store.getSnapshot().items.map((item) => item.name)).toContain(
-    "Before protection",
-  );
-  expect(store.getSnapshot().items.map((item) => item.name)).not.toContain(
-    "Must not be lost",
-  );
+  const names = await reopen();
+  expect(names).toContain("Before protection");
+  expect(names).not.toContain("Must not be lost");
   store.lock();
 });
 
 it("can reopen the original protected guest after locking during an uncertain commit", async () => {
-  const store = newStore();
-  await store.createGuest();
-  const tomb = store.activeTomb();
-  await store.saveItem(createItem("note", "Recovered after lock"));
-  const header = tombFileKey(tomb, HEADER_PATH);
-  const set = kvSeams.kvSetDurable;
-  const refresh = kv.kvRefresh;
-  let uncertain = false;
-  vi.spyOn(kv, "kvRefresh").mockImplementation(async (key, limit, check) => {
-    if (uncertain && key === header) throw new Error("storage unavailable");
-    return refresh(key, limit, check);
-  });
-  vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value, check) => {
-      await set(key, value, check);
-      if (key === header) {
-        uncertain = true;
-        throw new Error("storage returned an ambiguous result");
-      }
-    },
+  const { store, reopen, recover } = await ambiguousGuest(
+    "Recovered after lock",
+    "until-lock",
   );
-  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
   store.lock();
-  uncertain = false;
+  recover();
   vi.mocked(kv.kvRefresh).mockRestore();
   vi.mocked(kvSeams.kvSetDurable).mockRestore();
-  store.prepareGuestUnlock(tomb);
-  await store.unlockWithPasskey();
-  expect(store.getSnapshot().items.map((item) => item.name)).toContain(
-    "Recovered after lock",
-  );
+  const names = await reopen();
+  expect(names).toContain("Recovered after lock");
   await store.saveItem(createItem("note", "Writable again"));
   store.lock();
 });
 
 it("retains a protected guest if the header committed just before lock", async () => {
-  const store = newStore();
-  await store.createGuest();
-  const tomb = store.activeTomb();
-  const started = deferred();
-  const gate = deferred();
-  const actual = kvSeams.kvSetDurable;
-  vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value, check) => {
-      await actual(key, value, check);
-      if (key === tombFileKey(tomb, HEADER_PATH)) {
-        started.release();
-        await gate.promise;
-      }
-    },
-  );
+  const { store, tomb, reopen } = await guest();
+  const { started, gate } = pauseHeader(tomb, "after");
   const enrolling = store.enrollPasskey();
   const refused = expect(enrolling).rejects.toThrow();
   await started.promise;
@@ -156,8 +147,7 @@ it("retains a protected guest if the header committed just before lock", async (
     await refused;
     expect(kvGet(tombFileKey(tomb, HEADER_PATH))).not.toBeNull();
     expect(listTombs()).toContain(tomb);
-    store.prepareGuestUnlock(tomb);
-    await store.unlockWithPasskey();
+    await reopen();
     expect(store.isUnlocked()).toBe(true);
     store.lock();
   } finally {
@@ -167,21 +157,8 @@ it("retains a protected guest if the header committed just before lock", async (
 });
 
 it("keeps an edit made while guest protection is being committed", async () => {
-  const store = newStore();
-  await store.createGuest();
-  const tomb = store.activeTomb();
-  const started = deferred();
-  const gate = deferred();
-  const actual = kvSeams.kvSetDurable;
-  vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value, check) => {
-      if (key === tombFileKey(tomb, HEADER_PATH)) {
-        started.release();
-        await gate.promise;
-      }
-      await actual(key, value, check);
-    },
-  );
+  const { store, tomb, reopen } = await guest();
+  const { started, gate } = pauseHeader(tomb, "before");
   const enrolling = store.enrollPasskey();
   await started.promise;
   const saving = store.saveItem(createItem("note", "Edit during protection"));
@@ -190,11 +167,8 @@ it("keeps an edit made while guest protection is being committed", async () => {
     await enrolling;
     await saving;
     store.lock();
-    store.prepareGuestUnlock(tomb);
-    await store.unlockWithPasskey();
-    expect(store.getSnapshot().items.map((item) => item.name)).toContain(
-      "Edit during protection",
-    );
+    const names = await reopen();
+    expect(names).toContain("Edit during protection");
     store.lock();
   } finally {
     gate.release();
@@ -202,9 +176,7 @@ it("keeps an edit made while guest protection is being committed", async () => {
 });
 
 it("retries when the registry committed but reported an error", async () => {
-  const store = newStore();
-  await store.createGuest();
-  const tomb = store.activeTomb();
+  const { store, tomb, reopen } = await guest();
   await store.saveItem(createItem("note", "Still in memory"));
   const actual = vfsSeams.writeRaw;
   let fail = true;
@@ -221,10 +193,7 @@ it("retries when the registry committed but reported an error", async () => {
   expect(listTombs()).toContain(tomb);
   await store.enrollPasskey();
   store.lock();
-  store.prepareGuestUnlock(tomb);
-  await store.unlockWithPasskey();
-  expect(store.getSnapshot().items.map((item) => item.name)).toContain(
-    "Still in memory",
-  );
+  const names = await reopen();
+  expect(names).toContain("Still in memory");
   store.lock();
 });
