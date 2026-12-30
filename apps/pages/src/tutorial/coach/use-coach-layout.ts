@@ -118,7 +118,20 @@ function visibleTarget(
   degraded: boolean,
 ): HTMLElement | null {
   if (target === null || (degraded && target === original)) return null;
-  return resolveGuideTargetElement(target);
+  const control = resolveGuideTargetElement(target);
+  // A connector tutorial waits for the commit but the field being edited
+  // can be several screens above it. Keep that field clear of the card.
+  const active = document.activeElement;
+  if (
+    target === "connections.connect.commit" &&
+    control instanceof HTMLButtonElement &&
+    (active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement) &&
+    active.form &&
+    active.form === control.form
+  )
+    return active;
+  return control;
 }
 
 function missingTarget(

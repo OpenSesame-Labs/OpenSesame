@@ -71,9 +71,7 @@ export function PackRowView({
 }) {
   const described = `pack-${row.id}-sentence`;
   const install = useOptionalGuideTarget<HTMLElement>(
-    row.id === "account" && row.phase !== "on"
-      ? "settings.account-pack"
-      : undefined,
+    row.id === "account" ? "settings.account-pack" : undefined,
   );
   const ready = useOptionalGuideTarget<HTMLElement>(
     row.id === "account" && row.phase === "on"
