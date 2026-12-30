@@ -7,8 +7,6 @@ import {
   GEMINI,
   OPENAI,
   expectRefused,
-  harness,
-  newSigner,
 } from "./harness.test-support.js";
 
 describe("a call a key permits", () => {
@@ -108,9 +106,7 @@ describe("a call a key permits", () => {
 
 describe("other protocols", () => {
   it("reads an Anthropic call: model and a required output limit in the body", async () => {
-    const h = harness();
-    const signer = await newSigner();
-    const root = await h.root(signer, {
+    const { h, signer, root } = await ready({
       connectionId: "conn-anthropic",
       resource: ANTHROPIC.baseUrl,
       models: ["claude-sonnet-4"],
@@ -126,45 +122,26 @@ describe("other protocols", () => {
       url: "https://api.anthropic.com/v1/messages",
       model: "claude-sonnet-4",
     });
-    await expectRefused(
-      call({ ...body, model: "claude-opus-4" }),
-      "insufficient_scope",
-      "escalation.model",
-    );
-    await expectRefused(
-      call({ ...body, max_tokens: 5000 }),
-      "insufficient_scope",
-      "escalation.tokens",
-    );
+    const denied = (reason: string, input: BoundaryValue, path?: string) =>
+      expectRefused(call(input, path), "insufficient_scope", reason);
+    await denied("escalation.model", { ...body, model: "claude-opus-4" });
+    await denied("escalation.tokens", { ...body, max_tokens: 5000 });
     await expectRefused(
       call({ ...body, max_tokens: undefined }),
       "invalid_request",
       "body.max_tokens",
     );
-    await expectRefused(
-      call({ ...body, thinking: { type: "enabled", budget_tokens: 5000 } }),
-      "insufficient_scope",
-      "body.thinking",
-    );
-    await expectRefused(
-      call({
-        ...body,
-        thinking: { type: "enabled", budget_tokens: 100, x: 1 },
-      }),
-      "insufficient_scope",
-      "body.thinking",
-    );
-    await expectRefused(
-      call(body, "/chat/completions"),
-      "insufficient_scope",
-      "call.route",
-    );
+    for (const thinking of [
+      { type: "enabled", budget_tokens: 5000 },
+      { type: "enabled", budget_tokens: 100, x: 1 },
+    ]) {
+      await denied("body.thinking", { ...body, thinking });
+    }
+    await denied("call.route", body, "/chat/completions");
   });
 
   it("reads a Gemini call: the model is in the route, and nowhere else", async () => {
-    const h = harness();
-    const signer = await newSigner();
-    const root = await h.root(signer, {
+    const { h, signer, root } = await ready({
       connectionId: "conn-gemini",
       resource: GEMINI.baseUrl,
       models: ["gemini-2.5-flash"],
@@ -175,57 +152,35 @@ describe("other protocols", () => {
       contents: [{ parts: [{ text: "hi" }] }],
       generationConfig: { maxOutputTokens: 200 },
     };
-    await expect(
-      call("/models/gemini-2.5-flash:generateContent", body),
-    ).resolves.toMatchObject({
+    const path = "/models/gemini-2.5-flash:generateContent";
+    await expect(call(path, body)).resolves.toMatchObject({
       url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       model: "gemini-2.5-flash",
     });
-    await expectRefused(
-      call("/models/gemini-2.5-pro:generateContent", body),
-      "insufficient_scope",
-      "escalation.model",
-    );
-    await expectRefused(
-      call("/models/gemini-2.5-flash:streamGenerateContent", body),
-      "insufficient_scope",
+    const denied = (
+      reason: string,
+      route = path,
+      input: BoundaryValue = body,
+    ) => expectRefused(call(route, input), "insufficient_scope", reason);
+    await denied("escalation.model", "/models/gemini-2.5-pro:generateContent");
+    await denied(
       "call.route",
+      "/models/gemini-2.5-flash:streamGenerateContent",
     );
+    await denied("body.field", path, { ...body, model: "gemini-2.5-pro" });
+    await denied("escalation.tokens", path, {
+      ...body,
+      generationConfig: { maxOutputTokens: 9999 },
+    });
+    await denied("body.n", path, {
+      ...body,
+      generationConfig: { candidateCount: 4, maxOutputTokens: 5 },
+    });
     await expectRefused(
-      call("/models/gemini-2.5-flash:generateContent", {
-        ...body,
-        model: "gemini-2.5-pro",
-      }),
-      "insufficient_scope",
-      "body.field",
-    );
-    await expectRefused(
-      call("/models/gemini-2.5-flash:generateContent", {
-        ...body,
-        generationConfig: { maxOutputTokens: 9999 },
-      }),
-      "insufficient_scope",
-      "escalation.tokens",
-    );
-    await expectRefused(
-      call("/models/gemini-2.5-flash:generateContent", {
-        ...body,
-        generationConfig: { candidateCount: 4, maxOutputTokens: 5 },
-      }),
-      "insufficient_scope",
-      "body.n",
-    );
-    await expectRefused(
-      call("/models/gemini-2.5-flash:generateContent", {
-        contents: body.contents,
-      }),
+      call(path, { contents: body.contents }),
       "invalid_request",
       "body.generationConfig",
     );
-    await expectRefused(
-      call("/models/../gemini-2.5-flash:generateContent", body),
-      "insufficient_scope",
-      "call.route",
-    );
+    await denied("call.route", "/models/../gemini-2.5-flash:generateContent");
   });
 });
