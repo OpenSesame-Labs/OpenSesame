@@ -13,12 +13,12 @@ const coreVirtual = "\0opensesame-nats-core-browser";
 const pins = Object.freeze({
   "package.json":
     "ad51ec0867784130f73b78cef790dce03a57e94544105c09c9f33e45f7aff3cd",
-  "lib/mod.js":
-    "e1114b482fe99f83df560b68281fe0262a1045a26d36e29676906e535e5b922e",
-  "lib/internal_mod.js":
-    "b64b328e0c41dc80261b6a9ffb54b2f1a6f1cadff1e119c8011e0328e045fbcf",
-  "lib/ws_transport.js":
-    "7d3928824f91a9881c628f6113a5ab030d848766502250e47a7cf02b304d1c6e",
+  "lib/esm/mod.js":
+    "9e080c9ee521b43f9bda533cd746cb9f0c3e9cbb100a62324217eba9d66f6c2d",
+  "lib/esm/internal_mod.js":
+    "baf1a88340a41719c6ea856d89edd08bad454b35486704253b32b4da102eee80",
+  "lib/esm/ws_transport.js":
+    "b82fec5cb7f0e481885d9f97a39fae40b380aadf1bd15fa16192967ee01f85b7",
 });
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
@@ -49,12 +49,13 @@ function leaf(input, relativePath) {
 }
 
 export function renderNatsBrowserCore(input) {
-  return `import ws from ${leaf(input, "lib/ws_transport.js")};
-export const wsconnect = ws.wsconnect;
-`;
+  return `export { wsconnect } from ${leaf(input, "lib/esm/ws_transport.js")};\n`;
 }
 
-/** Use the exact upstream NATS leaves instead of its non-tree-shakeable CJS barrels. */
+/**
+ * Use the exact upstream NATS leaf instead of its barrels. It is the ES module
+ * build, so `@nats-io/nkeys` ships once: app-core imports that build too.
+ */
 export function natsBrowserEntry() {
   let input;
   let coreResolved = 0;
@@ -89,7 +90,7 @@ export function natsBrowserEntry() {
       if (!carrierPresent) return;
       if (coreResolved !== 1)
         throw new Error(`NATS browser boundary mismatch: core=${coreResolved}`);
-      for (const barrel of ["/lib/mod.js", "/lib/internal_mod.js"])
+      for (const barrel of ["/lib/esm/mod.js", "/lib/esm/internal_mod.js"])
         if (ids.includes(`${input.packageRoot}${barrel}`))
           throw new Error(`NATS browser build retained ${barrel}`);
       if (!ids.includes(coreVirtual))

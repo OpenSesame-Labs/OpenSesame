@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { test } from "vitest";
 import { isString } from "../../../scripts/lib/json-boundary.mjs";
 import {
@@ -31,19 +31,19 @@ function ownedEntry(plugin, name, owner, id) {
   return plugin.load(id);
 }
 
-test("the selective entry exports the exact upstream carrier functions", () => {
+test("the selective entry exports the exact upstream carrier functions", async () => {
   const input = readNatsBrowserInputs();
-  const require = createRequire(import.meta.url);
-  const official = require("@nats-io/nats-core");
-  const websocket = require(input.sources["lib/ws_transport.js"].path);
+  const official = await import("@nats-io/nats-core");
+  const leaf = input.sources["lib/esm/ws_transport.js"].path;
+  const websocket = await import(pathToFileURL(leaf).href);
   assert.equal(websocket.wsconnect, official.wsconnect);
   const source = renderNatsBrowserCore(input);
-  assert.match(source, /ws\.wsconnect/);
-  assert.doesNotMatch(source, /internal_mod|lib\/mod\.js/);
+  assert.match(source, /export \{ wsconnect \}/);
+  assert.doesNotMatch(source, /internal_mod|\/mod\.js/);
 });
 
 test("every reviewed upstream input is content pinned", () => {
-  checkPin(readNatsBrowserInputs, validateNatsBrowserSource, "lib/mod.js");
+  checkPin(readNatsBrowserInputs, validateNatsBrowserSource, "lib/esm/mod.js");
 });
 
 test("the build plugin rewires only the owned carrier import", () => {
