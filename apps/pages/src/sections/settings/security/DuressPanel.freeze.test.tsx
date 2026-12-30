@@ -2,30 +2,21 @@
 
 import type { enableDuressCode } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import { getMode } from "@opensesame/app-core/lib/duress/settings/modes/index.js";
-import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DuressPanel } from "./DuressPanel.js";
 import {
   CODE,
   SEALING,
   arm,
+  consent,
   dialog,
-  resetDevice,
+  installEnrolledVault,
+  turnOn,
   typeCode,
 } from "./DuressPanel.test-support.js";
 
-vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
-
-const consent = () => {
-  const box = screen.getByRole("checkbox");
-  if (!(box instanceof HTMLInputElement)) throw new Error("not a checkbox");
-  return box;
-};
-const turnOn = () =>
-  screen.getByRole("button", { name: "Turn on duress code" });
 const checked = (name: string) => {
   const radio = screen.getByRole("radio", { name });
   return radio instanceof HTMLInputElement && radio.checked;
@@ -40,17 +31,7 @@ async function openFreeze() {
 }
 
 describe("DuressPanel freeze mode", () => {
-  beforeEach(async () => {
-    await resetDevice();
-    await sealTestVault(vaultStore);
-    await vaultStore.enrollPin("48291037");
-  });
-  afterEach(async () => {
-    cleanup();
-    await resetDevice();
-    vaultStore.lock();
-    await vaultStore.destroy();
-  });
+  installEnrolledVault();
 
   it("is offered beside the others, with its three durations and none chosen", async () => {
     render(<DuressPanel arm={arm} />);
