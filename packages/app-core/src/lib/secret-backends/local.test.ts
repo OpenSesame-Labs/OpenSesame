@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { kvFlush, kvForgetAll, kvGet } from "../kv.js";
 import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
@@ -6,24 +6,30 @@ import { BODY_PATH, tombFileKey, vfsFlush } from "../vfs.js";
 import { createFileImportBackend } from "./file-import.js";
 import { bitwardenExport } from "./file-import.test-support.js";
 import { createLocalVaultBackend } from "./local.js";
+import {
+  localVaultSessionGuard,
+  requireUnlockedVault,
+} from "./local-vault-port.js";
 import { secretBackendDraft } from "./presets.js";
 
-let store: VaultStore;
-beforeEach(async () => {
+async function openStore(guest = false) {
   await vfsFlush();
   await kvFlush();
   kvForgetAll();
-  store = new VaultStore();
-  await sealTestVault(store);
-});
-afterEach(async () => {
-  await store.flushPendingWrites();
-  store.lock();
-  await vfsFlush();
-  await kvFlush();
-});
+  const store = new VaultStore();
+  onTestFinished(async () => {
+    await store.flushPendingWrites();
+    store.lock();
+    await vfsFlush();
+    await kvFlush();
+  });
+  if (guest) await store.createGuest();
+  else await sealTestVault(store);
+  return store;
+}
 
 it("stores actual sealed vault items and CRUD works without plaintext storage", async () => {
+  const store = await openStore();
   const backend = createLocalVaultBackend(store);
   const session = await backend.authenticate(
     secretBackendDraft("byo-secret-backend"),
@@ -64,6 +70,7 @@ it("stores actual sealed vault items and CRUD works without plaintext storage", 
 });
 
 it("a durable vault reloads the saved login through its existing password credential model", async () => {
+  const store = await openStore();
   store.lock();
   await vfsFlush();
   await kvFlush();
@@ -127,6 +134,7 @@ it("a durable vault reloads the saved login through its existing password creden
 });
 
 it("name collisions require IDs and copied or revoked sessions cannot read", async () => {
+  const store = await openStore();
   const backend = createLocalVaultBackend(store);
   const session = await backend.authenticate(
     secretBackendDraft("byo-secret-backend"),
@@ -153,9 +161,30 @@ it("name collisions require IDs and copied or revoked sessions cannot read", asy
 });
 
 it("locked or second-step-pending vaults cannot authenticate", async () => {
+  const store = await openStore();
   store.lock();
   const backend = createLocalVaultBackend(store);
   await expect(
     backend.authenticate(secretBackendDraft("byo-secret-backend")),
   ).rejects.toMatchObject({ code: "locked" });
+});
+
+it("refuses an unlocked guest before backend authority can be created", async () => {
+  const store = await openStore(true);
+  expect(store.getSnapshot().status).toBe("unlocked");
+  expect(() => requireUnlockedVault(store)).toThrow(
+    "Unlock the destination vault first.",
+  );
+  expect(() => localVaultSessionGuard(store)).toThrow(
+    "Unlock the destination vault first.",
+  );
+});
+it("retires captured genuine backend authority across a guest transition", async () => {
+  const store = await openStore();
+  const guard = localVaultSessionGuard(store);
+  expect(guard.current().guest).toBe(false);
+  store.lock();
+  await store.createGuest();
+  expect(() => guard.current()).toThrow("The vault session ended.");
+  guard.close();
 });
