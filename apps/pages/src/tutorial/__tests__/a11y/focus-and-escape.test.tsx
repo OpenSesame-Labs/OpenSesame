@@ -15,11 +15,11 @@ import { fakeAgentAnswering } from "@opensesame/support-agent";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { VaultKeymapTarget } from "../../../lib/keymap.js";
 import {
   createKeymapHandler,
   registerVaultKeymap,
 } from "../../../lib/keymap.js";
+import { recordingVault } from "../../../lib/keymap.test-harness.js";
 import {
   type SupportHarness,
   ask,
@@ -49,24 +49,7 @@ function vaultUnderneath(): VaultUnderneath {
   const record = (name: string) => () => {
     acted.push(name);
   };
-  const target: VaultKeymapTarget = {
-    next: record("next"),
-    previous: record("previous"),
-    first: record("first"),
-    last: record("last"),
-    enter: record("enter"),
-    parent: record("parent"),
-    activate: record("activate"),
-    search: record("search"),
-    closeSearch: record("closeSearch"),
-    copySecret: record("copySecret"),
-    copyUsername: record("copyUsername"),
-    edit: record("edit"),
-    trash: record("trash"),
-    create: record("create"),
-    favorite: record("favorite"),
-    share: record("share"),
-  };
+  const target = recordingVault(record);
   const release = registerVaultKeymap(target);
   const keymap = createKeymapHandler({
     navigate: (path) => acted.push(`navigate:${path}`),
