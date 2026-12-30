@@ -52,7 +52,7 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   Escape leaves a text field for its parent pane before closing a closable
   pane. Preserve vim/tree arrows, counts, section chords and guest access.
   Changes to boot, routing, shell, controls or focus require
-  `npm run verify:keyboard` -w @opensesame/pages against a fresh Pages
+  `npm run verify:keyboard -w @opensesame/pages` against a fresh Pages
   build, at desktop and mobile widths. This keyboard-only browser journey
   must start at page load without clicks, injected focus, synthetic keydown
   events or mocked keymap registrations. Handler spies and snapshots alone
@@ -61,6 +61,12 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   It also Tabs onto a settings file's textarea and asserts the stage's focus
   cue shows (`apps/pages/scripts/lib/settings-file-keyboard-contract.mjs`). Keep this gate in the mandatory prerelease browser
   suite; demonstrate failure before fixing a regression and success afterward.
+  The live-session checks connect two real browsers on the same runner.
+  If ICE gathering finishes with no candidates, check whether the system
+  browser restricts WebRTC UDP. To run the entire suite with the project's
+  pinned browser, install it with `npx playwright install chromium --only-shell`
+  and run `env -u PLAYWRIGHT_CHROMIUM npm run verify:keyboard -w @opensesame/pages`.
+  Both commands must use the same Playwright browser cache.
 - **A phone is not a narrow desktop, and the touch rules are gated on width as
   well as pointer.** The 44px floor, the 16px field floor that keeps iOS from
   zooming a focused field and never zooming back, the single-row statusline,
