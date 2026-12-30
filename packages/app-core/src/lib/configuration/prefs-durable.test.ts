@@ -18,6 +18,7 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { PREFS } from "./adv-fixtures.js";
 import { commitPrefsSource } from "./prefs-adapter.js";
 import { prefsToYaml } from "./prefs-document.js";
 
@@ -43,13 +44,7 @@ describe("durable prefs commit through VaultStore/VFS", () => {
     await sealTestVault(store);
     const comment =
       "# keep this comment; autoLockMinutes 7 is a supported custom value\n";
-    const source = `${comment}${prefsToYaml({
-      theme: "dark",
-      autoLockMinutes: 7,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-    })}`;
+    const source = `${comment}${prefsToYaml({ ...PREFS, theme: "dark", autoLockMinutes: 7 })}`;
     const result = await commitPrefsSource(
       {
         readPrefs: () => store.getSnapshot().prefs,
@@ -92,13 +87,7 @@ describe("durable prefs commit through VaultStore/VFS", () => {
         writeSemantic: (next) => store.commitPrefs(next),
       },
       {
-        source: prefsToYaml({
-          theme: "dark",
-          autoLockMinutes: 0,
-          lockOnHide: false,
-          signOutOnLock: false,
-          clipboardClearSeconds: 30,
-        }),
+        source: prefsToYaml({ ...PREFS, theme: "dark" }),
         baseRevision: "0",
       },
     );

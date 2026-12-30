@@ -20,6 +20,38 @@ const PROFILE: LiveTransport = {
   carriers: [],
 };
 
+async function peerRoom(admission: "open" | "invite") {
+  const net = new FakeNet();
+  const owner = await startHosting({
+    title: "Peer trust",
+    scope: { kind: "vault" },
+    policy: "read",
+    admission,
+    minutes: 30,
+    transport: net.transports(),
+    routes: PROFILE,
+  });
+  function join(
+    name: string,
+    peerTrustSignal: string,
+    rememberedPeerFingerprint?: string,
+  ) {
+    return joinLive({
+      link: owner.link,
+      code: admission === "open" ? null : owner.code,
+      name,
+      note: "",
+      transport: net.transports(),
+      useRoutes: false,
+      peerTrustSignal,
+      ...(rememberedPeerFingerprint !== undefined && {
+        rememberedPeerFingerprint,
+      }),
+    });
+  }
+  return { owner, join };
+}
+
 describe("peer trust gate", () => {
   beforeEach(() => {
     const { factory } = fakeIndexedDb();
@@ -33,27 +65,10 @@ describe("peer trust gate", () => {
   });
 
   it("refuses an empty signal instead of skipping the gate", async () => {
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "open",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    await expect(
-      joinLive({
-        link: owner.link,
-        code: null,
-        name: "Joiner",
-        note: "",
-        transport: net.transports(),
-        useRoutes: false,
-        peerTrustSignal: "   ",
-      }),
-    ).rejects.toThrow(/peer_trust_refused:missing-signal/);
+    const { join } = await peerRoom("open");
+    await expect(join("Joiner", "   ")).rejects.toThrow(
+      /peer_trust_refused:missing-signal/,
+    );
     expect(await gateLivePeerTrustSignal("")).toMatchObject({
       ok: false,
       reason: "missing-signal",
@@ -69,53 +84,18 @@ describe("peer trust gate", () => {
     expect(gated.ok).toBe(false);
     if (gated.ok) return;
     expect(gated.reason).toBe("changed-key");
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    await expect(
-      joinLive({
-        link: owner.link,
-        code: owner.code,
-        name: "Joiner",
-        note: "",
-        transport: net.transports(),
-        useRoutes: false,
-        peerTrustSignal: exported.signal,
-        rememberedPeerFingerprint: remembered,
-      }),
-    ).rejects.toThrow(/peer_trust_refused:changed-key/);
+    const { join } = await peerRoom("invite");
+    await expect(join("Joiner", exported.signal, remembered)).rejects.toThrow(
+      /peer_trust_refused:changed-key/,
+    );
   });
 
   it("shows the same SAS on both sides and admits an open session at once", async () => {
     const exported = await exportLivePeerTrustSignal();
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "open",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    const guest = await joinLive({
-      link: owner.link,
-      code: null,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const { join, owner } = await peerRoom("open");
+    const guest = await join("Ada", exported.signal);
     expect(guest.status.at).toBe("request");
     if (guest.status.at !== "request") return;
     const received = await owner.receive(guest.status.code);
@@ -143,39 +123,14 @@ describe("peer trust gate", () => {
     const exported = await exportLivePeerTrustSignal();
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
-    const net = new FakeNet();
-    const owner = await startHosting({
-      title: "Peer trust",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 30,
-      transport: net.transports(),
-      routes: PROFILE,
-    });
-    const first = await joinLive({
-      link: owner.link,
-      code: owner.code,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const { join, owner } = await peerRoom("invite");
+    const first = await join("Ada", exported.signal);
     expect(first.status.at).toBe("request");
     if (first.status.at !== "request") return;
     await owner.receive(first.status.code);
     expect(owner.state.guests).toHaveLength(1);
     leaveLive();
-    const second = await joinLive({
-      link: owner.link,
-      code: owner.code,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: false,
-      peerTrustSignal: exported.signal,
-    });
+    const second = await join("Ada", exported.signal);
     expect(second.status.at).toBe("request");
     if (second.status.at !== "request") return;
     const again = await owner.receive(second.status.code);
