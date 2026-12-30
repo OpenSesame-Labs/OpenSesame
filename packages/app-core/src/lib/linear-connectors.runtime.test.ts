@@ -119,7 +119,7 @@ describe("refresh rotation and webhook lifecycle", () => {
     return configureLinearConnector(linearDraft(), linearOptions);
   }
 
-  it("rotates an expired OAuth grant before using it and atomically publishes the new expiry", async () => {
+  async function expiredGrant() {
     const saved = await created();
     await updateLinearRecord(saved.connectionId, async (record, runtime) =>
       linearPublicRecord(
@@ -152,6 +152,11 @@ describe("refresh rotation and webhook lifecycle", () => {
         scope: "read",
       },
     });
+    return { saved, fetcher };
+  }
+
+  it("rotates an expired OAuth grant before using it and atomically publishes the new expiry", async () => {
+    const { saved, fetcher } = await expiredGrant();
     await expect(linearCredential(saved.connectionId, "app")).resolves.toEqual({
       kind: "oauth",
       token: "new-access",
@@ -168,38 +173,7 @@ describe("refresh rotation and webhook lifecycle", () => {
   });
 
   it("does not use a refreshed token until the rotated grant has committed", async () => {
-    const saved = await created();
-    await updateLinearRecord(saved.connectionId, async (record, runtime) =>
-      linearPublicRecord(
-        {
-          ...record,
-          secrets: {
-            linear_app_grant: JSON.stringify({
-              kind: "oauth",
-              accessToken: "expired-access",
-              refreshToken: "old-refresh",
-              expiresAt: Date.now() - 1,
-              scopes: ["read"],
-            }),
-          },
-        },
-        {
-          ...runtime,
-          app: runtime.app
-            ? { ...runtime.app, kind: "oauth", expiresAt: Date.now() - 1 }
-            : null,
-        },
-      ),
-    );
-    linearAnswers({
-      body: {
-        access_token: "new-access",
-        refresh_token: "new-refresh",
-        expires_in: 86400,
-        token_type: "Bearer",
-        scope: "read",
-      },
-    });
+    const { saved } = await expiredGrant();
     vi.mocked(kvSeams.kvSetDurable).mockRejectedValueOnce(
       new Error("Rotation write failed"),
     );
