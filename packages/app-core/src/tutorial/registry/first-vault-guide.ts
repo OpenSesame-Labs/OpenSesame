@@ -25,8 +25,7 @@ export const FIRST_VAULT_PASSKEY_STEPS = [
 ] as const;
 
 export const ACCOUNT_FIELDS = [
-  'focus "item.editor.name" "Enter the website name. Select Next." side=bottom',
-  'wait target "item.editor.name" event=ready timeout=60000',
+  'focus "item.editor.name" "Name this account or skip to use your username and the website domain, if provided." side=bottom',
   'focus "item.editor.username" "Enter your email or username for that site. Select Next." side=bottom',
   'wait target "item.editor.username" event=ready timeout=60000',
 ] as const;
