@@ -5,7 +5,7 @@
  * this device's own place and the unlock screen asks for its password.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CeremonySheet } from "../../components/CeremonySheet.js";
 import {
   type CeremonyFact,
@@ -15,6 +15,7 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import { IconConnection } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { isTouchPointer } from "../../lib/gestures.js";
 
 function driveFacts(guest: boolean): CeremonyFact[] {
   return guest
@@ -42,6 +43,7 @@ export function TailnetPairSheet({
   onPair: (code: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const codeField = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function TailnetPairSheet({
 
   return (
     <CeremonySheet
+      {...(canPair && !isTouchPointer() ? { initialFocus: codeField } : {})}
       title="Pair with a drive"
       mark={<IconConnection size={20} />}
       onClose={onClose}
@@ -91,6 +94,7 @@ export function TailnetPairSheet({
           }}
         >
           <FieldShell
+            inputRef={codeField}
             id="tailnet-sync-code"
             label="Pairing code"
             mono
