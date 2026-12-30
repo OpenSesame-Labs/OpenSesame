@@ -161,9 +161,19 @@ export async function showKeyboardPeers(owner, joiner) {
     ["owner", owner],
     ["joiner", joiner],
   ]) {
-    console.error(
-      `${who} peer states: ${JSON.stringify(await peerStates(page))}`,
-    );
+    const state = await peerStates(page);
+    console.error(`${who} peer states: ${JSON.stringify(state)}`);
+    if (
+      state.peers.some(
+        (peer, index) =>
+          peer.gathering === "complete" &&
+          state.candidates[index]?.gathered.length === 0,
+      )
+    ) {
+      console.error(
+        `${who}: ICE gathering finished without local candidates. Check the browser's WebRTC UDP policy and loopback access. To run with Playwright's pinned Chromium, install its headless shell and unset PLAYWRIGHT_CHROMIUM.`,
+      );
+    }
   }
 }
 
