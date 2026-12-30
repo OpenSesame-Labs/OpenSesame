@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { BoundaryValue } from "@opensesame/os-domain";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
@@ -15,7 +16,14 @@ import {
   importDuressPolicyPreview,
   roundTripDuressPolicy,
 } from "./index.js";
-import { INVALID_FIXTURES } from "./invalid-fixtures.js";
+import { INVALID_FIXTURES_PART_1 } from "./invalid-fixtures/part-1.js";
+import { INVALID_FIXTURES_PART_2 } from "./invalid-fixtures/part-2.js";
+
+/** Schema-shaped invalid documents for each compiler error code. */
+const INVALID_FIXTURES = {
+  ...INVALID_FIXTURES_PART_1,
+  ...INVALID_FIXTURES_PART_2,
+} satisfies Record<CompilerErrorCode, BoundaryValue>;
 
 const EXAMPLES = join(dirname(fileURLToPath(import.meta.url)), "testdata");
 const REPO_ROOT = resolve(EXAMPLES, "../../../../..");
@@ -116,36 +124,35 @@ describe("scenario fixtures", () => {
 });
 
 describe("invalid fixtures", () => {
+  const overrides = new Map<CompilerErrorCode, Partial<CompilerCatalog>>([
+    ["stale_policy", { minPolicyRevision: 99 }],
+    [
+      "stale_session",
+      {
+        expectedSessionDigest: "sha256:aaaaaaaaaaaaaaaa",
+        presentedSessionDigest: "sha256:bbbbbbbbbbbbbbbb",
+      },
+    ],
+    [
+      "alternate_unlock_bypass",
+      {
+        alternateUnlockPaths: [
+          { label: "legacy-password", bypassesClaim: true },
+        ],
+      },
+    ],
+    ["undurable_storage", { durableStorage: false }],
+  ]);
   it.each(CompilerErrorCodeSchema.options)(
     "rejects with %s",
     (code: CompilerErrorCode) => {
       const document = INVALID_FIXTURES[code];
       expect(document).toBeDefined();
 
-      let cat: CompilerCatalog = { ...catalog };
-      if (code === "stale_policy") {
-        cat = { ...cat, minPolicyRevision: 99 };
-      }
-      if (code === "stale_session") {
-        cat = {
-          ...cat,
-          expectedSessionDigest: "sha256:aaaaaaaaaaaaaaaa",
-          presentedSessionDigest: "sha256:bbbbbbbbbbbbbbbb",
-        };
-      }
-      if (code === "alternate_unlock_bypass") {
-        cat = {
-          ...cat,
-          alternateUnlockPaths: [
-            { label: "legacy-password", bypassesClaim: true },
-          ],
-        };
-      }
-      if (code === "undurable_storage") {
-        cat = { ...cat, durableStorage: false };
-      }
-
-      const result = compileDuressPolicy(document, cat);
+      const result = compileDuressPolicy(document, {
+        ...catalog,
+        ...overrides.get(code),
+      });
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(
@@ -171,12 +178,9 @@ describe("import preview", () => {
 
 describe("examples directory coverage", () => {
   it("has yaml+json for every scenario, and they agree", () => {
-    expect(Object.keys(SCENARIOS_JSON).sort()).toEqual(
-      [...SCENARIO_IDS].sort(),
-    );
-    expect(Object.keys(SCENARIOS_YAML).sort()).toEqual(
-      [...SCENARIO_IDS].sort(),
-    );
+    for (const bundle of [SCENARIOS_JSON, SCENARIOS_YAML]) {
+      expect(Object.keys(bundle).sort()).toEqual([...SCENARIO_IDS].sort());
+    }
     for (const id of SCENARIO_IDS) {
       expect(SCENARIOS_YAML[id], id).toEqual(SCENARIOS_JSON[id]);
     }
