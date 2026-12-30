@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 /**
  * The width below which the shell draws one pane at a time. It is the same
@@ -25,15 +25,17 @@ function list(media: string): MediaQueryList | null {
  * its page is drawn when nothing can be measured.
  */
 export function useMediaQuery(media: string, absent: boolean): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const found = list(media);
-      found?.addEventListener("change", onChange);
-      return () => found?.removeEventListener("change", onChange);
-    },
-    () => list(media)?.matches ?? absent,
-    () => absent,
-  );
+  const query = useMemo(() => {
+    const found = list(media);
+    return {
+      subscribe(onChange: () => void) {
+        found?.addEventListener("change", onChange);
+        return () => found?.removeEventListener("change", onChange);
+      },
+      read: () => found?.matches ?? absent,
+    };
+  }, [media, absent]);
+  return useSyncExternalStore(query.subscribe, query.read, () => absent);
 }
 
 /** Whether the shell is below the one-pane breakpoint right now, off any render. */

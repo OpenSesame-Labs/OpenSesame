@@ -314,7 +314,7 @@ function VaultApp() {
 export function AppRoot({ slots }: { slots?: Partial<AppSlots> } = {}) {
   usePaneEscape();
   useSwUpdateHost();
-  const resolved = { ...defaultSlots, ...slots };
+  const resolved = slots ? { ...defaultSlots, ...slots } : defaultSlots;
   const location = useLocation();
   const routes = resolved.useRouteContributions();
   const wrappers = resolved.useShellWrappers();

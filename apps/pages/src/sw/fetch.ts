@@ -158,8 +158,10 @@ async function runtimeConfig(
 }
 
 async function asset(ctx: WorkerContext, request: Request): Promise<Response> {
-  const cache = await releaseCache(ctx);
-  const cached = await cache.match(request);
+  // A named lookup avoids opening another Cache handle for each module.
+  const cached = await ctx.caches.match(request, {
+    cacheName: ctx.releaseCacheName,
+  });
   const response = cached ?? (await ctx.fetch(request));
   // A worker script has to carry the isolation its owner document was given,
   // or Chromium refuses it with an `error` event that names nothing.
@@ -208,6 +210,18 @@ export function respondTo(
 // The browser assigns a fresh resultingClientId to each navigation. Only
 // that document may consume its own network check, and only once.
 const checks = new Map<string, Promise<Response | null>>();
+// Validation already reads every startup module. Hand each response to
+// that navigation's first script request without reopening the cache.
+const startup = new Map<string, Map<string, Response>>();
+
+function takeScript(request: Request, client: string) {
+  if (request.destination !== "script" || request.cache !== "default") return;
+  const scripts = startup.get(client);
+  const response = scripts?.get(request.url);
+  if (!response) return;
+  scripts?.delete(request.url);
+  return response;
+}
 
 async function appNavigation(
   ctx: WorkerContext,
@@ -215,6 +229,7 @@ async function appNavigation(
   client: string,
 ): Promise<Response> {
   const url = new URL(request.url);
+  const verified = new Map<string, Response>();
   const shell = await releaseCache(ctx)
     .then(async (cache) => {
       const page = await cache.match(ctx.shellUrl);
@@ -228,7 +243,14 @@ async function appNavigation(
       const ready = await Promise.all(
         Array.from(scripts, async ([, path]) => {
           const asset = new URL(path, ctx.shellUrl);
-          return (await cache.match(asset.href))?.ok;
+          const hit = await cache.match(asset.href);
+          if (
+            hit?.ok &&
+            !hit.headers.has("vary") &&
+            asset.href.startsWith(new URL("assets/", ctx.scopeUrl).href)
+          )
+            verified.set(asset.href, hit);
+          return hit?.ok;
         }),
       );
       return ready.every(Boolean) ? page : null;
@@ -246,7 +268,11 @@ async function appNavigation(
   });
   const check = runtimeConfig(ctx, config).catch(() => null);
   checks.set(client, check);
-  setTimeout(() => checks.delete(client), 3000);
+  startup.set(client, verified);
+  setTimeout(() => {
+    checks.delete(client);
+    startup.delete(client);
+  }, 3000);
   return isolated(shell, url, ctx.scopePath);
 }
 
@@ -267,6 +293,11 @@ function usesInstalledShell(ctx: WorkerContext, request: Request): boolean {
 export function handleFetch(ctx: WorkerContext, event: FetchEvent): void {
   const { request, clientId, resultingClientId } = event;
   if (request.method === "GET" && request.url.startsWith(ctx.scopeUrl)) {
+    const script = takeScript(request, clientId);
+    if (script) {
+      event.respondWith(Promise.resolve(script));
+      return;
+    }
     if (resultingClientId && usesInstalledShell(ctx, request)) {
       event.respondWith(appNavigation(ctx, request, resultingClientId));
       return;

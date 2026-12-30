@@ -189,7 +189,12 @@ export class FakeCacheStorage {
     return this.stores.delete(name);
   }
 
-  async match(): Promise<never> {
+  async match(
+    request: Request,
+    options?: MultiCacheQueryOptions,
+  ): Promise<Response | undefined> {
+    if (options?.cacheName)
+      return this.stores.get(options.cacheName)?.match(request);
     throw new Error("origin-wide caches.match is forbidden (PWA-08)");
   }
 
@@ -263,8 +268,8 @@ export class FakeWorkerEnv {
 
   /** The fake Cache Storage, typed as the platform's for the handlers. */
   get caches(): CacheStorage {
-    // SAFETY: the fake implements open/keys/delete/has and a match that
-    // throws; the handlers reach nothing else on CacheStorage.
+    // SAFETY: the fake implements open/keys/delete/has and release-scoped match;
+    // the handlers reach nothing else on CacheStorage.
     return overlapCast(this.cacheStorage);
   }
 

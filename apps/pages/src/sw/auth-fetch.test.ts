@@ -245,3 +245,28 @@ it("requires both the entry and preloads before reusing installed HTML", async (
       );
   }
 });
+
+it("reuses verified entry responses once for the navigating client only", async () => {
+  const { env, cache, shellUrl } = await installed();
+  const url = new URL("assets/main.js", env.scope).href;
+  await cache.put(
+    shellUrl,
+    new Response('<script type="module" src="./assets/main.js"></script>', {
+      headers: { "content-type": "text/html" },
+    }),
+  );
+  await cache.put(url, new Response("entry"));
+  const nav = navigateTo(shellUrl);
+  Object.defineProperty(nav, "cache", { value: "no-cache" });
+  await env.fetchEvent(nav, { resultingClientId: "fresh-window" });
+  const match = vi.spyOn(env.caches, "match");
+  const script = new Request(url);
+  Object.defineProperty(script, "destination", { value: "script" });
+  const fetchFor = (clientId: string) => env.fetchEvent(script, { clientId });
+  expect(await (await fetchFor("other-window"))?.text()).toBe("entry");
+  expect(match).toHaveBeenCalledTimes(1);
+  expect(await (await fetchFor("fresh-window"))?.text()).toBe("entry");
+  expect(match).toHaveBeenCalledTimes(1);
+  await fetchFor("fresh-window");
+  expect(match).toHaveBeenCalledTimes(2);
+});
