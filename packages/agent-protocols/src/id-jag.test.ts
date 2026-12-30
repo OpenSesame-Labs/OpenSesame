@@ -55,124 +55,56 @@ describe("verifyProviderIdJag", () => {
     return { jwt, publicKey };
   }
 
-  it("accepts a well-formed ID-JAG", async () => {
-    const { jwt, publicKey } = await mint();
-    const verified = await verifyProviderIdJag(jwt, {
+  async function verify(options: MintOpts = {}, maxAgeSeconds = 600) {
+    const { jwt, publicKey } = await mint(options);
+    return verifyProviderIdJag(jwt, {
       issuer: "https://idp.example",
       audiences: ["http://127.0.0.1:8788"],
-      maxAgeSeconds: 600,
+      maxAgeSeconds,
       maxAuthAgeSeconds: 3600,
       getKey: async () => publicKey,
     });
+  }
+
+  it("accepts a well-formed ID-JAG", async () => {
+    const verified = await verify();
     expect(verified.subject).toBe("user_1");
     expect(verified.assertionId).toBe("jti-1");
     expect(verified.emailVerified).toBe(true);
   });
 
-  it("rejects a service assertion typ", async () => {
-    const { jwt, publicKey } = await mint({ typ: SERVICE_ASSERTION_TYP });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toMatchObject({ error: "invalid_request" });
+  it.each([
+    ["an ID token typ", { typ: "JWT" }],
+    ["the wrong audience", { aud: "https://other.example" }],
+    ["an areg_ subject", { sub: "areg_not_a_user" }],
+  ] as const)("rejects %s", async (_label, options) => {
+    await expect(verify(options)).rejects.toBeInstanceOf(AgentAuthError);
   });
 
-  it("rejects an ID token typ", async () => {
-    const { jwt, publicKey } = await mint({ typ: "JWT" });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toBeInstanceOf(AgentAuthError);
-  });
-
-  it("rejects the wrong audience", async () => {
-    const { jwt, publicKey } = await mint({ aud: "https://other.example" });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toBeInstanceOf(AgentAuthError);
-  });
-
-  it("rejects an assertion older than maxAgeSeconds", async () => {
-    const { jwt, publicKey } = await mint({
-      iatOffset: -10_000,
-      expOffset: 300,
+  it.each([
+    ["a service assertion typ", { typ: SERVICE_ASSERTION_TYP }, 600],
+    [
+      "an assertion older than maxAgeSeconds",
+      { iatOffset: -10_000, expOffset: 300 },
+      300,
+    ],
+    ["an unverified identity", { emailVerified: false }, 600],
+  ] as const)("rejects %s", async (_label, options, maxAge) => {
+    await expect(verify(options, maxAge)).rejects.toMatchObject({
+      error: "invalid_request",
     });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 300,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toMatchObject({ error: "invalid_request" });
   });
 
-  it("rejects an areg_ subject", async () => {
-    const { jwt, publicKey } = await mint({ sub: "areg_not_a_user" });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toBeInstanceOf(AgentAuthError);
-  });
-
-  it("rejects a missing auth_time with login_required", async () => {
-    const { jwt, publicKey } = await mint({ omitAuthTime: true });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toMatchObject({ error: "login_required", status: 401 });
-  });
-
-  it("rejects a stale auth_time with login_required", async () => {
-    const { jwt, publicKey } = await mint({ authTimeOffset: -10_000 });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toMatchObject({ error: "login_required", status: 401 });
-  });
-
-  it("rejects an unverified identity", async () => {
-    const { jwt, publicKey } = await mint({ emailVerified: false });
-    await expect(
-      verifyProviderIdJag(jwt, {
-        issuer: "https://idp.example",
-        audiences: ["http://127.0.0.1:8788"],
-        maxAgeSeconds: 600,
-        maxAuthAgeSeconds: 3600,
-        getKey: async () => publicKey,
-      }),
-    ).rejects.toMatchObject({ error: "invalid_request" });
-  });
+  it.each([
+    ["missing", { omitAuthTime: true }],
+    ["stale", { authTimeOffset: -10_000 }],
+  ] as const)(
+    "rejects a %s auth_time with login_required",
+    async (_label, options) => {
+      await expect(verify(options)).rejects.toMatchObject({
+        error: "login_required",
+        status: 401,
+      });
+    },
+  );
 });
