@@ -4,7 +4,6 @@ import {
   sealAuthenticatedManifest,
   verifyManifestAuth,
 } from "../vault/protection/manifest-auth.js";
-import { readPagesRetiredCredentialHeader } from "./context-v2-header.js";
 import {
   MAX_RETIRED_CONTEXT_HEADER_BYTES,
   MAX_RETIRED_CONTEXT_WIRE_BYTES,
@@ -12,6 +11,7 @@ import {
   encodeRetiredCredentialContextV2 as encode,
   parseRetiredCredentialContextV2 as parse,
 } from "./context-v2.js";
+import { readPagesRetiredCredentialHeader } from "./context-v2-header.js";
 import vectors from "./fixtures/context-v2-vectors.json";
 
 const AT = "2026-10-08T00:00:00.000Z";
@@ -20,6 +20,30 @@ const firstVector = vectors.vectors[0];
 if (!firstVector) throw new Error("Public context vector missing");
 const header = readPagesRetiredCredentialHeader(firstVector.rawHeaderJson);
 const context = () => derive("personal", JSON.stringify(header));
+async function expectEarlyRefusal(
+  input: Parameters<typeof derive>[1],
+  stage: "token" | "document",
+) {
+  const parser = vi.spyOn(JSON, "parse");
+  const digest = vi.spyOn(crypto.subtle, "digest");
+  try {
+    await expect(derive("personal", input)).rejects.toThrow(
+      "context is unavailable",
+    );
+    if (stage === "token") expect(parser).not.toHaveBeenCalled();
+    else
+      expect(
+        parser.mock.calls.filter(([value]) =>
+          /^(?:\{|\[)/.test(value.trimStart()),
+        ),
+      ).toHaveLength(0);
+    expect(digest).not.toHaveBeenCalled();
+  } finally {
+    parser.mockRestore();
+    digest.mockRestore();
+  }
+}
+
 describe("Pages context raw-boundary and wire refusals", () => {
   it.each([
     "",
@@ -95,7 +119,7 @@ describe("Pages context raw-boundary and wire refusals", () => {
     const raw = JSON.stringify(header);
     const vaultField = `${JSON.stringify("vaultId")}:${JSON.stringify(header.protection.vaultId)}`;
     const record = header.protection.records[0];
-    if (!record || record.kind !== "recovery-key")
+    if (record?.kind !== "recovery-key")
       throw new Error("Invalid public vector");
     const wrapField = `"wrap":${JSON.stringify(record.wrap)}`;
     const inputs = [
@@ -115,22 +139,7 @@ describe("Pages context raw-boundary and wire refusals", () => {
     ];
     for (const input of inputs) {
       expect(input).not.toBe(raw);
-      const parser = vi.spyOn(JSON, "parse");
-      const digest = vi.spyOn(crypto.subtle, "digest");
-      try {
-        await expect(derive("personal", input)).rejects.toThrow(
-          "context is unavailable",
-        );
-        expect(
-          parser.mock.calls.filter(([value]) =>
-            /^(?:\{|\[)/.test(value.trimStart()),
-          ),
-        ).toHaveLength(0);
-        expect(digest).not.toHaveBeenCalled();
-      } finally {
-        parser.mockRestore();
-        digest.mockRestore();
-      }
+      await expectEarlyRefusal(input, "document");
     }
   });
   it("refuses raw integer aliases before whole-document parse or generation hashing", async () => {
@@ -149,22 +158,7 @@ describe("Pages context raw-boundary and wire refusals", () => {
     ];
     for (const input of inputs) {
       expect(input).not.toBe(raw);
-      const parser = vi.spyOn(JSON, "parse");
-      const digest = vi.spyOn(crypto.subtle, "digest");
-      try {
-        await expect(derive("personal", input)).rejects.toThrow(
-          "context is unavailable",
-        );
-        expect(
-          parser.mock.calls.filter(([value]) =>
-            /^(?:\{|\[)/.test(value.trimStart()),
-          ),
-        ).toHaveLength(0);
-        expect(digest).not.toHaveBeenCalled();
-      } finally {
-        parser.mockRestore();
-        digest.mockRestore();
-      }
+      await expectEarlyRefusal(input, "document");
     }
   });
   it("bounds raw characters/UTF-8 before any token parse or digest and preserves the exact accepted boundary", async () => {
@@ -182,41 +176,15 @@ describe("Pages context raw-boundary and wire refusals", () => {
       '"bad\ud800"',
       `${"[".repeat(9)}0${"]".repeat(9)}`,
     ]) {
-      const parser = vi.spyOn(JSON, "parse");
-      const digest = vi.spyOn(crypto.subtle, "digest");
-      try {
-        await expect(derive("personal", input)).rejects.toThrow(
-          "context is unavailable",
-        );
-        expect(parser).not.toHaveBeenCalled();
-        expect(digest).not.toHaveBeenCalled();
-      } finally {
-        parser.mockRestore();
-        digest.mockRestore();
-      }
+      await expectEarlyRefusal(input, "token");
     }
   });
   it("refuses an escaped malformed Unicode token before whole-document parse or digest", async () => {
-    const parser = vi.spyOn(JSON, "parse");
-    const digest = vi.spyOn(crypto.subtle, "digest");
-    try {
-      const input = JSON.stringify(header).replace(
-        '"createdAt":',
-        '"hint":"bad\\ud800","createdAt":',
-      );
-      await expect(derive("personal", input)).rejects.toThrow(
-        "context is unavailable",
-      );
-      expect(
-        parser.mock.calls.filter(([value]) =>
-          /^(?:\{|\[)/.test(value.trimStart()),
-        ),
-      ).toHaveLength(0);
-      expect(digest).not.toHaveBeenCalled();
-    } finally {
-      parser.mockRestore();
-      digest.mockRestore();
-    }
+    const input = JSON.stringify(header).replace(
+      '"createdAt":',
+      '"hint":"bad\\ud800","createdAt":',
+    );
+    await expectEarlyRefusal(input, "document");
   });
   it("refuses JavaScript caller objects before reading properties or invoking the parser", async () => {
     let getterRead = false;
@@ -226,19 +194,8 @@ describe("Pages context raw-boundary and wire refusals", () => {
         throw new Error("unbounded caller getter");
       },
     };
-    const parser = vi.spyOn(JSON, "parse");
-    const digest = vi.spyOn(crypto.subtle, "digest");
-    try {
-      await expect(derive("personal", input)).rejects.toThrow(
-        "context is unavailable",
-      );
-      expect(getterRead).toBe(false);
-      expect(parser).not.toHaveBeenCalled();
-      expect(digest).not.toHaveBeenCalled();
-    } finally {
-      parser.mockRestore();
-      digest.mockRestore();
-    }
+    await expectEarlyRefusal(input, "token");
+    expect(getterRead).toBe(false);
   });
   it("refuses alternate wire spellings, duplicate/unknown fields and invalid scope data", async () => {
     const value = await context();
@@ -296,8 +253,7 @@ describe("Pages context raw-boundary and wire refusals", () => {
     const raw = JSON.stringify({ ...header, protection });
     const parsed = readPagesRetiredCredentialHeader(raw);
     const cloud = parsed.protection.records.find((r) => r.kind === "aws-kms");
-    if (!cloud || cloud.kind !== "aws-kms")
-      throw new Error("Cloud fixture missing");
+    if (cloud?.kind !== "aws-kms") throw new Error("Cloud fixture missing");
     expect(Object.hasOwn(cloud.encryptionContext, "__proto__")).toBe(true);
     expect(Object.keys(cloud.encryptionContext).sort()).toEqual([
       "__proto__",
