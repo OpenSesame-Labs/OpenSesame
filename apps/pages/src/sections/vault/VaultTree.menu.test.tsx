@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import type { SecretItem, VaultItem } from "@opensesame/vault-core";
 import {
   act,
@@ -17,6 +18,7 @@ import {
   makeAccount,
   makeNote,
   makeSecret as sectionSecret,
+  vaultTreeActions,
 } from "./section-items.test-support.js";
 import type { SharedItemMark } from "./use-shared-items.js";
 import { VaultTree, vaultTreeSeams } from "./VaultTree.js";
@@ -29,21 +31,7 @@ Object.assign(vaultTreeSeams, {
 });
 
 function spies(): VaultTreeActions {
-  return {
-    open: vi.fn(),
-    preview: vi.fn(),
-    copySecret: vi.fn(),
-    copyCredential: vi.fn(),
-    copyUsername: vi.fn(),
-    edit: vi.fn(),
-    trash: vi.fn(),
-    favorite: vi.fn(),
-    share: vi.fn(),
-    shareGrant: vi.fn(),
-    create: vi.fn(),
-    restore: vi.fn(),
-    purge: vi.fn(),
-  };
+  return { ...vaultTreeActions(), restore: vi.fn(), purge: vi.fn() };
 }
 
 function makeSecret(overrides: Partial<SecretItem> = {}): SecretItem {
