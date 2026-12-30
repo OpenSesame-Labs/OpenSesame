@@ -101,10 +101,10 @@ declares it exactly. Workbox (`workbox-build`, through
 keeps those exports and options in both its CommonJS and ESM builds.
 
 Glob 14, Promptfoo and the filesystem server depend on `minimatch` 11 and
-resolve to the published 11.0.13. Stryker declares `~10.2.4`, a line with no
-fixed release, so one override moves it to the same version. 11.0.13 is outside
-GHSA-g3hv-75wg-m249 (`>=7.0.0 <=11.0.0`) and GHSA-3924-r96c-gp9w
-(`>=11.0.6 <=11.0.9`). It throws a `RangeError` instead of building an
+resolve to the published 11.0.25. Stryker declares `~10.2.4`, a line with no
+fixed release, so one override moves it to the same version. 11.0.25 is outside
+GHSA-g3hv-75wg-m249 (`>=7.0.0 <=11.0.0`), GHSA-3924-r96c-gp9w
+(`>=11.0.6 <=11.0.9`) and GHSA-p9q2-3w37-w9wr (`>=11.0.0 <11.0.25`). It throws a `RangeError` instead of building an
 unbounded glob-part set. It used to carry a local patch that kept a bounded
 100,000-alternative brace-expansion default when `braceExpandMax` is unset or
 invalid. Since 11.0.12 the published package treats a non-finite
