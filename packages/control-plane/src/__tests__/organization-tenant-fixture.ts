@@ -71,7 +71,12 @@ export function createOrg(
   });
 }
 
-const organization = z.object({ id: z.string(), slug: z.string() });
+export const identified = z.object({ id: z.string() });
+export const activeProject = z.object({
+  project: identified.extend({ kind: z.string() }),
+  isFallback: z.boolean(),
+});
+const organization = identified.extend({ slug: z.string() });
 export async function readOrg(response: Response) {
   return organization.parse(await response.json());
 }

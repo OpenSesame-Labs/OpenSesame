@@ -1,33 +1,13 @@
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 import {
-  type App,
-  createTestControlPlane,
+  activeProject,
+  auth,
   provisional,
-} from "./control-plane-fixture.js";
-
-async function verified(app: App, subject: string) {
-  const created = await provisional(app);
-  const linked = await app.request("/v1/principals/link-identities", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${created.accessToken}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      kind: "oidc",
-      issuer: "https://mock.example",
-      subject,
-      assurance: "verified",
-    }),
-  });
-  expect(linked.status).toBe(201);
-  return created;
-}
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
+  verified,
+} from "./organization-tenant-fixture.js";
 
 async function registerAgent(app: App, token: string, body: JsonObject) {
   return app.request("/v1/agents", {
@@ -67,7 +47,7 @@ describe("agents routes edge cases", () => {
     const active = await app.request("/v1/projects/active", {
       headers: auth(owner.accessToken),
     });
-    const personal = overlapCast(await active.json()).project;
+    const personal = activeProject.parse(await active.json()).project;
     expect(body.projectId).toBe(personal.id);
   });
 
@@ -168,7 +148,9 @@ describe("agents routes edge cases", () => {
       headers: auth(owner.accessToken),
     });
     expect(claim.status).toBe(201);
-    const body = overlapCast(await claim.json());
+    const body = z
+      .object({ agentId: z.string(), claimToken: z.string() })
+      .parse(await claim.json());
     expect(body.agentId).toBe(agent.agentId);
     expect(body.claimToken.startsWith("osc_clm_")).toBe(true);
   });
