@@ -1,5 +1,6 @@
 import { createItem } from "@opensesame/vault-core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import type { RotationEvent } from "../vault/rotation-queue.js";
 import {
   dispatchPasswordResetRotation,
@@ -23,43 +24,36 @@ const event: RotationEvent = {
   detail: null,
 };
 
+beforeEach(() => clearVaultResetRunsForTest());
+afterEach(() => {
+  passwordResetHandOffSeams.handOff = null;
+});
+function mailItem() {
+  const item = createItem("account", "Mail");
+  item.id = "item-1";
+  item.uris = [{ id: "u1", uri: "https://mail.example.test", match: "domain" }];
+  return item;
+}
 describe("dispatchPasswordResetRotation", () => {
   it("marks needs-you when the hand-off is refused", async () => {
-    clearVaultResetRunsForTest();
     passwordResetHandOffSeams.handOff = vi.fn(async () => false);
-    const item = createItem("account", "Mail");
-    item.id = "item-1";
-    item.uris = [
-      { id: "u1", uri: "https://mail.example.test", match: "domain" },
-    ];
-    const result = await dispatchPasswordResetRotation(event, item);
+    const result = await dispatchPasswordResetRotation(event, mailItem());
     expect(result.ok).toBe(false);
     expect(vaultResetRunFor("personal", "item-1")?.phase).toBe("needs-you");
-    passwordResetHandOffSeams.handOff = null;
   });
 
   it("refuses a second dispatch while in progress", async () => {
-    clearVaultResetRunsForTest();
-    passwordResetHandOffSeams.handOff = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          setTimeout(() => resolve(true), 50);
-        }),
-    );
-    const item = createItem("account", "Mail");
-    item.id = "item-1";
-    item.uris = [
-      { id: "u1", uri: "https://mail.example.test", match: "domain" },
-    ];
+    const accepted = deferred<boolean>();
+    passwordResetHandOffSeams.handOff = vi.fn(() => accepted.promise);
+    const item = mailItem();
     const first = dispatchPasswordResetRotation(event, item);
     const second = await dispatchPasswordResetRotation(event, item);
+    accepted.resolve(true);
     expect(second.ok).toBe(false);
     await first;
-    passwordResetHandOffSeams.handOff = null;
   });
 
   it("refuses another dispatch while an accepted run needs takeover", async () => {
-    clearVaultResetRunsForTest();
     setVaultResetRunPhase(
       "personal",
       "item-1",
@@ -70,19 +64,14 @@ describe("dispatchPasswordResetRotation", () => {
     );
     const handOff = vi.fn(async () => true);
     passwordResetHandOffSeams.handOff = handOff;
-    const item = createItem("account", "Mail");
-    item.id = "item-1";
-    item.uris = [
-      { id: "u1", uri: "https://mail.example.test", match: "domain" },
-    ];
-    expect((await dispatchPasswordResetRotation(event, item)).ok).toBe(false);
+    expect((await dispatchPasswordResetRotation(event, mailItem())).ok).toBe(
+      false,
+    );
     expect(handOff).not.toHaveBeenCalled();
     expect(vaultResetRunFor("personal", "item-1")?.runId).toBe("job-7");
-    passwordResetHandOffSeams.handOff = null;
   });
 
   it("clears the failed job ID while a retry is pending", async () => {
-    clearVaultResetRunsForTest();
     setVaultResetRunPhase(
       "personal",
       "item-1",
@@ -91,45 +80,36 @@ describe("dispatchPasswordResetRotation", () => {
       new Date(),
       "job-old",
     );
-    let accept!: (result: { accepted: boolean; jobId: string }) => void;
-    passwordResetHandOffSeams.handOff = vi.fn(
-      () =>
-        new Promise<{ accepted: boolean; jobId: string }>((resolve) => {
-          accept = resolve;
-        }),
-    );
-    const item = createItem("account", "Mail");
-    item.id = "item-1";
-    item.uris = [
-      { id: "u1", uri: "https://mail.example.test", match: "domain" },
-    ];
-    const retry = dispatchPasswordResetRotation(event, item);
+    const accepted = deferred<{ accepted: boolean; jobId: string }>();
+    passwordResetHandOffSeams.handOff = vi.fn(() => accepted.promise);
+    const retry = dispatchPasswordResetRotation(event, mailItem());
     expect(vaultResetRunFor("personal", "item-1")).toMatchObject({
       phase: "in-progress",
       runId: null,
     });
-    accept({ accepted: true, jobId: "job-new" });
+    accepted.resolve({ accepted: true, jobId: "job-new" });
     expect((await retry).ok).toBe(true);
     expect(vaultResetRunFor("personal", "item-1")?.runId).toBe("job-new");
-    passwordResetHandOffSeams.handOff = null;
   });
 
   it("stays in-progress with the job id when the hand-off accepts", async () => {
-    clearVaultResetRunsForTest();
     passwordResetHandOffSeams.handOff = vi.fn(async () => ({
       accepted: true,
       jobId: "job-7",
     }));
-    const item = createItem("account", "Mail");
-    item.id = "item-1";
-    item.uris = [
-      { id: "u1", uri: "https://mail.example.test", match: "domain" },
-    ];
-    const result = await dispatchPasswordResetRotation(event, item);
+    const result = await dispatchPasswordResetRotation(event, mailItem());
     expect(result).toEqual({ ok: true });
     const run = vaultResetRunFor("personal", "item-1");
     expect(run?.phase).toBe("in-progress");
     expect(run?.runId).toBe("job-7");
-    passwordResetHandOffSeams.handOff = null;
+  });
+});
+
+describe("vault reset run tracker", () => {
+  it("clears done runs and keeps active phases", () => {
+    setVaultResetRunPhase("personal", "a", "in-progress", null);
+    expect(vaultResetRunFor("personal", "a")?.phase).toBe("in-progress");
+    setVaultResetRunPhase("personal", "a", "done", null);
+    expect(vaultResetRunFor("personal", "a")).toBeNull();
   });
 });
