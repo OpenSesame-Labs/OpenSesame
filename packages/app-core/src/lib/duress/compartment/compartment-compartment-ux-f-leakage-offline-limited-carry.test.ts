@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  type CompartmentItem,
   accessibleProjection,
   assertNoProtectedLeak,
   buildLimitedCarryPlan,
@@ -16,6 +17,20 @@ import {
   projectScopedView,
   restoreLimitedCarryOffline,
 } from "./index.js";
+
+function carryPlan(
+  sourceItems: readonly CompartmentItem[],
+  itemId: string,
+  restoreContextId: string,
+) {
+  return buildLimitedCarryPlan({
+    sourceItems,
+    itemIds: [itemId],
+    carryCompartmentRef: "comp-carry",
+    restoreContextId,
+    removeFromSource: true,
+  });
+}
 
 describe("COMPARTMENT-UX-F leakage + offline limited-carry", () => {
   it("blocks cross-compartment DOM/accessible leakage and completes offline carry", async () => {
@@ -79,22 +94,17 @@ describe("COMPARTMENT-UX-F leakage + offline limited-carry", () => {
     expect(contaminated.ok).toBe(false);
 
     // Offline limited-carry journey (no network)
-    const plan = buildLimitedCarryPlan({
-      sourceItems: [
-        { id: "c1", title: "Carry me", secret: "token" },
-        { id: "c2", title: "Leave behind", secret: "no" },
-      ],
-      itemIds: ["c1"],
-      carryCompartmentRef: "comp-carry",
-      restoreContextId: "offline-restore",
-      removeFromSource: true,
-    });
+    const sourceItems = [
+      { id: "c1", title: "Carry me", secret: "token" },
+      { id: "c2", title: "Leave behind", secret: "no" },
+    ];
     const bundle = await materializeLimitedCarry({
-      plan,
-      sourceItems: [
-        { id: "c1", title: "Carry me", secret: "token" },
-        { id: "c2", title: "Leave behind", secret: "no" },
-      ],
+      plan: carryPlan(
+        sourceItems.map((item) => ({ ...item })),
+        "c1",
+        "offline-restore",
+      ),
+      sourceItems,
       keyEpoch: 9,
     });
     const restored = await restoreLimitedCarryOffline({
@@ -109,6 +119,44 @@ describe("COMPARTMENT-UX-F leakage + offline limited-carry", () => {
         "Leave behind",
         "PROTECTED-TITLE-DO-NOT-LEAK",
       ]);
+    }
+  });
+});
+
+describe("COMPARTMENT-UX-D limited-carry", () => {
+  it("materializes an independent carry compartment and restores in a separate context", async () => {
+    const source = [
+      { id: "1", title: "Transit card", folder: "travel", secret: "ok" },
+      { id: "2", title: "Root vault entry", folder: "secrets", secret: "NO" },
+    ];
+    const plan = carryPlan(source, "1", "restore-ctx");
+    expect(plan.exposurePreview.historicalCopyDisclosure).toBe(true);
+    expect(plan.exposurePreview.carriedTitles).toEqual(["Transit card"]);
+
+    const bundle = await materializeLimitedCarry({
+      plan,
+      sourceItems: source,
+      keyEpoch: 3,
+    });
+    expect(bundle.sourceRemaining.map((i) => i.id)).toEqual(["2"]);
+    expect(bundle.published.independentRoot).toBe(true);
+
+    const same = await restoreLimitedCarryOffline({
+      bundle,
+      activeContextId: "restore-ctx",
+      restoreContextId: "restore-ctx",
+    });
+    expect(same).toEqual({ ok: false, code: "same_context" });
+
+    const restored = await restoreLimitedCarryOffline({
+      bundle,
+      activeContextId: "active-duress",
+      restoreContextId: "restore-ctx",
+    });
+    expect(restored.ok).toBe(true);
+    if (restored.ok) {
+      expect(restored.view.items.map((i) => i.title)).toEqual(["Transit card"]);
+      expect(restored.view.locked).toBe(false);
     }
   });
 });
