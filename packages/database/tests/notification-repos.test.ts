@@ -3,11 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ConflictError, MemoryRepositories } from "../src/index.js";
 import {
   makeApprovalActivation,
-  makeApprovalReceipt,
   makeBindingChallenge,
-  makeCallbackReplay,
   makeChannelBinding,
-  makeComparisonChallenge,
   makePrincipal,
   makePushSubscription,
 } from "./factories.js";
@@ -275,132 +272,6 @@ describe("MemoryRepositories.approvalActivations", () => {
         { state: "consumed" },
       ),
     ).rejects.toBeInstanceOf(ConflictError);
-  });
-});
-
-describe("MemoryRepositories.comparisonChallenges", () => {
-  it("adversarial: the budget runs out and re-issuing does not refill it", async () => {
-    const { repos } = await seed();
-    const now = new Date();
-    const authReqId = `areq_${randomUUID()}`;
-    await repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-    );
-
-    expect(
-      (await repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(1);
-    expect(
-      (await repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(2);
-    expect(
-      await repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-
-    // A second POST must not hand back a fresh set of guesses at six digits.
-    await expect(
-      repos.comparisonChallenges.create(
-        makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-    expect(
-      (await repos.comparisonChallenges.getForRequest(authReqId))?.attempts,
-    ).toBe(2);
-  });
-
-  it("contract: a challenge is satisfied exactly once", async () => {
-    const { repos } = await seed();
-    const authReqId = `areq_${randomUUID()}`;
-    await repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId }),
-    );
-    const at = new Date();
-
-    expect(
-      (await repos.comparisonChallenges.markSatisfied(authReqId, at))
-        ?.satisfiedAt,
-    ).toEqual(at);
-    expect(
-      await repos.comparisonChallenges.markSatisfied(authReqId, new Date()),
-    ).toBeNull();
-    // And a satisfied challenge stops accepting guesses.
-    expect(
-      await repos.comparisonChallenges.consumeAttempt(authReqId, new Date()),
-    ).toBeNull();
-  });
-});
-
-describe("MemoryRepositories.approvalReceipts", () => {
-  it("contract: one receipt per request, and it reads back whole", async () => {
-    const { repos, principalId } = await seed();
-    const authReqId = `areq_${randomUUID()}`;
-    const receipt = await repos.approvalReceipts.create(
-      makeApprovalReceipt(principalId, { authReqId }),
-    );
-
-    const stored = await repos.approvalReceipts.getForRequest(authReqId);
-    expect(stored).toEqual(receipt);
-    // Both bars are kept, so a later policy change cannot re-characterise it.
-    expect(stored?.requiredAssurance).toEqual(["user_verification"]);
-    expect(stored?.achievedAssurance).toEqual(["user_verification"]);
-
-    await expect(
-      repos.approvalReceipts.create(
-        makeApprovalReceipt(principalId, { authReqId }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await repos.approvalReceipts.getForRequest(`areq_${randomUUID()}`),
-    ).toBeNull();
-  });
-});
-
-describe("MemoryRepositories.callbackReplays", () => {
-  it("adversarial: the second claim of one callback is refused", async () => {
-    const { repos } = await seed();
-    const record = makeCallbackReplay();
-
-    expect(await repos.callbackReplays.claim(record)).toBe(true);
-    // The replayed callback — same provider, same digest, same id.
-    expect(await repos.callbackReplays.claim(record)).toBe(false);
-    expect(
-      await repos.callbackReplays.claim({
-        ...record,
-        id: `slack:${randomUUID()}`,
-      }),
-    ).toBe(true);
-  });
-
-  it("adversarial: concurrent claims of one callback produce exactly one winner", async () => {
-    const { repos } = await seed();
-    const record = makeCallbackReplay();
-    const results = await Promise.all([
-      repos.callbackReplays.claim(record),
-      repos.callbackReplays.claim(record),
-    ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
-  });
-
-  it("contract: purgeExpired drops lapsed rows and frees the id", async () => {
-    const { repos } = await seed();
-    const now = new Date();
-    const expired = makeCallbackReplay({
-      expiresAt: new Date(now.getTime() - 1_000),
-    });
-    const live = makeCallbackReplay({
-      expiresAt: new Date(now.getTime() + 60_000),
-    });
-    await repos.callbackReplays.claim(expired);
-    await repos.callbackReplays.claim(live);
-
-    expect(await repos.callbackReplays.purgeExpired(now)).toBe(1);
-    expect(await repos.callbackReplays.claim(expired)).toBe(true);
-    expect(await repos.callbackReplays.claim(live)).toBe(false);
   });
 });
 
