@@ -21,7 +21,7 @@ afterEach(async () => {
   configureHost(createTestHost());
 });
 
-it("reuses the original item after a body commit reports an index failure", async () => {
+async function guestApp() {
   configureHost(
     createTestHost({ locks: webLocksDouble(), originFiles: undefined }),
   );
@@ -30,8 +30,6 @@ it("reuses the original item after a body commit reports an index failure", asyn
   kvForgetAll();
   await vaultStore.createGuest();
   const tomb = vaultStore.activeTomb();
-  installTestPasskeys();
-  await vaultStore.enrollPasskey();
   const app = {
     id: "12",
     key: "github-oauth",
@@ -42,6 +40,13 @@ it("reuses the original item after a body commit reports an index failure", asyn
     installedByLogin: null,
     installations: [],
   };
+  return { app, tomb };
+}
+
+it("reuses the original item after a body commit reports an index failure", async () => {
+  const { app, tomb } = await guestApp();
+  installTestPasskeys();
+  await vaultStore.enrollPasskey();
   const itemId = reserveGuestGithubItemId();
   const write = vfsSeams.writeRawGuarded;
   if (!write) throw new Error("Missing guarded write");
@@ -71,24 +76,7 @@ it("reuses the original item after a body commit reports an index failure", asyn
 });
 
 it("does not purge an item edited after a failed removal", async () => {
-  configureHost(
-    createTestHost({ locks: webLocksDouble(), originFiles: undefined }),
-  );
-  vaultStore.lock();
-  await vfsFlush();
-  kvForgetAll();
-  await vaultStore.createGuest();
-  const tomb = vaultStore.activeTomb();
-  const app = {
-    id: "12",
-    key: "github-oauth",
-    displayName: "Example",
-    htmlUrl: null,
-    ownerLogin: null,
-    ownerType: null,
-    installedByLogin: null,
-    installations: [],
-  };
+  const { app, tomb } = await guestApp();
   await saveGuestGithubApp(app, "original", () => {});
   vi.spyOn(vaultStore, "purgeItemIfUnchanged").mockRejectedValueOnce(
     new Error("storage unavailable"),
