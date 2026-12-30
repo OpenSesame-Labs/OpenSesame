@@ -69,6 +69,27 @@ function assertRetained(id: string) {
   expect(record?.runtime.grants).toEqual([]);
   expect(readNativeConnector(id)?.status).toBe("cleanup");
 }
+async function cancelPending(
+  s: Awaited<ReturnType<typeof setup>>,
+  reached: Promise<void>,
+  resume: () => void,
+  checkFetch = false,
+) {
+  try {
+    const rejected = expect(
+      finishNativeBrowserAuthorization(oauthCallback(s.draft.connectionId)),
+    ).rejects.toThrow();
+    await reached;
+    s.cancel();
+    resume();
+    await rejected;
+    assertRetained(s.draft.connectionId);
+    if (checkFetch) expect(s.provider.fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    resume();
+    s.dispose();
+  }
+}
 it("retains a sent credential mutation's late token reply after Cancel and refuses resource verification", async () => {
   const s = await setup();
   const reached = deferred();
@@ -78,20 +99,7 @@ it("retains a sent credential mutation's late token reply after Cancel and refus
     await resume.promise;
     return new Response(JSON.stringify(oauthToken()), { status: 200 });
   });
-  try {
-    const rejected = expect(
-      finishNativeBrowserAuthorization(oauthCallback(s.draft.connectionId)),
-    ).rejects.toThrow();
-    await reached.promise;
-    s.cancel();
-    resume.resolve();
-    await rejected;
-    assertRetained(s.draft.connectionId);
-    expect(s.provider.fetch).toHaveBeenCalledTimes(1);
-  } finally {
-    resume.resolve();
-    s.dispose();
-  }
+  await cancelPending(s, reached.promise, resume.resolve, true);
 });
 it("refuses activation when Cancel occurs during the actual account API verification request", async () => {
   const s = await setup();
@@ -106,19 +114,7 @@ it("refuses activation when Cancel occurs during the actual account API verifica
     await resume.promise;
     return new Response(JSON.stringify(gitlabAccount), { status: 200 });
   });
-  try {
-    const rejected = expect(
-      finishNativeBrowserAuthorization(oauthCallback(s.draft.connectionId)),
-    ).rejects.toThrow();
-    await reached.promise;
-    s.cancel();
-    resume.resolve();
-    await rejected;
-    assertRetained(s.draft.connectionId);
-  } finally {
-    resume.resolve();
-    s.dispose();
-  }
+  await cancelPending(s, reached.promise, resume.resolve);
 });
 it("aborts final activation before the guarded durable close and preserves the previously sealed recovery", async () => {
   const s = await setup();
@@ -137,19 +133,7 @@ it("aborts final activation before the guarded durable close and preserves the p
       await durable(key, value, beforeCommit);
     },
   );
-  try {
-    const rejected = expect(
-      finishNativeBrowserAuthorization(oauthCallback(s.draft.connectionId)),
-    ).rejects.toThrow();
-    await reached.promise;
-    s.cancel();
-    resume.resolve();
-    await rejected;
-    assertRetained(s.draft.connectionId);
-  } finally {
-    resume.resolve();
-    s.dispose();
-  }
+  await cancelPending(s, reached.promise, resume.resolve);
 });
 
 for (const mode of ["cancel", "lock"] as const) {
