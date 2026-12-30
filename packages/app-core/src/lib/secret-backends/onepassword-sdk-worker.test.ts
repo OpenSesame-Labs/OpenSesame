@@ -1,5 +1,6 @@
 import type { BoundaryValue, JsonValue } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import artifacts from "./onepassword-artifacts.json" with { type: "json" };
 import { createOnePasswordWorkerEngine } from "./onepassword-sdk.worker.js";
 import {
@@ -27,13 +28,6 @@ const initialize = {
   },
 } as const;
 const token = initialize.settings.serviceAccountToken;
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
 function fixture() {
   const sdk = {
     init_client: vi.fn(async (_config: string) => "71"),

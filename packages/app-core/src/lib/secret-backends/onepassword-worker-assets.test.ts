@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import artifacts from "./onepassword-artifacts.json" with { type: "json" };
 import { createOnePasswordAssetFetch } from "./onepassword-worker-assets.js";
 import type { SecretBackendFetch } from "./types.js";
@@ -56,13 +57,6 @@ function fixture() {
     native,
   );
   return { owner, request, guard, native, fetcher };
-}
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 it("returns fresh raw WASM with exact actual package length/hash and no upstream headers", async () => {
