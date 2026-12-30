@@ -112,6 +112,42 @@ afterEach(() => {
   forgetAtRestKeyForTest();
 });
 
+function registerCleanup(
+  adapter: Omit<
+    Parameters<typeof registerNativeProviderCleanup>[1],
+    "classification"
+  >,
+) {
+  disposers.push(
+    registerNativeProviderCleanup(configuration.providerId, {
+      classification: () => classification,
+      ...adapter,
+    }),
+  );
+}
+
+async function withConfigureObligation(id: string) {
+  backend();
+  const saved = await save();
+  await updateNativeConnector(
+    saved.connectionId,
+    saved,
+    classification,
+    (record) => {
+      record.privateState.recovery.push({
+        id,
+        kind: "configure",
+        providerId: configuration.providerId,
+        actor: "user",
+        fingerprint,
+        targetId: "workspace-1",
+      });
+      return record;
+    },
+  );
+  return saved;
+}
+
 it("refuses removal without a concrete provider cleanup adapter", async () => {
   backend();
   const saved = await save();
@@ -124,22 +160,19 @@ it("refuses removal without a concrete provider cleanup adapter", async () => {
 it("journals before provider cleanup and keeps selected credentials sealed after failure", async () => {
   const disk = backend();
   const saved = await save();
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      credentialSlots: ["clientSecret"],
-      cleanup: async (obligation) => {
-        expect(
-          loadNativeConnectorRecord(saved.connectionId)?.privateState.recovery,
-        ).toEqual([obligation]);
-        expect(obligation.targetId).toBe("workspace-1");
-        expect(obligation.credentials).toEqual({
-          clientSecret: "private-client",
-        });
-        throw new Error("upstream-private-error");
-      },
-    }),
-  );
+  registerCleanup({
+    credentialSlots: ["clientSecret"],
+    cleanup: async (obligation) => {
+      expect(
+        loadNativeConnectorRecord(saved.connectionId)?.privateState.recovery,
+      ).toEqual([obligation]);
+      expect(obligation.targetId).toBe("workspace-1");
+      expect(obligation.credentials).toEqual({
+        clientSecret: "private-client",
+      });
+      throw new Error("upstream-private-error");
+    },
+  });
   await expect(
     removeNativeConnectorWithCleanup(saved.connectionId),
   ).rejects.toThrow("Provider cleanup failed; retry");
@@ -157,29 +190,25 @@ it("dispatches the exact connection and seals rotation before revocation and rem
   const disk = backend();
   const first = await save("first");
   const second = await save("second");
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      cleanup: async (obligation, context) => {
-        expect(context.connectionId).toBe(first.connectionId);
-        if (!obligation.grant) throw new Error("Missing grant");
-        const { accessToken: previousAccessToken, ...binding } =
-          obligation.grant;
-        expect(previousAccessToken).toBe("private-access");
-        await context.persistGrantRotation({
-          accessToken: "rotated-access",
-          ...binding,
-          refreshToken: "rotated-refresh",
-        });
-        disk.reload();
-        expect(
-          loadNativeConnectorRecord(first.connectionId)?.privateState
-            .recovery[0]?.grant?.accessToken,
-        ).toBe("rotated-access");
-        return "provider-revoked";
-      },
-    }),
-  );
+  registerCleanup({
+    cleanup: async (obligation, context) => {
+      expect(context.connectionId).toBe(first.connectionId);
+      if (!obligation.grant) throw new Error("Missing grant");
+      const { accessToken: previousAccessToken, ...binding } = obligation.grant;
+      expect(previousAccessToken).toBe("private-access");
+      await context.persistGrantRotation({
+        accessToken: "rotated-access",
+        ...binding,
+        refreshToken: "rotated-refresh",
+      });
+      disk.reload();
+      expect(
+        loadNativeConnectorRecord(first.connectionId)?.privateState.recovery[0]
+          ?.grant?.accessToken,
+      ).toBe("rotated-access");
+      return "provider-revoked";
+    },
+  });
   const revoke = deviceProviderRevokers[configuration.providerId];
   if (!revoke) throw new Error("Missing revoker");
   await revoke(first.connectionId);
@@ -191,20 +220,17 @@ it("dispatches the exact connection and seals rotation before revocation and rem
 it("retains the rotated cleanup grant when the completion write fails", async () => {
   const disk = backend();
   const saved = await save();
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      cleanup: async (obligation, context) => {
-        if (!obligation.grant) throw new Error("Missing grant");
-        await context.persistGrantRotation({
-          ...obligation.grant,
-          accessToken: "rotated-access",
-        });
-        disk.write.mockRejectedValueOnce(new Error("disk full"));
-        return "provider-revoked";
-      },
-    }),
-  );
+  registerCleanup({
+    cleanup: async (obligation, context) => {
+      if (!obligation.grant) throw new Error("Missing grant");
+      await context.persistGrantRotation({
+        ...obligation.grant,
+        accessToken: "rotated-access",
+      });
+      disk.write.mockRejectedValueOnce(new Error("disk full"));
+      return "provider-revoked";
+    },
+  });
   await expect(
     removeNativeConnectorWithCleanup(saved.connectionId),
   ).rejects.toThrow("Provider cleanup failed");
@@ -219,28 +245,25 @@ it("retains the rotated cleanup grant when the completion write fails", async ()
 it("cannot forget fresh authorization appearing during provider cleanup", async () => {
   backend();
   const saved = await save();
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      cleanup: async () => {
-        const current = readNativeConnector(saved.connectionId);
-        if (!current) throw new Error("Missing connector");
-        await updateNativeConnector(
-          saved.connectionId,
-          current,
-          classification,
-          (record) => {
-            record.privateState.grants.user = {
-              ...grant,
-              accessToken: "concurrent-private",
-            };
-            return record;
-          },
-        );
-        return "provider-revoked";
-      },
-    }),
-  );
+  registerCleanup({
+    cleanup: async () => {
+      const current = readNativeConnector(saved.connectionId);
+      if (!current) throw new Error("Missing connector");
+      await updateNativeConnector(
+        saved.connectionId,
+        current,
+        classification,
+        (record) => {
+          record.privateState.grants.user = {
+            ...grant,
+            accessToken: "concurrent-private",
+          };
+          return record;
+        },
+      );
+      return "provider-revoked";
+    },
+  });
   await expect(
     removeNativeConnectorWithCleanup(saved.connectionId),
   ).rejects.toThrow("authorization changed");
@@ -251,32 +274,12 @@ it("cannot forget fresh authorization appearing during provider cleanup", async 
 });
 
 it("retains configure obligations until provider-owned reconciliation finishes", async () => {
-  backend();
-  const saved = await save();
-  await updateNativeConnector(
-    saved.connectionId,
-    saved,
-    classification,
-    (record) => {
-      record.privateState.recovery.push({
-        id: "exchange",
-        kind: "configure",
-        providerId: configuration.providerId,
-        actor: "user",
-        fingerprint,
-        targetId: "workspace-1",
-      });
-      return record;
+  const saved = await withConfigureObligation("exchange");
+  registerCleanup({
+    cleanup: async () => {
+      throw new Error("Exchange requires reconciliation");
     },
-  );
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      cleanup: async () => {
-        throw new Error("Exchange requires reconciliation");
-      },
-    }),
-  );
+  });
   await expect(retryNativeConnectorCleanup(saved.connectionId)).rejects.toThrow(
     "cleanup failed",
   );
@@ -286,51 +289,31 @@ it("retains configure obligations until provider-owned reconciliation finishes",
 });
 
 it("seals retained issued grants before reading the cleanup snapshot", async () => {
-  backend();
-  const saved = await save();
-  await updateNativeConnector(
-    saved.connectionId,
-    saved,
-    classification,
-    (record) => {
-      record.privateState.recovery.push({
-        id: "retained-exchange",
-        kind: "configure",
-        providerId: configuration.providerId,
-        actor: "user",
-        fingerprint,
-        targetId: "workspace-1",
-      });
-      return record;
+  const saved = await withConfigureObligation("retained-exchange");
+  registerCleanup({
+    prepare: async (connectionId) => {
+      const current = readNativeConnector(connectionId);
+      if (!current) throw new Error("Missing connector");
+      await updateNativeConnector(
+        connectionId,
+        current,
+        classification,
+        (record) => {
+          record.privateState.recovery = record.privateState.recovery.map(
+            (entry) => ({
+              ...entry,
+              grant: { ...grant, accessToken: "retained-issued" },
+            }),
+          );
+          return record;
+        },
+      );
     },
-  );
-  disposers.push(
-    registerNativeProviderCleanup(configuration.providerId, {
-      classification: () => classification,
-      prepare: async (connectionId) => {
-        const current = readNativeConnector(connectionId);
-        if (!current) throw new Error("Missing connector");
-        await updateNativeConnector(
-          connectionId,
-          current,
-          classification,
-          (record) => {
-            record.privateState.recovery = record.privateState.recovery.map(
-              (entry) => ({
-                ...entry,
-                grant: { ...grant, accessToken: "retained-issued" },
-              }),
-            );
-            return record;
-          },
-        );
-      },
-      cleanup: async (obligation) => {
-        expect(obligation.grant?.accessToken).toBe("retained-issued");
-        return "provider-revoked";
-      },
-    }),
-  );
+    cleanup: async (obligation) => {
+      expect(obligation.grant?.accessToken).toBe("retained-issued");
+      return "provider-revoked";
+    },
+  });
   await retryNativeConnectorCleanup(saved.connectionId);
   expect(readNativeConnector(saved.connectionId)?.recovery).toEqual([]);
 });
