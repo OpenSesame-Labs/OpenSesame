@@ -763,7 +763,7 @@
       "max-lines": 2335
     },
     "packages/control-plane/src/__tests__/approval-ceremony.test.ts": {
-      "max-lines": 1125
+      "max-lines": 1059
     },
     "packages/control-plane/src/__tests__/auth-upstream.test.ts": {
       "max-lines": 636
