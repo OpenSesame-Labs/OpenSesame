@@ -216,3 +216,19 @@ The extension opens the destination only when you choose **Open sign-in page**.
 Sign-in and verification stay with you. This feature stores sealed fingerprints
 and choice positions and never operates the sign-in form.
 See the [navigation benchmark](tests/public-navigation.md).
+
+### Signed-in menus and JavaScript pages
+
+Use **Guide me through site menus** in extension options with the permanent
+start address of a site where you are already signed in. The guide opens
+a regular tab and waits for a stable menu. Choose a step in options, use
+the highlighted control on the site, then return to **Check next page**.
+It supports a limited set of English account and security labels, with
+up to eight choices per route. It never presses the highlighted control.
+
+At an email request page, confirm the address for the selected saved origin.
+Review it in **Forgot your password?** before pressing **Request reset email**.
+A saved route stores sealed fingerprints and menu positions. Enter the
+same start address and use **Forget guide steps** to remove them. Continue
+manually for challenges, ambiguous menus, embedded frames or unsupported
+pages. A private login check remains separate from your signed-in tab.
