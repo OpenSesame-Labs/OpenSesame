@@ -5,16 +5,17 @@
 import { createHash } from "node:crypto";
 import * as schema from "@opensesame/database/schema";
 import { deriveSubjectRef } from "@opensesame/openid4vci";
-import { overlapCast } from "@opensesame/os-domain";
-import { drizzle } from "drizzle-orm/pglite";
-import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createTestKeyPair,
   issueCredential,
   present,
-} from "../../../../packages/openid4vp/src/__fixtures__/holder.js";
+} from "@opensesame/openid4vp/testkit/holder";
+import { overlapCast } from "@opensesame/os-domain";
+import { drizzle } from "drizzle-orm/pglite";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { resetInteractionLinkBudget } from "../routes/interaction-handoff.js";
+import { protocolFeatures } from "./control-plane-fixture.js";
 import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 import { seedOwnedCeremony } from "./seed-ceremony-subject.js";
 
@@ -54,16 +55,7 @@ async function withReplicaDb(
         issuer: ISSUER,
         claimPepper: options.claimPepper,
         isProduction: false,
-        protocolFeatures: {
-          oid4vp: true,
-          oid4vci: false,
-          fedcm: false,
-          digitalCredentialsApi: false,
-          openidFederation: false,
-          sdJwtVc: false,
-          tokenStatusList: false,
-          presentationAgentIntents: false,
-        },
+        protocolFeatures: protocolFeatures({ oid4vp: true }),
       },
     };
     if (options.clock) shared.clock = options.clock;

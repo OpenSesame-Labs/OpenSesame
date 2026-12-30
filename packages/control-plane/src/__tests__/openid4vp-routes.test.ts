@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { verifiedPrincipal } from "./authentication-fixture.js";
+import { protocolFeatures } from "./control-plane-fixture.js";
 
 function plane() {
   return createControlPlane({
@@ -13,16 +14,7 @@ function plane() {
       issuer: "http://127.0.0.1:8788",
       claimPepper: "openid4vp-route-test-pepper-32bytes!",
       isProduction: false,
-      protocolFeatures: {
-        oid4vp: true,
-        oid4vci: false,
-        fedcm: false,
-        digitalCredentialsApi: false,
-        openidFederation: false,
-        sdJwtVc: false,
-        tokenStatusList: false,
-        presentationAgentIntents: false,
-      },
+      protocolFeatures: protocolFeatures({ oid4vp: true }),
     },
   });
 }
