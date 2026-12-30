@@ -2,14 +2,14 @@ import type { ProtectionContext } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
 import { ProtectionError } from "../errors.js";
 import {
-  awsCredentialsFromEnv,
-  createAwsKmsHttpsTransport,
-} from "./aws-kms-https.js";
-import {
   type AwsKmsTransport,
   assertAwsKmsKeyArn,
   createAwsKmsProtector,
 } from "./aws-kms.js";
+import {
+  awsCredentialsFromEnv,
+  createAwsKmsHttpsTransport,
+} from "./aws-kms-https.js";
 import {
   assertAllowedCloudEndpoint,
   encryptionContextFromProtection,
@@ -60,8 +60,7 @@ function roundTripTransport(): AwsKmsTransport & {
 }
 
 describe("aws-kms protector (fake transport)", () => {
-  it("round-trips root via 32-byte wrapping secret only (KP-31)", async () => {
-    const transport = roundTripTransport();
+  async function wrapped(transport: AwsKmsTransport) {
     const protector = createAwsKmsProtector({
       transport,
       authorization: "authorized",
@@ -75,6 +74,11 @@ describe("aws-kms protector (fake transport)", () => {
       connectionId: "conn-1",
       connectionConfigVersion: "1",
     });
+    return { protector, record, rootKey };
+  }
+  it("round-trips root via 32-byte wrapping secret only (KP-31)", async () => {
+    const transport = roundTripTransport();
+    const { protector, record, rootKey } = await wrapped(transport);
     expect(transport.seenPlaintextLengths).toEqual([32]);
     const opened = await protector.unwrap({ context: CONTEXT, record });
     expect(opened).toEqual(rootKey);
@@ -88,19 +92,7 @@ describe("aws-kms protector (fake transport)", () => {
 
   it("rejects wrong EncryptionContext on unwrap (KP-33)", async () => {
     const transport = roundTripTransport();
-    const protector = createAwsKmsProtector({
-      transport,
-      authorization: "authorized",
-    });
-    const rootKey = mintWrappingSecret();
-    const { record } = await protector.wrap({
-      context: CONTEXT,
-      rootKey,
-      keyArn: KEY_ARN,
-      region: "us-west-2",
-      connectionId: "conn-1",
-      connectionConfigVersion: "1",
-    });
+    const { protector, record } = await wrapped(transport);
     const other: ProtectionContext = { ...CONTEXT, vaultId: "other-vault" };
     await expect(
       protector.unwrap({ context: other, record }),
@@ -123,20 +115,7 @@ describe("aws-kms protector (fake transport)", () => {
         };
       },
     };
-    const protector = createAwsKmsProtector({
-      transport,
-      authorization: "authorized",
-    });
-    const rootKey = mintWrappingSecret();
-    // encrypt path ok; craft record manually after wrap fails key check on encrypt if wrong — force unwrap
-    const { record } = await protector.wrap({
-      context: CONTEXT,
-      rootKey,
-      keyArn: KEY_ARN,
-      region: "us-west-2",
-      connectionId: "conn-1",
-      connectionConfigVersion: "1",
-    });
+    const { protector, record } = await wrapped(transport);
     await expect(
       protector.unwrap({ context: CONTEXT, record }),
     ).rejects.toMatchObject({ code: "provider_denied" });
@@ -164,21 +143,14 @@ describe("aws-kms protector (fake transport)", () => {
   });
 
   it("blocks SSRF endpoints (KP-36)", () => {
-    expect(() =>
-      assertAllowedCloudEndpoint(
-        "http://kms.us-west-2.amazonaws.com/",
-        "aws-kms",
-      ),
-    ).toThrow(ProtectionError);
-    expect(() =>
-      assertAllowedCloudEndpoint("https://169.254.169.254/latest/", "aws-kms"),
-    ).toThrow(ProtectionError);
-    expect(() =>
-      assertAllowedCloudEndpoint(
-        "https://evil.example/kms.us-west-2.amazonaws.com/",
-        "aws-kms",
-      ),
-    ).toThrow(ProtectionError);
+    for (const url of [
+      "http://kms.us-west-2.amazonaws.com/",
+      "https://169.254.169.254/latest/",
+      "https://evil.example/kms.us-west-2.amazonaws.com/",
+    ])
+      expect(() => assertAllowedCloudEndpoint(url, "aws-kms")).toThrow(
+        ProtectionError,
+      );
     expect(() =>
       assertAllowedCloudEndpoint(
         "https://kms.us-west-2.amazonaws.com/",
