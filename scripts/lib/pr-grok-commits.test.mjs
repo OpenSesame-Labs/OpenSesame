@@ -1,46 +1,62 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import {
+  assertGrokSignedRevisionRange,
+  parseSignatureLogLine,
+} from "../dev/grok-commit-guard.mjs";
+import { readWorkflow } from "./ci-checkout.test-support.mjs";
 import { grokCoAuthorTrailer } from "./grok-commit-identity.mjs";
 import { assertPrGrokCommits } from "./pr-grok-commits.mjs";
+import { loadPrIntroducedCommits } from "./pr-introduced-commits.mjs";
 
 const head = "a".repeat(40);
 
-function commit(sha, verified, name, email, message) {
-  return {
-    sha,
-    commit: {
-      author: { name, email },
-      message: message ?? `headline\n\n${grokCoAuthorTrailer()}`,
-      verification: { verified },
-    },
-  };
-}
+describe("loadPrIntroducedCommits", () => {
+  it("uses compare baseRef...head", () => {
+    const calls = [];
+    const api = (path, paginate) => {
+      calls.push({ path, paginate });
+      if (path.includes("/pulls/")) {
+        return {
+          head: { sha: head },
+          base: { ref: "main", sha: "c".repeat(40) },
+        };
+      }
+      if (path.includes("compare/main...")) {
+        return [{ commits: [{ sha: head }], total_commits: 1 }];
+      }
+      throw new Error(path);
+    };
+    const { commits } = loadPrIntroducedCommits("o/r", 9, head, api);
+    expect(commits).toHaveLength(1);
+    expect(calls.some((c) => c.path.includes("compare/main..."))).toBe(true);
+  });
+});
 
 describe("assertPrGrokCommits (compat)", () => {
-  it("accepts verified Grok replay with co-author trailer", () => {
+  it.each([
+    [
+      "accepts verified Grok replay with co-author trailer",
+      "cursor[bot]",
+      "206951365+cursor[bot]@users.noreply.github.com",
+      `headline\n\n${grokCoAuthorTrailer()}`,
+    ],
+    [
+      "accepts Claude without Grok trailer",
+      "Claude",
+      "noreply@anthropic.com",
+      "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    ],
+  ])("%s", (_, name, email, message) => {
     const commits = [
-      commit(
-        head,
-        true,
-        "cursor[bot]",
-        "206951365+cursor[bot]@users.noreply.github.com",
-      ),
-    ];
-    expect(() =>
-      assertPrGrokCommits({ head: { sha: head } }, commits, head),
-    ).not.toThrow();
-  });
-
-  it("accepts Claude without Grok trailer", () => {
-    const commits = [
-      commit(
-        head,
-        true,
-        "Claude",
-        "noreply@anthropic.com",
-        "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
-      ),
+      {
+        sha: head,
+        commit: {
+          author: { name, email },
+          message,
+          verification: { verified: true },
+        },
+      },
     ];
     expect(() =>
       assertPrGrokCommits({ head: { sha: head } }, commits, head),
@@ -49,10 +65,10 @@ describe("assertPrGrokCommits (compat)", () => {
 });
 
 describe("ci-grok-commits workflow", () => {
-  const workflow = readFileSync(
-    new URL("../../.github/workflows/ci-grok-commits.yml", import.meta.url),
-    "utf8",
-  );
+  const {
+    yaml: workflow,
+    workflow: { jobs },
+  } = readWorkflow("ci-grok-commits");
 
   it("pins setup-node to the published v5.0.0 commit", () => {
     expect(workflow).toContain(
@@ -67,7 +83,6 @@ describe("ci-grok-commits workflow", () => {
   });
 
   it("reports the same result under the name the declared ruleset requires", () => {
-    const jobs = parse(workflow).jobs;
     const declared = JSON.parse(
       readFileSync(
         new URL("../../ops/github/default-branch.json", import.meta.url),
@@ -93,5 +108,47 @@ describe("ci-grok-commits workflow", () => {
       RESULT: "${{ needs.grok-commits.result }}",
     });
     expect(mirror.steps[0].run).toBe('[ "$RESULT" = success ]');
+  });
+});
+
+/** Signature log lines are parsed at the boundary, then checked as records. */
+function parsedSignatureLines(lines) {
+  const commits = [];
+  for (const line of lines) {
+    const parsed = parseSignatureLogLine(line);
+    if (parsed !== undefined) {
+      commits.push(parsed);
+    }
+  }
+  return commits;
+}
+
+describe("grok-commit-guard parsing", () => {
+  it("parses git log signature lines", () => {
+    expect(parseSignatureLogLine("G noreply@x.ai")).toEqual({
+      signature: "G",
+      authorEmail: "noreply@x.ai",
+    });
+  });
+
+  it("accepts a signed Grok commit line", () => {
+    expect(() =>
+      assertGrokSignedRevisionRange(
+        parsedSignatureLines(["G noreply@x.ai", ""]),
+      ),
+    ).not.toThrow();
+  });
+
+  it("accepts a signed Claude author and rejects an unrecognised author", () => {
+    expect(() =>
+      assertGrokSignedRevisionRange(
+        parsedSignatureLines(["G noreply@anthropic.com"]),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertGrokSignedRevisionRange(
+        parsedSignatureLines(["G human@example.com"]),
+      ),
+    ).toThrow(/Agent attribution required/);
   });
 });
