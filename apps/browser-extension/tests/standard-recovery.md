@@ -107,3 +107,27 @@ Cases 246–247 start PocketBase 0.28.4 on a random loopback port using
 AUTH_POCKETBASE. PocketBase registers the account, sends SMTP, consumes
 the ticket and authenticates the new login. A test-only local hook checks
 ticket validity before and after redemption. The lab still owns the web UI.
+
+### Reproduce all 52 Chrome checks
+
+Prepare the service dependencies above, build the Rust loopback executor
+and run `npm run build` in apps/browser-extension. Set PLAYWRIGHT_CHROMIUM
+to Chrome for Testing, then run
+`npm run test:all-providers -- /tmp/full-reset-results.json`.
+The report requires one result for each case and counts delayed writes
+separately. Three workers run with independent profiles and accounts.
+The headless test copy stages Chrome's optional scripting permission.
+A test user approves the message through a local mail adapter. A fresh
+private-window sign-in, account evidence, successful promotion and a
+rejected second use of the email link are required.
+
+There are 13 provider integrations. Configuration variants and the four
+delayed reruns are not additional providers. The seven new integrations share
+a test web front end. Their native libraries or backend handle credential
+recovery. The seven signed-in runs are included in the 14 new cases.
+
+To summarize saved logs, pass their common prefix as a second argument.
+The files must end in `-new.log`, `-references.log` and `-slow.log`.
+Every verdict needs finite, nonnegative `ms` and `guideMs` measurements.
+Saved logs do not identify the original build, so the report sets `build`
+to null and labels the source as `saved logs`.
