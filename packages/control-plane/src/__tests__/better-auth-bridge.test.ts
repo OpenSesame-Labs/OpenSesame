@@ -16,6 +16,7 @@ import {
   principalForBetterAuthSubject,
   upstreamAuthFor,
 } from "../services/better-auth-bridge.js";
+import { baseTestConfig as testConfig } from "./organization-tenant-fixture.js";
 
 /**
  * The Better Auth bridge (C20 / D16 / T33).
@@ -32,14 +33,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The one field of an npm manifest the import fence below reads. */
 type PackageManifest = { dependencies?: Readonly<Record<string, string>> };
-
-function testConfig() {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-  } as const;
-}
 
 async function plane(): Promise<AppContext> {
   const { ctx } = createControlPlane({ config: testConfig() });
