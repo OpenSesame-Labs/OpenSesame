@@ -24,17 +24,16 @@ const settings = { label: "Settings", to: "/settings" };
 
 describe("settings rest paths", () => {
   it("reads a category from the path, then the hash", () => {
-    // Connections and Backups became the providers of Settings › Capabilities
-    // (ADR 0135), which split into Features and Integrations (ADR 0189).
-    for (const alias of ["connections", "connectivity", "backups"]) {
-      expect(
-        settingsCategoryFromLocation("/settings/" + alias, ""),
-        alias,
-      ).toBe("integrations");
+    for (const [path, category] of [
+      ["/settings/features", "features"],
+      ["/settings/integrations", "integrations"],
+      ["/settings/security", "security"],
+      ["/settings/connections/github", "integrations"],
+    ] as const) {
+      expect(settingsCategoryFromLocation(path, "#danger"), path).toBe(
+        category,
+      );
     }
-    expect(settingsCategoryFromLocation("/settings/capabilities", "")).toBe(
-      "features",
-    );
     expect(settingsCategoryFromLocation("/settings", "#security")).toBe(
       "security",
     );
@@ -113,12 +112,12 @@ describe("crumbsFor", () => {
   });
 
   it("links vault filters and folders", () => {
-    // Links handed out before accounts still land on them.
-    for (const filter of ["?f=account", "?f=login", "?f=logins"]) {
-      expect(crumbsFor("/vault", filter), filter).toEqual([
-        vault,
-        { label: "Accounts" },
-      ]);
+    for (const [filter, label] of [
+      ["?f=account", "Accounts"],
+      ["?f=owned", "Owned by me"],
+      ["?f=trash", "Trash"],
+    ] as const) {
+      expect(crumbsFor("/vault", filter), filter).toEqual([vault, { label }]);
     }
     expect(
       crumbsFor("/vault", "?folder=fld_1", {
@@ -146,7 +145,7 @@ describe("crumbsFor", () => {
   });
 
   it("links settings rest paths", () => {
-    expect(crumbsFor("/settings/connections")).toEqual([
+    expect(crumbsFor("/settings/integrations")).toEqual([
       settings,
       { label: "Integrations" },
     ]);
@@ -167,16 +166,15 @@ describe("crumbsFor", () => {
 
 describe("a settings directory's config.yaml", () => {
   it("is a file inside its directory, whose category it keeps", () => {
-    // Legacy Capabilities and Connections URLs point to their successors.
-    for (const [path, label, to] of [
-      ["/settings", "General", "/settings"],
-      ["/settings/features", "Features", "/settings/features"],
-      ["/settings/capabilities", "Features", "/settings/features"],
-      ["/settings/connections", "Integrations", "/settings/integrations"],
+    for (const [path, label] of [
+      ["/settings", "General"],
+      ["/settings/features", "Features"],
+      ["/settings/security", "Security"],
+      ["/settings/integrations", "Integrations"],
     ] as const) {
       expect(crumbsFor(path, "?file=config.yaml"), path).toEqual([
         settings,
-        { label, to },
+        { label, to: path },
         { label: "config.yaml" },
       ]);
     }
