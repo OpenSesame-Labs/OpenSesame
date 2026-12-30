@@ -1,5 +1,5 @@
 import { type CredentialItem, createCredential } from "@opensesame/vault-core";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll, kvSeams } from "../kv.js";
 import { backupKey } from "../vault/passkey.test-support.js";
@@ -9,10 +9,10 @@ import { BODY_PATH, tombFileKey } from "../vfs.js";
 import { readSecretBackendCredentialItems } from "./credential-custody.js";
 import { createEncryptedRemoteBackend } from "./encrypted-remote.js";
 import {
-  encryptedRemoteFixture,
   freshLocalVault,
   independentSeal,
   initialStore,
+  useEncryptedRemote,
 } from "./encrypted-remote.test-support.js";
 import {
   ENCRYPTED_REMOTE_CONTINUITY_FIELD,
@@ -28,17 +28,7 @@ import {
 } from "./store.js";
 import type { SecretBackendTransport } from "./transport.js";
 
-const closes: (() => Promise<void>)[] = [];
-const pending: Promise<unknown>[] = [];
-afterEach(async () => {
-  for (const close of closes.splice(0).reverse()) await close();
-  await Promise.allSettled(pending.splice(0));
-});
-async function remote() {
-  const f = await encryptedRemoteFixture();
-  closes.push(f.close);
-  return f;
-}
+const { pending, trackedRemote: remote } = useEncryptedRemote();
 
 function encryptedBackend(
   readKey: () => CredentialItem,
@@ -182,10 +172,7 @@ async function savedConnection() {
   const f = await remote();
   const draft = {
     ...remoteDraft(),
-    baseUrl: f.config.objectUrl,
-    encryptionKey: f.config.encryptionKey,
-    remoteStoreId: f.config.storeId,
-    token: f.config.bearerToken,
+    ...f.fields,
   };
   const saved = await saveSecretBackendConnection(draft);
   const readKey = (): CredentialItem => {
