@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PREFS } from "./adv-fixtures.js";
 import { commitApproval } from "./approval-freshness.js";
 import { sealedExportCoverage } from "./backup-coverage.js";
 import { previewSyntheticClaims } from "./claim-preview.js";
@@ -31,13 +32,7 @@ describe("experience journeys against shipped functions", () => {
   });
 
   it("J-CONFIG: custom idle 7 and comments are first-class", () => {
-    const yaml = `${prefsToYaml({
-      theme: "dark",
-      autoLockMinutes: 7,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-    })}# note\n`;
+    const yaml = `${prefsToYaml({ ...PREFS, theme: "dark", autoLockMinutes: 7 })}# note\n`;
     const parsed = parsePrefsSource(yaml);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(parsed.value.autoLockMinutes).toBe(7);
@@ -146,13 +141,7 @@ describe("experience journeys against shipped functions", () => {
     const persisted: PersistedTheme = {};
     const result = await commitPrefsSource(
       {
-        readPrefs: () => ({
-          theme: "system",
-          autoLockMinutes: 0,
-          lockOnHide: false,
-          signOutOnLock: false,
-          clipboardClearSeconds: 30,
-        }),
+        readPrefs: () => ({ ...PREFS }),
         tomb: () => "personal",
         revisionToken: () => "r1",
         writeSemantic: async () => {
@@ -160,13 +149,7 @@ describe("experience journeys against shipped functions", () => {
         },
       },
       {
-        source: prefsToYaml({
-          theme: "dark",
-          autoLockMinutes: 0,
-          lockOnHide: false,
-          signOutOnLock: false,
-          clipboardClearSeconds: 30,
-        }),
+        source: prefsToYaml({ ...PREFS, theme: "dark" }),
         baseRevision: "r1",
       },
     );
