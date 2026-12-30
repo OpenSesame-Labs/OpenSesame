@@ -18,7 +18,7 @@
   "totals": {
     "files": 423,
     "violations": 676,
-    "oversizedLines": 201095
+    "oversizedLines": 200883
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -199,7 +199,7 @@
     },
     "apps/pages/src/sections/settings/security/SecondStepCeremonies.tsx": {
       "complexity": 2,
-      "max-lines": 852,
+      "max-lines": 831,
       "max-lines-per-function": 3
     },
     "apps/pages/src/sections/vault/HealthPanel.tsx": {
