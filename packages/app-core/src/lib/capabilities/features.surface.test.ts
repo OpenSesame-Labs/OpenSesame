@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planWith } from "./__tests__/plan-with.js";
 import { CAPABILITY_CATALOG, optionalCapabilityIds } from "./catalog.js";
+import { PASSWORD_RESET_MAIL_PURPOSE } from "./catalog-optional-services.js";
 import {
   NEEDS_IDENTITY_API,
   NO_SURFACE,
@@ -75,6 +76,7 @@ describe("capabilities with no Pages code behind them", () => {
 });
 
 describe("capabilities whose only road is an Identity API's (ADR 0162)", () => {
+  const notifications = featureById("notifications");
   const NONE = { identityApi: false };
   const NAMED = { identityApi: true };
 
@@ -89,13 +91,11 @@ describe("capabilities whose only road is an Identity API's (ADR 0162)", () => {
   });
 
   it("are left out of their section with no Identity API named, and the section has no switch", () => {
-    const notifications = featureById("notifications");
     expect(shown(notifications, null, NONE).capabilities).toEqual([]);
     expect(isSwitchable(notifications, null, NONE)).toBe(false);
   });
 
   it("are drawn when one is named, and by default, which withholds nothing", () => {
-    const notifications = featureById("notifications");
     expect(shown(notifications, null, NAMED).capabilities).toEqual(
       notifications.capabilities,
     );
@@ -107,10 +107,10 @@ describe("capabilities whose only road is an Identity API's (ADR 0162)", () => {
 
   it("keep their switch while the plan approves them, so nothing is stranded", () => {
     const plan = planWith(["notifications.web-push"]);
-    expect(
-      shown(featureById("notifications"), plan, NONE).capabilities,
-    ).toEqual(["notifications.web-push"]);
-    expect(isSwitchable(featureById("notifications"), plan, NONE)).toBe(true);
+    expect(shown(notifications, plan, NONE).capabilities).toEqual([
+      "notifications.web-push",
+    ]);
+    expect(isSwitchable(notifications, plan, NONE)).toBe(true);
   });
 
   it("leave every other section alone, and Local notifications its one switch", () => {
@@ -120,5 +120,54 @@ describe("capabilities whose only road is an Identity API's (ADR 0162)", () => {
     expect(isSwitchable(featureById("local-notifications"), null, NONE)).toBe(
       true,
     );
+  });
+});
+
+const resetId = "ai.password-reset";
+const itemTypesId = "vault.derived-records";
+function descriptor(id: string) {
+  const found = CAPABILITY_CATALOG.capabilities.find(
+    (entry) => entry.id === id,
+  );
+  if (!found) throw new Error(`no descriptor for ${id}`);
+  return found;
+}
+
+describe("the Password reset capability", () => {
+  const reset = descriptor(resetId);
+  const itemTypes = descriptor(itemTypesId);
+  it("is optional and has a section of its own that nothing else shares", () => {
+    expect(reset.tier).toBe("optional");
+    const section = featureById("password-reset");
+    expect(section.capabilities).toEqual([resetId]);
+    expect(featureOf(resetId)?.id).toBe("password-reset");
+  });
+
+  it("depends on the item types a login and its password are made of", () => {
+    expect(reset.dependencies).toEqual([itemTypesId]);
+    const kinds = itemTypes.itemKinds;
+    expect(kinds).toContain("account");
+    expect(kinds).toContain("password");
+    expect(itemTypes.tier).toBe("optional");
+  });
+
+  it("declares one automatic request, to the mail server a person named", () => {
+    expect(reset.egress).toEqual([
+      {
+        class: "external-service",
+        purpose: PASSWORD_RESET_MAIL_PURPOSE,
+        automatic: true,
+      },
+    ]);
+    expect(reset.requiresService).toBe(false);
+  });
+
+  it("owns mailbox and approved CUA operations, and reads item plaintext", () => {
+    expect(reset.operationIds).toEqual([
+      "password_reset.mailboxes.manage",
+      "password_reset.cua.run",
+      "password_reset.cua.configure",
+    ]);
+    expect(reset.keyAccess).toBe("item-plaintext");
   });
 });
