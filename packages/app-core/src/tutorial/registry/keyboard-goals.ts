@@ -49,7 +49,7 @@ export const KEYBOARD_GOALS: readonly GuideGoalDescriptor[] = [
       'say "Use these shortcuts to open the command bar, keyboard help or voice input from the vault."',
       'navigate "/vault"',
       'wait route "/vault" timeout=15000',
-      'focus "shell.command-bar" "Press : or Ctrl-l and the cursor jumps here. Type a command: go to a section, search, or copy a field. Enter runs it." side=bottom',
+      'focus "shell.command-bar" "Type a command and press Enter to run it. Press : or Ctrl-l and the cursor jumps here from the vault list." side=bottom',
       'say "Press ? to see the current keyboard shortcuts, including any you changed."',
       'say "Press K on any row or control to explain what it is and what it does. Right-click, long-press or the Menu key also offer Explain."',
       'say "Press m to start voice input, then press m again to run the recognized command. Voice input needs a microphone and the On-device model enabled in Settings → Features."',
