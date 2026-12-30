@@ -8,7 +8,13 @@ import { plainAccount } from "../account.test-support.js";
 import type { LiveHost } from "./host.js";
 import { FakeBus, FakeNet, fakeSdp } from "./live-fakes.js";
 import { makeRequestCode, openRequestCode } from "./pairing.js";
-import { Reassembler, carrierTopic, toFrames } from "./rendezvous.js";
+import {
+  CarrierBlocked,
+  Reassembler,
+  Rendezvous,
+  carrierTopic,
+  toFrames,
+} from "./rendezvous.js";
 import { isDataChannelSdp } from "./sdp.js";
 import { newKeypair, newLinkSecret, newRequestId } from "./seal.js";
 import {
@@ -20,7 +26,7 @@ import {
   liveSeams,
   startHosting,
 } from "./session.js";
-import type { LiveTransport } from "./transport.js";
+import type { CarrierSpec, LiveTransport } from "./transport.js";
 
 const SECRET = "correct horse battery staple";
 const github = plainAccount("GitHub", SECRET);
@@ -307,5 +313,41 @@ describe("a session paired over a carrier", () => {
     expect(await guest.accept(owner.state.guests[0]?.reply ?? "")).toBe(true);
     await settle();
     expect(guest.status.at).toBe("joined");
+  });
+});
+
+const CARRIER_SECRET = "A".repeat(43);
+const refused: CarrierSpec = { kind: "nostr", url: "wss://a.example.test" };
+const down: CarrierSpec = { kind: "mqtt", url: "wss://b.example.test" };
+
+describe("a refused carrier", () => {
+  function openRefused(reason?: string) {
+    return Rendezvous.open(
+      [refused, down],
+      CARRIER_SECRET,
+      async (spec) => {
+        if (spec === refused) throw new CarrierBlocked(reason);
+        throw new Error("unreachable");
+      },
+      () => {},
+    );
+  }
+
+  it("is blocked, not failed; only a CarrierBlocked makes it so", async () => {
+    const rendezvous = openRefused("origin-not-allowed");
+    await rendezvous.whenReady(5000);
+    expect(rendezvous.states.map((state) => state.status)).toEqual([
+      "blocked",
+      "failed",
+    ]);
+    rendezvous.close();
+  });
+
+  it("does not keep a first post waiting once every carrier is blocked or failed", async () => {
+    const rendezvous = openRefused();
+    const started = Date.now();
+    await rendezvous.whenReady(5000);
+    expect(Date.now() - started).toBeLessThan(2000);
+    rendezvous.close();
   });
 });
