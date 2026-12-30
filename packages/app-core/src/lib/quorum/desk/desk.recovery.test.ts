@@ -19,6 +19,10 @@ import {
   releaseShare,
   startRecoveryFlow,
 } from "./index.js";
+import { progressToward } from "./recovery-progress.js";
+
+const contacts = (have: number) =>
+  ({ have, need: 2, unit: "contacts" }) as const;
 
 describe("a recovery through the desk", () => {
   it("arms the circle only when every guardian's key has reopened their share", async () => {
@@ -36,14 +40,7 @@ describe("a recovery through the desk", () => {
   });
 
   it("recovers what the circle protects, with two of three guardians and the delay", async () => {
-    const clock = new Clock();
-    const armed = await armedCircle(clock);
-    // The owner is gone. A new device raises the request.
-    const recipient = device(clock);
-    const started = await startRecoveryFlow(recipient, {
-      bundleText: armed.dealt.bundleFile ?? "",
-      recipientLabel: "New laptop",
-    });
+    const { clock, armed, recipient, started } = await beginRecovery();
     const view = await readRequest(who(armed, "Ada"), started.request);
     expect(view.phase).toBe("approve");
     expect(view.summary).toContain("Release the recovery key");
@@ -72,46 +69,31 @@ describe("a recovery through the desk", () => {
   });
 
   it("keeps everything a recovery needs in the pending store, nothing in memory", async () => {
-    const clock = new Clock();
-    const armed = await armedCircle(clock);
-    const recipient = device(clock);
-    const started = await startRecoveryFlow(recipient, {
-      bundleText: armed.dealt.bundleFile ?? "",
-      recipientLabel: "New laptop",
-    });
-    // Everything the recipient needs is in the pending store, not in memory.
-    for (const name of ["Ben", "Cy"]) {
-      const approval = await approveRequest(who(armed, name), started.request);
-      await ingest(recipient, started.requestId, approval);
-    }
-    clock.at(24 * 3600 + 1);
-    const approvals = await approvalsPacket(recipient, started.requestId);
-    for (const name of ["Ben", "Cy"]) {
-      const release = await releaseShare(who(armed, name), {
-        request: started.request,
-        approvals,
-      });
-      await ingest(recipient, started.requestId, release);
-    }
+    const { recipient, started } = await ready(["Ben", "Cy"]);
     expect(await openRecovery(recipient, started.requestId)).toEqual(PAYLOAD);
   });
 
-  /** A recovery with Ada's and Cy's shares released, ready to open. */
-  async function ready() {
+  async function beginRecovery() {
     const clock = new Clock();
     const armed = await armedCircle(clock);
+    // The owner is gone. A new device raises the request.
     const recipient = device(clock);
     const started = await startRecoveryFlow(recipient, {
       bundleText: armed.dealt.bundleFile ?? "",
       recipientLabel: "New laptop",
     });
-    for (const name of ["Ada", "Cy"]) {
+    return { clock, armed, recipient, started };
+  }
+
+  async function ready(guardians = ["Ada", "Cy"]) {
+    const { clock, armed, recipient, started } = await beginRecovery();
+    for (const name of guardians) {
       const approval = await approveRequest(who(armed, name), started.request);
       await ingest(recipient, started.requestId, approval);
     }
     clock.at(24 * 3600 + 1);
     const approvals = await approvalsPacket(recipient, started.requestId);
-    for (const name of ["Ada", "Cy"]) {
+    for (const name of guardians) {
       const release = await releaseShare(who(armed, name), {
         request: started.request,
         approvals,
@@ -154,18 +136,61 @@ describe("a recovery through the desk", () => {
   });
 
   it("says how far approvals and releases have got against what the rule asks for", async () => {
-    const clock = new Clock();
-    const armed = await armedCircle(clock);
-    const recipient = device(clock);
-    const started = await startRecoveryFlow(recipient, {
-      bundleText: armed.dealt.bundleFile ?? "",
-      recipientLabel: "New laptop",
-    });
-    const need = { have: 0, need: 2, unit: "contacts" } as const;
+    const { armed, recipient, started } = await beginRecovery();
+    const need = contacts(0);
     expect(started.progress).toEqual({ approvals: need, releases: need });
     const approval = await approveRequest(who(armed, "Ben"), started.request);
     const { view } = await ingest(recipient, started.requestId, approval);
     expect(view.progress.approvals).toEqual({ ...need, have: 1 });
     expect(view.progress.releases).toEqual(need);
+  });
+});
+
+const group = (id: string, threshold: number, guardianIds: string[]) => ({
+  id,
+  threshold,
+  guardianIds,
+});
+
+describe("how far a recovery has got against the rule", () => {
+  const oneGroup = {
+    groupThreshold: 1,
+    groups: [group("all", 2, ["a", "b", "c"])],
+  };
+
+  it("counts contacts against the number the single group asks for", () => {
+    expect(progressToward(oneGroup, [])).toEqual(contacts(0));
+    expect(progressToward(oneGroup, ["b"])).toEqual(contacts(1));
+  });
+
+  it("never counts past what is asked for, and never counts a stranger", () => {
+    expect(progressToward(oneGroup, ["a", "b", "c"]).have).toBe(2);
+    expect(progressToward(oneGroup, ["zed"]).have).toBe(0);
+    expect(progressToward(oneGroup, ["a", "a"]).have).toBe(1);
+  });
+
+  it("counts groups that have met their own threshold when there is more than one", () => {
+    const twoLevel = {
+      groupThreshold: 2,
+      groups: [
+        group("family", 2, ["a", "b", "c"]),
+        group("friends", 1, ["d", "e"]),
+        group("work", 2, ["f", "g"]),
+      ],
+    };
+    // One member short of the family's threshold: no group yet.
+    expect(progressToward(twoLevel, ["a", "f"])).toEqual({
+      have: 0,
+      need: 2,
+      unit: "groups",
+    });
+    // Friends are met by one; the family is still short.
+    expect(progressToward(twoLevel, ["a", "d"]).have).toBe(1);
+    expect(progressToward(twoLevel, ["a", "b", "d"])).toEqual({
+      have: 2,
+      need: 2,
+      unit: "groups",
+    });
+    expect(progressToward(twoLevel, ["a", "b", "d", "f", "g"]).have).toBe(2);
   });
 });
