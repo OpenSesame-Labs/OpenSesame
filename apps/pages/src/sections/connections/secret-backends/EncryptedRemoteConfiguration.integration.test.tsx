@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { webcrypto } from "node:crypto";
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { kvForgetAll } from "@opensesame/app-core/lib/kv.js";
 import {
   encryptedRemoteFixture,
@@ -21,6 +20,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { backendProvider } from "../section-fixtures.test-support.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
 
@@ -30,27 +30,11 @@ afterEach(async () => {
   cleanup();
   for (const close of closes.splice(0).reverse()) await close();
 });
-function provider(id: string): Provider {
-  return {
-    id,
-    displayName: id,
-    category: "developer",
-    authKind: "configuration",
-    configured: false,
-    docsUrl: "https://example.com",
-    supportsRefresh: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
-  };
-}
+
 function mount(id: string) {
   return render(
     <SecretBackendPanels
-      provider={provider(id)}
+      provider={backendProvider(id)}
       connection={null}
       online={true}
       onFlash={() => {}}
