@@ -8,6 +8,17 @@ import {
   readAcceptedPolicy,
   recordAcceptedPolicy,
 } from "./accepted-revision.js";
+import {
+  LIMITATIONS,
+  OFFLINE_ENVELOPE,
+  offlineAllowance,
+  policyValidity,
+} from "./expiry.js";
+import {
+  classifyPolicySource,
+  provenanceCopy,
+  provenanceMayGovern,
+} from "./provenance.js";
 
 const D1 = `sha256:${"1".repeat(64)}`;
 const D2 = `sha256:${"2".repeat(64)}`;
@@ -68,20 +79,15 @@ describe("accepted revision record (S03)", () => {
   });
 
   it("TRUST-05: an older revision is a rollback, including a restored copy", () => {
-    expect(
-      checkRevision({ ...accepted, revision: "2026-09-22.2" }, accepted),
-    ).toBe("rollback");
-    expect(
-      checkRevision({ ...accepted, revision: "2026-09-21.9" }, accepted),
-    ).toBe("rollback");
-    // Storage restored from a backup carries a record newer than the document
-    // the deployment now serves: the candidate is stale, not the record.
-    expect(
-      checkRevision(
-        { ...accepted, revision: "2026-09-22.1", digest: D2 },
-        accepted,
-      ),
-    ).toBe("rollback");
+    // A restored backup can carry a record newer than the served document.
+    for (const candidate of [
+      { revision: "2026-09-22.2" },
+      { revision: "2026-09-21.9" },
+      { revision: "2026-09-22.1", digest: D2 },
+    ])
+      expect(checkRevision({ ...accepted, ...candidate }, accepted)).toBe(
+        "rollback",
+      );
   });
 
   it("TRUST-06: the same revision with a different digest is a conflict", () => {
@@ -105,5 +111,89 @@ describe("accepted revision record (S03)", () => {
         accepted,
       ),
     ).toBe("wrong-instance");
+  });
+});
+
+const WINDOW = {
+  notBefore: "2026-09-01T00:00:00.000Z",
+  expires: "2026-10-01T00:00:00.000Z",
+};
+
+describe("policy validity and the offline envelope (S03, TRUST-09/10)", () => {
+  it("judges the window by the supplied clock only", () => {
+    expect(policyValidity(WINDOW, "2026-09-15T00:00:00.000Z")).toBe("valid");
+    expect(policyValidity(WINDOW, "2026-08-31T23:59:59.000Z")).toBe(
+      "not-yet-valid",
+    );
+    expect(policyValidity(WINDOW, "2026-10-01T00:00:00.000Z")).toBe("expired");
+    expect(policyValidity({}, "2026-09-15T00:00:00.000Z")).toBe("valid");
+    expect(policyValidity(WINDOW, "soon")).toBe("malformed-time");
+    expect(
+      policyValidity({ expires: "never" }, "2026-09-15T00:00:00.000Z"),
+    ).toBe("malformed-time");
+  });
+
+  it("an expired policy keeps running and keeps governing but accepts nothing new", () => {
+    for (const [state, acceptNew] of [
+      ["valid", true],
+      ["expired", false],
+    ] as const) {
+      expect(offlineAllowance(state)).toEqual({
+        keepRunning: true,
+        acceptNew,
+        remainsCeiling: true,
+      });
+    }
+    expect(offlineAllowance("not-yet-valid").acceptNew).toBe(false);
+    for (const allowance of Object.values(OFFLINE_ENVELOPE)) {
+      // No validity state ever drops the ceiling back to personal-local.
+      expect(allowance.remainsCeiling).toBe(true);
+    }
+  });
+
+  it("states its limitations in product copy", () => {
+    expect(LIMITATIONS.length).toBeGreaterThanOrEqual(3);
+    expect(LIMITATIONS.join(" ")).toMatch(/storage/i);
+    expect(LIMITATIONS.join(" ")).toMatch(/clock/i);
+  });
+});
+
+describe("provenance (S03)", () => {
+  it("classifies sources without inferring from content", () => {
+    expect(classifyPolicySource({ kind: "none" })).toBe("personal-local");
+    expect(classifyPolicySource({ kind: "runtime-config" })).toBe(
+      "same-origin-deployment",
+    );
+    expect(
+      classifyPolicySource({ kind: "signed-import", verified: true }),
+    ).toBe("signed-import");
+    expect(
+      classifyPolicySource({ kind: "signed-import", verified: false }),
+    ).toBe("invitation-unverified");
+    for (const [verified, fingerprintConfirmed, expected] of [
+      [true, false, "invitation-unverified"],
+      [false, true, "invitation-unverified"],
+      [true, true, "signed-import"],
+    ] as const) {
+      expect(
+        classifyPolicySource({
+          kind: "invitation",
+          verified,
+          fingerprintConfirmed,
+        }),
+      ).toBe(expected);
+    }
+  });
+
+  it("labels a same-origin deployment honestly and never calls it verified", () => {
+    const deployment = provenanceCopy("same-origin-deployment");
+    expect(deployment.trust).toBe("deployment");
+    expect(deployment.claim).not.toMatch(/verified/i);
+    expect(provenanceCopy("signed-import").trust).toBe("verified");
+    expect(provenanceCopy("invitation-unverified").claim).toMatch(
+      /fingerprint/i,
+    );
+    expect(provenanceMayGovern("invitation-unverified")).toBe(false);
+    expect(provenanceMayGovern("same-origin-deployment")).toBe(true);
   });
 });
