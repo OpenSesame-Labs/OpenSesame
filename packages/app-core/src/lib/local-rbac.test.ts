@@ -2,11 +2,13 @@
 
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../test-host.js";
+import { unlockedSnapshot } from "./__tests__/identity-session-support.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { configureLocalApplication } from "./local-applications.js";
+import { readLocalDirectory } from "./local-directory.js";
 import { changeLocalDirectory } from "./local-directory-admin.js";
 import { ensureOwnerPerson } from "./local-directory-bootstrap.js";
-import { readLocalDirectory } from "./local-directory.js";
 import { revokeRecordedLocalGrant } from "./local-grant-admin.js";
 import { isGuestPersonEntry, mintGuestSessionPerson } from "./local-guest.js";
 import {
@@ -28,38 +30,10 @@ beforeEach(async () => {
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0",
     locks: webLocksDouble(),
   });
-  const session = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => session.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      session.set(key, value);
-    },
-    removeItem: (key: string) => {
-      session.delete(key);
-    },
-    clear: () => {
-      session.clear();
-    },
-  });
-  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-    status: "unlocked",
-    guest: false,
-    header: null,
-    items: [],
-    folders: [],
-    prefs: {
-      autoLockMinutes: 0,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-      theme: "system",
-    },
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    awaitingSecondStep: false,
-    durable: true,
-    tomb,
-  });
+  vi.stubGlobal("sessionStorage", memoryStorage());
+  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue(
+    unlockedSnapshot({ tomb, guest: false, durable: true }),
+  );
 });
 
 afterEach(() => {
@@ -113,25 +87,9 @@ describe("local RBAC", () => {
   it("lets a sole guest act as operator until a claimed operator exists", async () => {
     const guest = mintGuestSessionPerson();
     unlockTomb(GUEST_TOMB, (await mintVaultKey()).vaultKey);
-    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-      status: "unlocked",
-      guest: true,
-      header: null,
-      items: [],
-      folders: [],
-      prefs: {
-        autoLockMinutes: 0,
-        lockOnHide: false,
-        signOutOnLock: false,
-        clipboardClearSeconds: 30,
-        theme: "system",
-      },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      awaitingSecondStep: false,
-      durable: true,
-      tomb: GUEST_TOMB,
-    });
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue(
+      unlockedSnapshot({ tomb: GUEST_TOMB, guest: true, durable: true }),
+    );
     await ensureOwnerPerson(GUEST_TOMB, guest.name);
     expect(await resolveCurrentAccessRole(GUEST_TOMB)).toBe("operator");
 
