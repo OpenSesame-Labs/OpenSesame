@@ -242,36 +242,41 @@ describe("serializeGuide round-trip", () => {
   });
 });
 
+function checkAcceptedTokens(
+  line: (token: string) => string,
+  check: (program: GuideProgram) => void,
+) {
+  let accepted = 0;
+  fc.assert(
+    fc.property(quotedToken, (token) => {
+      const result = parseGuide([GUIDE_LANG_HEADER, line(token)].join("\n"));
+      if (!result.ok) return;
+      check(result.program);
+      accepted++;
+    }),
+    { numRuns: 1000 },
+  );
+  expect(accepted).toBeGreaterThan(0);
+}
+
 describe("no arbitrary string becomes an identifier", () => {
   it("never produces a target the id validator rejects", () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(quotedToken, (token) => {
-        const result = parseGuide(
-          [GUIDE_LANG_HEADER, GOAL_LINE, `focus ${token} "message"`].join("\n"),
-        );
-        if (!result.ok) return;
-        const [instruction] = result.program.instructions;
+    checkAcceptedTokens(
+      (token) => `${GOAL_LINE}\nfocus ${token} "message"`,
+      (program) => {
+        const [instruction] = program.instructions;
         expect(instruction?.kind).toBe("focus");
-        if (instruction === undefined || instruction.kind !== "focus") return;
+        if (instruction?.kind !== "focus") return;
         expect(isGuideTargetId(instruction.target)).toBe(true);
-        accepted += 1;
-      }),
-      { numRuns: 1000 },
+      },
     );
-    expect(accepted).toBeGreaterThan(0);
   });
-
   it("never produces a route the route validator rejects", () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(quotedToken, (token) => {
-        const result = parseGuide(
-          [GUIDE_LANG_HEADER, GOAL_LINE, `navigate ${token}`].join("\n"),
-        );
-        if (!result.ok) return;
-        const [instruction] = result.program.instructions;
-        if (instruction === undefined || instruction.kind !== "navigate") {
+    checkAcceptedTokens(
+      (token) => `${GOAL_LINE}\nnavigate ${token}`,
+      (program) => {
+        const [instruction] = program.instructions;
+        if (instruction?.kind !== "navigate") {
           expect.unreachable("navigate parsed as another directive");
           return;
         }
@@ -279,68 +284,36 @@ describe("no arbitrary string becomes an identifier", () => {
         expect(instruction.route.startsWith("/")).toBe(true);
         expect(instruction.route.startsWith("//")).toBe(false);
         expect(instruction.route.includes("..")).toBe(false);
-        accepted += 1;
-      }),
-      { numRuns: 1000 },
+      },
     );
-    expect(accepted).toBeGreaterThan(0);
   });
-
   it("never produces a predicate the id validator rejects", () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(quotedToken, (token) => {
-        const result = parseGuide(
-          [
-            GUIDE_LANG_HEADER,
-            GOAL_LINE,
-            `wait state ${token} is=true timeout=1000`,
-          ].join("\n"),
-        );
-        if (!result.ok) return;
-        const [instruction] = result.program.instructions;
-        if (
-          instruction === undefined ||
-          instruction.kind !== "wait" ||
-          instruction.subject !== "state"
-        ) {
+    checkAcceptedTokens(
+      (token) => `${GOAL_LINE}\nwait state ${token} is=true timeout=1000`,
+      (program) => {
+        const [instruction] = program.instructions;
+        if (instruction?.kind !== "wait" || instruction.subject !== "state") {
           expect.unreachable("wait state parsed as another directive");
           return;
         }
         expect(isGuidePredicateId(instruction.predicate)).toBe(true);
-        accepted += 1;
-      }),
-      { numRuns: 1000 },
+      },
     );
-    expect(accepted).toBeGreaterThan(0);
   });
-
   it("never produces a goal the id validator rejects", () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(quotedToken, (token) => {
-        const result = parseGuide(
-          [GUIDE_LANG_HEADER, `goal ${token}`].join("\n"),
-        );
-        if (!result.ok) return;
-        expect(isGuideGoalId(result.program.goal)).toBe(true);
-        accepted += 1;
-      }),
-      { numRuns: 1000 },
+    checkAcceptedTokens(
+      (token) => `goal ${token}`,
+      (program) => {
+        expect(isGuideGoalId(program.goal)).toBe(true);
+      },
     );
-    expect(accepted).toBeGreaterThan(0);
   });
-
   it("never produces a message carrying a forbidden character", () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(quotedToken, (token) => {
-        const result = parseGuide(
-          [GUIDE_LANG_HEADER, GOAL_LINE, `say ${token}`].join("\n"),
-        );
-        if (!result.ok) return;
-        const [instruction] = result.program.instructions;
-        if (instruction === undefined || instruction.kind !== "say") {
+    checkAcceptedTokens(
+      (token) => `${GOAL_LINE}\nsay ${token}`,
+      (program) => {
+        const [instruction] = program.instructions;
+        if (instruction?.kind !== "say") {
           expect.unreachable("say parsed as another directive");
           return;
         }
@@ -349,10 +322,7 @@ describe("no arbitrary string becomes an identifier", () => {
         expect(Array.from(instruction.message).length).toBeLessThanOrEqual(
           GUIDE_LIMITS.maxMessageChars,
         );
-        accepted += 1;
-      }),
-      { numRuns: 1000 },
+      },
     );
-    expect(accepted).toBeGreaterThan(0);
   });
 });
