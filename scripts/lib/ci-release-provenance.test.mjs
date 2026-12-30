@@ -6,7 +6,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,18 +16,9 @@ import {
   releaseInventory,
   stageRelease,
 } from "../release/stage-release.mjs";
-import { repoRootFromHere } from "./ci-changed-areas.mjs";
+import { readWorkflow } from "./ci-checkout.test-support.mjs";
 
-const { parse } = createRequire(
-  new URL("../../node_modules/node_modules/", import.meta.url),
-)("yaml");
-const workflow = (name) =>
-  parse(
-    readFileSync(
-      join(repoRootFromHere(), `.github/workflows/${name}.yml`),
-      "utf8",
-    ),
-  );
+const workflow = (name) => readWorkflow(name).workflow;
 
 function releaseFixture(work) {
   const directory = join(work, "candidate");
@@ -86,8 +76,9 @@ describe("release provenance assets", () => {
     expect(promotion.with["predicate-type"]).toBe(
       "https://opensesame.dev/attestations/release-promotion/v1",
     );
-    expect(workflow("release-kit").jobs.attest).toBeUndefined();
-    expect(workflow("release-kit").jobs.publish).toBeUndefined();
+    const kit = workflow("release-kit").jobs;
+    expect(kit.attest).toBeUndefined();
+    expect(kit.publish).toBeUndefined();
   });
 
   it("stages the verified builder signature unchanged and hashes its release representation", async () => {
@@ -147,5 +138,72 @@ describe("release provenance assets", () => {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  });
+});
+
+describe("publication authority", () => {
+  it.each(["publish-npm", "publish-containers"])(
+    "%s is a manual failure with no registry publication authority",
+    (name) => {
+      const definition = workflow(name);
+      expect(Object.keys(definition.on)).toEqual(["workflow_dispatch"]);
+      expect(definition.permissions).toEqual({});
+      expect(definition.env).toBeUndefined();
+      expect(Object.keys(definition.jobs)).toEqual(["retired"]);
+      const job = definition.jobs.retired;
+      expect(job.if).toBeUndefined();
+      expect(job.environment).toBeUndefined();
+      expect(job.permissions).toEqual({});
+      expect(job.env).toBeUndefined();
+      expect(job.uses).toBeUndefined();
+      expect(job.steps).toHaveLength(1);
+      expect(Object.keys(job.steps[0]).sort()).toEqual(["name", "run"]);
+      expect(job.steps[0].run).toContain("::error::");
+      expect(job.steps[0].run).toMatch(/^\s*exit 1\s*$/m);
+      expect(JSON.stringify(definition)).not.toMatch(
+        /secrets\.|publish-packages\.mjs|\b(?:npm|npm)\s+publish|\bdocker\s+(?:login|push|build)|docker\/(?:login|build-push)-action/,
+      );
+    },
+  );
+
+  it("limits the protected release credential to draft creation", () => {
+    const definition = workflow("release-publish");
+    const stage = definition.jobs.stage;
+    expect(stage.environment.name).toBe("release");
+    expect(definition.env.GH_TOKEN).toBe("${{ github.token }}");
+    expect(stage.env?.GH_TOKEN).toBeUndefined();
+    const protectedSteps = stage.steps.filter((step) =>
+      JSON.stringify(step).includes("secrets.RELEASE_PUBLISH_TOKEN"),
+    );
+    expect(protectedSteps.map((step) => step.name)).toEqual([
+      "Require the protected publication credential",
+      "Create or resume the owned draft with exactly the allowed assets",
+    ]);
+    for (const step of protectedSteps) {
+      expect(step.env).toEqual({
+        GH_TOKEN: "${{ secrets.RELEASE_PUBLISH_TOKEN }}",
+      });
+    }
+    const qualification = stage.steps.find(
+      (step) =>
+        step.name ===
+        "Revalidate original build and every prerequisite receipt",
+    );
+    expect(qualification).toBeDefined();
+    expect(qualification.env?.GH_TOKEN).toBeUndefined();
+  });
+
+  it("retains the upstream registry controls as prerequisites for a future integration", () => {
+    const guide = readFileSync(
+      new URL("../release/README.md", import.meta.url),
+      "utf8",
+    );
+    expect(guide).toContain("publish-packages.mjs");
+    expect(guide).toContain("shell-free");
+    expect(guide).toContain("GHCR_PUBLISH_TOKEN");
+    expect(guide).toContain("container-release");
+    expect(guide).toMatch(/automatic Actions token write access/);
+    expect(guide).toMatch(/immutable artifact inventory, qualification/);
+    expect(guide).toContain("does not activate the retired workflow");
   });
 });
