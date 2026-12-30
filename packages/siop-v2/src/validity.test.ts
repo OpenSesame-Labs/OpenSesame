@@ -1,5 +1,6 @@
 import type { JsonObject } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { readAudience } from "./audience.js";
 import { isSiopV2Error } from "./errors.js";
 import { MAX_EPOCH_SECONDS, MIN_EPOCH_SECONDS } from "./limits.js";
 import {
@@ -38,17 +39,13 @@ describe("readEpoch", () => {
   });
 
   it("refuses missing, non-number, and non-integer claims", () => {
-    expectCode(() => readEpoch({}, "exp"), "malformed_id_token", "validity");
-    expectCode(
-      () => readEpoch({ exp: "1700000000" }, "exp"),
-      "malformed_id_token",
-      "validity",
-    );
-    expectCode(
-      () => readEpoch({ exp: 1.5 }, "exp"),
-      "malformed_id_token",
-      "validity",
-    );
+    for (const payload of [{}, { exp: "1700000000" }, { exp: 1.5 }]) {
+      expectCode(
+        () => readEpoch(payload, "exp"),
+        "malformed_id_token",
+        "validity",
+      );
+    }
     expectCode(
       () => readEpoch({ iat: true }, "iat"),
       "malformed_id_token",
@@ -73,26 +70,13 @@ describe("readEpoch", () => {
 describe("assertIAmSiopClaim", () => {
   it("requires true when the profile expects i_am_siop", () => {
     expect(() => assertIAmSiopClaim(true, true)).not.toThrow();
-    expectCode(
-      () => assertIAmSiopClaim(true, undefined),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
-    expectCode(
-      () => assertIAmSiopClaim(true, false),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
-    expectCode(
-      () => assertIAmSiopClaim(true, "true"),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
-    expectCode(
-      () => assertIAmSiopClaim(true, 1),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
+    for (const value of [undefined, false, "true", 1]) {
+      expectCode(
+        () => assertIAmSiopClaim(true, value),
+        "issuer_mismatch",
+        "issuer_profile",
+      );
+    }
   });
 
   it("allows absent or explicit false on static profiles", () => {
@@ -101,21 +85,13 @@ describe("assertIAmSiopClaim", () => {
   });
 
   it("refuses truthy i_am_siop on static profiles", () => {
-    expectCode(
-      () => assertIAmSiopClaim(false, true),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
-    expectCode(
-      () => assertIAmSiopClaim(false, 1),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
-    expectCode(
-      () => assertIAmSiopClaim(false, "yes"),
-      "issuer_mismatch",
-      "issuer_profile",
-    );
+    for (const value of [true, 1, "yes"]) {
+      expectCode(
+        () => assertIAmSiopClaim(false, value),
+        "issuer_mismatch",
+        "issuer_profile",
+      );
+    }
   });
 });
 
@@ -134,13 +110,7 @@ describe("assertTokenFreshness", () => {
 
   it("refuses expired tokens beyond skew", () => {
     expectCode(
-      () =>
-        assertTokenFreshness({
-          ...base,
-          exp: 1_700_000_000,
-          now: 1_700_000_100,
-          skew: 60,
-        }),
+      () => assertTokenFreshness({ ...base, exp: 1_700_000_000 }),
       "token_expired",
       "validity",
     );
@@ -148,33 +118,17 @@ describe("assertTokenFreshness", () => {
 
   it("allows expiry within skew, including the exact now-skew boundary", () => {
     expect(() =>
-      assertTokenFreshness({
-        ...base,
-        exp: 1_700_000_050,
-        now: 1_700_000_100,
-        skew: 60,
-      }),
+      assertTokenFreshness({ ...base, exp: 1_700_000_050 }),
     ).not.toThrow();
     // exp === now - skew must still pass (strict <, not <=).
     expect(() =>
-      assertTokenFreshness({
-        ...base,
-        exp: 1_700_000_040,
-        now: 1_700_000_100,
-        skew: 60,
-      }),
+      assertTokenFreshness({ ...base, exp: 1_700_000_040 }),
     ).not.toThrow();
   });
 
   it("refuses future iat beyond skew", () => {
     expectCode(
-      () =>
-        assertTokenFreshness({
-          ...base,
-          iat: 1_700_000_200,
-          now: 1_700_000_100,
-          skew: 60,
-        }),
+      () => assertTokenFreshness({ ...base, iat: 1_700_000_200 }),
       "token_not_fresh",
       "validity",
     );
@@ -182,25 +136,13 @@ describe("assertTokenFreshness", () => {
 
   it("allows iat exactly at now+skew (strict >, not >=)", () => {
     expect(() =>
-      assertTokenFreshness({
-        ...base,
-        iat: 1_700_000_160,
-        now: 1_700_000_100,
-        skew: 60,
-      }),
+      assertTokenFreshness({ ...base, iat: 1_700_000_160 }),
     ).not.toThrow();
   });
 
   it("refuses iat older than maxIatAge plus skew", () => {
     expectCode(
-      () =>
-        assertTokenFreshness({
-          ...base,
-          iat: 1_699_999_000,
-          now: 1_700_000_100,
-          skew: 60,
-          maxIatAge: 600,
-        }),
+      () => assertTokenFreshness({ ...base, iat: 1_699_999_000 }),
       "token_not_fresh",
       "validity",
     );
@@ -209,13 +151,41 @@ describe("assertTokenFreshness", () => {
   it("accepts iat at the inclusive maxIatAge boundary", () => {
     // now - skew - maxIatAge = 1_700_000_100 - 60 - 600 = 1_699_999_440
     expect(() =>
-      assertTokenFreshness({
-        ...base,
-        iat: 1_699_999_440,
-        now: 1_700_000_100,
-        skew: 60,
-        maxIatAge: 600,
-      }),
+      assertTokenFreshness({ ...base, iat: 1_699_999_440 }),
     ).not.toThrow();
+  });
+});
+
+describe("readAudience", () => {
+  const expected = "https://rp.example/callback";
+  const other = "https://other.example/cb";
+  function expectAudienceRefusal(payload: JsonObject) {
+    expectCode(
+      () => readAudience(payload, expected),
+      "audience_mismatch",
+      "audience_binding",
+    );
+  }
+
+  it.each([
+    ["string aud", expected],
+    ["single-element string array", [expected]],
+  ])("returns matching %s", (_name, aud) => {
+    expect(readAudience({ aud }, expected)).toBe(expected);
+  });
+
+  it.each([
+    ["wrong string aud", other],
+    ["wrong single-element array entry", [other]],
+    ["empty aud array", []],
+    ["multi-entry aud arrays", [expected, other]],
+    ["non-string array entry", [42]],
+  ])("refuses %s", (_name, aud) => expectAudienceRefusal({ aud }));
+
+  it("refuses missing or non-string scalar aud", () => {
+    expectAudienceRefusal({});
+    expectAudienceRefusal({ aud: 1 });
+    expectAudienceRefusal({ aud: true });
+    expectAudienceRefusal({ aud: { client: expected } });
   });
 });
