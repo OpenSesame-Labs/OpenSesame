@@ -1,63 +1,60 @@
-import {
-  type BoundaryValue,
-  type JsonObject,
-  overlapCast,
-} from "@opensesame/os-domain";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { overlapCast } from "@opensesame/os-domain";
+import { assertSourceOrder } from "@opensesame/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockFetch, runHeadlessDeviceLogin } from "./main.js";
 
 const ISSUER = "http://127.0.0.1:8788";
-
-const savedEnv = new Map<string, string | undefined>();
-
-/** `delete process.env.X` trips lint/performance/noDelete; this is the same unset. */
-function unsetEnv(key: string): void {
-  Reflect.deleteProperty(process.env, key);
-}
-
-beforeEach(() => {
-  for (const key of [
-    "MOCK_DEVICE_FLOW",
-    "OPENSESAME_ISSUER",
-    "OPENSESAME_CLIENT_ID",
-  ]) {
-    savedEnv.set(key, process.env[key]);
-  }
-});
+const sleep = async () => undefined;
 
 afterEach(() => {
-  for (const [key, value] of savedEnv) {
-    if (value === undefined) {
-      unsetEnv(key);
-    } else {
-      process.env[key] = value;
-    }
-  }
-  savedEnv.clear();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-/** Discovery/device/token responder whose device payload can be shaped per test. */
-function deviceFlowFetch(devicePayload: JsonObject): typeof fetch {
-  return async (input, init) => {
+function deviceFlowFetch(
+  userCode: string,
+  accessToken?: string,
+  issuer = ISSUER,
+) {
+  const seen: Array<{ url: string; body: string | undefined }> = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
     const url = String(input);
+    seen.push({ url, body: init?.body?.toString() });
     if (url.includes("openid-configuration")) {
-      return new Response(
-        JSON.stringify({
-          issuer: ISSUER,
-          authorization_endpoint: `${ISSUER}/auth`,
-          token_endpoint: `${ISSUER}/token`,
-          device_authorization_endpoint: `${ISSUER}/device`,
-          jwks_uri: `${ISSUER}/jwks`,
-        }),
-      );
+      return Response.json({
+        issuer,
+        authorization_endpoint: `${issuer}/auth`,
+        jwks_uri: `${issuer}/jwks`,
+        token_endpoint: `${issuer}/token`,
+        device_authorization_endpoint: `${issuer}/device`,
+      });
     }
     if (url.endsWith("/device") && init?.method === "POST") {
-      return new Response(JSON.stringify(devicePayload));
+      return Response.json({
+        device_code:
+          accessToken === undefined ? "secret-device-code" : "DO_NOT_PRINT",
+        user_code: userCode,
+        verification_uri: "http://127.0.0.1:5173/device",
+        expires_in: 600,
+        interval: 1,
+      });
+    }
+    if (url.endsWith("/token") && accessToken !== undefined) {
+      return Response.json({ access_token: accessToken, token_type: "Bearer" });
     }
     throw new Error(`unexpected ${url}`);
   };
+  return { fetchImpl, seen };
+}
+
+async function checkMockLogin() {
+  vi.stubEnv("MOCK_DEVICE_FLOW", "1");
+  const result = await runHeadlessDeviceLogin({ sleep });
+  expect(result.userCode).toBe("HEAD-LESS");
+  expect(result.accessTokenPresent).toBe(true);
 }
 
 describe("createMockFetch", () => {
@@ -90,37 +87,26 @@ describe("createMockFetch", () => {
     expect(tokens.token_type).toBe("Bearer");
   });
 
-  it("rejects requests to URLs the flow never makes", async () => {
-    const mockFetch = createMockFetch();
-    await expect(mockFetch(`${ISSUER}/userinfo`)).rejects.toThrow(/unexpected/);
-  });
-
-  it("ignores non-POST calls to the device endpoint", async () => {
-    const mockFetch = createMockFetch();
-    await expect(mockFetch(`${ISSUER}/device`)).rejects.toThrow(/unexpected/);
+  it.each([
+    ["rejects requests to URLs the flow never makes", "userinfo"],
+    ["ignores non-POST calls to the device endpoint", "device"],
+  ])("%s", async (_, path) => {
+    await expect(createMockFetch()(`${ISSUER}/${path}`)).rejects.toThrow(
+      /unexpected/,
+    );
   });
 });
 
 describe("runHeadlessDeviceLogin", () => {
-  it("completes mock device login without printing device_code", async () => {
-    process.env.MOCK_DEVICE_FLOW = "1";
-    const result = await runHeadlessDeviceLogin({
-      sleep: async () => undefined,
-    });
-    expect(result.userCode).toBe("HEAD-LESS");
-    expect(result.accessTokenPresent).toBe(true);
-  });
+  it(
+    "completes mock device login without printing device_code",
+    checkMockLogin,
+  );
 
   it("falls back to the built-in mock fetch and default sleep", async () => {
     vi.useFakeTimers();
-    process.env.MOCK_DEVICE_FLOW = "1";
-    const writes: string[] = [];
-    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(
-      overlapCast((chunk: BoundaryValue) => {
-        writes.push(String(chunk));
-        return true;
-      }),
-    );
+    vi.stubEnv("MOCK_DEVICE_FLOW", "1");
+    const writes = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 
     const pending = runHeadlessDeviceLogin();
     // The mock polls once as pending; the default sleep waits one clamped
@@ -132,137 +118,81 @@ describe("runHeadlessDeviceLogin", () => {
       userCode: "HEAD-LESS",
       accessTokenPresent: true,
     });
-    const output = writes.join("");
+    const output = writes.mock.calls.map(([chunk]) => String(chunk)).join("");
     expect(output).toContain("Waiting for approval");
     expect(output).toContain("Device login complete");
     expect(output).not.toContain("DO_NOT_PRINT");
-    writeSpy.mockRestore();
   });
 
   it("uses the global fetch when the mock flow is not enabled", async () => {
-    unsetEnv("MOCK_DEVICE_FLOW");
+    vi.stubEnv("MOCK_DEVICE_FLOW", undefined);
     const fetchSpy = vi.fn().mockRejectedValue(new Error("offline"));
     vi.stubGlobal("fetch", fetchSpy);
-    await expect(
-      runHeadlessDeviceLogin({ sleep: async () => undefined }),
-    ).rejects.toThrow("offline");
+    await expect(runHeadlessDeviceLogin({ sleep })).rejects.toThrow("offline");
     expect(fetchSpy).toHaveBeenCalledWith(
       `${ISSUER}/.well-known/openid-configuration`,
     );
   });
 
   it("honors OPENSESAME_ISSUER and OPENSESAME_CLIENT_ID from the environment", async () => {
-    process.env.OPENSESAME_ISSUER = "http://127.0.0.1:9999";
-    process.env.OPENSESAME_CLIENT_ID = "custom-client";
+    const issuer = "http://127.0.0.1:9999";
+    vi.stubEnv("OPENSESAME_ISSUER", issuer);
+    vi.stubEnv("OPENSESAME_CLIENT_ID", "custom-client");
     vi.resetModules();
-    const seen: Array<{ url: string; body: string | undefined }> = [];
-    const fetchImpl: typeof fetch = async (input, init) => {
-      const url = String(input);
-      seen.push({ url, body: init?.body?.toString() });
-      if (url.includes("openid-configuration")) {
-        return new Response(
-          JSON.stringify({
-            issuer: "http://127.0.0.1:9999",
-            token_endpoint: "http://127.0.0.1:9999/token",
-            device_authorization_endpoint: "http://127.0.0.1:9999/device",
-          }),
-        );
-      }
-      if (url.endsWith("/device")) {
-        return new Response(
-          JSON.stringify({
-            device_code: "DO_NOT_PRINT",
-            user_code: "CUST-OM01",
-            verification_uri: "http://127.0.0.1:5173/device",
-            expires_in: 600,
-            interval: 1,
-          }),
-        );
-      }
-      return new Response(
-        JSON.stringify({ access_token: "tok", token_type: "Bearer" }),
-      );
-    };
-
-    const fresh: typeof import("./main.js") = await import("./main.js");
-    const result = await fresh.runHeadlessDeviceLogin({
-      fetchImpl,
-      sleep: async () => undefined,
-    });
-
+    const { fetchImpl, seen } = deviceFlowFetch("CUST-OM01", "tok", issuer);
+    const fresh = await import("./main.js");
+    const result = await fresh.runHeadlessDeviceLogin({ fetchImpl, sleep });
     expect(result.userCode).toBe("CUST-OM01");
-    expect(seen[0]?.url).toBe(
-      "http://127.0.0.1:9999/.well-known/openid-configuration",
-    );
-    // The device authorization request carries the configured client id.
+    expect(seen[0]?.url).toBe(`${issuer}/.well-known/openid-configuration`);
     expect(seen[1]?.body).toContain("client_id=custom-client");
   });
 
-  it("refuses to continue when instructions would print the device code marker", async () => {
-    await expect(
-      runHeadlessDeviceLogin({
-        fetchImpl: deviceFlowFetch({
-          device_code: "secret-device-code",
-          user_code: "DO_NOT_PRINT",
-          verification_uri: "http://127.0.0.1:5173/device",
-          expires_in: 600,
-          interval: 1,
-        }),
-        sleep: async () => undefined,
-      }),
-    ).rejects.toThrow("device_code leaked into user instructions");
-  });
-
-  it("refuses to continue when instructions name the device_code field", async () => {
-    await expect(
-      runHeadlessDeviceLogin({
-        fetchImpl: deviceFlowFetch({
-          device_code: "secret-device-code",
-          user_code: "enter-device_code-here",
-          verification_uri: "http://127.0.0.1:5173/device",
-          expires_in: 600,
-          interval: 1,
-        }),
-        sleep: async () => undefined,
-      }),
-    ).rejects.toThrow("device_code leaked into user instructions");
+  it.each([
+    ["would print the device code marker", "DO_NOT_PRINT"],
+    ["name the device_code field", "enter-device_code-here"],
+  ])("refuses to continue when instructions %s", async (_, code) => {
+    const { fetchImpl } = deviceFlowFetch(code);
+    await expect(runHeadlessDeviceLogin({ fetchImpl, sleep })).rejects.toThrow(
+      "device_code leaked into user instructions",
+    );
   });
 
   it("reports a missing access token as absent", async () => {
-    const fetchImpl: typeof fetch = async (input, init) => {
-      const url = String(input);
-      if (url.includes("openid-configuration")) {
-        return new Response(
-          JSON.stringify({
-            issuer: ISSUER,
-            token_endpoint: `${ISSUER}/token`,
-            device_authorization_endpoint: `${ISSUER}/device`,
-          }),
-        );
-      }
-      if (url.endsWith("/device") && init?.method === "POST") {
-        return new Response(
-          JSON.stringify({
-            device_code: "DO_NOT_PRINT",
-            user_code: "NO-TOKEN1",
-            verification_uri: "http://127.0.0.1:5173/device",
-            expires_in: 600,
-            interval: 1,
-          }),
-        );
-      }
-      // A 200 whose access_token is the empty string still completes the
-      // flow, but the demo must report the token as absent.
-      return new Response(
-        JSON.stringify({ access_token: "", token_type: "Bearer" }),
-      );
-    };
-
-    const result = await runHeadlessDeviceLogin({
-      fetchImpl,
-      sleep: async () => undefined,
-    });
+    const { fetchImpl } = deviceFlowFetch("NO-TOKEN1", "");
+    const result = await runHeadlessDeviceLogin({ fetchImpl, sleep });
     expect(result.userCode).toBe("NO-TOKEN1");
     expect(result.accessTokenPresent).toBe(false);
+  });
+});
+
+describe("PACT — example-headless", () => {
+  const source = () =>
+    readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+  it(
+    "property: mock device login completes with a user code only",
+    checkMockLogin,
+  );
+
+  it("adversarial: instructions refuse to print device_code", () => {
+    assertSourceOrder(source(), [
+      "client.formatInstructions(start)",
+      'instructions.includes("DO_NOT_PRINT")',
+      "/device_code/iu.test(instructions)",
+      'throw new Error("device_code leaked into user instructions")',
+    ]);
+  });
+
+  it("chaos: expires_in of 0 must not be treated as a default spin", () => {
+    const src = readFileSync(
+      new URL("../../../packages/sdk-cli/src/device-flow.ts", import.meta.url),
+      "utf8",
+    );
+    expect(src).toContain("data.expires_in < 0");
+  });
+
+  it("contract: mock device payload uses DO_NOT_PRINT as the device_code", () => {
+    const src = source();
+    expect(src).toContain('device_code: "DO_NOT_PRINT"');
+    expect(src).toContain('user_code: "HEAD-LESS"');
   });
 });
