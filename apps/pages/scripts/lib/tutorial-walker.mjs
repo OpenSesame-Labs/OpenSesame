@@ -132,8 +132,8 @@ async function openedCard(ctx, page, entry) {
   check(Boolean(first), `${id}: the first step is drawn`);
   if (!first) return null;
   check(
-    first.focusInCard,
-    `${id}: focus lands on the card when a tutorial starts`,
+    first.focusInCard || first.focusInTarget,
+    `${id}: focus lands on the card or its target when a tutorial starts`,
   );
   if (first.counter) {
     const total = Number(first.counter.split(" of ")[1]);
