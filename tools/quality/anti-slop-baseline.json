@@ -11,20 +11,20 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 132,
-    "violations": 479,
+    "files": 126,
+    "violations": 456,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
-      "anti-slop/no-known-value-widening": 161,
-      "anti-slop/no-object-parameters": 5,
+      "anti-slop/no-known-value-widening": 147,
+      "anti-slop/no-object-parameters": 4,
       "anti-slop/no-reflect-get": 6,
       "anti-slop/no-runtime-typeof": 148,
       "anti-slop/no-shape-in-symbol-names": 11,
-      "anti-slop/no-unknown-parameters": 31,
-      "anti-slop/no-unknown-returns": 2,
+      "anti-slop/no-unknown-parameters": 30,
+      "anti-slop/no-unknown-returns": 1,
       "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 86
+      "anti-slop/require-safety-comment-for-type-assertion": 80
     }
   },
   "files": {
@@ -127,12 +127,6 @@
     "apps/pages/src/sections/identity/org-signin/use-org-signin.ts": {
       "anti-slop/no-unknown-parameters": 3
     },
-    "apps/pages/src/sections/settings/ItemTypesPanel.test.tsx": {
-      "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "apps/pages/src/sections/settings/files/SettingsFiles.test.tsx": {
-      "anti-slop/require-safety-comment-for-type-assertion": 3
-    },
     "apps/pages/src/sections/settings/files/providers.ts": {
       "anti-slop/no-runtime-typeof": 1
     },
@@ -212,10 +206,6 @@
     "packages/app-core/src/lib/interactions-route.ts": {
       "anti-slop/no-known-value-widening": 2
     },
-    "packages/app-core/src/lib/item-type-marketplace/load.test.ts": {
-      "anti-slop/no-known-value-widening": 12,
-      "anti-slop/no-unknown-parameters": 1
-    },
     "packages/app-core/src/lib/item-type-marketplace/marketplace-index.test.ts": {
       "anti-slop/no-known-value-widening": 14,
       "anti-slop/no-unknown-parameters": 2,
@@ -261,14 +251,6 @@
       "anti-slop/no-known-value-widening": 1,
       "anti-slop/no-runtime-typeof": 2,
       "anti-slop/no-unsafe-dictionary-type": 1,
-      "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "packages/app-core/src/lib/sops/engine.conformance.test.ts": {
-      "anti-slop/no-known-value-widening": 2,
-      "anti-slop/no-unknown-returns": 1,
-      "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
-    "packages/app-core/src/lib/sops/engine.oracle.test.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
     },
     "packages/app-core/src/lib/sops/errors.ts": {
@@ -461,9 +443,6 @@
     "packages/ingress-evidence/src/sha256.ts": {
       "anti-slop/no-chained-type-assertions": 1,
       "anti-slop/require-safety-comment-for-type-assertion": 11
-    },
-    "packages/oauth-provider/src/__tests__/mtls-pki.ts": {
-      "anti-slop/no-object-parameters": 1
     },
     "packages/oauth-provider/src/mtls/feature.ts": {
       "anti-slop/no-known-value-widening": 4,
