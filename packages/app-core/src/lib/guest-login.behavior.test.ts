@@ -8,25 +8,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * packages/control-plane ceremony journeys.
  */
 
+import { deferred } from "./__tests__/deferred.js";
 import {
   claimGuestAuth,
   continueAsGuest,
   guestAuthDependencies,
   linkGuestAccount,
 } from "./guest-auth.js";
-import { clearNotices, listNotices } from "./notices.js";
+import { clearNotices, listNotices, pushNotice } from "./notices.js";
+
+const original = { ...guestAuthDependencies };
+beforeEach(() => {
+  clearNotices();
+  guestAuthDependencies.createGuest = vi.fn().mockResolvedValue(undefined);
+  guestAuthDependencies.isRemoteIdentityConfigured = () => true;
+});
+afterEach(() => {
+  Object.assign(guestAuthDependencies, original);
+  clearNotices();
+});
 
 describe("guest login journey", () => {
   beforeEach(() => {
-    clearNotices();
     const guest = {
       principalId: "prn_guest",
       accessToken: "guest-tok",
       issuerOrigin: "http://127.0.0.1:18788",
     };
     let active: typeof guest | null = null;
-    guestAuthDependencies.createGuest = vi.fn().mockResolvedValue(undefined);
-    guestAuthDependencies.isRemoteIdentityConfigured = () => true;
     guestAuthDependencies.connectFreshProvisional = vi.fn(async () => {
       active = guest;
       return guest;
@@ -38,10 +47,6 @@ describe("guest login journey", () => {
     });
     guestAuthDependencies.currentSession = () => active;
     guestAuthDependencies.loadFederationSession = () => null;
-  });
-
-  afterEach(() => {
-    clearNotices();
   });
 
   it("Given a first-run device, When they continue as guest, Then the vault opens and a claim notice waits", async () => {
@@ -86,5 +91,54 @@ describe("guest login journey", () => {
       }),
     );
     expect(listNotices()).toEqual([]);
+  });
+});
+
+describe("chaos — guest login under a broken Identity plane", () => {
+  beforeEach(() => {
+    guestAuthDependencies.connectProvisional = vi.fn();
+    guestAuthDependencies.identityJson = vi.fn();
+    guestAuthDependencies.currentSession = () => null;
+  });
+
+  it("chaos: a refused provisional mint still opens the guest vault", async () => {
+    const connectProvisional = vi.mocked(
+      guestAuthDependencies.connectProvisional,
+    );
+    connectProvisional.mockRejectedValue(new Error("429 slow down"));
+    await continueAsGuest();
+    expect(guestAuthDependencies.createGuest).toHaveBeenCalledTimes(1);
+    expect(listNotices()[0]?.body).toMatch(/429 slow down/);
+  });
+
+  it("chaos: concurrent guest claims do not stack notices", async () => {
+    const connectProvisional = vi.mocked(
+      guestAuthDependencies.connectProvisional,
+    );
+    const mint = deferred();
+    connectProvisional.mockImplementation(async () => {
+      await mint.promise;
+      return {
+        principalId: "prn_guest",
+        accessToken: "opaque-session:test",
+        issuerOrigin: "https://identity.example",
+      };
+    });
+    const claims = Promise.all([
+      claimGuestAuth(),
+      claimGuestAuth(),
+      claimGuestAuth(),
+    ]);
+    mint.resolve();
+    await claims;
+    expect(connectProvisional).toHaveBeenCalledTimes(1);
+    expect(listNotices()).toHaveLength(1);
+  });
+
+  it("chaos: replacing a guest notice under overlap keeps the newest body", async () => {
+    pushNotice({ kind: "guest_claim", title: "a", body: "one" });
+    pushNotice({ kind: "guest_claim", title: "b", body: "two" });
+    pushNotice({ kind: "guest_claim", title: "c", body: "three" });
+    expect(listNotices().map((notice) => notice.body)).toEqual(["three"]);
   });
 });
