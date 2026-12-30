@@ -82,10 +82,6 @@
     "apps/pages/server/webhook-queue.mjs": {
       "anti-slop/no-runtime-typeof": 10
     },
-    "apps/pages/src/components/Icons.test.tsx": {
-      "anti-slop/no-runtime-typeof": 1,
-      "anti-slop/require-safety-comment-for-type-assertion": 1
-    },
     "apps/pages/src/components/PasskeyCeremonyNote.test.tsx": {
       "anti-slop/no-known-value-widening": 1
     },
