@@ -19,6 +19,7 @@ import { IconCopy, IconPhone, IconSecret } from "../../../components/Icons.js";
 import { QrCode } from "../../../components/QrCode.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 import { useCopySecret } from "../../../lib/vault/hooks.js";
+import { CeremonyEntry } from "./CeremonyEntry.js";
 import type { Run } from "./run.js";
 import { Rail } from "./SecondStepCeremonies.js";
 
@@ -244,7 +245,7 @@ function TotpConfirmCard({
           onClick: () => {},
         }}
       >
-        <FieldShell
+        <CeremonyEntry
           label="Six digits"
           value={code}
           onValueChange={(next) => {
