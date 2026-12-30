@@ -13,6 +13,7 @@ import {
   resetPaymentApprovalKeys,
 } from "./spending-consent.js";
 import {
+  type IssueSpendingLeaseInput,
   clearSpendingLeases,
   issueSpendingLease,
   listActiveSpendingLeases,
@@ -50,6 +51,23 @@ function signedProof(digest: string, keys = OWNER_KEYS) {
   };
 }
 
+function issueLease(
+  intent: IssueSpendingLeaseInput["intent"],
+  proof: IssueSpendingLeaseInput["proof"],
+  allocationRef = intent.allocationRef,
+) {
+  return issueSpendingLease({
+    allocationRef,
+    beneficiaryRef: "workload-research",
+    grantRef: "grant-demo",
+    rootAccountingRef: "household",
+    intent,
+    proof,
+    validFrom: intent.validFrom,
+    validUntil: intent.validUntil,
+  });
+}
+
 describe("spending-leases", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", memoryStorage());
@@ -83,19 +101,10 @@ describe("spending-leases", () => {
     const intent = windowedIntent({ amount: "25" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
 
-    const forged = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: {
-        boundDigest: digest,
-        mechanism: "webauthn",
-        assurance: "phishing_resistant",
-      },
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
+    const forged = await issueLease(intent, {
+      boundDigest: digest,
+      mechanism: "webauthn",
+      assurance: "phishing_resistant",
     });
     expect(forged.ok).toBe(false);
     if (!forged.ok) {
@@ -104,29 +113,14 @@ describe("spending-leases", () => {
     expect(listSpendingLeases()).toHaveLength(0);
 
     // A valid signature from a key the owner never enrolled proves nothing.
-    const selfSigned = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
+    const selfSigned = await issueLease(
       intent,
-      proof: signedProof(digest, generatePaymentApprovalKeyPair()),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+      signedProof(digest, generatePaymentApprovalKeyPair()),
+    );
     expect(selfSigned).toEqual({ ok: false, reason: "key_not_enrolled" });
     expect(listSpendingLeases()).toHaveLength(0);
 
-    const issued = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const issued = await issueLease(intent, signedProof(digest));
     expect(issued.ok).toBe(true);
     expect(listSpendingLeases()).toHaveLength(1);
   });
@@ -134,16 +128,7 @@ describe("spending-leases", () => {
   it("refuses a lease that would exceed root available capacity", async () => {
     const intent = windowedIntent({ amount: "5000" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
-    const result = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const result = await issueLease(intent, signedProof(digest));
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.reason).toBe("insufficient_available");
@@ -154,16 +139,7 @@ describe("spending-leases", () => {
     const intent = windowedIntent({ amount: "10", allocationRef: "child-a" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
     const beforeB = getSpendingLedger().project("child-b");
-    const result = await issueSpendingLease({
-      allocationRef: "child-b",
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const result = await issueLease(intent, signedProof(digest), "child-b");
     expect(result).toEqual({ ok: false, reason: "allocation_mismatch" });
     expect(getSpendingLedger().project("child-b")?.locallyAvailable).toBe(
       beforeB?.locallyAvailable,
@@ -175,27 +151,9 @@ describe("spending-leases", () => {
     const intent = windowedIntent({ amount: "10" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
     const proof = signedProof(digest);
-    const first = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof,
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const first = await issueLease(intent, proof);
     expect(first.ok).toBe(true);
-    const replay = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof,
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const replay = await issueLease(intent, proof);
     expect(replay.ok).toBe(false);
     if (!replay.ok) expect(replay.reason).toBe("assertion_replay");
   });
@@ -203,27 +161,9 @@ describe("spending-leases", () => {
   it("refuses a fresh ECDSA signature of an already-spent digest", async () => {
     const intent = windowedIntent({ amount: "10" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
-    const first = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const first = await issueLease(intent, signedProof(digest));
     expect(first.ok).toBe(true);
-    const replay = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const replay = await issueLease(intent, signedProof(digest));
     expect(replay).toEqual({ ok: false, reason: "assertion_replay" });
   });
 
@@ -236,16 +176,7 @@ describe("spending-leases", () => {
       validUntil: past,
     });
     const digest = await buildLocalPaymentApprovalDigest(intent);
-    const refused = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const refused = await issueLease(intent, signedProof(digest));
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.reason).toBe("lease_window_invalid");
   });
@@ -259,16 +190,7 @@ describe("spending-leases", () => {
       validUntil: until,
     });
     const digest = await buildLocalPaymentApprovalDigest(intent);
-    const issued = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const issued = await issueLease(intent, signedProof(digest));
     expect(issued.ok).toBe(true);
     const activeNow = listActiveSpendingLeases(Date.now());
     expect(activeNow.some((l) => l.amount === "7")).toBe(true);
@@ -280,16 +202,7 @@ describe("spending-leases", () => {
   it("requestStopSpendingLease marks an active lease stop_requested", async () => {
     const intent = windowedIntent({ amount: "8" });
     const digest = await buildLocalPaymentApprovalDigest(intent);
-    const issued = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const issued = await issueLease(intent, signedProof(digest));
     expect(issued.ok).toBe(true);
     if (!issued.ok) return;
     expect(requestStopSpendingLease(issued.lease.id)).toBe(true);
@@ -304,16 +217,7 @@ describe("spending-leases", () => {
       "opensesame.wallet.spent-assertions.v1",
       JSON.stringify([digest]),
     );
-    const replay = await issueSpendingLease({
-      allocationRef: intent.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent,
-      proof: signedProof(digest),
-      validFrom: intent.validFrom,
-      validUntil: intent.validUntil,
-    });
+    const replay = await issueLease(intent, signedProof(digest));
     expect(replay).toEqual({ ok: false, reason: "assertion_replay" });
     expect(
       localStore().getItem("opensesame.wallet.spent-assertions.v1"),
@@ -321,16 +225,7 @@ describe("spending-leases", () => {
 
     const other = windowedIntent({ amount: "12" });
     const otherDigest = await buildLocalPaymentApprovalDigest(other);
-    const issued = await issueSpendingLease({
-      allocationRef: other.allocationRef,
-      beneficiaryRef: "workload-research",
-      grantRef: "grant-demo",
-      rootAccountingRef: "household",
-      intent: other,
-      proof: signedProof(otherDigest),
-      validFrom: other.validFrom,
-      validUntil: other.validUntil,
-    });
+    const issued = await issueLease(other, signedProof(otherDigest));
     expect(issued.ok).toBe(true);
     if (!issued.ok) return;
     // A seal is bound to its key, so the legacy record is seeded as an older
