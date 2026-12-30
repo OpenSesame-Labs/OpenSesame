@@ -1,15 +1,21 @@
+import { once } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { vaultStore } from "../vault/store.js";
 import { decodeAiImage } from "./image-output.js";
 import { imageOwnerFixture } from "./image-owner.test-support.js";
 import { OwnedAiImage } from "./owned-image.js";
+import { waitForResponseClose } from "./protocol.test-support.js";
 import { deleteAiConnection, performSavedAiInference } from "./runtime.js";
 import { inferSpeechAi } from "./speech-inference.js";
 import { validateAiSpeechConnection } from "./speech-target.js";
 import { ownedSpeechAudio } from "./speech-tls.test-support.js";
 import { RASTER_FIXTURES } from "./stability-tls.test-support.js";
-import { aiConnectionRecord, commitAiConnection } from "./store.js";
-import { readAiConnection } from "./store.js";
+import {
+  aiConnectionRecord,
+  commitAiConnection,
+  readAiConnection,
+} from "./store.js";
 import { aiVaultSeams } from "./vault-guard.js";
 
 const cleanup: (() => Promise<void>)[] = [];
@@ -80,7 +86,9 @@ it.each([
         aiConnectionRecord(f.saved.connectionId) ?? undefined,
       );
     }
-    await expect.poll(() => owner.signal.aborted, { timeout: 1000 }).toBe(true);
+    if (!owner.signal.aborted)
+      await once(owner.signal, "abort", { signal: AbortSignal.timeout(1000) });
+    expect(owner.signal.aborted).toBe(true);
     expect(() => owner.copyBytes()).toThrow();
     expect(() => f.image.copyBytes()).toThrow();
   },
@@ -128,9 +136,8 @@ it.each(["caller", "credential", "row"])(
       });
     }
     await attempt;
-    await expect
-      .poll(() => f.http.records.at(-1)?.closed, { timeout: 1500 })
-      .toBe(true);
+    await waitForResponseClose(f.http.state.heldResponse, 1500);
+    expect(f.http.records.at(-1)?.closed).toBe(true);
     expect(performance.now() - started).toBeLessThan(2000);
   },
 );
@@ -138,15 +145,12 @@ it.each(["caller", "credential", "row"])(
 it("captures one original route before custody await and rejects its replacement before publishing a handle", async () => {
   const f = await setup();
   const original = aiVaultSeams.capture;
-  let resume = () => {};
-  const held = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
+  const held = deferred();
   const capture = vi
     .spyOn(aiVaultSeams, "capture")
     .mockImplementationOnce(async () => {
       const actual = await original();
-      await held;
+      await held.promise;
       return actual;
     });
   const count = f.captures();
@@ -158,7 +162,7 @@ it("captures one original route before custody await and rejects its replacement
   expect(f.captures()).toBe(count + 1);
   expect(capture).toHaveBeenCalledOnce();
   f.withdrawRoute();
-  resume();
+  held.resolve();
   await rejected;
   expect(f.captures()).toBe(count + 1);
 });
