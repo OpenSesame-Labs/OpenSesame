@@ -1,3 +1,4 @@
+import { MAX_PBKDF2_ITERATIONS } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
 import {
   MAX_PIN_LENGTH,
@@ -12,17 +13,24 @@ import {
   sealProfileSlot,
 } from "../crypto/slots.js";
 import {
+  type CompartmentTopology,
   DURESS_PIN_MAX,
   DURESS_PIN_MIN,
   DURESS_PIN_PBKDF2_ITERATIONS,
+  DURESS_PIN_PBKDF2_ITERATIONS_MAX,
+  DuressKdfError,
+  WRAPPER_CATALOG,
   assertDuressCodeLength,
   assertDuressKdfIterations,
+  assertDuressKdfParams,
   assertIndependentIsolation,
   assertNoSilentBypass,
   canBootstrapActivationWithoutProtectedRoot,
   createIndependentNode,
   createSharedRootNode,
+  inventoryFromVaultSignals,
   inventoryWrappers,
+  listIndependentCompartmentRefs,
   survivingAlternateWrappers,
 } from "./index.js";
 
@@ -43,21 +51,25 @@ describe("duress PIN floors (KEYS-D)", () => {
   });
 });
 
+function sharedAndIndependent(
+  compartmentRef: string,
+  sharedFirst: boolean,
+): CompartmentTopology {
+  const { node } = createIndependentNode({ compartmentRef, keyEpoch: 1 });
+  const shared = createSharedRootNode({
+    compartmentRef: "c-shared",
+    sharedRootRef: "root-1",
+    keyEpoch: 1,
+  });
+  return {
+    vaultRef: "v1",
+    nodes: sharedFirst ? [shared, node] : [node, shared],
+  };
+}
+
 describe("compartment topology (KEYS-A/B)", () => {
   it("refuses shared-root isolation claims", () => {
-    const indep = createIndependentNode({
-      compartmentRef: "c-indep",
-      keyEpoch: 1,
-    });
-    const shared = createSharedRootNode({
-      compartmentRef: "c-shared",
-      sharedRootRef: "root-1",
-      keyEpoch: 1,
-    });
-    const topology = {
-      vaultRef: "v1",
-      nodes: [indep.node, shared],
-    };
+    const topology = sharedAndIndependent("c-indep", false);
     expect(() => assertIndependentIsolation(topology, ["c-shared"])).toThrow(
       /independent_keys_required/,
     );
@@ -151,5 +163,141 @@ describe("slot + prf-and-code crypto (KEYS-C/E)", () => {
         envelope: env,
       }),
     ).toBeNull();
+  });
+});
+
+describe("KEYS-D PIN KDF floors", () => {
+  it("matches vault PIN floor and ceiling", () => {
+    expect(DURESS_PIN_PBKDF2_ITERATIONS).toBe(PIN_PBKDF2_ITERATIONS);
+    expect(DURESS_PIN_PBKDF2_ITERATIONS).toBe(1_200_000);
+    expect(DURESS_PIN_PBKDF2_ITERATIONS_MAX).toBe(MAX_PBKDF2_ITERATIONS);
+  });
+
+  it("rejects short/non-digit codes", () => {
+    expect(() => assertDuressCodeLength("1234567")).toThrow(DuressKdfError);
+    expect(() => assertDuressCodeLength("abcdefgh")).toThrow(DuressKdfError);
+    assertDuressCodeLength("01234567");
+  });
+
+  it("stays capped at 12 digits while the vault PIN ceiling is higher", () => {
+    expect(DURESS_PIN_MAX).toBe(12);
+    assertDuressCodeLength("012345678901");
+    expect(() => assertDuressCodeLength("0123456789012")).toThrow(
+      DuressKdfError,
+    );
+  });
+
+  it("rejects malicious KDF metadata before derive", () => {
+    expect(() => assertDuressKdfIterations(600_000)).toThrow(/below PIN floor/);
+    expect(() => assertDuressKdfIterations(MAX_PBKDF2_ITERATIONS + 1)).toThrow(
+      /unbounded/,
+    );
+    expect(() =>
+      assertDuressKdfParams({
+        iterations: DURESS_PIN_PBKDF2_ITERATIONS,
+        saltB64: btoa("short"),
+      }),
+    ).toThrow(/wrong size/);
+  });
+});
+
+describe("KEYS-A compartment topology", () => {
+  it("rejects shared-root isolation claims", () => {
+    const topology = sharedAndIndependent("c-ind", true);
+    expect(() => assertIndependentIsolation(topology, ["c-shared"])).toThrow(
+      /independent_keys_required/,
+    );
+    assertIndependentIsolation(topology, ["c-ind"]);
+    expect(listIndependentCompartmentRefs(topology)).toEqual(["c-ind"]);
+  });
+
+  it("allows activation bootstrap only for independent keys (KEYS-B)", () => {
+    const { node } = createIndependentNode({
+      compartmentRef: "c1",
+      keyEpoch: 2,
+    });
+    const topology: CompartmentTopology = {
+      vaultRef: "v1",
+      nodes: [
+        node,
+        createSharedRootNode({
+          compartmentRef: "c2",
+          sharedRootRef: "root",
+          keyEpoch: 2,
+        }),
+      ],
+    };
+    expect(canBootstrapActivationWithoutProtectedRoot(topology, ["c1"])).toBe(
+      true,
+    );
+    expect(
+      canBootstrapActivationWithoutProtectedRoot(topology, ["c1", "c2"]),
+    ).toBe(false);
+  });
+
+  it("mints distinct independent keys", () => {
+    const a = createIndependentNode({ compartmentRef: "a", keyEpoch: 1 });
+    const b = createIndependentNode({ compartmentRef: "b", keyEpoch: 1 });
+    expect(a.rootKey.length).toBe(32);
+    expect([...a.rootKey]).not.toEqual([...b.rootKey]);
+  });
+});
+
+describe("KEYS-A/C wrapper inventory", () => {
+  it("never claims isolation for shared-root wrappers", () => {
+    for (const entry of Object.values(WRAPPER_CATALOG)) {
+      expect(entry.independentCompartment).toBe(false);
+      expect(entry.admitsProtectedRootAlone).toBe(true);
+    }
+  });
+
+  it("inventories enrolled wrappers from vault signals", () => {
+    const rows = inventoryFromVaultSignals({
+      hasPasswordWrap: true,
+      hasPin: true,
+      hasPasskeyPrf: true,
+      hasAgeRecipient: true,
+      hasRecoveryKey: true,
+      hasSops: true,
+      hasCloudEnvelope: true,
+      hasLegacyWrap: true,
+    });
+    expect(rows.map((r) => r.kind).sort()).toEqual(
+      [
+        "age",
+        "cloud_envelope",
+        "legacy_wrap",
+        "password",
+        "pin",
+        "recovery_key",
+        "sops",
+        "webauthn_prf",
+      ].sort(),
+    );
+  });
+
+  it("discloses surviving alternate wrappers for two-input claims", () => {
+    const enrolled = ["password", "pin", "webauthn_prf"] as const;
+    const warnings = survivingAlternateWrappers(enrolled, {
+      twoInputRequired: true,
+      holdActive: false,
+    });
+    expect(warnings.length).toBe(3);
+    expect(() =>
+      assertNoSilentBypass(enrolled, {
+        twoInputRequired: true,
+        holdActive: false,
+      }),
+    ).toThrow(/alternate_unlock_bypass/);
+    expect(
+      survivingAlternateWrappers(enrolled, {
+        twoInputRequired: false,
+        holdActive: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it("dedupes inventoryWrappers", () => {
+    expect(inventoryWrappers(["pin", "pin", "age"])).toHaveLength(2);
   });
 });
