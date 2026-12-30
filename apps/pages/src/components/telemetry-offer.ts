@@ -4,10 +4,15 @@ import {
   chooseReports,
   destinations,
   grantAfterApproval,
+  hostedReplay,
   reportTypes,
   reportingChoice,
+  setTimelineSharing,
+  sharingTimelines,
+  startupReportType,
   storeNames,
   timelineDisclosure,
+  watchTimelineSharing,
 } from "../host/telemetry-relay.js";
 import { gateIsPresent } from "../tutorial/gate-presence.js";
 
@@ -16,6 +21,7 @@ export function offerTelemetry(enable: () => Promise<string | null>) {
   const choice = dialog?.querySelector("input");
   if (!dialog?.showModal || !choice) return;
   if (!dialog.querySelector("strong")?.textContent) return;
+  if (hostedReplay()) return startHostedReporting(enable);
   const show = window.setInterval(() => {
     if (gateIsPresent() || recoveryKeyOffered()) return;
     if (document.querySelector(".sheet, .drawer, dialog[open]")) return;
@@ -61,5 +67,49 @@ export function offerTelemetry(enable: () => Promise<string | null>) {
   return () => {
     window.clearInterval(show);
     if (dialog.open) dialog.close();
+  };
+}
+
+function startHostedReporting(enable: () => Promise<string | null>) {
+  const notice = document.getElementById("reporting-notice");
+  const checkbox = notice?.querySelector("input");
+  const title = notice?.querySelector("strong");
+  const description = notice?.querySelector("p");
+  const dismiss = notice?.querySelector("button");
+  if (!notice || !checkbox || !title || !description || !dismiss) return;
+  const mode = startupReportType(true);
+  if (!mode) return;
+  chooseReports(mode, "supabase");
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    notice.hidden = true;
+  };
+  const unsubscribe = watchTimelineSharing(() => {
+    if (!sharingTimelines()) cancel();
+  });
+  checkbox.onchange = () => setTimelineSharing(false);
+  dismiss.onclick = () => {
+    notice.hidden = true;
+  };
+  const show = window.setInterval(() => {
+    if (gateIsPresent() || recoveryKeyOffered()) return;
+    window.clearInterval(show);
+    if (cancelled || startupReportType() !== mode) return;
+    title.textContent = mode;
+    description.textContent = timelineDisclosure();
+    checkbox.checked = true;
+    notice.hidden = false;
+    const grant = grantAfterApproval(false);
+    void enable().then((failure) => {
+      if (cancelled) return;
+      if (failure !== null || startupReportType() !== mode) return cancel();
+      grant();
+    });
+  }, 250);
+  return () => {
+    window.clearInterval(show);
+    unsubscribe();
+    cancel();
   };
 }

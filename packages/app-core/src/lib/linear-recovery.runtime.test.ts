@@ -27,6 +27,48 @@ import {
 import { configureLinearWebhooks } from "./linear-webhooks.js";
 
 installLinearRuntimeTests();
+type UserGrantFixture = {
+  accessToken: string;
+  accountLabel: string;
+  needsReauth?: boolean;
+};
+
+async function saveUserGrant(
+  id: string,
+  { accessToken, ...identity }: UserGrantFixture,
+) {
+  await updateLinearRecord(id, async (record, runtime) => {
+    const expiresAt = Date.now() + 86_400_000;
+    return linearPublicRecord(
+      {
+        ...record,
+        secrets: {
+          ...record.secrets,
+          linear_user_grant: JSON.stringify({
+            kind: "oauth",
+            accessToken,
+            refreshToken: "fresh-user-refresh",
+            scopes: ["read"],
+            expiresAt,
+          }),
+        },
+      },
+      {
+        ...runtime,
+        user: {
+          ...identity,
+          workspaceId: "workspace-1",
+          workspaceName: "Acme",
+          workspaceKey: "acme",
+          kind: "oauth",
+          grantedScopes: ["read"],
+          expiresAt,
+        },
+      },
+    );
+  });
+}
+
 describe("workspace-bound Linear webhook recovery", () => {
   it.each([false, true])(
     "reconsents expired OAuth without losing the registered or pending hook (pending=%s)",
@@ -273,36 +315,10 @@ describe("workspace-bound Linear webhook recovery", () => {
       { ...recoveryOptions, userScopes: ["read"] },
       id,
     );
-    await updateLinearRecord(id, async (record, runtime) => {
-      const expiresAt = Date.now() + 86_400_000;
-      return linearPublicRecord(
-        {
-          ...record,
-          secrets: {
-            ...record.secrets,
-            linear_user_grant: JSON.stringify({
-              kind: "oauth",
-              accessToken: "fresh-user-access",
-              refreshToken: "fresh-user-refresh",
-              scopes: ["read"],
-              expiresAt,
-            }),
-          },
-        },
-        {
-          ...runtime,
-          user: {
-            accountLabel: "User requires reconnection",
-            workspaceId: "workspace-1",
-            workspaceName: "Acme",
-            workspaceKey: "acme",
-            kind: "oauth",
-            grantedScopes: ["read"],
-            expiresAt,
-            needsReauth: true,
-          },
-        },
-      );
+    await saveUserGrant(id, {
+      accessToken: "fresh-user-access",
+      accountLabel: "User requires reconnection",
+      needsReauth: true,
     });
     expect(pendingLinear(id).actor).toBe("app");
     const intermediate = await finishRecoveryConsent(id);
@@ -333,35 +349,9 @@ describe("workspace-bound Linear webhook recovery", () => {
       },
       id,
     );
-    await updateLinearRecord(id, async (record, runtime) => {
-      const expiresAt = Date.now() + 86_400_000;
-      return linearPublicRecord(
-        {
-          ...record,
-          secrets: {
-            ...record.secrets,
-            linear_user_grant: JSON.stringify({
-              kind: "oauth",
-              accessToken: "fresh-user",
-              refreshToken: "fresh-user-refresh",
-              scopes: ["read"],
-              expiresAt,
-            }),
-          },
-        },
-        {
-          ...runtime,
-          user: {
-            accountLabel: "Configured user",
-            workspaceId: "workspace-1",
-            workspaceName: "Acme",
-            workspaceKey: "acme",
-            kind: "oauth",
-            grantedScopes: ["read"],
-            expiresAt,
-          },
-        },
-      );
+    await saveUserGrant(id, {
+      accessToken: "fresh-user",
+      accountLabel: "Configured user",
     });
     expect(pendingLinear(id).scopes).toEqual(["read", "admin"]);
     const connected = await finishRecoveryConsent(id);

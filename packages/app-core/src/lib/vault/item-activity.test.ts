@@ -3,12 +3,14 @@ import {
   createItem,
   passwordMethod,
 } from "@opensesame/vault-core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { typePassword } from "../account.test-support.js";
 import {
   ACTIVITY_LOG_PATH,
-  type ActivityEvent,
+  activitySeams,
+  flushActivityLog,
   listActivityEvents,
+  recordActivityEvent,
 } from "../activity-log.js";
 import { kvDelete } from "../kv.js";
 import {
@@ -33,10 +35,6 @@ function openTomb(): string {
   return tomb;
 }
 
-async function eventsOf(tomb: string): Promise<ActivityEvent[]> {
-  return listActivityEvents(tomb);
-}
-
 beforeEach(async () => {
   vaultStore.lock();
   await vfsFlush();
@@ -53,6 +51,11 @@ afterEach(() => {
   vaultStore.lock();
 });
 
+async function savedEvents(tomb: string) {
+  await flushActivityLog();
+  return listActivityEvents(tomb);
+}
+
 describe("item activity", () => {
   it("logs a generated secret and a later update, without the value", async () => {
     await sealTestVault(vaultStore);
@@ -61,16 +64,15 @@ describe("item activity", () => {
     secret.value = CANARY;
 
     await vaultStore.saveItem(secret);
-    await vi.waitFor(async () => {
-      const types = (await eventsOf(tomb)).map((event) => event.type);
-      expect(types).toContain("vault.secret.created");
-      expect(types).toContain("vault.body.persisted");
-    });
-
-    const created = (await eventsOf(tomb)).find(
+    const initial = await savedEvents(tomb);
+    const types = initial.map((event) => event.type);
+    expect(types).toContain("vault.secret.created");
+    expect(types).toContain("vault.body.persisted");
+    const created = initial.filter(
       (event) => event.type === "vault.secret.created",
     );
-    expect(created).toMatchObject({
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
       category: "vault",
       summary: "A new secret was generated: Deploy key",
       outcome: "succeeded",
@@ -78,26 +80,23 @@ describe("item activity", () => {
       targetId: secret.id,
       metadata: { kind: "secret", action: "created" },
     });
-    expect(JSON.stringify(await eventsOf(tomb))).not.toContain(CANARY);
+    expect(JSON.stringify(initial)).not.toContain(CANARY);
 
     secret.value = CANARY_NEXT;
     await vaultStore.saveItem(secret);
-    await vi.waitFor(async () => {
-      const updates = (await eventsOf(tomb)).filter(
-        (event) => event.type === "vault.secret.updated",
-      );
-      expect(updates).toHaveLength(1);
-    });
-    const updated = (await eventsOf(tomb)).find(
+    const next = await savedEvents(tomb);
+    const updates = next.filter(
       (event) => event.type === "vault.secret.updated",
     );
-    expect(updated).toMatchObject({
+    expect(updates).toHaveLength(1);
+    expect(next).toContainEqual(created[0]);
+    expect(updates[0]).toMatchObject({
       summary: "A secret was updated: Deploy key",
       targetType: "secret",
       targetId: secret.id,
       metadata: { kind: "secret", action: "updated" },
     });
-    const wire = JSON.stringify(await eventsOf(tomb));
+    const wire = JSON.stringify(next);
     expect(wire).not.toContain(CANARY);
     expect(wire).not.toContain(CANARY_NEXT);
   });
@@ -112,13 +111,16 @@ describe("item activity", () => {
     await vaultStore.saveItem(secret);
     secret.value = `${CANARY}-3`;
     await vaultStore.saveItem(secret);
-    await vi.waitFor(async () => {
-      const updates = (await eventsOf(tomb)).filter(
-        (event) => event.type === "vault.secret.updated",
-      );
-      expect(updates).toHaveLength(2);
-    });
-    expect(JSON.stringify(await eventsOf(tomb))).not.toContain(CANARY);
+    const events = await savedEvents(tomb);
+    const updates = events.filter(
+      (event) => event.type === "vault.secret.updated",
+    );
+    expect(updates).toHaveLength(2);
+    expect(updates.map((event) => event.targetId)).toEqual([
+      secret.id,
+      secret.id,
+    ]);
+    expect(JSON.stringify(events)).not.toContain(CANARY);
   });
 
   it("names a created and updated account", async () => {
@@ -131,15 +133,17 @@ describe("item activity", () => {
     await vaultStore.saveItem(account);
     typePassword(method, "login-canary-password-2");
     await vaultStore.saveItem(account);
-    await vi.waitFor(async () => {
-      const types = (await eventsOf(tomb)).map((event) => event.type);
-      expect(types).toContain("vault.account.created");
-      expect(types).toContain("vault.account.updated");
-    });
-    const summaries = (await eventsOf(tomb)).map((event) => event.summary);
+    const events = await savedEvents(tomb);
+    const types = events.map((event) => event.type);
+    expect(types).toContain("vault.account.created");
+    expect(types).toContain("vault.account.updated");
+    expect(
+      events.filter((event) => event.targetId === account.id),
+    ).toHaveLength(2);
+    const summaries = events.map((event) => event.summary);
     expect(summaries).toContain("A new account was created: Work");
     expect(summaries).toContain("An account was updated: Work");
-    const wire = JSON.stringify(await eventsOf(tomb));
+    const wire = JSON.stringify(events);
     expect(wire).not.toContain("login-canary-password");
   });
 
@@ -149,14 +153,15 @@ describe("item activity", () => {
     const secret = createItem("secret", "Guest token");
     secret.value = CANARY;
     await vaultStore.saveItem(secret);
-    await vi.waitFor(async () => {
-      const summaries = (await eventsOf(guestTomb)).map(
-        (event) => event.summary,
-      );
-      expect(summaries).toContain("A new secret was generated: Guest token");
-    });
-    expect(JSON.stringify(await eventsOf(guestTomb))).not.toContain(CANARY);
-    const personal = await eventsOf(PERSONAL_TOMB).catch(() => []);
+    const events = await savedEvents(guestTomb);
+    expect(events.map((event) => event.summary)).toContain(
+      "A new secret was generated: Guest token",
+    );
+    expect(
+      events.find((event) => event.type === "vault.secret.created")?.targetId,
+    ).toBe(secret.id);
+    expect(JSON.stringify(events)).not.toContain(CANARY);
+    const personal = await listActivityEvents(PERSONAL_TOMB).catch(() => []);
     expect(JSON.stringify(personal)).not.toContain("Guest token");
   });
 
@@ -176,8 +181,39 @@ describe("item activity", () => {
     await expect(writeSavedItems(host, [secret])).rejects.toThrow(
       /seal failed/u,
     );
-    const types = (await eventsOf(tomb)).map((event) => event.type);
+    const events = await savedEvents(tomb);
+    const types = events.map((event) => event.type);
     expect(types).not.toContain("vault.secret.created");
-    expect(JSON.stringify(await eventsOf(tomb))).not.toContain(CANARY);
+    expect(JSON.stringify(events)).not.toContain(CANARY);
+  });
+});
+
+/**
+ * A guest's actions are logged in the guest's own tomb, never in the sealed
+ * vault beside it (PRODUCT.md: guests are first-class; AGENTS.md: the guest
+ * tomb is isolated).
+ */
+
+describe("activity for a guest", () => {
+  it("is recorded in the guest tomb while the guest vault is open", async () => {
+    await vaultStore.createGuest();
+    // Each guest runs in its own isolated tomb.
+    const tomb = vaultStore.activeTomb();
+    expect(tomb).toMatch(/^guest_[0-9a-f-]{36}$/u);
+    expect(activitySeams.activeTomb()).toBe(tomb);
+
+    await recordActivityEvent(tomb, {
+      category: "settings",
+      type: "settings.updated",
+      summary: "Settings updated",
+    });
+    const events = await listActivityEvents(tomb);
+    expect(events.map((event) => event.type)).toContain("settings.updated");
+  });
+
+  it("goes nowhere once the vault is locked", async () => {
+    await vaultStore.createGuest();
+    vaultStore.lock();
+    expect(activitySeams.activeTomb()).toBeNull();
   });
 });

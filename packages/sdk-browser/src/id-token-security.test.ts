@@ -2,8 +2,10 @@ import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import { createOpenSesame } from "./client.js";
+import { createPkcePair } from "./pkce.js";
 import { createTestSigningKey } from "./test/jwt-fixtures.js";
 import { fixtureValue } from "./test/storage-fixture.js";
+
 const signingKeys = createTestSigningKey("ES256");
 class MemStorage {
   readonly #m = new Map<string, string>();
@@ -42,48 +44,51 @@ function discoveryResponse(overrides: JsonObject = {}): Response {
   );
 }
 
-describe("id_token handling", () => {
-  function tokenClient(
-    storage: MemStorage,
-    tokens: JsonObject,
-    pkce: JsonObject = {
-      state: "st",
-      nonce: "nn",
-      codeVerifier: "cv",
-    },
-  ) {
-    storage.setItem(
-      "opensesame:pkce",
-      JSON.stringify({
-        issuer: ISSUER,
-        redirectUri: "http://127.0.0.1/callback",
-        createdAt: Date.now(),
-        ...pkce,
-      }),
-    );
-    const fetchImpl = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.endsWith("/jwks"))
-          return new Response(JSON.stringify((await signingKeys).jwks));
-        if (url.includes("openid-configuration")) return discoveryResponse();
-        if (url.endsWith("/token") && init?.method === "POST") {
-          return new Response(JSON.stringify(tokens), { status: 200 });
-        }
-        throw new Error(`unexpected ${url}`);
-      },
-    );
-    const sesame = createOpenSesame({
+function tokenClient(
+  storage: MemStorage,
+  tokens: JsonObject,
+  pkce: JsonObject = {
+    state: "st",
+    nonce: "nn",
+    codeVerifier: "cv",
+  },
+  redirectUri?: string,
+) {
+  const callback = redirectUri ?? "http://127.0.0.1/callback";
+  storage.setItem(
+    "opensesame:pkce",
+    JSON.stringify({
       issuer: ISSUER,
-      clientId: "opensesame-browser",
-      storage,
-      fetchImpl: overlapCast(fetchImpl),
-    });
-    return sesame.handleRedirectCallback(
-      "http://127.0.0.1/callback?code=abc&state=st",
-    );
-  }
+      redirectUri: callback,
+      createdAt: Date.now(),
+      ...pkce,
+    }),
+  );
+  const fetchImpl = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/jwks"))
+        return new Response(JSON.stringify((await signingKeys).jwks));
+      if (url.includes("openid-configuration")) return discoveryResponse();
+      if (url.endsWith("/token") && init?.method === "POST") {
+        return new Response(JSON.stringify(tokens), { status: 200 });
+      }
+      throw new Error(`unexpected ${url}`);
+    },
+  );
+  const options: Parameters<typeof createOpenSesame>[0] = {
+    issuer: ISSUER,
+    clientId: "opensesame-browser",
+    storage,
+    fetchImpl: overlapCast(fetchImpl),
+  };
+  const sesame = createOpenSesame(
+    redirectUri ? { ...options, redirectUri } : options,
+  );
+  return sesame.handleRedirectCallback(`${callback}?code=abc&state=st`);
+}
 
+describe("id_token handling", () => {
   const baseTokens = { access_token: "at", token_type: "Bearer" };
 
   it("refuses an undecodable id_token before persisting a session", async () => {
@@ -161,4 +166,27 @@ describe("id_token handling", () => {
       }),
     ).rejects.toThrow();
   });
+});
+
+it("handleRedirectCallback exchanges code", async () => {
+  const storage = new MemStorage();
+  const pkce = await createPkcePair();
+  const session = await tokenClient(
+    storage,
+    {
+      access_token: "at",
+      id_token: await idToken({
+        sub: "pairwise-alpha",
+        iss: ISSUER,
+        aud: "opensesame-browser",
+        nonce: "nn",
+      }),
+      token_type: "Bearer",
+      expires_in: 60,
+    },
+    { ...pkce, state: "st", nonce: "nn" },
+    "http://127.0.0.1:5174/callback",
+  );
+  expect(session.accessToken).toBe("at");
+  expect(session.sub).toBe("pairwise-alpha");
 });

@@ -1,4 +1,5 @@
 import { localRequestFixture } from "@opensesame/app-core/lib/local-request.fixture.js";
+import { revokeLocalIdentitySession } from "@opensesame/app-core/lib/local-sessions.js";
 /** @vitest-environment jsdom */
 import {
   createLocalShare,
@@ -213,4 +214,43 @@ it("counts one recipient across policies and lets an operator revoke each grant"
     expect(screen.getByRole("status").textContent).toBe(String(count - 1));
   }
   expect(screen.queryByText("local_bob")).toBeNull();
+});
+
+it("tells only a person who cannot revoke that revoking needs an operator", async () => {
+  const fixture = await localRequestFixture();
+  const item = makeNote({ id: "note" });
+  const items = [item];
+  await createLocalShare(fixture.tomb, {
+    principalId: "local_bob",
+    resourceKind: "vault",
+    resourceId: fixture.tomb,
+    resourceLabel: "Personal",
+    policy: "open",
+    durationSeconds: 3600,
+  });
+  const message = "Only operators can revoke permissions.";
+  const seen: boolean[] = [];
+  function Detail() {
+    const { state } = useItemSharing(fixture.tomb, items);
+    return <ItemAccess state={state} item={item} />;
+  }
+  const watch = new MutationObserver(() =>
+    seen.push(screen.queryByText(message) !== null),
+  );
+  watch.observe(document.body, { childList: true, subtree: true });
+
+  render(<Detail />);
+  await screen.findByRole("button", { name: "Revoke", hidden: true });
+  watch.disconnect();
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen).not.toContain(true);
+  cleanup();
+
+  // Someone who signed in here and was signed out no longer administers access.
+  await revokeLocalIdentitySession(fixture.tomb, fixture.session.id);
+  render(<Detail />);
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Revoke", hidden: true })).toBe(
+    null,
+  );
 });

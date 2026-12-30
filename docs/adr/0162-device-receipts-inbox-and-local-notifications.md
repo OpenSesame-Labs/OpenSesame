@@ -342,7 +342,7 @@ with no Identity API, and only while the browser holds one.
   `sharing-receipts.test.ts` and `live/grant-receipt.test.ts` pin that a drop
   open, a live grant and a person's share name ids only.
   The receipt cases in
-  `local-access-requests.receipts.test.ts`, `local-authorization.receipts.test.ts`
+  `local-access-requests.test.ts`, `local-authorization.receipts.test.ts`
   (an application's revoke and the person's, and a session ended),
   `local-grant-admin.test.ts`, `siop-authority.test.ts` and
   `local-issuer-channel.test.ts` pin what each decision writes.

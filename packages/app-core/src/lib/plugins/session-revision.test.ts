@@ -33,6 +33,8 @@ const at = (host: string, revision: number): PluginDaemonTarget => ({
   revision,
 });
 
+const desk = (revision: number) => at("desk.tail.ts.net", revision);
+
 type Held = {
   path: string;
   /** The pairing this request was issued under, as the port resolved it. */
@@ -42,15 +44,23 @@ type Held = {
 };
 
 /** A port whose answers the test releases by hand, and whose pairing it moves. */
-function heldDaemon(initial: PluginDaemonTarget | null, notify = true) {
+function heldDaemon(
+  initial: PluginDaemonTarget | null,
+  { notify = true, rejectOnAbort = false } = {},
+) {
   let target = initial;
   const listeners = new Set<() => void>();
   const held: Held[] = [];
   const port: PluginDaemon = {
     target: () => target,
     request: (path, init) =>
-      new Promise<Response>((resolve) => {
+      new Promise<Response>((resolve, reject) => {
         held.push({ path, sentTo: target, init, answer: resolve });
+        if (rejectOnAbort) {
+          init.signal.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }
       }),
     subscribe: (listener) => {
       listeners.add(listener);
@@ -73,13 +83,13 @@ const session = (port: PluginDaemon) =>
 
 describe("a session across pairings of the same daemon", () => {
   it("reads again after a re-pair on the same host, and clears 'unauthorized'", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1));
+    const daemon = heldDaemon(desk(1));
     const open = session(daemon.port);
     open.ensure();
     daemon.held[0]?.answer(json({ error: "operator_unauthorized" }, 401));
     await settle();
     expect(open.view().error).toBe("unauthorized");
-    daemon.move(at("desk.tail.ts.net", 2));
+    daemon.move(desk(2));
     await settle();
     expect(open.view()).toMatchObject({ busy: true, error: null });
     daemon.held[1]?.answer(json({ plugins: [state(false)] }));
@@ -92,20 +102,20 @@ describe("a session across pairings of the same daemon", () => {
   });
 
   it("does not read again when nothing about the pairing moved", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1));
+    const daemon = heldDaemon(desk(1));
     const open = session(daemon.port);
     open.ensure();
     open.ensure();
     expect(daemon.held).toHaveLength(1);
-    daemon.move(at("desk.tail.ts.net", 1));
+    daemon.move(desk(1));
     expect(daemon.held).toHaveLength(1);
   });
 
   it("drops an old read that answers after a re-pair", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1));
+    const daemon = heldDaemon(desk(1));
     const open = session(daemon.port);
     open.ensure();
-    daemon.move(at("desk.tail.ts.net", 2));
+    daemon.move(desk(2));
     const [older, newer] = daemon.held;
     newer?.answer(json({ plugins: [state(false)] }));
     await settle();
@@ -121,10 +131,10 @@ describe("a session across pairings of the same daemon", () => {
   });
 
   it("drops an old refusal that arrives after a re-pair", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1));
+    const daemon = heldDaemon(desk(1));
     const open = session(daemon.port);
     open.ensure();
-    daemon.move(at("desk.tail.ts.net", 2));
+    daemon.move(desk(2));
     const [older, newer] = daemon.held;
     newer?.answer(json({ plugins: [state(false)] }));
     await settle();
@@ -150,7 +160,7 @@ async function loadedOn(daemon: ReturnType<typeof heldDaemon>) {
 
 describe("a switch is bound to the pairing it was issued for", () => {
   it("discards the answer of a switch whose target moved while it was out", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1));
+    const daemon = heldDaemon(desk(1));
     const open = await loadedOn(daemon);
     const switched = open.toggle();
     expect(daemon.pending("/v1/plugins/surrogate-proxy")).toHaveLength(1);
@@ -174,7 +184,7 @@ describe("a switch is bound to the pairing it was issued for", () => {
 
   it("refuses a switch after the target changed, and sends nothing to the new daemon", async () => {
     // A port whose listeners were not told: the view still holds the old state.
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1), false);
+    const daemon = heldDaemon(desk(1), { notify: false });
     const open = await loadedOn(daemon);
     const before = daemon.held.length;
     daemon.move(at("lab.tail.ts.net", 2));
@@ -186,10 +196,10 @@ describe("a switch is bound to the pairing it was issued for", () => {
   });
 
   it("reads the new target after refusing, instead of drawing the old state", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 1), false);
+    const daemon = heldDaemon(desk(1), { notify: false });
     const open = await loadedOn(daemon);
     const before = daemon.held.length;
-    daemon.move(at("desk.tail.ts.net", 2));
+    daemon.move(desk(2));
     await open.toggle();
     expect(daemon.held.length).toBeGreaterThan(before);
     daemon.held[before]?.answer(json({ plugins: [state(false)] }));
@@ -202,11 +212,63 @@ describe("a switch is bound to the pairing it was issued for", () => {
   });
 
   it("tells the port which pairing each request was issued for", async () => {
-    const daemon = heldDaemon(at("desk.tail.ts.net", 7));
+    const daemon = heldDaemon(desk(7));
     const open = await loadedOn(daemon);
     void open.toggle();
     const put = daemon.pending("/v1/plugins/surrogate-proxy")[0];
-    expect(put?.init.expect).toEqual(at("desk.tail.ts.net", 7));
-    expect(daemon.held[0]?.init.expect).toEqual(at("desk.tail.ts.net", 7));
+    expect(put?.init.expect).toEqual(desk(7));
+    expect(daemon.held[0]?.init.expect).toEqual(desk(7));
+  });
+});
+
+const abortableDaemon = () =>
+  heldDaemon({ ...desk(1), label: "desk" }, { rejectOnAbort: true });
+
+describe("superseded requests", () => {
+  it("aborts a read the pairing outlived, and not the read that replaced it", async () => {
+    const daemon = abortableDaemon();
+    const open = session(daemon.port);
+    open.ensure();
+    expect(daemon.held[0]?.init.signal.aborted).toBe(false);
+    daemon.move({ ...desk(2), label: "desk" });
+    await settle();
+    expect(daemon.held[0]?.init.signal.aborted).toBe(true);
+    expect(daemon.held[1]?.init.signal.aborted).toBe(false);
+    open.dispose();
+    expect(daemon.held[1]?.init.signal.aborted).toBe(true);
+  });
+
+  it("aborts a switch the pairing outlived", async () => {
+    const daemon = abortableDaemon();
+    const open = session(daemon.port);
+    open.ensure();
+    daemon.held[0]?.answer(json({ plugins: [state(false)] }));
+    await settle();
+    daemon.held[1]?.answer(json({ notices: [] }));
+    await settle();
+    const toggling = open.toggle();
+    await settle();
+    const put = daemon.held.find((entry) => entry.init.method === "PUT");
+    expect(put?.init.signal.aborted).toBe(false);
+    daemon.move({ ...desk(2), label: "desk" });
+    await toggling;
+    expect(put?.init.signal.aborted).toBe(true);
+  });
+
+  it("leaves a pairing call to finish when the pairing it caused moves", async () => {
+    const daemon = abortableDaemon();
+    const seen: AbortSignal[] = [];
+    const port: PluginDaemon = {
+      ...daemon.port,
+      pair: (_code, signal) =>
+        new Promise<void>((resolve) => {
+          seen.push(signal);
+          daemon.move({ ...desk(2), label: "desk" });
+          resolve();
+        }),
+    };
+    const open = session(port);
+    await open.pair("code");
+    expect(seen.map((signal) => signal.aborted)).toEqual([false]);
   });
 });

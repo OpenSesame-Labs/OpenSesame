@@ -19,29 +19,33 @@ import { type SharingState, targetIds } from "./use-shared-items.js";
 type Grant = SharingState["grants"][number];
 
 /**
- * Whether this person may revoke here. Refreshing the ledger does not change
- * who is confirming. The write still checks manage_grants under the ledger lock.
+ * Whether this person may revoke here, or undefined until the check answers.
+ * Refreshing the ledger does not change who is confirming. The write still
+ * checks manage_grants under the ledger lock.
  */
 function useCanRevoke(
   state: SharingState | null | undefined,
   itemId: string,
   disarm: () => void,
-): boolean {
+): boolean | undefined {
   const scopeKey = state
     ? JSON.stringify([state.tomb, state.actorId, itemId])
     : undefined;
-  const [allowed, setAllowed] = useState<string>();
-  const canRevoke = scopeKey !== undefined && allowed === scopeKey;
+  const [answer, setAnswer] = useState<{ scope?: string; allowed: boolean }>();
+  const canRevoke =
+    scopeKey !== undefined && answer?.scope === scopeKey
+      ? answer.allowed
+      : undefined;
   useEffect(() => {
     let live = true;
     if (state)
       void assertAccessCapability(state.tomb, "manage_grants")
         .then(() => {
-          if (live) setAllowed(scopeKey);
+          if (live) setAnswer({ scope: scopeKey, allowed: true });
         })
         .catch(() => {
           if (live) {
-            setAllowed(undefined);
+            setAnswer({ scope: scopeKey, allowed: false });
             disarm();
           }
         });
@@ -120,7 +124,7 @@ export function ItemAccess({
           ? `${rows.length} active ${rows.length === 1 ? "permission" : "permissions"}`
           : "No active local permissions"}
       </summary>
-      {rows.length && !canRevoke ? (
+      {rows.length && canRevoke === false ? (
         <p>Only operators can revoke permissions.</p>
       ) : null}
       {rows.map((share) => (
