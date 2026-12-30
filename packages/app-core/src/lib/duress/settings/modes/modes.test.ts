@@ -1,6 +1,9 @@
 import { findForbiddenClaims } from "@opensesame/contracts";
-import { createItem } from "@opensesame/vault-core";
-import { describe, expect, it } from "vitest";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
+import { describe, expect, it, vi } from "vitest";
+import { mintHoneyToken } from "../../../honey-tokens.js";
+import { runDuressEffects } from "./effects.js";
+import { HONEY_VAULT, honeyVaultRecords } from "./honey-vault.js";
 import {
   MODES,
   decodePlan,
@@ -49,6 +52,8 @@ function sampleExtras(mode: DuressMode): ModeExtras {
 }
 
 describe("duress mode registry", () => {
+  const decoys = ["decoy", "visible_items", "decoy_items", "honey_vault"];
+  const locked = ["refuse", "freeze", "wipe"];
   it("gives every mode a label, an opens line and its own consent", () => {
     for (const mode of MODES) {
       expect(mode.label.trim()).not.toBe("");
@@ -62,30 +67,15 @@ describe("duress mode registry", () => {
   it("has unique ids, and every mode this registry is known by", () => {
     const ids = MODES.map((mode) => mode.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect([...ids].sort()).toEqual(
-      [
-        "decoy",
-        "decoy_items",
-        "freeze",
-        "honey_vault",
-        "refuse",
-        "visible_items",
-        "wipe",
-      ].sort(),
-    );
+    expect([...ids].sort()).toEqual([...decoys, ...locked].sort());
   });
 
   it("draws what a person can show before what refuses them", () => {
     // Relative places, so another mode landing between them breaks nothing:
     // a compelled person is given something to show before they are given a
     // refusal (ADR 0168).
-    const refusals = ["refuse", "freeze", "wipe"].map(position);
-    for (const open of [
-      "decoy",
-      "visible_items",
-      "decoy_items",
-      "honey_vault",
-    ]) {
+    const refusals = locked.map(position);
+    for (const open of decoys) {
       for (const refusal of refusals) {
         expect(position(open)).toBeGreaterThanOrEqual(0);
         expect(position(open)).toBeLessThan(refusal);
@@ -97,21 +87,21 @@ describe("duress mode registry", () => {
     for (const mode of MODES) {
       expect(["decoy", "locked"]).toContain(mode.presentation);
     }
-    for (const id of ["decoy", "visible_items", "decoy_items", "honey_vault"]) {
+    for (const id of decoys) {
       expect(getMode(id)?.presentation).toBe("decoy");
     }
-    for (const id of ["refuse", "freeze", "wipe"]) {
+    for (const id of locked) {
       expect(getMode(id)?.presentation).toBe("locked");
     }
   });
 
   it("says plainly, in the sentence ticked, that a refusal can escalate", () => {
-    for (const id of ["refuse", "freeze", "wipe"]) {
+    for (const id of locked) {
       const { consent } = getMode(id) ?? { consent: "" };
       expect(consent).toMatch(/refusing to comply/);
       expect(consent).toMatch(/escalate/);
     }
-    for (const id of ["decoy", "visible_items", "decoy_items", "honey_vault"]) {
+    for (const id of decoys) {
       expect(getMode(id)?.consent).not.toMatch(/escalate/);
     }
   });
@@ -170,5 +160,44 @@ describe("duress mode registry", () => {
     expect(getMode("wipe")?.presentation).toBe("locked");
     expect(getMode("")).toBeUndefined();
     expect(getMode("toString")).toBeUndefined();
+  });
+});
+
+describe("HoneyVault mode", () => {
+  it("seals six distinct synthetic credentials that survive the slot codec", () => {
+    const built = HONEY_VAULT.plan();
+    const records = honeyVaultRecords(built.body);
+    expect(records).toHaveLength(6);
+    expect(new Set(records.map((row) => row.token)).size).toBe(6);
+    expect(records.every((row) => row.token.startsWith("osr_"))).toBe(true);
+    expect(decodePlan(encodePlan(built))).toEqual(built);
+    expect(hasEffectRunner("honey_vault")).toBe(true);
+  });
+
+  it("puts the credentials into the ephemeral decoy as accounts", async () => {
+    const addItems = vi.fn(async (_items: VaultItem[]) => undefined);
+    await runDuressEffects(HONEY_VAULT.plan(), "after_session", {
+      store: { addItems },
+    });
+    expect(addItems).toHaveBeenCalledTimes(1);
+    const items = addItems.mock.calls[0]?.[0] ?? [];
+    expect(items).toHaveLength(6);
+    expect(
+      items.every(
+        (item) =>
+          item.kind === "account" &&
+          item.methods[0]?.type === "password" &&
+          String(item.methods[0].secret).startsWith("osr_"),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects forged records instead of adding a malformed token", () => {
+    expect(
+      honeyVaultRecords({
+        v: 1,
+        items: [{ title: "x", token: `${mintHoneyToken().token}x` }],
+      }),
+    ).toEqual([]);
   });
 });
