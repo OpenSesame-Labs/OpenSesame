@@ -49,29 +49,33 @@ describe("settings rest paths", () => {
     expect(settingsCategoryFromHash("#connectivity")).toBe("integrations");
     expect(settingsCategoryFromHash("#connections")).toBe("integrations");
     expect(settingsCategoryFromHash("#capabilities")).toBe("features");
-    expect(settingsPath("features")).toBe("/settings/features");
-    expect(settingsPath("integrations")).toBe("/settings/integrations");
+    for (const category of ["features", "integrations"]) {
+      const path = `/settings/${category}`;
+      expect(settingsPath(category)).toBe(path);
+      expect(settingsCategoryFromLocation(path, "")).toBe(category);
+    }
     expect(settingsPath("general")).toBe("/settings");
   });
 });
 
 describe("crumbsFor", () => {
   it("is a single current crumb on a section home", () => {
-    expect(crumbsFor("/vault")).toEqual([{ label: "Vault" }]);
-    expect(crumbsFor("/connections")).toEqual([{ label: "Connections" }]);
-    expect(crumbsFor("/settings")).toEqual([{ label: "Settings" }]);
-    expect(crumbsFor("/identity")).toEqual([{ label: "Identity" }]);
-    expect(crumbsFor("/access")).toEqual([{ label: "Access" }]);
-    expect(crumbsFor("/access/new")).toEqual([
-      { label: "Access", to: "/access" },
-      { label: "new" },
-    ]);
-    expect(crumbsFor("/access/import")).toEqual([
-      { label: "Access", to: "/access" },
-      { label: "import" },
-    ]);
+    for (const label of [
+      "Vault",
+      "Connections",
+      "Settings",
+      "Identity",
+      "Access",
+    ]) {
+      const path = `/${label.toLowerCase()}`;
+      expect(crumbsFor(path), path).toEqual([{ label }]);
+    }
+    const access = { label: "Access", to: "/access" };
+    for (const label of ["new", "import"]) {
+      expect(crumbsFor(`/access/${label}`)).toEqual([access, { label }]);
+    }
     expect(crumbsFor("/access/connectors/new")).toEqual([
-      { label: "Access", to: "/access" },
+      access,
       { label: "connectors", to: "/access/connectors" },
       { label: "new" },
     ]);
@@ -85,15 +89,13 @@ describe("crumbsFor", () => {
   });
 
   it("links ancestors on vault rest paths", () => {
+    const vault = { label: "Vault", to: "/vault" };
     expect(crumbsFor("/vault/health")).toEqual([
-      { label: "Vault", to: "/vault" },
+      vault,
       { label: "Password health" },
     ]);
     for (const path of ["/vault/new/account", "/vault/new/login"]) {
-      expect(crumbsFor(path)).toEqual([
-        { label: "Vault", to: "/vault" },
-        { label: "New account" },
-      ]);
+      expect(crumbsFor(path)).toEqual([vault, { label: "New account" }]);
     }
     expect(
       crumbsFor("/vault/itm_1", "", {
@@ -102,17 +104,13 @@ describe("crumbsFor", () => {
         folderId: "fld_1",
       }),
     ).toEqual([
-      { label: "Vault", to: "/vault" },
+      vault,
       { label: "Work", to: "/vault?folder=fld_1" },
       { label: "Work SSH" },
     ]);
     expect(
       crumbsFor("/vault/itm_1/edit", "", { itemName: "Work SSH" }),
-    ).toEqual([
-      { label: "Vault", to: "/vault" },
-      { label: "Work SSH" },
-      { label: "Edit" },
-    ]);
+    ).toEqual([vault, { label: "Work SSH" }, { label: "Edit" }]);
   });
 
   it("links vault filters and folders", () => {
