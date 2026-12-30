@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { type JsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { startServer } from "../server.js";
@@ -6,6 +5,12 @@ import {
   collectConsentScopes,
   renderConsentPage,
 } from "../ui/interaction-pages.js";
+import {
+  Jar,
+  extractCsrf,
+  pkce,
+  req as requestWithCookies,
+} from "./federated-interaction-helpers.js";
 import { hopUrl } from "./upstream-hop.js";
 
 type Started = Awaited<ReturnType<typeof startServer>>;
@@ -32,14 +37,7 @@ const ORIGIN = "http://127.0.0.1:4101";
 const CLIENT_ID = `origin:${ORIGIN}`;
 const REDIRECT_URI = `${ORIGIN}/opensesame/callback`;
 
-function pkce() {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
-}
-
 function authUrl(
-  port: number,
   challenge: string,
   overrides: AuthorizationOverrides = {},
 ): string {
@@ -55,34 +53,6 @@ function authUrl(
     ...overrides,
   });
   return `/auth?${params.toString()}`;
-}
-
-/** Minimal cookie jar: a superset of browser path-scoping, fine for tests. */
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  get(name: string): string | undefined {
-    return this.cookies.get(name);
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
 }
 
 async function startOriginServer(): Promise<Started> {
@@ -114,28 +84,18 @@ function decodeJwtPayload(jwt: string): JsonObject {
   );
 }
 
-function extractCsrf(html: string): string {
-  const match = html.match(/name="_csrf" value="([^"]+)"/);
-  if (!match?.[1]) throw new Error("no csrf token in page");
-  return match[1];
-}
-
-async function req(
+function req(
   started: Started,
   jar: Jar,
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const url = path.startsWith("http")
-    ? path
-    : `http://127.0.0.1:${started.port}${path}`;
-  const res = await fetch(url, {
-    redirect: "manual",
-    ...init,
-    headers: { ...jar.header(), ...overlapCast(init.headers) },
-  });
-  jar.absorb(res);
-  return res;
+  return requestWithCookies(
+    `http://127.0.0.1:${started.port}`,
+    jar,
+    path,
+    init,
+  );
 }
 
 function postForm(fields: FormFields): RequestInit {
@@ -153,11 +113,7 @@ async function beginAuth(
   challenge: string,
   overrides: AuthorizationOverrides = {},
 ): Promise<InteractionPage> {
-  const res = await req(
-    started,
-    jar,
-    authUrl(started.port, challenge, overrides),
-  );
+  const res = await req(started, jar, authUrl(challenge, overrides));
   expect(res.status).toBe(303);
   const location = res.headers.get("location") ?? "";
   expect(location).toMatch(/^\/interaction\//);
@@ -390,7 +346,7 @@ describe("origin consent UI (ADR 0050 slice 3c, F6)", () => {
     try {
       const jar = new Jar();
       const { challenge } = pkce();
-      const res = await req(started, jar, authUrl(started.port, challenge));
+      const res = await req(started, jar, authUrl(challenge));
       const location = res.headers.get("location") ?? "";
       const uid = location.slice("/interaction/".length);
 
@@ -442,7 +398,7 @@ describe("origin consent UI (ADR 0050 slice 3c, F6)", () => {
       // F5 claim flow would (3b) — store-level to keep the test focused.
       const jar = new Jar();
       const { challenge } = pkce();
-      const first = await req(started, jar, authUrl(started.port, challenge));
+      const first = await req(started, jar, authUrl(challenge));
       expect(first.status).toBe(303);
       const record = await started.ctx.oauth.clientStore.findById(CLIENT_ID);
       expect(record).toBeDefined();
@@ -539,7 +495,7 @@ describe("origin consent UI (ADR 0050 slice 3c, F6)", () => {
       const second = await req(
         started,
         jar,
-        authUrl(started.port, challenge, {
+        authUrl(challenge, {
           client_id: clientId,
           redirect_uri: redirectUri,
           nonce: "n-2",
@@ -555,7 +511,7 @@ describe("origin consent UI (ADR 0050 slice 3c, F6)", () => {
       const third = await req(
         started,
         jar,
-        authUrl(started.port, challenge, {
+        authUrl(challenge, {
           client_id: clientId,
           redirect_uri: redirectUri,
           scope: "openid profile",
@@ -629,7 +585,7 @@ describe("origin consent UI (ADR 0050 slice 3c, F6)", () => {
       const reloaded = await req(
         started,
         jar,
-        authUrl(started.port, pkce().challenge, { nonce: "n-reload" }),
+        authUrl(pkce().challenge, { nonce: "n-reload" }),
       );
       expect(reloaded.status).toBe(303);
       const reloadedLocation = reloaded.headers.get("location") ?? "";
