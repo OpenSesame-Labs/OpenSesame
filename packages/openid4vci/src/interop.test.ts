@@ -40,11 +40,11 @@ import {
   buildAuthorizationRequest,
   verifyPresentation,
 } from "@opensesame/openid4vp";
-import { describe, expect, it } from "vitest";
 import {
   createTestKeyPair,
   present,
-} from "../../openid4vp/src/__fixtures__/holder.js";
+} from "@opensesame/openid4vp/testkit/holder";
+import { describe, expect, it } from "vitest";
 import {
   generateTestKeyPair,
   proofHeader,
