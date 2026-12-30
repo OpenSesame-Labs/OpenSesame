@@ -1,9 +1,10 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
+import { type BoundaryValue, isString } from "@opensesame/os-domain";
 import {
   type createLocalAgentKey,
   localMessage,
 } from "@opensesame/static-auth";
 import { expect, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import type { LocalAuthorizationRequest } from "./local-authorization.js";
 import { LocalIssuerChannel } from "./local-issuer-channel.js";
 import {
@@ -29,17 +30,27 @@ function channelFixture(tomb: string, request: LocalAuthorizationRequest) {
   const status = vi.fn();
   const issuer = new LocalIssuerChannel(tomb, request, status);
   const pipe = new MessageChannel();
-  const inbox: NonNullable<ReturnType<typeof localMessage>>[] = [];
+  type Message = NonNullable<ReturnType<typeof localMessage>>;
+  const inbox: Message[] = [];
+  const responses = new Map<string, ReturnType<typeof deferred<Message>>>();
+  // Each step wants the first matching response, even if it arrived before take().
+  function response(type: string) {
+    const pending = responses.get(type);
+    if (pending) return pending;
+    const next = deferred<Message>();
+    responses.set(type, next);
+    return next;
+  }
   pipe.port1.onmessage = (event: MessageEvent<BoundaryValue>) => {
     const message = localMessage(event.data, request.state);
-    if (message) inbox.push(message);
+    if (!message) return;
+    inbox.push(message);
+    if (isString(message.type)) response(message.type).resolve(message);
   };
   async function take(type: string) {
-    await vi.waitFor(() =>
-      expect(inbox.some((row) => row.type === type)).toBe(true),
-    );
-    const message = inbox.find((row) => row.type === type);
-    if (!message) throw new Error("Missing channel response");
+    const message = await response(type).promise;
+    expect(message.type).toBe(type);
+    expect(message.state).toBe(request.state);
     return message;
   }
   browser.dispatchEvent(
