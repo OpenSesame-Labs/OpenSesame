@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubScreen } from "../lib/use-narrow.test-support.js";
 import {
@@ -49,21 +49,23 @@ describe("Wordmark", () => {
     wordmarkSeams.revealed = false;
   });
 
-  it("paints a settled phone header after artwork loads without an animation loop", async () => {
+  it("keeps a static accessible phone mark after artwork is ready", async () => {
     stubScreen({ narrow: true, coarse: true });
+    vi.useFakeTimers();
     try {
       const frame = vi.spyOn(window, "requestAnimationFrame");
       const { container } = render(<Wordmark />);
-      await waitFor(
-        () => {
-          expect(
-            container.querySelector(".cipher-wordmark--settled canvas"),
-          ).toBeTruthy();
-        },
-        { timeout: 3000 },
-      );
+      const mark = container.querySelector(".cipher-wordmark--settled svg");
+      expect(mark).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.getByText(WORDMARK)).toBeTruthy();
+      expect(container.querySelector("svg")).toBe(mark);
+      expect(container.querySelector("canvas")).toBeNull();
       expect(frame).not.toHaveBeenCalled();
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
     }
   });

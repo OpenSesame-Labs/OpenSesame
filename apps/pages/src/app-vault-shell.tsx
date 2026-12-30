@@ -3,7 +3,7 @@ import type {
   ShellWrapperContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { JOIN_COMMAND_PATH } from "@opensesame/app-core/lib/command-bar/types.js";
-import { type ComponentType, Suspense } from "react";
+import { type ComponentType, Suspense, memo } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import type { AppSlots } from "./app-root.js";
 import { useRenewingShellWrappers } from "./bindings/shell-wrappers.js";
@@ -43,7 +43,7 @@ function contributedRoute(route: RouteContribution) {
 }
 
 /** The unlocked shell keeps separate shell and section loading boundaries. */
-export function AppVaultShell({
+export const AppVaultShell = memo(function AppVaultShell({
   slots,
   wrappers,
   routes,
@@ -120,4 +120,4 @@ export function AppVaultShell({
       </Wrapped>
     </Suspense>
   );
-}
+});

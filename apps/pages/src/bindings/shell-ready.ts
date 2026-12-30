@@ -26,12 +26,27 @@ import {
   activatedGeneration,
   subscribeActivated,
 } from "@opensesame/app-core/lib/capabilities/change.js";
+import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import type { EffectivePlan } from "@opensesame/capability-composition";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useComposition } from "./capabilities.js";
+
+// Activation publishes progress for each capability. Only a new plan or
+// generation can change which shell and wrappers may mount.
+function useShellPlan() {
+  const store = capabilityPorts.compositionStore;
+  const readPlan = () => store.getSnapshot().plan;
+  const readGeneration = () => store.getSnapshot().generation;
+  const plan = useSyncExternalStore(store.subscribe, readPlan, readPlan);
+  const generation = useSyncExternalStore(
+    store.subscribe,
+    readGeneration,
+    readGeneration,
+  );
+  return { plan, generation };
+}
 
 export const shellReadySeams = {
-  useComposition,
+  useComposition: useShellPlan,
   activatedGeneration,
   subscribeActivated,
   maxWaitMs: 10_000,

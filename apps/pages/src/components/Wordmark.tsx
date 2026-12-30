@@ -145,6 +145,7 @@ export const Wordmark = forwardRef<
           ref={cipherRef}
           text={DISPLAY_WORD}
           size={fit ? fitted : size}
+          lightweight={narrow && !replay}
           reducedMotion={narrow || undefined}
           animateOnMount={animate}
           replay={replay}

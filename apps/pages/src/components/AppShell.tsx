@@ -90,20 +90,11 @@ function useDeniedRouteFallback(sections: readonly SectionRowModel[]) {
  */
 const SHELL_CHORD = createChordState();
 
-function Shell({ children }: { children?: ReactNode }) {
+// Router changes replace navigate. Refresh just the handlers, leaving
+// location-aware controls and the outlet to follow their own subscriptions.
+function ShellNavigation({ showKeymap }: { showKeymap: () => void }) {
   const navigate = useNavigate();
-  const narrow = useNarrow();
-  const [recommendationSeat, placeRecommendation] =
-    useState<HTMLDivElement | null>(null);
-  const gatePresent = useSyncExternalStore(
-    subscribeGatePresence,
-    gateIsPresent,
-    gateIsPresent,
-  );
   useDeniedRouteFallback(useSections());
-  const [keymapOpen, setKeymapOpen] = useState(false);
-  const showKeymap = useCallback(() => setKeymapOpen(true), []);
-  const closeKeymap = useCallback(() => setKeymapOpen(false), []);
   const keymap = useMemo(
     () => createKeymapHandler({ navigate, showHelp: showKeymap }, SHELL_CHORD),
     [navigate, showKeymap],
@@ -129,8 +120,24 @@ function Shell({ children }: { children?: ReactNode }) {
   // A macro bound to `on: unlock` or `on: enter:<section>` (ADR 0156).
   useKeymapEvents(useVaultStore(), navigate);
 
+  return null;
+}
+
+function Shell({ children }: { children?: ReactNode }) {
+  const narrow = useNarrow();
+  const [recommendationSeat, placeRecommendation] =
+    useState<HTMLDivElement | null>(null);
+  const gatePresent = useSyncExternalStore(
+    subscribeGatePresence,
+    gateIsPresent,
+    gateIsPresent,
+  );
+  const [keymapOpen, setKeymapOpen] = useState(false);
+  const showKeymap = useCallback(() => setKeymapOpen(true), []);
+  const closeKeymap = useCallback(() => setKeymapOpen(false), []);
   return (
     <div className="app">
+      <ShellNavigation showKeymap={showKeymap} />
       <a href="#main" className="skip-link visually-hidden">
         Skip to content
       </a>
