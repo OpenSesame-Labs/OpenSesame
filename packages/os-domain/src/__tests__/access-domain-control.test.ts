@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACCESS_DOMAIN_REFUSALS,
   type AccessDomainForest,
-  type AccessRealm,
   type ControlAssignment,
-  type ControlIndex,
   type ControlScope,
   DOMAIN_INHERITANCE_WIRE,
   DOMAIN_LIFETIME_WIRE,
@@ -34,32 +32,17 @@ import type { ProjectKind } from "../types.js";
 
 const NOW = new Date("2026-03-01T00:00:00Z");
 
-function realmOf(projectKind: ProjectKind): AccessRealm {
-  return { projectId: "prj_alpha", projectKind };
-}
-
-/** A two-level estate: `platform` with `prod` and `staging` beneath it. */
-function estate(projectKind: ProjectKind): AccessDomainForest {
-  let forest = createDomain(emptyForest(realmOf(projectKind)), {
-    id: "d_pf",
-    slug: "platform",
-    displayName: "Platform",
-    createdAt: NOW,
-  });
-  forest = createDomain(forest, {
-    id: "d_prod",
-    parentId: "d_pf",
-    slug: "prod",
-    displayName: "Prod",
-    createdAt: NOW,
-  });
-  return createDomain(forest, {
-    id: "d_stg",
-    parentId: "d_pf",
-    slug: "staging",
-    displayName: "Staging",
-    createdAt: NOW,
-  });
+/** A two-level estate with prod and staging under the platform domain. */
+function estate(projectKind: ProjectKind = "standard"): AccessDomainForest {
+  let forest = emptyForest({ projectId: "prj_alpha", projectKind });
+  for (const domain of [
+    { id: "d_pf", slug: "platform", displayName: "Platform" },
+    { id: "d_prod", parentId: "d_pf", slug: "prod", displayName: "Prod" },
+    { id: "d_stg", parentId: "d_pf", slug: "staging", displayName: "Staging" },
+  ]) {
+    forest = createDomain(forest, { ...domain, createdAt: NOW });
+  }
+  return forest;
 }
 
 function grant(
@@ -67,9 +50,19 @@ function grant(
   domainId: string,
   principalId: string,
   role: DomainRole,
-  scope: ControlScope,
+  scope: ControlScope = "subtree",
 ): ControlAssignment {
   return { id, domainId, principalId, role, scope };
+}
+
+function controls(
+  forest: AccessDomainForest,
+  ...assignments: ControlAssignment[]
+) {
+  return assignments.reduce(
+    (index, assignment) => insertControl(index, forest, assignment),
+    emptyControlIndex(),
+  );
 }
 
 /**
@@ -88,16 +81,10 @@ function reason(run: () => void): string {
 
 describe("access domain control", () => {
   it("reaches down with subtree scope and stays put with domain-only scope", () => {
-    const forest = estate("standard");
-    let index: ControlIndex = emptyControlIndex();
-    index = insertControl(
-      index,
+    const forest = estate();
+    const index = controls(
       forest,
-      grant("c_wide", "d_pf", "prn_wide", "admin", "subtree"),
-    );
-    index = insertControl(
-      index,
-      forest,
+      grant("c_wide", "d_pf", "prn_wide", "admin"),
       grant("c_narrow", "d_pf", "prn_narrow", "owner", "domain_only"),
     );
 
@@ -113,7 +100,7 @@ describe("access domain control", () => {
   });
 
   it("stops the walk at an isolated domain, for the branch and not just the node", () => {
-    let forest = createDomain(estate("standard"), {
+    let forest = createDomain(estate(), {
       id: "d_eu",
       parentId: "d_prod",
       slug: "eu",
@@ -121,11 +108,7 @@ describe("access domain control", () => {
       createdAt: NOW,
     });
     forest = setInheritance(forest, "d_prod", "isolated");
-    const index = insertControl(
-      emptyControlIndex(),
-      forest,
-      grant("c_top", "d_pf", "prn_top", "owner", "subtree"),
-    );
+    const index = controls(forest, grant("c_top", "d_pf", "prn_top", "owner"));
 
     expect(
       effectiveControl(index, forest, "d_prod", "prn_top"),
@@ -137,15 +120,10 @@ describe("access domain control", () => {
   });
 
   it("takes the strongest applicable role and names where it came from", () => {
-    const forest = estate("standard");
-    let index = insertControl(
-      emptyControlIndex(),
+    const forest = estate();
+    const index = controls(
       forest,
-      grant("c_low", "d_pf", "prn_me", "member", "subtree"),
-    );
-    index = insertControl(
-      index,
-      forest,
+      grant("c_low", "d_pf", "prn_me", "member"),
       grant("c_high", "d_prod", "prn_me", "owner", "domain_only"),
     );
 
@@ -155,97 +133,49 @@ describe("access domain control", () => {
   });
 
   it("records control once per principal per domain and withdraws it by id", () => {
-    const forest = estate("standard");
-    const index = insertControl(
-      emptyControlIndex(),
-      forest,
-      grant("c_1", "d_pf", "prn_me", "member", "subtree"),
-    );
-    expect(
-      reason(() =>
-        insertControl(
-          index,
-          forest,
-          grant("c_2", "d_pf", "prn_me", "owner", "subtree"),
-        ),
-      ),
-    ).toBe("conflict");
-    expect(
-      reason(() =>
-        insertControl(
-          index,
-          forest,
-          grant("c_1", "d_prod", "prn_other", "member", "subtree"),
-        ),
-      ),
-    ).toBe("conflict");
+    const forest = estate();
+    const index = controls(forest, grant("c_1", "d_pf", "prn_me", "member"));
+    const duplicatePrincipal = grant("c_2", "d_pf", "prn_me", "owner");
+    const duplicateId = grant("c_1", "d_prod", "prn_other", "member");
+    for (const duplicate of [duplicatePrincipal, duplicateId]) {
+      expect(reason(() => insertControl(index, forest, duplicate))).toBe(
+        "conflict",
+      );
+    }
     expect(removeControl(index, "c_1").assignments.size).toBe(0);
   });
 
   it("never lets delegation widen authority", () => {
-    const forest = estate("standard");
-    let index = insertControl(
-      emptyControlIndex(),
+    const forest = estate();
+    const index = controls(
       forest,
-      grant("c_admin", "d_pf", "prn_admin", "admin", "subtree"),
-    );
-    index = insertControl(
-      index,
-      forest,
-      grant("c_member", "d_pf", "prn_member", "member", "subtree"),
+      grant("c_admin", "d_pf", "prn_admin", "admin"),
+      grant("c_member", "d_pf", "prn_member", "member"),
     );
 
-    expect(
-      reason(() =>
-        insertDelegatedControl(
-          index,
-          forest,
-          "prn_admin",
-          grant("c_new", "d_prod", "prn_new", "owner", "subtree"),
-        ),
-      ),
-    ).toBe("control_widen");
-    expect(
-      reason(() =>
-        insertDelegatedControl(
-          index,
-          forest,
-          "prn_member",
-          grant("c_new", "d_prod", "prn_new", "member", "subtree"),
-        ),
-      ),
-    ).toBe("control_widen");
-    expect(
-      reason(() =>
-        insertDelegatedControl(
-          index,
-          forest,
-          "prn_stranger",
-          grant("c_new", "d_prod", "prn_new", "member", "subtree"),
-        ),
-      ),
-    ).toBe("control_widen");
-    expect(() =>
+    const delegate = (actor: string, role: DomainRole) =>
       insertDelegatedControl(
         index,
         forest,
-        "prn_admin",
-        grant("c_new", "d_prod", "prn_new", "admin", "subtree"),
-      ),
-    ).not.toThrow();
+        actor,
+        grant("c_new", "d_prod", "prn_new", role),
+      );
+    for (const [actor, role] of [
+      ["prn_admin", "owner"],
+      ["prn_member", "member"],
+      ["prn_stranger", "member"],
+    ] as const) {
+      expect(reason(() => delegate(actor, role))).toBe("control_widen");
+    }
+    expect(() => delegate("prn_admin", "admin")).not.toThrow();
   });
 
   it("requires an administering role to administer", () => {
-    const forest = estate("standard");
-    let index = insertControl(
-      emptyControlIndex(),
+    const forest = estate();
+    const index = controls(
       forest,
-      grant("c_member", "d_pf", "prn_member", "member", "subtree"),
-    );
-    index = insertControl(
-      index,
-      forest,
-      grant("c_owner", "d_pf", "prn_owner", "owner", "subtree"),
+      grant("c_member", "d_pf", "prn_member", "member"),
+      grant("c_owner", "d_pf", "prn_owner", "owner"),
     );
 
     expect(
@@ -258,49 +188,32 @@ describe("access domain control", () => {
 
   it("refuses a second controlling principal in a personal project", () => {
     const forest = estate("personal");
-    let index = insertControl(
-      emptyControlIndex(),
+    const index = controls(
       forest,
-      grant("c_me", "d_pf", "prn_me", "owner", "subtree"),
-    );
-    index = insertControl(
-      index,
-      forest,
-      grant("c_me_prod", "d_prod", "prn_me", "owner", "subtree"),
+      grant("c_me", "d_pf", "prn_me", "owner"),
+      grant("c_me_prod", "d_prod", "prn_me", "owner"),
     );
 
+    const local = grant(
+      "c_them",
+      "d_prod",
+      "prn_them",
+      "member",
+      "domain_only",
+    );
+    const delegated = grant("c_them", "d_prod", "prn_them", "member");
+    expect(reason(() => insertControl(index, forest, local))).toBe(
+      "personal_sharing",
+    );
     expect(
-      reason(() =>
-        insertControl(
-          index,
-          forest,
-          grant("c_them", "d_prod", "prn_them", "member", "domain_only"),
-        ),
-      ),
-    ).toBe("personal_sharing");
-    expect(
-      reason(() =>
-        insertDelegatedControl(
-          index,
-          forest,
-          "prn_me",
-          grant("c_them", "d_prod", "prn_them", "member", "subtree"),
-        ),
-      ),
+      reason(() => insertDelegatedControl(index, forest, "prn_me", delegated)),
     ).toBe("personal_sharing");
   });
 
   it("refuses control for a domain that is not in the forest", () => {
-    const forest = estate("standard");
-    expect(
-      reason(() =>
-        insertControl(
-          emptyControlIndex(),
-          forest,
-          grant("c_x", "d_missing", "prn_me", "owner", "subtree"),
-        ),
-      ),
-    ).toBe("not_found");
+    const forest = estate();
+    const missing = grant("c_x", "d_missing", "prn_me", "owner");
+    expect(reason(() => controls(forest, missing))).toBe("not_found");
   });
 
   it("keeps the role ladder a ladder", () => {
