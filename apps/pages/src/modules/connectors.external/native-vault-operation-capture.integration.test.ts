@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import {
   loadNativeConnectorRecord,
@@ -18,7 +19,6 @@ import {
   runtimeFixture,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -31,6 +31,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { nativeConnectorController } from "../../sections/connections/connect/native-connector-controller.js";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import { bindNativeCleanupRuntime } from "./native-cleanup-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
 import { bindNativeVaultRuntime } from "./native-vault-runtime.js";
@@ -137,26 +138,9 @@ function node() {
     signal: lifetime.signal,
     assertCurrent: () => lifetime.signal.throwIfAborted(),
   }));
-  const value: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: "vault-browser",
-      controlURL: "https://controlplane.tailscale.com",
-      authURL: "",
-      addresses: ["100.64.0.3"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer fixture");
-    },
-  };
+  const value = connectedBrowserNode(capture, lifetime, {
+    hostname: "vault-browser",
+  });
   releases.push(bindTailscaleBrowserNode(value));
   return {
     fetch,

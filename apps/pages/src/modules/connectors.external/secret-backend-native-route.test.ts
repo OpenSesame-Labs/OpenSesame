@@ -2,7 +2,6 @@ import { createSecretBackend } from "@opensesame/app-core/lib/secret-backends/fa
 import { secretBackendDraft } from "@opensesame/app-core/lib/secret-backends/presets.js";
 import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -14,7 +13,9 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import { bindSecretBackendRuntime } from "./secret-backend-runtime.js";
+
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 const releases: (() => void)[] = [];
 beforeEach(async () => {
@@ -68,26 +69,11 @@ function node() {
     signal: lifetime.signal,
     assertCurrent: () => lifetime.signal.throwIfAborted(),
   }));
-  const value: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: config.hostname,
-      controlURL: config.controlURL,
-      authURL: "",
-      addresses: ["100.64.0.3"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer GET double");
-    },
-  };
+  const value = connectedBrowserNode(capture, lifetime, {
+    hostname: config.hostname,
+    controlURL: config.controlURL,
+    peerError: "No peer GET double",
+  });
   releases.push(bindTailscaleBrowserNode(value));
   return { fetch, capture, lifetime };
 }
