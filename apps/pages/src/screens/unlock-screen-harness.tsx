@@ -72,16 +72,23 @@ export type TestHarness = {
   store: Record<StoreMethod, ReturnType<typeof vi.fn>>;
 };
 
-export const v = ((): TestHarness => {
-  const state: TestVaultState = {
-    status: "locked",
-    tomb: null,
+export function vaultState(
+  status: TestVaultState["status"],
+  overrides: Partial<Omit<TestVaultState, "status">> = {},
+): TestVaultState {
+  return {
+    status,
     header: null,
     lockedOutUntil: null,
     failedAttempts: 0,
     durable: true,
     awaitingSecondStep: false,
+    ...overrides,
   };
+}
+
+export const v = ((): TestHarness => {
+  const state = vaultState("locked", { tomb: null });
   const methods: UnlockMethodId[] = ["password"];
   const preferred: UnlockMethodId = "password";
   const host: TestHostCheck = { ok: true };

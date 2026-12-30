@@ -15,6 +15,7 @@ import {
   setupHolder,
   userMenuTrigger,
   v,
+  vaultState,
 } from "./unlock-screen-harness.js";
 
 const originalDeps = { ...unlockScreenDependencies };
@@ -52,14 +53,7 @@ function holdACeremony(): Uint8Array {
 beforeEach(() => {
   resetUnlockHarness();
   setupHolder.current = ANSWERED;
-  v.state = {
-    status: "locked",
-    header: null,
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    durable: true,
-    awaitingSecondStep: false,
-  };
+  v.state = vaultState("locked");
   v.methods = ["password"];
   v.preferred = "password";
   v.host = { ok: true };

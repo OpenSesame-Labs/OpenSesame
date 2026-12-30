@@ -38,6 +38,7 @@ import {
   upstreamHolder,
   userMenuTrigger,
   v,
+  vaultState,
 } from "./unlock-screen-harness.js";
 
 beforeEach(resetUnlockHarness);
@@ -54,14 +55,7 @@ const federatedButton = () =>
 describe("UnlockScreen — first run", () => {
   beforeEach(() => {
     setupHolder.current = ANSWERED;
-    v.state = {
-      status: "empty",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("empty");
     v.methods = ["password"];
     v.preferred = "password";
     v.host = { ok: true };
@@ -585,14 +579,7 @@ describe("UnlockScreen — first run", () => {
 });
 describe("UnlockScreen — password unlock", () => {
   beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: { hint: "my usual place" },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked", { header: { hint: "my usual place" } });
     v.methods = ["password"];
     v.preferred = "password";
     v.host = { ok: true };
@@ -602,12 +589,12 @@ describe("UnlockScreen — password unlock", () => {
 
   afterEach(cleanup);
 
-  it("keeps unlock as the default and opens sign-in from the user menu", () => {
+  it("keeps unlock as the default and opens sign-in from the user menu", async () => {
     render(<UnlockScreen />);
     expect(submitButton()).toBeTruthy();
     expect(screen.queryByRole("button", { name: FEDERATED_BUTTON })).toBeNull();
     openSignIn();
-    expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
+    expect(await federatedButton()).toBeTruthy();
     expect(document.querySelector(".unlock__form")).toBeNull();
   });
 
@@ -732,14 +719,14 @@ describe("UnlockScreen — password unlock", () => {
     expect(beginSignIn).toHaveBeenCalledWith(UPSTREAM, { prompt: "login" });
   });
 
-  it("opens on sign-in after a sign-out from inside the app", () => {
+  it("opens on sign-in after a sign-out from inside the app", async () => {
     sessionStore().setItem(
       "opensesame:federation:outcome",
       JSON.stringify({ kind: "signed_out" }),
     );
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
+    expect(await federatedButton()).toBeTruthy();
   });
 
   it("opens on sign-in to attach an account, keeping the session", () => {
@@ -852,14 +839,7 @@ describe("UnlockScreen — password unlock", () => {
 
 describe("UnlockScreen — PIN unlock", () => {
   beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     v.methods = ["password", "pin"];
     v.preferred = "password";
     v.host = { ok: true };
@@ -904,14 +884,7 @@ describe("UnlockScreen — PIN unlock", () => {
 
 describe("UnlockScreen — passkey unlock", () => {
   beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     v.methods = ["passkey", "password"];
     v.preferred = "passkey";
     v.host = { ok: true };
@@ -1049,14 +1022,7 @@ describe("UnlockScreen — passkey unlock", () => {
 
 describe("UnlockScreen — TOTP step-up", () => {
   beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: true,
-    };
+    v.state = vaultState("locked", { awaitingSecondStep: true });
     v.methods = ["password"];
     v.preferred = "password";
     v.host = { ok: true };
@@ -1146,14 +1112,7 @@ describe("UnlockScreen — several vaults on this device", () => {
   ];
 
   beforeEach(() => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     switchVault.mockReset().mockResolvedValue("locked");
     Object.assign(vaultsSeams, {
       switchVault,

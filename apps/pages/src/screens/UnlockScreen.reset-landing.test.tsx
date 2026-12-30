@@ -20,12 +20,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import { ResetGate } from "./unlock/ResetGate.js";
 import { resetBrowserSeams } from "./unlock/reset-browser-run.js";
-import { resetUnlockHarness, v } from "./unlock-screen-harness.js";
+import { resetUnlockHarness, v, vaultState } from "./unlock-screen-harness.js";
 
 const original = { ...resetBrowserSeams };
 
@@ -39,26 +40,14 @@ afterEach(() => {
 });
 
 function fresh() {
-  v.state = {
-    status: "empty",
-    header: null,
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    durable: true,
-    awaitingSecondStep: false,
-  };
+  v.state = vaultState("empty");
 }
 
 function sealed() {
-  v.state = {
-    status: "locked",
+  v.state = vaultState("locked", {
     tomb: "personal",
     header: { unlocks: { password: {} } },
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    durable: true,
-    awaitingSecondStep: false,
-  };
+  });
   v.methods = ["password"];
   v.preferred = "password";
 }
@@ -180,5 +169,54 @@ describe("the fresh document a reset left for", () => {
     expect(
       screen.queryByRole("list", { name: "Still in this browser" }),
     ).toBeNull();
+  });
+});
+
+const button = (name: string) => screen.getByRole("button", { name });
+const question = () =>
+  screen.queryByRole("button", { name: "Reset this browser?" });
+
+describe("Reset this browser on the lock screens", () => {
+  it("is not on the front door of an empty device", () => {
+    fresh();
+    render(<UnlockScreen />);
+    expect(button("Create my vault")).toBeTruthy();
+    // Reset is available only where a vault exists to clear.
+    expect(question()).toBeNull();
+  });
+
+  it("is on the unlock form, and opening it keeps the guest road", () => {
+    sealed();
+    render(<UnlockScreen />);
+    fireEvent.click(button("Reset this browser?"));
+
+    expect(button("Erase this browser")).toBeTruthy();
+    expect(button("Skip to the guest vault")).toBeTruthy();
+  });
+
+  it("stands aside while the vault's own delete question is open", () => {
+    sealed();
+    render(<UnlockScreen />);
+    fireEvent.click(button("Forgotten how to unlock?"));
+    expect(question()).toBeNull();
+
+    fireEvent.click(button("Keep it"));
+    expect(question()).toBeTruthy();
+  });
+});
+
+describe("deleting a locked vault from the unlock screen", () => {
+  it("offers vault deletion behind a confirm step", async () => {
+    sealed();
+    render(<UnlockScreen />);
+    fireEvent.click(button("Forgotten how to unlock?"));
+    fireEvent.click(button("Delete this vault"));
+    // A locked vault offers confirmation without exposing its contents.
+    expect(v.store.destroy).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "Delete a vault" }).textContent,
+    ).toContain("not possible while locked");
+    fireEvent.click(button("Delete vault"));
+    await waitFor(() => expect(v.store.destroy).toHaveBeenCalledTimes(1));
   });
 });

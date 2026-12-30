@@ -17,6 +17,7 @@ import {
   setupHolder,
   submitButton,
   v,
+  vaultState,
 } from "./unlock-screen-harness.js";
 
 beforeEach(resetUnlockHarness);
@@ -28,14 +29,7 @@ beforeEach(resetUnlockHarness);
 describe("UnlockScreen — first run, which authenticator", () => {
   beforeEach(() => {
     setupHolder.current = ANSWERED;
-    v.state = {
-      status: "empty",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("empty");
     v.methods = ["password"];
     v.preferred = "password";
     v.host = { ok: true };
