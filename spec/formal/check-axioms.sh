@@ -25,6 +25,7 @@ case "${model##*/}" in
   GuestContract.lean) suite=guest; required_count=27; parts=(CustodyContract.lean) ;;
   Invocation.lean) suite=invocation; required_count=26; parts=(InvocationEffects.lean InvocationGateway.lean) ;;
   HostCli.lean) suite=host-cli; required_count=22 ;;
+  RelayStorage.lean) suite=relay-storage; required_count=10 ;;
   *) echo "unknown formal model: $model" >&2; exit 1 ;;
 esac
 obligations="$root/spec/formal/$suite/required-theorems.lean"
