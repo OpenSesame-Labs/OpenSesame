@@ -16,8 +16,8 @@ session** at dirty checkout `4358f7fe`. The machine-readable companion is
 > checkout `4358f7fe`; none of the results below were re-run for this note. The
 > anchors resolve in this checkout, with one exception: F03's
 > `access-requests.test.ts` is no such file here
-> (`packages/app-core/src/lib/local-access-requests.receipts.test.ts` sits beside
-> the two it was listed with). The failing `interactions_consumed_at_check`
+> (the receipt cases now live in
+> `packages/app-core/src/lib/local-access-requests.test.ts`). The failing `interactions_consumed_at_check`
 > case behind the F04/F12/T-07 `partial_fail` rows named a constraint absent from
 > the dirty-tree schema; it is now defined in
 > `packages/database/src/schema/index.ts` and `packages/database/drizzle/0021_superb_ronan.sql`.
