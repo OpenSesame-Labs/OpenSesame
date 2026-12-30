@@ -36,7 +36,7 @@ import { coachMessage, firstVaultTourProgress } from "./CoachParts.js";
 
 afterEach(disposeSupport);
 
-it("tells already-open password options how to leave the held wait", () => {
+it("explains how to continue past already completed setup steps", () => {
   // SAFETY: this fixture satisfies GuideTourView for coachMessage; it only branches on step/kind/action/degraded.
   const tour = {
     step: 4,
@@ -49,6 +49,9 @@ it("tells already-open password options how to leave the held wait", () => {
     degraded: false,
     canBack: true,
   } as GuideTourView;
+  expect(
+    coachMessage({ ...tour, target: "settings.account-pack" }, true, ""),
+  ).toBe("Account is already on. Select Next.");
   expect(coachMessage(tour, true, "")).toBe(
     "Password options are open. Select Next.",
   );
