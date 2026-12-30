@@ -1,40 +1,59 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { isRefusedPlan } from "./connect-plan.js";
-import { connectorCardAction } from "./connector-action-capability.js";
+import {
+  type ConnectorCardActionContext,
+  connectorCardAction,
+} from "./connector-action-capability.js";
+
+function action(id: string, context: Partial<ConnectorCardActionContext> = {}) {
+  return connectorCardAction({ id }, { routes: [], now: 1, ...context });
+}
+
 it("opens a compiled configuration route without promoting a saved draft to verified", () => {
-  const provider = { id: "resend" };
   const connection = {
-    providerId: provider.id,
+    providerId: "resend",
     connectionId: "saved-draft",
     status: "active" as const,
   };
-  const routes = [
-    { method: "oauth" as const, available: false, configurable: true },
-  ];
-  expect(connectorCardAction(provider, { routes, now: 1 })).toMatchObject({
+  const oauth = {
+    method: "oauth",
+    available: false,
+    configurable: true,
+  } as const;
+  const routes = [oauth];
+  expect(action("resend", { routes })).toMatchObject({
     kind: "connect",
     method: "oauth",
   });
+  expect(action("resend", { routes, connection })).toMatchObject({
+    kind: "resume",
+  });
   expect(
-    connectorCardAction(provider, { routes, connection, now: 1 }),
-  ).toMatchObject({ kind: "resume" });
-  expect(
-    connectorCardAction(provider, {
-      routes: [{ ...routes[0], configurable: false }],
-      now: 1,
-    }),
+    action("resend", { routes: [{ ...oauth, configurable: false }] }),
   ).toMatchObject({ kind: "unavailable" });
   expect(isRefusedPlan("agentcard")).toBe(false);
   expect(
-    connectorCardAction(
-      { id: "agentcard" },
-      {
-        routes: [{ method: "api-key", available: false, configurable: true }],
-        now: 1,
-      },
-    ),
+    action("agentcard", { routes: [{ ...oauth, method: "api-key" }] }),
   ).toMatchObject({ kind: "connect", method: "api-key" });
-  expect(
-    connectorCardAction({ id: "unknown-provider" }, { routes: [], now: 1 }),
-  ).toMatchObject({ kind: "unavailable" });
+  expect(action("unknown-provider")).toMatchObject({ kind: "unavailable" });
+});
+
+describe("why a card is unavailable", () => {
+  it("names why a card is unavailable only when its owner can say, and calls a companion a desktop app only then", () => {
+    expect(action("datadog", { unavailableKind: "refuses-browser" })).toEqual({
+      kind: "unavailable",
+      glyph: "blocked",
+      reason: "refuses-browser",
+    });
+    expect(
+      action("keychain", {
+        nativeRequired: true,
+        unavailableKind: "companion",
+      }),
+    ).toEqual({
+      kind: "native",
+      glyph: "computer",
+      reason: "companion",
+    });
+  });
 });
