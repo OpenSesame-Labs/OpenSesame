@@ -1,13 +1,13 @@
-import { createRepositories } from "@opensesame/database";
+import { type Repositories, createRepositories } from "@opensesame/database";
 import {
   type AuthorizationRequest,
   type JsonObject,
-  type Repositories,
+  isString,
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
-import { provisional as principal } from "./control-plane-fixture.js";
+import { provisional } from "./control-plane-fixture.js";
 
 /**
  * The approval ceremony (ADR 0084).
@@ -20,6 +20,8 @@ import { provisional as principal } from "./control-plane-fixture.js";
  */
 
 type Plane = ReturnType<typeof createControlPlane>;
+
+type CreatedRequest = { authReqId: string; requestDigest: string };
 
 interface PlaneOptions {
   clock?: () => Date;
@@ -40,11 +42,19 @@ function plane(options?: PlaneOptions): Plane {
 
 type App = Plane["app"];
 
+async function principal(app: App) {
+  const { accessToken, principalId } = await provisional(app);
+  if (!isString(accessToken) || !isString(principalId))
+    throw new Error("Missing provisional principal fields");
+  return { accessToken, principalId };
+}
+
 async function inboxRefOf(app: App, token: string): Promise<string> {
   const res = await app.request("/v1/authorization-requests/inbox-ref", {
     headers: { authorization: `Bearer ${token}` },
   });
-  return overlapCast(await res.json()).approverRef;
+  const body: { approverRef: string } = overlapCast(await res.json());
+  return body.approverRef;
 }
 
 let seq = 0;
@@ -196,7 +206,8 @@ async function activate(
     requestDigest,
   );
   expect(begun.status).toBe(201);
-  const body = overlapCast(await begun.json());
+  const body: { activationId: string; options: { challenge: string } } =
+    overlapCast(await begun.json());
   const completed = await completeActivation(
     app,
     token,
@@ -209,20 +220,38 @@ async function activate(
   return body.activationId;
 }
 
+type Principal = Awaited<ReturnType<typeof principal>>;
+async function passkeyRequest(
+  app: App,
+  approver: Principal,
+  requester: Principal,
+  overrides: JsonObject = {},
+) {
+  const credentialId = await enrolPasskey(app, approver.accessToken);
+  const ref = await inboxRefOf(app, approver.accessToken);
+  const response = await ask(app, requester.accessToken, ref, overrides);
+  const created: CreatedRequest = overlapCast(await response.json());
+  const activateFor = (decision: "approved" | "denied") =>
+    activate(
+      app,
+      approver.accessToken,
+      created.authReqId,
+      created.requestDigest,
+      decision,
+      credentialId,
+    );
+  return { created, credentialId, activateFor };
+}
+
 describe("transaction-bound approval activation", () => {
   it("contract: a write needs an activation, and the activation settles it", async () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
+    const { created, activateFor } = await passkeyRequest(
+      app,
+      approver,
+      requester,
     );
 
     // Without one, the decision is refused rather than quietly accepted.
@@ -238,14 +267,7 @@ describe("transaction-bound approval activation", () => {
     expect(bare.status).toBe(409);
     expect(overlapCast(await bare.json()).error).toBe("activation_not_found");
 
-    const activationId = await activate(
-      app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
-    );
+    const activationId = await activateFor("approved");
     const approved = await settle(
       app,
       approver.accessToken,
@@ -266,10 +288,10 @@ describe("transaction-bound approval activation", () => {
     const requester = await principal(app);
     const credentialId = await enrolPasskey(app, approver.accessToken);
     const ref = await inboxRefOf(app, approver.accessToken);
-    const a = overlapCast(
+    const a: CreatedRequest = overlapCast(
       await (await ask(app, requester.accessToken, ref)).json(),
     );
-    const b = overlapCast(
+    const b: CreatedRequest = overlapCast(
       await (
         await ask(app, requester.accessToken, ref, {
           bindingMessage: "Write to acme/other",
@@ -315,24 +337,12 @@ describe("transaction-bound approval activation", () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "denied",
-      credentialId,
+      approver,
+      requester,
     );
+    const activationId = await activateFor("denied");
     const flipped = await settle(
       app,
       approver.accessToken,
@@ -352,10 +362,10 @@ describe("transaction-bound approval activation", () => {
     const requester = await principal(app);
     const credentialId = await enrolPasskey(app, approver.accessToken);
     const ref = await inboxRefOf(app, approver.accessToken);
-    const first = overlapCast(
+    const first: CreatedRequest = overlapCast(
       await (await ask(app, requester.accessToken, ref)).json(),
     );
-    const second = overlapCast(
+    const second: CreatedRequest = overlapCast(
       await (
         await ask(app, requester.accessToken, ref, {
           bindingMessage: "Write to acme/second",
@@ -404,25 +414,13 @@ describe("transaction-bound approval activation", () => {
     const { app } = plane({ clock: () => now });
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-          { ttlSeconds: 3600 },
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      approver,
+      requester,
+      { ttlSeconds: 3600 },
     );
+    const activationId = await activateFor("approved");
 
     // The moderate policy allows 900 seconds of staleness and the mint caps
     // the activation at 300. Ten minutes on, the request is still live and
@@ -444,17 +442,12 @@ describe("transaction-bound approval activation", () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
+    const { created, credentialId } = await passkeyRequest(
+      app,
+      approver,
+      requester,
     );
-    const begun = overlapCast(
+    const begun: { activationId: string } = overlapCast(
       await (
         await beginActivation(
           app,
@@ -487,24 +480,12 @@ describe("transaction-bound approval activation", () => {
     const approver = await principal(app);
     const stranger = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      approver,
+      requester,
     );
+    const activationId = await activateFor("approved");
     // 404, not 403: the id space is not enumerable, exactly as the inbox's
     // is not.
     const res = await settle(
@@ -562,24 +543,12 @@ describe("what an activation is bound to", () => {
     const { app } = plane({ repos });
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      approver,
+      requester,
     );
+    const activationId = await activateFor("approved");
 
     // The row now describes something else. Even a caller who echoes the new
     // digest — so the digest check passes — cannot spend the activation,
@@ -615,24 +584,12 @@ describe("what an activation is bound to", () => {
     const { app } = plane({ repos });
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      approver,
+      requester,
     );
+    const activationId = await activateFor("approved");
 
     // Same request digest — only what the request *asks for* has been read
     // differently, moving it from `moderate` to `high`.
@@ -667,14 +624,28 @@ describe("the comparison ceremony", () => {
     app: App,
     requesterToken: string,
     ref: string,
-  ) {
-    return overlapCast(
+  ): Promise<CreatedRequest> {
+    const request: CreatedRequest = overlapCast(
       await (
         await ask(app, requesterToken, ref, {
           authorizationDetails: CRITICAL_DETAILS,
         })
       ).json(),
     );
+    return request;
+  }
+
+  async function comparison(
+    app: App,
+    requestId: string,
+    requesterToken: string,
+  ) {
+    const response = await app.request(
+      `/v1/authorization-requests/${requestId}/comparison`,
+      { headers: { authorization: `Bearer ${requesterToken}` } },
+    );
+    const issued: { value: string } = overlapCast(await response.json());
+    return issued;
   }
 
   it("contract: the value is issued to the requester, once, and never to the approver", async () => {
@@ -718,30 +689,20 @@ describe("the comparison ceremony", () => {
     const { app, ctx } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = await criticalRequest(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
+      approver,
+      requester,
+      { authorizationDetails: CRITICAL_DETAILS },
     );
-    const issued = overlapCast(
-      await (
-        await app.request(
-          `/v1/authorization-requests/${created.authReqId}/comparison`,
-          { headers: { authorization: `Bearer ${requester.accessToken}` } },
-        )
-      ).json(),
+    const issued = await comparison(
+      app,
+      created.authReqId,
+      requester.accessToken,
     );
     const real: string = issued.value;
     const wrong = real === "000000" ? "111111" : "000000";
-    const activationId = await activate(
-      app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
-    );
+    const activationId = await activateFor("approved");
 
     const seen: string[] = [];
     for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -756,7 +717,7 @@ describe("the comparison ceremony", () => {
           comparisonValue: wrong,
         },
       );
-      const body = overlapCast(await res.json());
+      const body: { error: string } = overlapCast(await res.json());
       seen.push(body.error);
       // Re-issuing mid-grind must not refill the budget.
       await app.request(
@@ -785,28 +746,18 @@ describe("the comparison ceremony", () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = await criticalRequest(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
+      approver,
+      requester,
+      { authorizationDetails: CRITICAL_DETAILS },
     );
-    const issued = overlapCast(
-      await (
-        await app.request(
-          `/v1/authorization-requests/${created.authReqId}/comparison`,
-          { headers: { authorization: `Bearer ${requester.accessToken}` } },
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const issued = await comparison(
       app,
-      approver.accessToken,
       created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      requester.accessToken,
     );
+    const activationId = await activateFor("approved");
     const res = await settle(
       app,
       approver.accessToken,
@@ -826,20 +777,13 @@ describe("the comparison ceremony", () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = await criticalRequest(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
+      approver,
+      requester,
+      { authorizationDetails: CRITICAL_DETAILS },
     );
-    const activationId = await activate(
-      app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
-    );
+    const activationId = await activateFor("approved");
     const res = await settle(
       app,
       approver.accessToken,
@@ -906,7 +850,7 @@ describe("digest compatibility", () => {
     const approver = await principal(app);
     const requester = await principal(app);
     const ref = await inboxRefOf(app, approver.accessToken);
-    const first = overlapCast(
+    const first: CreatedRequest = overlapCast(
       await (
         await ask(app, requester.accessToken, ref, {
           authorizationDetails: [
@@ -915,7 +859,7 @@ describe("digest compatibility", () => {
         })
       ).json(),
     );
-    const second = overlapCast(
+    const second: CreatedRequest = overlapCast(
       await (
         await ask(app, requester.accessToken, ref, {
           authorizationDetails: [
@@ -1001,7 +945,7 @@ describe("reports and receipts", () => {
     const { app, ctx } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const created = overlapCast(
+    const created: CreatedRequest = overlapCast(
       await (
         await ask(
           app,
@@ -1046,24 +990,12 @@ describe("reports and receipts", () => {
     const approver = await principal(app);
     const requester = await principal(app);
     const stranger = await principal(app);
-    const credentialId = await enrolPasskey(app, approver.accessToken);
-    const created = overlapCast(
-      await (
-        await ask(
-          app,
-          requester.accessToken,
-          await inboxRefOf(app, approver.accessToken),
-        )
-      ).json(),
-    );
-    const activationId = await activate(
+    const { created, activateFor } = await passkeyRequest(
       app,
-      approver.accessToken,
-      created.authReqId,
-      created.requestDigest,
-      "approved",
-      credentialId,
+      approver,
+      requester,
     );
+    const activationId = await activateFor("approved");
     await settle(app, approver.accessToken, created.authReqId, "approve", {
       requestDigest: created.requestDigest,
       activationId,
@@ -1075,7 +1007,9 @@ describe("reports and receipts", () => {
         { headers: { authorization: `Bearer ${who.accessToken}` } },
       );
       expect(res.status).toBe(200);
-      const receipt = overlapCast(await res.json());
+      const receipt: JsonObject & { transactionDigest: string } = overlapCast(
+        await res.json(),
+      );
       expect(receipt.decision).toBe("approved");
       expect(receipt.path).toBe("in_app");
       expect(receipt.requiredAssurance).toContain(
@@ -1096,7 +1030,7 @@ describe("reports and receipts", () => {
     const { app } = plane();
     const approver = await principal(app);
     const requester = await principal(app);
-    const created = overlapCast(
+    const created: CreatedRequest = overlapCast(
       await (
         await ask(
           app,
