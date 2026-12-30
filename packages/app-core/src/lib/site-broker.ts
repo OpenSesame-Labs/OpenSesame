@@ -1,14 +1,14 @@
 import { isLoopbackOrigin } from "@opensesame/static-auth";
 import { env, staticAuthRelease } from "../host.js";
 import { page, pageOrigin } from "../ports.js";
+
 /**
  * Approved loopback assertion passthrough (ADR 0034) uses exact-origin postMessage.
  * Verified native identity stays local and supplies no bearer.
  */
-
+import type { UpstreamIdentity } from "./federation.js";
 import { isNativeFederationFormat } from "./federation-native-session.js";
 import { originClientId } from "./federation-origin.js";
-import type { UpstreamIdentity } from "./federation.js";
 import { kvDelete, kvGet, kvSet } from "./kv.js";
 import { scopedKey } from "./projects.js";
 import {
@@ -500,7 +500,7 @@ export function staticSiteSnippet(opts: {
     : 'await fetch("/opensesame-auth-profile.json", { credentials: "omit", redirect: "error" }).then(response => { if (!response.ok) throw new Error("profile_unavailable"); return response.json(); })';
   return `<!-- Hosted Identity + PKCE is required for remote sites. Self-hosting this SDK is supported. -->
 <script src="${script.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}" integrity="${staticAuthRelease().sri}" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<button type="button" id="opensesame-signin">Sign in</button>
+<button type="button" id="opensesame-signin" aria-label="Sign in" title="Sign in" style="width:44px;height:44px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 3h8v18h-8M3 12h13m-5-5 5 5-5 5"/></svg></button>
 <script type="module">
   const profile = ${config};
   document.getElementById("opensesame-signin").addEventListener("click", () => OpenSesame.signIn(profile));

@@ -1,36 +1,26 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { configureHost } from "../host.js";
-import { createTestHost } from "../test-host.js";
-import { forgetAtRestKeyForTest } from "./at-rest/key.js";
-import * as kv from "./kv.js";
+import { expect, it } from "vitest";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
 import { nativeUploadedIcon } from "./native-icon.test-support.js";
+import {
+  backend,
+  input,
+  installNativeVaultFixture,
+  provider,
+  redirectUri,
+  state,
+  token,
+} from "./native-vault.test-support.js";
 import { completeNativeVaultOidc } from "./native-vault-auth.js";
 import { readNativeVaultInstance } from "./native-vault-operations.js";
 import {
   authorizeNativeVault,
   configureNativeVault,
 } from "./native-vault-session.js";
-import {
-  backend,
-  disposers,
-  input,
-  provider,
-  redirectUri,
-  state,
-  token,
-} from "./native-vault.test-support.js";
 
-beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  for (const dispose of disposers.splice(0).reverse()) dispose();
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+installNativeVaultFixture();
 const icon = nativeUploadedIcon;
 async function connected(providerId: "vault" | "openbao" = "vault") {
   const reload = backend();

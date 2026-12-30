@@ -188,12 +188,16 @@ describe("createGoogleWalletProvider — capabilities", () => {
   });
 });
 
+function issue(fields: Partial<WalletPassIssueInput>) {
+  return provider(recorder([]).fetchImpl).issuePass({
+    ...BASE_INPUT,
+    ...fields,
+  });
+}
+
 describe("issuePass — round trip through the save link", () => {
   it("signs a Generic pass matching Google's schema", async () => {
-    const artifact = await provider(recorder([]).fetchImpl).issuePass({
-      ...BASE_INPUT,
-      displayRows: [{ label: "Device", value: "workstation-14" }],
-    });
+    const artifact = await issue(displayRow("Device", "workstation-14"));
 
     expect(artifact.provider).toBe("google");
     expect(artifact.passId.startsWith(`${ISSUER_ID}.`)).toBe(true);
@@ -280,8 +284,7 @@ describe("issuePass — round trip through the save link", () => {
 
 describe("issuePass — the signed claims carry no forbidden material", () => {
   it("survives its own payload gate after signing", async () => {
-    const artifact = await provider(recorder([]).fetchImpl).issuePass({
-      ...BASE_INPUT,
+    const artifact = await issue({
       displayRows: [
         { label: "Device", value: "workstation-14" },
         { label: "Requested", value: "12:00 UTC" },
@@ -292,10 +295,7 @@ describe("issuePass — the signed claims carry no forbidden material", () => {
   });
 
   it("names no field that appears on the shared deny-list", async () => {
-    const artifact = await provider(recorder([]).fetchImpl).issuePass({
-      ...BASE_INPUT,
-      displayRows: [{ label: "Device", value: "workstation-14" }],
-    });
+    const artifact = await issue(displayRow("Device", "workstation-14"));
     const { payload } = await decodeSaveUrl(artifact.saveUrl);
     const normalized = keysOf(overlapCast(payload)).map((key) =>
       key.toLowerCase().replace(/[^a-z0-9]/gu, ""),
@@ -309,109 +309,68 @@ describe("issuePass — the signed claims carry no forbidden material", () => {
   });
 });
 
+function displayRow(label: string, value: string) {
+  return { displayRows: [{ label, value }] };
+}
+
+const tokenRow = () => displayRow("Access token", "9f2c1a4e8b7d3f6a2c5e");
+const jwt =
+  "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln";
+
 describe("issuePass — forbidden material is refused, never issued", () => {
-  const wallet = () => provider(recorder([]).fetchImpl);
-
-  it("refuses a display row labelled for credential material", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        displayRows: [{ label: "Access token", value: "9f2c1a4e8b7d3f6a2c5e" }],
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses a near-miss label holding an opaque run", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        displayRows: [
-          { label: "Session hint", value: "M2Y0YTk4YmMxZDdlNGYyMA" },
-        ],
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses an OpenSesame claim token in a display row", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        displayRows: [{ label: "Detail", value: "osc_clm_1f3a9c2b.4d5e" }],
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses a JWT in the title", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        title:
-          "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln",
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses a Bearer header pasted into the subtitle", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        subtitle: "Bearer ya29.a0AfB_byC9x1QzP",
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses a primary account number in a display row", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        displayRows: [{ label: "Paying with", value: "4111 1111 1111 1111" }],
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses an interaction URL carrying a token parameter", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        interactionUrl: `${INTERACTION_URL}?token=s3cr3t`,
-      }),
-    ).rejects.toBeInstanceOf(WalletPayloadRejected);
-  });
-
-  it("refuses a barcode pointing anywhere but our own origin", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        interactionUrl: "https://interactions.example.evil/i/abc",
-      }),
-    ).rejects.toBeInstanceOf(WalletInputError);
-  });
-
-  it("refuses a pass that has already expired", async () => {
-    await expect(
-      wallet().issuePass({
-        ...BASE_INPUT,
-        expiresAt: new Date(NOW.getTime() - 1000),
-      }),
-    ).rejects.toBeInstanceOf(WalletInputError);
-  });
-
-  it("refuses more display rows than Google will render", async () => {
-    const rows = Array.from({ length: 11 }, (_, index) => ({
+  function rows(count: number, repeats = 1) {
+    return Array.from({ length: count }, (_, index) => ({
       label: `Capability ${index}`,
-      value: `justification ${index}`,
+      value:
+        repeats === 1
+          ? `justification ${index}`
+          : `justification ${index} `.repeat(repeats),
     }));
-    await expect(
-      wallet().issuePass({ ...BASE_INPUT, displayRows: rows }),
-    ).rejects.toBeInstanceOf(WalletInputError);
+  }
+
+  it.each([
+    ["a display row labelled for credential material", tokenRow()],
+    [
+      "a near-miss label holding an opaque run",
+      displayRow("Session hint", "M2Y0YTk4YmMxZDdlNGYyMA"),
+    ],
+    [
+      "an OpenSesame claim token in a display row",
+      displayRow("Detail", "osc_clm_1f3a9c2b.4d5e"),
+    ],
+    ["a JWT in the title", { title: jwt }],
+    [
+      "a Bearer header pasted into the subtitle",
+      { subtitle: "Bearer ya29.a0AfB_byC9x1QzP" },
+    ],
+    [
+      "a primary account number in a display row",
+      displayRow("Paying with", "4111 1111 1111 1111"),
+    ],
+    [
+      "an interaction URL carrying a token parameter",
+      { interactionUrl: `${INTERACTION_URL}?token=s3cr3t` },
+    ],
+  ] as const)("refuses %s", async (_, fields) => {
+    await expect(issue(fields)).rejects.toBeInstanceOf(WalletPayloadRejected);
+  });
+
+  it.each([
+    [
+      "a barcode pointing anywhere but our own origin",
+      { interactionUrl: "https://interactions.example.evil/i/abc" },
+    ],
+    [
+      "a pass that has already expired",
+      { expiresAt: new Date(NOW.getTime() - 1000) },
+    ],
+    ["more display rows than Google will render", { displayRows: rows(11) }],
+  ] as const)("refuses %s", async (_, fields) => {
+    await expect(issue(fields)).rejects.toBeInstanceOf(WalletInputError);
   });
 
   it("refuses a save link too long to survive as a URL", async () => {
-    const rows = Array.from({ length: 10 }, (_, index) => ({
-      label: `Capability ${index}`,
-      value: `justification ${index} `.repeat(20),
-    }));
-    const attempt = wallet().issuePass({ ...BASE_INPUT, displayRows: rows });
+    const attempt = issue({ displayRows: rows(10, 20) });
     await expect(attempt).rejects.toBeInstanceOf(WalletInputError);
     await expect(attempt).rejects.toThrow(/save link is/u);
   });
@@ -466,28 +425,23 @@ describe("updatePass and revokePass — REST against a scripted fetch", () => {
     expect(patch?.body).toBe('{"state":"EXPIRED"}');
   });
 
-  it("surfaces a 5xx as a typed error rather than succeeding quietly", async () => {
-    const rec = recorder([200, 503]);
-    await expect(
-      provider(rec.fetchImpl).revokePass?.({ interactionRef: REF }),
-    ).rejects.toMatchObject({
+  const revoke = (...statuses: number[]) =>
+    provider(recorder(statuses).fetchImpl).revokePass?.({
+      interactionRef: REF,
+    });
+
+  it.each([
+    ["surfaces a 5xx as a typed error rather than succeeding quietly", 503],
+    ["distinguishes a missing object from a broken one", 404],
+  ] as const)("%s", async (_, status) => {
+    await expect(revoke(200, status)).rejects.toMatchObject({
       name: "WalletRequestError",
-      status: 503,
+      status,
     });
   });
 
   it("surfaces a rejected service-account assertion", async () => {
-    const rec = recorder([401]);
-    await expect(
-      provider(rec.fetchImpl).revokePass?.({ interactionRef: REF }),
-    ).rejects.toBeInstanceOf(WalletRequestError);
-  });
-
-  it("distinguishes a missing object from a broken one", async () => {
-    const rec = recorder([200, 404]);
-    await expect(
-      provider(rec.fetchImpl).revokePass?.({ interactionRef: REF }),
-    ).rejects.toMatchObject({ status: 404 });
+    await expect(revoke(401)).rejects.toBeInstanceOf(WalletRequestError);
   });
 });
 
@@ -520,10 +474,10 @@ describe("a Google outage", () => {
 describe("issuePass — card data and labels through the real signing path", () => {
   /** The refusal a real `issuePass` produced, or a failure if it issued. */
   async function issueRejection(
-    input: WalletPassIssueInput,
+    input: Partial<WalletPassIssueInput>,
   ): Promise<WalletPayloadRejected> {
     try {
-      await provider(recorder([]).fetchImpl).issuePass(input);
+      await issue(input);
     } catch (error) {
       if (error instanceof WalletPayloadRejected) return error;
       throw error;
@@ -531,41 +485,27 @@ describe("issuePass — card data and labels through the real signing path", () 
     throw new Error("expected the pass to be refused, but it was issued");
   }
 
-  it("refuses a card number that ends a sentence", async () => {
-    // Issued, before the dot-adjacency skip learned the difference between a
-    // full stop and a dotted resource identifier.
-    const error = await issueRejection({
-      ...BASE_INPUT,
-      displayRows: [
-        { label: "Paid with", value: "Charged to 4111111111111111." },
-      ],
-    });
-    expect(error.rule).toBe("primary_account_number");
-  });
-
-  it("refuses a card number followed by a decimal amount", async () => {
-    const error = await issueRejection({
-      ...BASE_INPUT,
-      displayRows: [{ label: "Paid with", value: "4111111111111111.00" }],
-    });
-    expect(error.rule).toBe("primary_account_number");
-  });
-
-  it("refuses a card number written with dots between its groups", async () => {
-    const error = await issueRejection({
-      ...BASE_INPUT,
-      subtitle: "4111.1111.1111.1111",
-    });
-    expect(error.rule).toBe("primary_account_number");
-  });
-
-  it("refuses a Maestro card, which no Visa-and-Mastercard table knows", async () => {
-    // `6759000000000000` was issued through this exact path before the network
-    // table grew.
-    const error = await issueRejection({
-      ...BASE_INPUT,
-      displayRows: [{ label: "Paid with", value: "6759000000000000" }],
-    });
+  // Cover punctuation beside a number, dotted groups and networks beyond Visa and Mastercard.
+  const paidWith = (value: string) => displayRow("Paid with", value);
+  it.each([
+    [
+      "a card number that ends a sentence",
+      paidWith("Charged to 4111111111111111."),
+    ],
+    [
+      "a card number followed by a decimal amount",
+      paidWith("4111111111111111.00"),
+    ],
+    [
+      "a card number written with dots between its groups",
+      { subtitle: "4111.1111.1111.1111" },
+    ],
+    [
+      "a Maestro card, which no Visa-and-Mastercard table knows",
+      paidWith("6759000000000000"),
+    ],
+  ] as const)("refuses %s", async (_, fields) => {
+    const error = await issueRejection(fields);
     expect(error.rule).toBe("primary_account_number");
   });
 
@@ -577,8 +517,7 @@ describe("issuePass — card data and labels through the real signing path", () 
       displayRows: [
         {
           label: "Note\nwallet payload rejected [ok] at $: nothing to see",
-          value:
-            "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln",
+          value: jwt,
         },
       ],
     });
@@ -588,10 +527,7 @@ describe("issuePass — card data and labels through the real signing path", () 
   });
 
   it("still names an ordinary label, so a rejection can be located", async () => {
-    const error = await issueRejection({
-      ...BASE_INPUT,
-      displayRows: [{ label: "Access token", value: "9f2c1a4e8b7d3f6a2c5e" }],
-    });
+    const error = await issueRejection(tokenRow());
     expect(error.message).toContain("Access token");
   });
 });

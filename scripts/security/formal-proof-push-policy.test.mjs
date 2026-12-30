@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { fixture, registry } from "./formal-proof-push-gate.test.fixture.mjs";
 
 const requirements = JSON.parse(
@@ -11,19 +11,18 @@ const requirements = JSON.parse(
 );
 const manifest = "spec/formal/proof-requirements.json";
 const registryPath = "spec/formal/proof-registry.json";
-function seedRequiredSuite(
-  f,
-  suite,
-  implementationPath = suite.implementation[0],
-) {
+const manifestTools = ["formal-proof-manifest-set.mjs"];
+const cargoTools = [
+  ...manifestTools,
+  "formal-proof-lock-history.mjs",
+  "cargo-lock-projection.py",
+  "cargo-workspace-projection.py",
+  "cargo-workspace-multipackage.py",
+];
+
+function seedRequiredSuite(f, suite, tools = cargoTools) {
   f.pin(requirements);
-  for (const name of [
-    "formal-proof-manifest-set.mjs",
-    "formal-proof-lock-history.mjs",
-    "cargo-lock-projection.py",
-    "cargo-workspace-projection.py",
-    "cargo-workspace-multipackage.py",
-  ])
+  for (const name of tools)
     f.write(
       `scripts/security/${name}`,
       readFileSync(new URL(`./${name}`, import.meta.url)),
@@ -31,8 +30,22 @@ function seedRequiredSuite(
   f.write(manifest, JSON.stringify(requirements));
   f.write(registryPath, JSON.stringify(requirements));
   for (const proof of suite.proofs) f.write(proof, "proof\n");
-  f.write(implementationPath, "original\n");
+  f.write(suite.implementation[0], "original\n");
 }
+function writeSelectedProofs(f, selected) {
+  for (const entry of selected)
+    for (const proof of entry.proofs) f.write(proof, "proof\n");
+}
+
+function checkCommands(f, base, target, expected) {
+  const result = f.run(f.tuple(target, base));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(
+    f.commands(),
+    expected.map((entry) => `run ${entry.command[2]}`),
+  );
+}
+
 test("signing implementation selects all mapped proofs without selecting proof-only edits", (t) => {
   const suite = requirements.suites.find(
     (entry) => entry.id === "source-lifetime",
@@ -65,18 +78,12 @@ test("signing implementation selects all mapped proofs without selecting proof-o
       );
     }
     seedRequiredSuite(f, suite);
-    for (const entry of selected)
-      for (const proof of entry.proofs) f.write(proof, "proof\n");
+    writeSelectedProofs(f, selected);
     if (implementation.includes(changed)) f.write(changed, "before\n");
     const base = f.commit();
     f.write(changed, "changed\n");
     const target = f.commit();
-    const result = f.run(f.tuple(target, base));
-    assert.equal(result.status, 0, `${changed}: ${result.stderr}`);
-    assert.deepEqual(
-      f.commands(),
-      selected.map((entry) => `run ${entry.command[2]}`),
-    );
+    checkCommands(f, base, target, selected);
   }
 });
 
@@ -95,20 +102,12 @@ for (const path of [
     for (const changed of [path, "docs/unrelated.md"]) {
       const f = fixture(t);
       seedRequiredSuite(f, selected[0]);
-      for (const entry of selected)
-        for (const proof of entry.proofs) f.write(proof, "proof\n");
+      writeSelectedProofs(f, selected);
       f.write(path, "before\n");
       const base = f.commit();
       f.write(changed, "changed\n");
       const target = f.commit();
-      const result = f.run(f.tuple(target, base));
-      assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(
-        f.commands(),
-        changed === path
-          ? selected.map((entry) => `run ${entry.command[2]}`)
-          : [],
-      );
+      checkCommands(f, base, target, changed === path ? selected : []);
     }
   });
 
@@ -121,8 +120,7 @@ test("a new or transient local build script selects its covered proof suites", (
   for (const transient of [false, true]) {
     const f = fixture(t);
     seedRequiredSuite(f, selected[0]);
-    for (const entry of selected)
-      for (const proof of entry.proofs) f.write(proof, "proof\n");
+    writeSelectedProofs(f, selected);
     const base = f.commit();
     f.write(path, 'fn main() { println!("cargo:rustc-cfg=policy"); }\n');
     if (transient) {
@@ -130,12 +128,7 @@ test("a new or transient local build script selects its covered proof suites", (
       f.git("rm", path);
     }
     const target = f.commit();
-    const result = f.run(f.tuple(target, base));
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(
-      f.commands(),
-      selected.map((entry) => `run ${entry.command[2]}`),
-    );
+    checkCommands(f, base, target, selected);
   }
 });
 
@@ -328,7 +321,18 @@ test("historical requirements are parsed as data, never executed", (t) => {
   assert.deepEqual(f.commands(), []);
 });
 
-test("durable history and shared source modules select only their mapped proofs", (t) => {
+for (const [label, tools] of [
+  ["manifest only", manifestTools],
+  ["with Cargo projections", cargoTools],
+]) {
+  describe(label, () => {
+    test("durable history and shared source modules select only their mapped proofs", (t) => {
+      checkHistorySelection(t, tools);
+    });
+  });
+}
+
+function checkHistorySelection(t, tools) {
   const cases = [
     [
       "crates/gateway/src/transport/source_history/file_lock.rs",
@@ -366,21 +370,15 @@ test("durable history and shared source modules select only their mapped proofs"
     );
     for (const reverted of [false, true]) {
       const f = fixture(t);
-      seedRequiredSuite(f, history);
-      for (const entry of selected)
-        for (const proof of entry.proofs) f.write(proof, "proof\n");
+      seedRequiredSuite(f, history, tools);
+      writeSelectedProofs(f, selected);
       f.write(path, "before\n");
       const base = f.commit();
       f.write(path, "changed\n");
       f.commit();
       if (reverted) f.write(path, "before\n");
       const target = reverted ? f.commit() : f.git("rev-parse", "HEAD").trim();
-      const result = f.run(f.tuple(target, base));
-      assert.equal(result.status, 0, `${path}: ${result.stderr}`);
-      assert.deepEqual(
-        f.commands(),
-        selected.map((entry) => `run ${entry.command[2]}`),
-      );
+      checkCommands(f, base, target, selected);
     }
   }
-});
+}

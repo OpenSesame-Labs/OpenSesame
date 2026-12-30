@@ -31,14 +31,23 @@ import {
   createGuideRuntime,
   createTestClock,
 } from "@opensesame/guide-runtime";
-import type { FakeSupportAgent } from "@opensesame/support-agent";
 import {
+  type FakeSupportAgent,
   createSupportSession,
+  fakeAgentAlwaysUnavailable,
+  fakeAgentAnswering,
   supportVocabulary,
 } from "@opensesame/support-agent";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import type userEvent from "@testing-library/user-event";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import { expect } from "vitest";
 import { createScrollRenderer } from "../../coach/scroll-renderer.js";
 import type { SupportEngine, SupportTransport } from "../../session.js";
 import { SupportProvider, supportSessionSeams } from "../../session.js";
@@ -242,12 +251,49 @@ export function disposeSupport(): void {
 
 /* ---------- shared queries ---------- */
 
+export async function openSupport(
+  agent = fakeAgentAnswering("Anything."),
+  options: Omit<SupportHarnessOptions, "agent"> = {},
+) {
+  const user = userEvent.setup();
+  const harness = mountSupport({ agent, ...options });
+  const trigger = launcher();
+  const sheet = await openPanel(user, trigger);
+  return { user, harness, sheet, trigger };
+}
+
+export function openWrittenHelp(targets?: readonly GuideTargetId[]) {
+  return openSupport(fakeAgentAlwaysUnavailable("no_local_model"), {
+    transport: "none",
+    targets,
+  });
+}
+
+export async function launchLockTutorial() {
+  const { user, harness } = await openWrittenHelp(["shell.lock"]);
+  await user.click(walkthrough("Lock the vault"));
+  return { user, harness };
+}
+
+export async function readyComposer() {
+  const field = await screen.findByLabelText<HTMLInputElement>(
+    "Ask about this screen",
+  );
+  await waitFor(() => expect(field.disabled).toBe(false));
+  return field;
+}
+
+export async function ask(user: TestUser, question: string) {
+  await user.type(await readyComposer(), question);
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+}
+
 export function launcher(): HTMLElement {
   return screen.getByRole("button", { name: "Support" });
 }
 
-export async function openPanel(user: TestUser): Promise<HTMLElement> {
-  await user.click(launcher());
+export async function openPanel(user: TestUser, trigger = launcher()) {
+  await user.click(trigger);
   // The launcher renders a real, busy dialog while the lazy panel module is
   // loading. Wait for the interactive panel so callers never race that
   // fallback when they immediately query its Tutorials or Questions regions.

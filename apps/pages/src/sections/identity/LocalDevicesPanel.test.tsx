@@ -1,19 +1,20 @@
+import { kvSet } from "@opensesame/app-core/lib/kv.js";
 import {
   readLocalPasskeys,
   revokeLocalPasskey,
 } from "@opensesame/app-core/lib/local-credentials.js";
+import * as localDevices from "@opensesame/app-core/lib/local-devices.js";
+import { notifyLocalIamChange } from "@opensesame/app-core/lib/local-iam-events.js";
 import {
-  LOCAL_DEVICES_PATH,
-  readLocalDevices,
-  thisDeviceId,
-  touchThisDevice,
-  updateLocalDevice,
-} from "@opensesame/app-core/lib/local-devices.js";
-import { localRequestFixture } from "@opensesame/app-core/lib/local-request.fixture.js";
+  localRequestFixture,
+  resetLocalRequest,
+  stubNodeArrays,
+} from "@opensesame/app-core/lib/local-request.fixture.js";
 import { currentLocalIdentitySession } from "@opensesame/app-core/lib/local-sessions.js";
 import { lockAllTombs, writeFile } from "@opensesame/app-core/lib/vfs.js";
 /** @vitest-environment jsdom */
 import {
+  type ByRoleOptions,
   act,
   cleanup,
   render,
@@ -23,16 +24,22 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { LocalDevicesPanel } from "./LocalDevicesPanel.js";
 import { LocalDirectoryPanel } from "./LocalDirectoryPanel.js";
 
+const {
+  LOCAL_DEVICES_PATH,
+  readLocalDevices,
+  thisDeviceId,
+  touchThisDevice,
+  updateLocalDevice,
+} = localDevices;
 const originalVault = { ...vaultHooksSeams };
 let fixture: Awaited<ReturnType<typeof localRequestFixture>>;
 beforeEach(async () => {
-  vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
-  vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
+  stubNodeArrays();
   fixture = await localRequestFixture();
   // The panels read the session's tomb from the reactive vault state, so the
   // fixture's tomb is the one that state names.
@@ -46,36 +53,36 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
-  lockAllTombs();
   Object.assign(vaultHooksSeams, originalVault);
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  resetLocalRequest();
 });
-function openPeople() {
-  return render(
+async function findRow(options: ByRoleOptions) {
+  const heading = await screen.findByRole("heading", options);
+  const row = heading.closest("li");
+  if (!row) throw new Error(`Missing list row for ${heading.textContent}`);
+  return row;
+}
+
+async function openPersonRow() {
+  render(
     <MemoryRouter>
       <LocalDirectoryPanel kind="person" />
       <button type="button">Another control</button>
     </MemoryRouter>,
   );
+  return findRow({ level: 3, name: "Test person" });
 }
 
-function openDevices(tomb = fixture.tomb) {
+function openDevices() {
   return render(
     <MemoryRouter>
-      <LocalDevicesPanel tomb={tomb} />
+      <LocalDevicesPanel tomb={fixture.tomb} />
     </MemoryRouter>,
   );
 }
 
 it("revokes a real enrolled passkey and its authentication from Devices without a backend", async () => {
-  openPeople();
-  const personHeading = await screen.findByRole("heading", {
-    level: 3,
-    name: "Test person",
-  });
-  const personRow = personHeading.closest("li");
-  if (!personRow) throw new Error("expected Test person row");
+  const personRow = await openPersonRow();
   await userEvent.click(
     within(personRow).getByText("Passkeys", { exact: true }),
   );
@@ -105,13 +112,7 @@ it("revokes a real enrolled passkey and its authentication from Devices without 
 });
 
 it("refreshes an open passkey disclosure after another surface revokes its credential", async () => {
-  openPeople();
-  const personHeading = await screen.findByRole("heading", {
-    level: 3,
-    name: "Test person",
-  });
-  const personRow = personHeading.closest("li");
-  if (!personRow) throw new Error("expected Test person row");
+  const personRow = await openPersonRow();
   await userEvent.click(
     await within(personRow).findByText("Passkeys", { exact: true }),
   );
@@ -130,13 +131,7 @@ it("refreshes an open passkey disclosure after another surface revokes its crede
 });
 
 it("distinguishes unreadable credentials from an empty directory and refuses stale controls", async () => {
-  openPeople();
-  const personHeading = await screen.findByRole("heading", {
-    level: 3,
-    name: "Test person",
-  });
-  const personRow = personHeading.closest("li");
-  if (!personRow) throw new Error("expected Test person row");
+  const personRow = await openPersonRow();
   await userEvent.click(
     await within(personRow).findByText("Passkeys", { exact: true }),
   );
@@ -160,9 +155,7 @@ it("distinguishes unreadable credentials from an empty directory and refuses sta
 
 it("lists this browser as a device, not people or passkeys", async () => {
   openDevices();
-  const heading = await screen.findByRole("heading", { level: 3 });
-  const row = heading.closest("li");
-  if (!row) throw new Error("expected this device's row");
+  const row = await findRow({ level: 3 });
   expect(within(row).getByRole("img", { name: "This device" })).toBeTruthy();
   expect(screen.queryByText("Passkeys", { exact: true })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Test person" })).toBeNull();
@@ -179,6 +172,14 @@ it("lists this browser as a device, not people or passkeys", async () => {
   ).toBeTruthy();
 });
 
+function writeDevices(devices: localDevices.LocalDevice[], revision = 1) {
+  return writeFile(
+    fixture.tomb,
+    LOCAL_DEVICES_PATH,
+    new TextEncoder().encode(JSON.stringify({ version: 1, revision, devices })),
+  );
+}
+
 /** A record an earlier build let a person type in by hand: never seen. */
 async function writeHandTyped(name: string): Promise<void> {
   const devices = [
@@ -191,13 +192,7 @@ async function writeHandTyped(name: string): Promise<void> {
       lastSeenAt: "",
     },
   ];
-  await writeFile(
-    fixture.tomb,
-    LOCAL_DEVICES_PATH,
-    new TextEncoder().encode(
-      JSON.stringify({ version: 1, revision: 9, devices }),
-    ),
-  );
+  await writeDevices(devices, 9);
 }
 
 it("offers no way to invent a device: the list is the browsers that opened the vault", async () => {
@@ -215,9 +210,7 @@ it("offers no way to invent a device: the list is the browsers that opened the v
 it("shows a hand-typed record for what it is, and removes it behind an armed key", async () => {
   await writeHandTyped("Work laptop");
   openDevices();
-  const heading = await screen.findByRole("heading", { name: "Work laptop" });
-  const row = heading.closest("li");
-  if (!row) throw new Error("expected the hand-typed row");
+  const row = await findRow({ name: "Work laptop" });
   expect(
     within(row).getByRole("img", {
       name: "Typed in by hand; no browser opened the vault as it",
@@ -252,30 +245,17 @@ it("shows a hand-typed record for what it is, and removes it behind an armed key
 
 it("renames a seen device whose stored platform is empty", async () => {
   const now = new Date().toISOString();
-  await writeFile(
-    fixture.tomb,
-    LOCAL_DEVICES_PATH,
-    new TextEncoder().encode(
-      JSON.stringify({
-        version: 1,
-        revision: 1,
-        devices: [
-          {
-            id: "old-box",
-            name: "Old box",
-            platform: "",
-            createdAt: now,
-            lastSeenAt: now,
-          },
-        ],
-      }),
-    ),
-  );
+  await writeDevices([
+    {
+      id: "old-box",
+      name: "Old box",
+      platform: "",
+      createdAt: now,
+      lastSeenAt: now,
+    },
+  ]);
   openDevices();
-  const row = (await screen.findByRole("heading", { name: "Old box" })).closest(
-    "li",
-  );
-  if (!row) throw new Error("expected the stored row");
+  const row = await findRow({ name: "Old box" });
   await userEvent.click(
     within(row).getByRole("button", { name: "Edit Old box" }),
   );
@@ -303,4 +283,89 @@ it("follows a change made on another surface and reloads on demand", async () =>
     screen.getByRole("button", { name: "Reload browsers" }),
   );
   expect(screen.getByRole("heading", { name: "Studio Mac" })).toBeTruthy();
+});
+
+const FULL = /Your device list is full/;
+
+/** Open the vault as another browser from here on; restored after the test. */
+function becomeAnotherBrowser() {
+  const previous = thisDeviceId();
+  kvSet("opensesame.this-device-id", crypto.randomUUID());
+  onTestFinished(() => kvSet("opensesame.this-device-id", previous));
+}
+
+/** Browsers that opened the vault before, as their records stand. */
+async function writeBrowsers(names: readonly string[]) {
+  const now = new Date().toISOString();
+  const devices = names.map((name, index) => ({
+    id: `browser-${index}`,
+    name,
+    platform: "Linux",
+    createdAt: now,
+    lastSeenAt: now,
+  }));
+  await writeDevices(devices);
+}
+
+async function fillTheList() {
+  await writeBrowsers(
+    Array.from({ length: 63 }, (_, index) => `Device ${index}`),
+  );
+  await touchThisDevice(fixture.tomb);
+}
+
+it("says so when a full list leaves this browser unlisted, and lists it once a slot frees", async () => {
+  await fillTheList();
+  becomeAnotherBrowser();
+  openDevices();
+  expect(await screen.findByRole("img", { name: FULL })).toBeTruthy();
+  expect(await readLocalDevices(fixture.tomb)).toHaveLength(64);
+
+  const row = await findRow({ name: "Device 5" });
+  await userEvent.click(
+    within(row).getByRole("button", { name: "Remove Device 5" }),
+  );
+  await userEvent.click(
+    within(row).getByRole("button", { name: "Confirm removing Device 5" }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { name: "Device 5" })).toBeNull(),
+  );
+  // Reload touches again: the freed slot lists this browser.
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reload browsers" }),
+  );
+  expect(await screen.findByRole("img", { name: "This device" })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: FULL })).toBeNull();
+});
+
+it("does not call a list full when this browser is merely missing from it", async () => {
+  await writeBrowsers(["Studio Mac"]);
+  // A read that lands before this browser's touch shows a list without it.
+  vi.spyOn(localDevices, "touchThisDevice").mockImplementation((tomb) =>
+    localDevices.readLocalDevices(tomb),
+  );
+  becomeAnotherBrowser();
+  openDevices();
+  expect(
+    await screen.findByRole("heading", { name: "Studio Mac" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("img", { name: FULL })).toBeNull();
+});
+
+it("clears a read error once a later read lands", async () => {
+  vi.spyOn(localDevices, "touchThisDevice").mockRejectedValueOnce(
+    new Error("storage briefly unavailable"),
+  );
+  openDevices();
+  const readError = /Could not read devices/;
+  expect(await screen.findByRole("img", { name: readError })).toBeTruthy();
+  await act(async () => {
+    notifyLocalIamChange();
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("img", { name: readError })).toBeNull(),
+  );
+  // The read's own result is on screen, not a loading state.
+  expect(screen.queryByRole("img", { name: "Loading browsers…" })).toBeNull();
 });

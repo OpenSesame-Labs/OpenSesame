@@ -16,6 +16,7 @@ import {
   replay,
   timelines,
 } from "../server.mjs";
+import { interceptReports } from "./telemetry-browser.mjs";
 
 function response() {
   let resolve = () => {};
@@ -290,7 +291,8 @@ it("HTTP ingestion is write-only and local playback orders out-of-order events",
 
 // Build with the reserved example origin before running the browser check.
 if (process.argv.includes("--browser")) {
-  for (const choice of ["dismiss", "untouched", "apply", "recovery"]) {
+  const choices = ["dismiss", "untouched", "apply", "recovery", "errors"];
+  for (const choice of choices) {
     it(`Pages telemetry respects first-run choice: ${choice}`, async () => {
       const { expect } = await import("../../scripts/lib/patient-expect.mjs");
       const { createHarness } = await import(
@@ -307,18 +309,7 @@ if (process.argv.includes("--browser")) {
       const store = timelines();
       try {
         const { page } = await harness.newPage(browser);
-        await page.route("https://relay.example/events", (route) => {
-          const request = route.request();
-          if (request.method() === "POST")
-            assert.ok(store.record(request.postDataJSON()));
-          return route.fulfill({
-            status: 204,
-            headers: {
-              "Access-Control-Allow-Origin": origin,
-              "Access-Control-Allow-Headers": "Content-Type",
-            },
-          });
-        });
+        await interceptReports(page, origin, store);
         await page.goto(origin + base, { waitUntil: "networkidle" });
         await expect(page.getByRole("dialog")).toHaveCount(0);
         if (choice === "recovery") {
@@ -332,17 +323,19 @@ if (process.argv.includes("--browser")) {
             .click();
           await page.locator(".vault").waitFor();
         }
+        const reports = page.getByRole("dialog").getByLabel("Report type");
         const share = page.getByRole("checkbox", {
           name: "Share how I use the app",
         });
         await expect(share).toBeVisible();
         await expect(share).not.toBeChecked();
-        await expect(page.getByRole("dialog")).toContainText(
-          "https://relay.example",
-        );
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toContainText("https://relay.example");
         assert.deepEqual(store.list(), []);
         if (choice === "recovery") {
           await share.press("Tab");
+          await expect(reports).toBeFocused();
+          await reports.press("Tab");
           await expect(
             page.getByRole("button", { name: "Apply choice" }),
           ).toBeFocused();
@@ -351,6 +344,8 @@ if (process.argv.includes("--browser")) {
           assert.deepEqual(store.list(), []);
           return;
         }
+        await expect(reports).toHaveValue("Errors only");
+        if (choice === "apply") await reports.selectOption("Session replay");
         if (choice !== "untouched") await share.press("Space");
         if (choice === "dismiss") await share.press("Escape");
         else
@@ -369,6 +364,14 @@ if (process.argv.includes("--browser")) {
         await expect(toggle).toHaveAccessibleName(
           await section.locator("#feature-telemetry-title").innerText(),
         );
+        if (choice === "errors") {
+          await expect(toggle).toHaveAttribute("aria-checked", "true");
+          assert.deepEqual(store.list(), []);
+          await page.evaluate(() => window.dispatchEvent(new Event("error")));
+          await expect.poll(() => store.list().length).toBe(1);
+          assert.equal(store.list()[0].errors, 1);
+          return;
+        }
         if (choice !== "apply") {
           await expect(toggle).toHaveAttribute("aria-checked", "false");
           assert.deepEqual(store.list(), []);

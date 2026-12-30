@@ -8,6 +8,7 @@ beforeEach(() => {
 });
 
 import {
+  type EligibilityInput,
   ambientControllerSeams,
   evaluateEligibility,
   resetAmbientController,
@@ -39,6 +40,25 @@ const runtime = {
   allowedTransport: "silent-redirect" as const,
 };
 
+const idlePage = {
+  hasAuthCallback: false,
+  pathname: "/",
+  vaultStatus: "empty" as const,
+  guestOpen: false,
+  privilegedOperation: false,
+  unsavedWork: false,
+  localConsentRoute: false,
+  existingVerifiedSession: false,
+};
+function entraEligibility(overrides: Partial<EligibilityInput> = {}) {
+  return evaluateEligibility({
+    ...idlePage,
+    operatorProviders: [entraIdp],
+    runtimePolicy: runtime,
+    ...overrides,
+  });
+}
+
 describe("ambient controller", () => {
   afterEach(() => {
     resetAmbientController();
@@ -52,14 +72,7 @@ describe("ambient controller", () => {
     const navigate = vi.fn();
     ambientControllerSeams.navigate = navigate;
     const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
+      ...idlePage,
       operatorProviders: [],
     });
     expect(eligibility.state).toBe("ineligible");
@@ -72,17 +85,9 @@ describe("ambient controller", () => {
   });
 
   it("POL-LOCAL: self-issued consent route is ineligible", () => {
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
+    const eligibility = entraEligibility({
       pathname: "/identity/authorize",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
       localConsentRoute: true,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
-      runtimePolicy: runtime,
     });
     expect(eligibility.state).toBe("ineligible");
     expect(eligibility.reason).toBe("local_flow");
@@ -90,33 +95,15 @@ describe("ambient controller", () => {
 
   it("LIFE-LOCK: suppression after sign-out blocks automatic acquisition", () => {
     fenceLocalSignOut();
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
+    const eligibility = entraEligibility({
       vaultStatus: "locked",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
-      runtimePolicy: runtime,
     });
     expect(eligibility.reason).toBe("suppressed");
   });
 
   it("callback classification wins over auto eligibility", () => {
-    const eligibility = evaluateEligibility({
+    const eligibility = entraEligibility({
       hasAuthCallback: true,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
-      runtimePolicy: runtime,
     });
     expect(eligibility.state).toBe("ineligible");
   });
@@ -129,18 +116,7 @@ describe("ambient controller", () => {
       token_endpoint: `${entraIssuer}/token`,
       jwks_uri: `${entraIssuer}/discovery/v2.0/keys`,
     });
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
-      runtimePolicy: runtime,
-    });
+    const eligibility = entraEligibility();
     expect(eligibility.state).toBe("eligible");
     await runAutomaticAttempt(eligibility, "https://app.example/");
     expect(navigate).toHaveBeenCalledTimes(1);
@@ -161,14 +137,7 @@ describe("ambient controller", () => {
     const navigate = vi.fn();
     ambientControllerSeams.navigate = navigate;
     const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
+      ...idlePage,
       operatorProviders: [
         {
           providerId: "shoo",
@@ -213,16 +182,7 @@ describe("ambient controller", () => {
       ssoSilent,
       clearCache: async () => undefined,
     });
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
+    const eligibility = entraEligibility({
       runtimePolicy: {
         ...runtime,
         allowedTransport: "silent-iframe",
@@ -249,18 +209,7 @@ describe("ambient controller", () => {
       token_endpoint: `${entraIssuer}/token`,
       jwks_uri: `${entraIssuer}/discovery/v2.0/keys`,
     });
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
-      runtimePolicy: runtime,
-    });
+    const eligibility = entraEligibility();
     await runAutomaticAttempt(eligibility, "https://app.example/");
     await runAutomaticAttempt(eligibility, "https://app.example/");
     expect(navigate).toHaveBeenCalledTimes(1);
@@ -283,16 +232,7 @@ describe("ambient controller", () => {
       },
       clearCache: async () => undefined,
     });
-    const eligibility = evaluateEligibility({
-      hasAuthCallback: false,
-      pathname: "/",
-      vaultStatus: "empty",
-      guestOpen: false,
-      privilegedOperation: false,
-      unsavedWork: false,
-      localConsentRoute: false,
-      existingVerifiedSession: false,
-      operatorProviders: [entraIdp],
+    const eligibility = entraEligibility({
       runtimePolicy: {
         ...runtime,
         allowedTransport: "silent-iframe",

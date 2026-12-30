@@ -107,7 +107,7 @@ export async function saveAndCopyPassword(
   await page.getByRole("button", { name: "Save item" }).click();
   await step("item.copy-generated", first + 4);
   check(
-    await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
+    await page.locator('.coach__btn[aria-label="Back"]').isDisabled(),
     `${label}: Back does not return to the closed editor`,
   );
   await page.locator(".coach__btn--go").focus();
@@ -225,7 +225,7 @@ async function passwordOptionsPass({
     `${label}: Next cannot skip opening Password options`,
   );
   check(
-    await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
+    await page.locator('.coach__btn[aria-label="Back"]').isDisabled(),
     `${label}: Back cannot return to the hidden New item`,
   );
   await page

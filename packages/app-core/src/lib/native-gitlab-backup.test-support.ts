@@ -1,58 +1,20 @@
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import type { Duplex } from "node:stream";
-import type { BoundaryValue } from "@opensesame/os-domain";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { z } from "zod";
-import { configureNativeApiConnector } from "./native-api-connectors.js";
-import type { NativeProviderTransport } from "./native-connector-transport.js";
-import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
-import { tlsFetch } from "./native-s3-backup.test-support.js";
-import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
+import {
+  type State,
+  commit,
+  forgeBackupFixture,
+  recordRequest,
+  reply,
+} from "./native-bitbucket-backup.test-support.js";
 export const gitlabBackupToken = "fixture-gitlab-key-independent-wire-oracle";
 export const gitlabBackupTarget = {
   project: "owned-group/sealed-vault",
   branch: "backup/encrypted",
 };
 const base = "/api/v4/projects/owned-group%2Fsealed-vault";
-type Blob = { bytes: Buffer; lastCommit: string };
-type Exchange = {
-  method: string;
-  url: string;
-  body: string;
-  closed: boolean;
-  premature: boolean;
-};
-type State = {
-  files: Map<string, Blob>;
-  snapshots: Map<string, Map<string, Blob>>;
-  head: string;
-  requests: Exchange[];
-  received: { path: string; status: number }[];
-  errors: Error[];
-  deny: number;
-  writeDeny: number;
-  hold: string;
-  holdPath: string;
-  held?: Exchange;
-  heldResponse?: ServerResponse;
-  corrupt: string;
-  race: boolean;
-  afterWriteRace: boolean;
-};
-function commit(state: State) {
-  state.head = createHash("sha1")
-    .update(`commit-${state.snapshots.size}`)
-    .digest("hex");
-  state.snapshots.set(state.head, new Map(state.files));
-}
-function reply(response: ServerResponse, body: BoundaryValue, status = 200) {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-}
 function readContent(state: State, url: URL, response: ServerResponse) {
   const id = decodeURIComponent(
     url.pathname.slice(`${base}/repository/files/`.length),
@@ -185,37 +147,15 @@ async function receive(
   response: ServerResponse,
   state: State,
 ) {
-  const chunks: Buffer[] = [];
-  for await (const part of request) chunks.push(Buffer.from(part));
-  const row: Exchange = {
-    method: request.method ?? "GET",
-    url: request.url ?? "/",
-    body: Buffer.concat(chunks).toString(),
-    closed: false,
-    premature: false,
-  };
-  state.requests.push(row);
-  response.once("close", () => {
-    row.closed = true;
-    row.premature = !response.writableEnded;
-  });
-  const url = new URL(row.url, "https://gitlab.com");
-  expect(request.headers.authorization).toBe(`Bearer ${gitlabBackupToken}`);
-  expect(request.headers["private-token"]).toBeUndefined();
-  if (state.writeDeny && row.method !== "GET")
-    return reply(response, { message: gitlabBackupToken }, state.writeDeny);
-  if (state.deny)
-    return reply(response, { message: gitlabBackupToken }, state.deny);
-  if (state.hold === row.method && url.pathname.includes(state.holdPath)) {
-    state.held = row;
-    state.heldResponse = response;
-    response.writeHead(row.method === "POST" ? 201 : 200, {
-      "content-type": "application/json",
-    });
-    response.flushHeaders();
-    response.write("{");
-    return;
-  }
+  const exchange = await recordRequest(
+    request,
+    response,
+    state,
+    "https://gitlab.com",
+    gitlabBackupToken,
+  );
+  if (!exchange) return;
+  const { row, url } = exchange;
   if (providerResource(state, url, response)) return;
   if (!url.pathname.startsWith(`${base}/repository/files/`))
     return reply(response, {}, 404);
@@ -225,69 +165,6 @@ async function receive(
   return reply(response, {}, 405);
 }
 export async function nativeGitlabBackupFixture(seal?: () => Promise<void>) {
-  const local = await runtimeFixture(seal);
-  const { directory, cert, key } = loopbackCertificate("native-gitlab-backup-");
-  const state: State = {
-    files: new Map(),
-    snapshots: new Map(),
-    head: "",
-    requests: [],
-    received: [],
-    errors: [],
-    deny: 0,
-    writeDeny: 0,
-    hold: "",
-    holdPath: "/repository/files/",
-    corrupt: "",
-    race: false,
-    afterWriteRace: false,
-  };
-  commit(state);
-  const server = createServer({ key, cert }, (request, response) => {
-    void receive(request, response, state).catch((error: Error) => {
-      state.errors.push(error);
-      response.destroy();
-    });
-  });
-  const sockets = new Set<Duplex>();
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  const send = tlsFetch(cert);
-  const provider = new AbortController();
-  const action = new AbortController();
-  const transport: NativeProviderTransport = {
-    signal: provider.signal,
-    assertCurrent: () => provider.signal.throwIfAborted(),
-    supportsNativeOrigin: (origin) => origin === "https://gitlab.com",
-    fetch: (input, init) => {
-      const url = new URL(String(input));
-      expect(url.origin).toBe("https://gitlab.com");
-      expect(init).toMatchObject({
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        mode: "cors",
-      });
-      url.hostname = "127.0.0.1";
-      url.port = String(port);
-      return send(url, init).then((response) => {
-        state.received.push({
-          path: url.pathname + url.search,
-          status: response.status,
-        });
-        return response;
-      });
-    },
-  };
-  const browserFetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
   const draft = {
     providerId: "gitlab",
     displayName: "GitLab encrypted backup",
@@ -297,30 +174,11 @@ export async function nativeGitlabBackupFixture(seal?: () => Promise<void>) {
     },
     credentials: { api_key: gitlabBackupToken },
   };
-  const saved = await configureNativeApiConnector(draft, transport);
-  return {
-    local,
-    state,
-    transport,
-    provider,
-    action,
-    saved,
+  return forgeBackupFixture({
+    origin: "https://gitlab.com",
+    holdPath: "/repository/files/",
+    receive,
     draft,
-    browserFetch,
-    async close() {
-      provider.abort();
-      action.abort();
-      state.heldResponse?.destroy();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      expect(sockets.size).toBe(0);
-      expect(state.errors).toEqual([]);
-      expect(browserFetch).not.toHaveBeenCalled();
-      rmSync(directory, { recursive: true });
-      await local.close();
-    },
-  };
+    seal,
+  });
 }

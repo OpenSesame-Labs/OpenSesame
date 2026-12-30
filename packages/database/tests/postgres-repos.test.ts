@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryRepositories } from "../src/index.js";
 import { ConflictError, NotFoundError } from "../src/repos/interfaces.js";
 import { createPostgresRepositories } from "../src/repos/postgres.js";
 import * as schema from "../src/schema/index.js";
@@ -645,9 +646,8 @@ describe("createPostgresRepositories", () => {
 /* ------------------------------------------------------------------ *
  * External notification channels and approval ceremonies (ADR 0084)
  *
- * The Postgres half of the parity suite. Every assertion below mirrors one in
- * `notification-repos.test.ts`: a rule the two stores disagree about is a rule
- * neither of them really has.
+ * Preferences and delivery share one contract across both stores.
+ * The remaining memory cases live in `notification-repos.test.ts`.
  * ------------------------------------------------------------------ */
 
 async function seedPrincipal(): Promise<string> {
@@ -874,129 +874,124 @@ describe("PostgresRepositories.channelBindingChallenges", () => {
   });
 });
 
-describe("PostgresRepositories.notificationPreferences", () => {
-  it("contract: preferences round-trip and upsert replaces in place", async () => {
-    const principalId = await seedPrincipal();
-    expect(await ctx.repos.notificationPreferences.get(principalId)).toBeNull();
+const notificationStores = [
+  ["MemoryRepositories", () => new MemoryRepositories()],
+  ["PostgresRepositories", () => ctx.repos],
+] as const;
 
-    await ctx.repos.notificationPreferences.upsert(
-      makeNotificationPreferences(principalId),
-    );
-    const stored = await ctx.repos.notificationPreferences.get(principalId);
-    expect(stored?.byClass).toEqual({
-      authorization_request: { channels: ["in_app"], fanOut: false },
+describe.each(notificationStores)(
+  "%s.notificationPreferences",
+  (_name, open) => {
+    it("contract: preferences round-trip and upsert replaces in place", async () => {
+      const { notificationPreferences: preferences, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      expect(await preferences.get(principalId)).toBeNull();
+
+      await preferences.upsert(makeNotificationPreferences(principalId));
+      const stored = await preferences.get(principalId);
+      expect(stored?.byClass).toEqual({
+        authorization_request: { channels: ["in_app"], fanOut: false },
+      });
+
+      await preferences.upsert(
+        makeNotificationPreferences(principalId, {
+          byClass: {
+            security_event: { channels: ["in_app", "slack"], fanOut: true },
+          },
+          version: 2,
+        }),
+      );
+      const updated = await preferences.get(principalId);
+      expect(updated?.version).toBe(2);
+      expect(updated?.byClass).toEqual({
+        security_event: { channels: ["in_app", "slack"], fanOut: true },
+      });
+    });
+  },
+);
+
+describe.each(notificationStores)(
+  "%s.notificationDeliveries",
+  (_name, open) => {
+    it("contract: existsForEvent is true after enqueue and a duplicate fan-out conflicts", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const outboxEventId = randomUUID();
+      const bindingId = `chb_${randomUUID()}`;
+      const enqueue = () =>
+        deliveries.enqueue(
+          makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
+        );
+      const exists = (kind: "slack" | "telegram", id: string) =>
+        deliveries.existsForEvent(outboxEventId, kind, id);
+
+      await enqueue();
+      expect(await exists("slack", bindingId)).toBe(true);
+      expect(await exists("slack", `chb_${randomUUID()}`)).toBe(false);
+      expect(await exists("telegram", bindingId)).toBe(false);
+
+      // The outbox is at-least-once, so the retried drain must collide.
+      await expect(enqueue()).rejects.toBeInstanceOf(ConflictError);
     });
 
-    await ctx.repos.notificationPreferences.upsert(
-      makeNotificationPreferences(principalId, {
-        byClass: {
-          security_event: { channels: ["in_app", "slack"], fanOut: true },
-        },
-        version: 2,
-      }),
-    );
-    const updated = await ctx.repos.notificationPreferences.get(principalId);
-    expect(updated?.version).toBe(2);
-    expect(updated?.byClass).toEqual({
-      security_event: { channels: ["in_app", "slack"], fanOut: true },
+    it("contract: a destination-less delivery still keys on the empty string", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const outboxEventId = randomUUID();
+      await deliveries.enqueue(
+        makeNotificationDelivery(principalId, {
+          outboxEventId,
+          kind: "in_app",
+        }),
+      );
+      expect(await deliveries.existsForEvent(outboxEventId, "in_app", "")).toBe(
+        true,
+      );
     });
-  });
-});
 
-describe("PostgresRepositories.notificationDeliveries", () => {
-  it("contract: existsForEvent is true after enqueue and a duplicate fan-out conflicts", async () => {
-    const principalId = await seedPrincipal();
-    const outboxEventId = randomUUID();
-    const bindingId = `chb_${randomUUID()}`;
-    await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
-    );
+    it("contract: claimDue burns an attempt, and failure schedules the next one", async () => {
+      const { notificationDeliveries: deliveries, principals } = open();
+      const { id: principalId } = await principals.create(makePrincipal());
+      const now = new Date();
+      const authReqId = `areq_${randomUUID()}`;
+      const delivery = await deliveries.enqueue(
+        makeNotificationDelivery(principalId, {
+          authReqId,
+          nextAttemptAt: now,
+        }),
+      );
 
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "slack",
-        bindingId,
-      ),
-    ).toBe(true);
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "slack",
-        `chb_${randomUUID()}`,
-      ),
-    ).toBe(false);
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "telegram",
-        bindingId,
-      ),
-    ).toBe(false);
+      const claimed = await deliveries.claimDue(10, now);
+      expect(claimed.map((row) => row.id)).toContain(delivery.id);
+      expect(claimed.find((row) => row.id === delivery.id)?.attempts).toBe(1);
 
-    await expect(
-      ctx.repos.notificationDeliveries.enqueue(
-        makeNotificationDelivery(principalId, { outboxEventId, bindingId }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-  });
+      const later = new Date(now.getTime() + 60_000);
+      await deliveries.recordFailure(
+        delivery.id,
+        "provider_rejected",
+        later,
+        false,
+      );
+      const [failed] = await deliveries.listForRequest(authReqId);
+      expect(failed?.state).toBe("failed");
+      expect(failed?.lastError).toBe("provider_rejected");
+      expect(failed?.nextAttemptAt).toEqual(later);
 
-  it("contract: a destination-less delivery still keys on the empty string", async () => {
-    const principalId = await seedPrincipal();
-    const outboxEventId = randomUUID();
-    await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { outboxEventId, kind: "in_app" }),
-    );
-    expect(
-      await ctx.repos.notificationDeliveries.existsForEvent(
-        outboxEventId,
-        "in_app",
-        "",
-      ),
-    ).toBe(true);
-  });
-
-  it("contract: claimDue burns an attempt, and failure schedules the next one", async () => {
-    const principalId = await seedPrincipal();
-    const now = new Date();
-    const authReqId = `areq_${randomUUID()}`;
-    const delivery = await ctx.repos.notificationDeliveries.enqueue(
-      makeNotificationDelivery(principalId, { authReqId, nextAttemptAt: now }),
-    );
-
-    const claimed = await ctx.repos.notificationDeliveries.claimDue(10, now);
-    expect(claimed.map((row) => row.id)).toContain(delivery.id);
-    expect(claimed.find((row) => row.id === delivery.id)?.attempts).toBe(1);
-
-    const later = new Date(now.getTime() + 60_000);
-    await ctx.repos.notificationDeliveries.recordFailure(
-      delivery.id,
-      "provider_rejected",
-      later,
-      false,
-    );
-    const [failed] =
-      await ctx.repos.notificationDeliveries.listForRequest(authReqId);
-    expect(failed?.state).toBe("failed");
-    expect(failed?.lastError).toBe("provider_rejected");
-    expect(failed?.nextAttemptAt).toEqual(later);
-
-    await ctx.repos.notificationDeliveries.markDelivered(
-      delivery.id,
-      later,
-      "slack:1700000000.0001",
-    );
-    const [delivered] =
-      await ctx.repos.notificationDeliveries.listForRequest(authReqId);
-    expect(delivered?.state).toBe("delivered");
-    expect(delivered?.providerMessageRef).toBe("slack:1700000000.0001");
-    expect(
-      (await ctx.repos.notificationDeliveries.claimDue(10, later)).map(
-        (row) => row.id,
-      ),
-    ).not.toContain(delivery.id);
-  });
-});
+      await deliveries.markDelivered(
+        delivery.id,
+        later,
+        "slack:1700000000.0001",
+      );
+      const [delivered] = await deliveries.listForRequest(authReqId);
+      expect(delivered?.state).toBe("delivered");
+      expect(delivered?.providerMessageRef).toBe("slack:1700000000.0001");
+      // A delivered row is no longer due, whatever its next-attempt stamp says.
+      expect(
+        (await deliveries.claimDue(10, later)).map((row) => row.id),
+      ).not.toContain(delivery.id);
+    });
+  },
+);
 
 describe("PostgresRepositories.approvalActivations", () => {
   it("adversarial: two settlements racing on one activation, exactly one wins", async () => {
@@ -1064,94 +1059,72 @@ describe("PostgresRepositories.approvalActivations", () => {
   });
 });
 
-describe("PostgresRepositories.comparisonChallenges", () => {
+describe.each(notificationStores)("%s.comparisonChallenges", (_name, open) => {
   it("adversarial: the budget runs out and re-issuing does not refill it", async () => {
+    const challenges = open().comparisonChallenges;
     const now = new Date();
     const authReqId = `areq_${randomUUID()}`;
-    await ctx.repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-    );
+    const create = () =>
+      challenges.create(makeComparisonChallenge({ authReqId, maxAttempts: 2 }));
+    const attempt = () => challenges.consumeAttempt(authReqId, now);
+    await create();
+    expect((await attempt())?.attempts).toBe(1);
+    expect((await attempt())?.attempts).toBe(2);
+    expect(await attempt()).toBeNull();
 
-    expect(
-      (await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(1);
-    expect(
-      (await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(2);
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-
-    await expect(
-      ctx.repos.comparisonChallenges.create(
-        makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-    expect(
-      (await ctx.repos.comparisonChallenges.getForRequest(authReqId))?.attempts,
-    ).toBe(2);
+    // Reissuing a challenge must not replenish its attempt budget.
+    await expect(create()).rejects.toBeInstanceOf(ConflictError);
+    expect(await attempt()).toBeNull();
+    expect((await challenges.getForRequest(authReqId))?.attempts).toBe(2);
   });
 
   it("contract: a challenge is satisfied exactly once", async () => {
+    const challenges = open().comparisonChallenges;
     const authReqId = `areq_${randomUUID()}`;
-    await ctx.repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId }),
-    );
+    await challenges.create(makeComparisonChallenge({ authReqId }));
     const at = new Date();
 
     expect(
-      (await ctx.repos.comparisonChallenges.markSatisfied(authReqId, at))
-        ?.satisfiedAt,
+      (await challenges.markSatisfied(authReqId, at))?.satisfiedAt,
     ).toEqual(at);
-    expect(
-      await ctx.repos.comparisonChallenges.markSatisfied(authReqId, new Date()),
-    ).toBeNull();
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(
-        authReqId,
-        new Date(),
-      ),
-    ).toBeNull();
+    expect(await challenges.markSatisfied(authReqId, new Date())).toBeNull();
+    // And a satisfied challenge stops accepting guesses.
+    expect(await challenges.consumeAttempt(authReqId, new Date())).toBeNull();
   });
 });
 
-describe("PostgresRepositories.approvalReceipts", () => {
+describe.each(notificationStores)("%s.approvalReceipts", (_name, open) => {
   it("contract: one receipt per request, and it reads back whole", async () => {
-    const principalId = await seedPrincipal();
+    const { approvalReceipts: receipts, principals } = open();
+    const { id: principalId } = await principals.create(makePrincipal());
     const authReqId = `areq_${randomUUID()}`;
-    const receipt = await ctx.repos.approvalReceipts.create(
+    const receipt = await receipts.create(
       makeApprovalReceipt(principalId, { authReqId }),
     );
 
-    const stored = await ctx.repos.approvalReceipts.getForRequest(authReqId);
+    const stored = await receipts.getForRequest(authReqId);
     expect(stored).toEqual(receipt);
+    // Both bars are kept, so a later policy change cannot re-characterise it.
     expect(stored?.requiredAssurance).toEqual(["user_verification"]);
     expect(stored?.achievedAssurance).toEqual(["user_verification"]);
 
     await expect(
-      ctx.repos.approvalReceipts.create(
-        makeApprovalReceipt(principalId, { authReqId }),
-      ),
+      receipts.create(makeApprovalReceipt(principalId, { authReqId })),
     ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await ctx.repos.approvalReceipts.getForRequest(`areq_${randomUUID()}`),
-    ).toBeNull();
+    expect(await receipts.getForRequest(`areq_${randomUUID()}`)).toBeNull();
   });
 });
 
-describe("PostgresRepositories.callbackReplays", () => {
+describe.each(notificationStores)("%s.callbackReplays", (_name, open) => {
   it("adversarial: the second claim of one callback is refused", async () => {
+    const replays = open().callbackReplays;
     const record = makeCallbackReplay();
 
-    expect(await ctx.repos.callbackReplays.claim(record)).toBe(true);
-    expect(await ctx.repos.callbackReplays.claim(record)).toBe(false);
+    expect(await replays.claim(record)).toBe(true);
+    // The replayed callback — same provider, same digest, same id.
+    expect(await replays.claim(record)).toBe(false);
     expect(
-      await ctx.repos.callbackReplays.claim({
+      await replays.claim({
         ...record,
         id: `slack:${randomUUID()}`,
       }),
@@ -1159,15 +1132,17 @@ describe("PostgresRepositories.callbackReplays", () => {
   });
 
   it("adversarial: concurrent claims of one callback produce exactly one winner", async () => {
+    const replays = open().callbackReplays;
     const record = makeCallbackReplay();
     const results = await Promise.all([
-      ctx.repos.callbackReplays.claim(record),
-      ctx.repos.callbackReplays.claim(record),
+      replays.claim(record),
+      replays.claim(record),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
   });
 
   it("contract: purgeExpired drops lapsed rows and frees the id", async () => {
+    const replays = open().callbackReplays;
     const now = new Date();
     const expired = makeCallbackReplay({
       expiresAt: new Date(now.getTime() - 1_000),
@@ -1175,12 +1150,12 @@ describe("PostgresRepositories.callbackReplays", () => {
     const live = makeCallbackReplay({
       expiresAt: new Date(now.getTime() + 60_000),
     });
-    await ctx.repos.callbackReplays.claim(expired);
-    await ctx.repos.callbackReplays.claim(live);
+    await replays.claim(expired);
+    await replays.claim(live);
 
-    expect(await ctx.repos.callbackReplays.purgeExpired(now)).toBe(1);
-    expect(await ctx.repos.callbackReplays.claim(expired)).toBe(true);
-    expect(await ctx.repos.callbackReplays.claim(live)).toBe(false);
+    expect(await replays.purgeExpired(now)).toBe(1);
+    expect(await replays.claim(expired)).toBe(true);
+    expect(await replays.claim(live)).toBe(false);
   });
 });
 

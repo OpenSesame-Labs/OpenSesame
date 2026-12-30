@@ -1,9 +1,10 @@
+import { actionKey } from "../../runner/action-key";
 export interface Row {
   key?: string;
   text: string;
   ok?: boolean;
   /** A secondary action on the row: its label and what it does. */
-  action?: [string, () => void];
+  action?: ["Remove" | "Stop" | "Recover", () => void];
   resolve?: () => void;
 }
 
@@ -31,7 +32,7 @@ export function rows(list: HTMLElement, items: Row[]) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "secondary";
-        button.textContent = item.action[0];
+        actionKey(button, item.action[0]);
         button.addEventListener("click", item.action[1]);
         remember(button, item.key ?? item.text, item.action[0]);
         li.append(button);
@@ -39,7 +40,7 @@ export function rows(list: HTMLElement, items: Row[]) {
       if (item.resolve) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = "I restored access";
+        actionKey(button, "I restored access");
         button.addEventListener("click", item.resolve);
         remember(button, item.key ?? item.text, "resolve");
         li.append(button);

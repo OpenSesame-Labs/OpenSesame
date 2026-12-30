@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
 import { forgetAtRestKeyForTest } from "./at-rest/key.js";
@@ -14,6 +14,11 @@ import {
   sealDeviceConfiguration,
   sealDeviceCredential,
 } from "./device-connectors.js";
+import {
+  delayWrite,
+  diskBackend,
+  installStorageHooks,
+} from "./kv.entry-lifecycle.test-support.js";
 import * as kv from "./kv.js";
 import {
   type SelfHostedConnectorOptions,
@@ -37,34 +42,7 @@ function draft(clientId = "client", clientSecret = "secret") {
   const initial = initialDraftState(plan, "oauth");
   return { ...initial, oauth: { ...initial.oauth, clientId, clientSecret } };
 }
-function diskBackend() {
-  const disk = new Map<string, string>();
-  const memory = new Map<string, string>();
-  vi.spyOn(kv.kvSeams, "kvGet").mockImplementation(
-    (key) => memory.get(key) ?? null,
-  );
-  const write = vi
-    .spyOn(kv.kvSeams, "kvSetDurable")
-    .mockImplementation(async (key, value) => {
-      disk.set(key, value);
-      memory.set(key, value);
-    });
-  return {
-    disk,
-    memory,
-    write,
-    reload: () => {
-      memory.clear();
-      for (const [key, value] of disk) memory.set(key, value);
-    },
-  };
-}
-beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+installStorageHooks();
 
 it("reloads client metadata and credentials from one committed file after each edit", async () => {
   const backend = diskBackend();
@@ -129,22 +107,8 @@ it("migrates legacy credentials and prevents generic remove from resurrecting th
 
 it("keeps native connector mutations separate while an atomic edit waits for storage", async () => {
   const saved = await saveSelfHostedConnectorDurable(plan, draft(), options);
-  const original = kv.kvSeams.kvSetDurable;
-  let release = () => {};
-  let entered = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  vi.spyOn(kv.kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value) => {
-      entered();
-      await gate;
-      return original(key, value);
-    },
-  );
+  const { started, release, write } = delayWrite(kv.kvSeams.kvSetDurable);
+  vi.spyOn(kv.kvSeams, "kvSetDurable").mockImplementation(write);
   const update = saveSelfHostedConnectorDurable(
     plan,
     draft("new-client", "new-secret"),

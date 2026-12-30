@@ -1,9 +1,13 @@
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { measureAndPaintDial } from "./apply-dial-layout.js";
-
+import { OUTER_BEZEL_CLEARANCE } from "./constants.js";
+import { drawOrnamentOuterScale } from "./draw-ornament.js";
+import { drawOverlay } from "./draw-overlay-index.js";
 import { paintDialStaticFrame } from "./draw-rings.js";
+import { LIGHT_INK_ALPHA_SCALE, inkAlpha } from "./ink.js";
+import { computeDialLayout } from "./layout.js";
 
 function recordingContext() {
   return {
@@ -17,6 +21,7 @@ function recordingContext() {
     moveTo: vi.fn(),
     lineTo: vi.fn(),
     closePath: vi.fn(),
+    arc: vi.fn(),
     stroke: vi.fn(),
     fill: vi.fn(),
     translate: vi.fn(),
@@ -39,6 +44,22 @@ function contextFor(canvas: HTMLCanvasElement) {
 
 afterEach(() => vi.restoreAllMocks());
 
+const desktop = {
+  w: 1663,
+  h: 946,
+  card: { x: 293, y: 284, w: 352, h: 380 },
+  notes: { x: 831.5, y: 0, w: 831.5, h: 946 },
+};
+
+function bounds(
+  element: HTMLElement,
+  { x = 0, y = 0, w, h }: { x?: number; y?: number; w: number; h: number },
+) {
+  return vi
+    .spyOn(element, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(x, y, w, h));
+}
+
 function fixture() {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     function (this: HTMLCanvasElement) {
@@ -50,15 +71,9 @@ function fixture() {
   const notes = document.createElement("aside");
   const ring = document.createElement("canvas");
   const overlay = document.createElement("canvas");
-  const paneBounds = vi
-    .spyOn(pane, "getBoundingClientRect")
-    .mockReturnValue(new DOMRect(0, 0, 1663, 946));
-  vi.spyOn(card, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(293, 284, 352, 380),
-  );
-  const notesBounds = vi
-    .spyOn(notes, "getBoundingClientRect")
-    .mockReturnValue(new DOMRect(831.5, 0, 831.5, 946));
+  const paneBounds = bounds(pane, desktop);
+  bounds(card, desktop.card);
+  const notesBounds = bounds(notes, desktop.notes);
   const refs = {
     pane,
     card,
@@ -114,22 +129,54 @@ it("updates illumination without repainting unchanged static glyphs", () => {
   const { refs, ring, overlay } = fixture();
   const result = measureAndPaintDial(refs);
   if (!result) throw new Error("Expected dial layout");
-  const { layout, ink } = result;
-  const frame = {
-    layout,
-    ink,
-    rings: layout.rings,
-    lit: 1,
-    overlay,
-    ringCanvasRefs: refs.ringCanvasRefs,
-    reuseRings: true,
-  };
+  const { rings } = result.layout;
+  const frame = { ...refs, ...result, rings, lit: 1, reuseRings: true };
   contextFor(ring).drawImage.mockClear();
   contextFor(overlay).fillText.mockClear();
   paintDialStaticFrame(frame);
   expect(contextFor(ring).drawImage).not.toHaveBeenCalled();
   expect(contextFor(overlay).fillText).toHaveBeenCalled();
-  layout.rings[0].to++;
+  rings[0].to++;
   paintDialStaticFrame(frame);
   expect(contextFor(ring).drawImage).toHaveBeenCalled();
+});
+
+describe("cipher readout", () => {
+  it.each([
+    [
+      "leaves the idle form free of foreground index lines and letters",
+      0,
+      false,
+    ],
+    ["still lights the decoded readout during successful alignment", 1, true],
+  ] as const)("%s", (_, lit, visible) => {
+    const g = recordingContext();
+    const dial = computeDialLayout({ ...desktop, narrow: false, nowMs: 0 });
+    drawOverlay(overlapCast(g), dial, dial.rings, lit, [245, 245, 245], 1);
+    expect(g.clearRect).toHaveBeenCalledWith(0, 0, 1663, 946);
+    expect(g.stroke.mock.calls.length > 0).toBe(visible);
+    expect(g.fillText.mock.calls.length > 0).toBe(visible);
+  });
+});
+
+describe("inkAlpha", () => {
+  const lifted = Math.min(1, 0.15 * LIGHT_INK_ALPHA_SCALE);
+  it.each([
+    ["leaves dark ink alphas unchanged (light theme)", 15, 0.15, 0.15],
+    ["lifts light ink alphas for dark theme readability", 240, 0.15, lifted],
+    ["clamps scaled light ink to 1", 240, 0.5, 1],
+  ] as const)("%s", (_, tone, alpha, expected) => {
+    expect(inkAlpha([tone, tone, tone], alpha)).toBe(
+      `rgba(${tone},${tone},${tone},${expected})`,
+    );
+  });
+});
+
+it("encloses the moving cipher with smooth hairlines instead of compass labels and teeth", () => {
+  const g = recordingContext();
+  drawOrnamentOuterScale(overlapCast(g), 831.5, 466.4, 423.9, [245, 245, 245]);
+  const radii = g.arc.mock.calls.map((call) => call[2]);
+  expect(radii).toEqual([423.9, 426.9, 423.9 + OUTER_BEZEL_CLEARANCE]);
+  expect(g.fillText).not.toHaveBeenCalled();
+  expect(g.fill).not.toHaveBeenCalled();
 });

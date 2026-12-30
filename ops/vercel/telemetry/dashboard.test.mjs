@@ -42,7 +42,18 @@ test("operator controls and replay work in the protected release bundle", async 
   assert.equal(requests.at(-1), "?minutes=5&limit=25&store=upstash");
   assert.equal(await p.getByLabel("Time range").inputValue(), "5");
   await p.evaluate(() => (window.permission = "granted"));
+  for (const name of [
+    "Refresh",
+    "Save settings",
+    "Test connection",
+    "Start notifications",
+    "Play",
+    "Restart",
+  ]) {
+    await assertIcon(p, name);
+  }
   await click("Start notifications");
+  await assertIcon(p, "Stop notifications");
   await p.getByText(/Monitoring this tab/).waitFor();
   await p.waitForFunction(() => !document.querySelector("#refresh").disabled);
   const now = await p.evaluate(() => Date.now());
@@ -54,9 +65,13 @@ test("operator controls and replay work in the protected release bundle", async 
   ]);
   await p.locator("#sessions button").click();
   await p.getByText("settings", { exact: true }).waitFor();
+  await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now() + 1000)));
   await click("Play");
-  await p.clock.fastForward(300);
+  await assertIcon(p, "Pause");
+  await p.clock.runFor(300);
+  await p.clock.resume();
   await p.locator("#events li:last-child[aria-current]").waitFor();
+  await assertIcon(p, "Play");
   await p.setViewportSize({ width: 1280, height: 960 });
   await click("Stop notifications");
   const count = requests.length;
@@ -75,6 +90,7 @@ test("operator controls and replay work in the protected release bundle", async 
   status = "ok";
   rows = [];
   await click("Start notifications");
+  await assertIcon(p, "Stop notifications");
   await p.getByText(/Monitoring this tab/).waitFor();
   await p.waitForFunction(() => !document.querySelector("#refresh").disabled);
   const last = requests.length;
@@ -176,5 +192,14 @@ async function setupPreferences(p, at, requests, click) {
     (
       await p.evaluate(() => localStorage.getItem("relay.preferences"))
     ).startsWith("osc2."),
+  );
+}
+
+async function assertIcon(page, name) {
+  const key = page.getByRole("button", { name, exact: true });
+  assert.equal(await key.getAttribute("title"), name);
+  assert.equal((await key.textContent()).trim(), "");
+  assert.ok(
+    await key.locator('svg[aria-hidden="true"] path').getAttribute("d"),
   );
 }

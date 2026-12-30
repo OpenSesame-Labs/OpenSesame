@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 426,
-    "violations": 679,
-    "oversizedLines": 203112
+    "files": 424,
+    "violations": 677,
+    "oversizedLines": 201979
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -104,7 +104,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/UnlockScreen.test.tsx": {
-      "max-lines": 1215
+      "max-lines": 1174
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
@@ -206,10 +206,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/sections/vault/ItemDetail.test.tsx": {
-      "max-lines": 586
-    },
-    "apps/pages/src/sections/vault/ItemEditor.test.tsx": {
-      "max-lines": 417
+      "max-lines": 519
     },
     "apps/pages/src/sections/vault/ItemEditor.tsx": {
       "complexity": 1,
@@ -778,7 +775,7 @@
       "max-lines": 995
     },
     "packages/control-plane/src/__tests__/federated-interaction.test.ts": {
-      "max-lines": 1611
+      "max-lines": 1455
     },
     "packages/control-plane/src/__tests__/federated-leg.chaos.test.ts": {
       "complexity": 1,
@@ -803,10 +800,10 @@
       "max-lines": 407
     },
     "packages/control-plane/src/__tests__/notification-callbacks.test.ts": {
-      "max-lines": 692
+      "max-lines": 630
     },
     "packages/control-plane/src/__tests__/oauth-clients-edge.test.ts": {
-      "max-lines": 468
+      "max-lines": 452
     },
     "packages/control-plane/src/__tests__/oauth2-leg.test.ts": {
       "max-lines": 489
@@ -839,16 +836,13 @@
       "max-lines": 474
     },
     "packages/control-plane/src/__tests__/projects-edge.test.ts": {
-      "max-lines": 801
+      "max-lines": 717
     },
     "packages/control-plane/src/__tests__/registry.units.test.ts": {
       "max-lines": 1162
     },
-    "packages/control-plane/src/__tests__/saml-security.test.ts": {
-      "max-lines": 456
-    },
     "packages/control-plane/src/__tests__/saml-sp.test.ts": {
-      "max-lines": 466
+      "max-lines": 461
     },
     "packages/control-plane/src/__tests__/scim.test.ts": {
       "max-lines": 563
@@ -1114,14 +1108,11 @@
     "packages/database/tests/interactions-repos.test.ts": {
       "max-lines": 529
     },
-    "packages/database/tests/notification-repos.test.ts": {
-      "max-lines": 624
-    },
     "packages/database/tests/pact.test.ts": {
       "max-nested-callbacks": 1
     },
     "packages/database/tests/postgres-repos.test.ts": {
-      "max-lines": 1279
+      "max-lines": 1254
     },
     "packages/env-spec-bridge/bin/opensesame-env-parse.mjs": {
       "complexity": 1
@@ -1373,7 +1364,7 @@
       "max-lines-per-function": 1
     },
     "packages/wallet/src/google.test.ts": {
-      "max-lines": 597
+      "max-lines": 533
     },
     "packages/wallet/src/google.ts": {
       "max-lines": 405

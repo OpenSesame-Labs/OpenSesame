@@ -1,20 +1,18 @@
 /** @vitest-environment jsdom */
 
-/**
- * Adding a provider connection — the journey the whole feature exists for.
- *
- * A model's walkthrough is one short tutorial that says the next true thing and
- * points at it, and the next one is planned from where the person actually got
- * to. Both stories below are that loop; they differ only in how the person
- * chose to arrive, which is exactly the thing the runtime is supposed not to
- * care about.
- */
-
-import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
-import { fakeAgentReplanning } from "@opensesame/support-agent";
-import { screen, waitFor } from "@testing-library/react";
+/** The same Connections target can open from the rail, a keyboard jump or the phone drawer. */
+import {
+  duplicateGuideTargetMounts,
+  resolveGuideTargetElement as resolve,
+} from "@opensesame/app-core/tutorial/registry/targets.js";
+import {
+  fakeAgentAnswering,
+  fakeAgentReplanning,
+} from "@opensesame/support-agent";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  type Journey,
   TOURING,
   askSupport,
   countClicks,
@@ -27,42 +25,64 @@ import {
   tutorialCard,
 } from "./harness.jsx";
 
+function connectionGuide(...steps: string[]) {
+  return ["guide/1", 'goal "connection.create"', ...steps].join("\n");
+}
+
+function target(id: string) {
+  const element = resolve(id);
+  if (!element) throw new Error(`Missing guide target ${id}`);
+  return element;
+}
+
+function expectFocus(journey: Journey, ...ids: string[]) {
+  return waitFor(() => expect(journey.focused()).toEqual(ids));
+}
+
+async function finishConnection(journey: Journey) {
+  await waitFor(async () => expect(await stepOf()).toBe("Complete"));
+  await finishTutorial(journey.user);
+  await waitFor(() => expect(journey.outcomes()).toHaveLength(1));
+  expect(journey.outcomes()[0]).toEqual({
+    kind: "completed",
+    goal: "connection.create",
+  });
+}
+
 /** Ends at the boundary: the person has to open Connections themselves. */
-const POINT_AT_CONNECTIONS = [
-  "guide/1",
-  'goal "connection.create"',
+const POINT_AT_CONNECTIONS = connectionGuide(
   'say "A provider connection is approved once, over in Connections."',
   'focus "nav.connections" "Open Connections to begin." side=right',
   'wait target "nav.connections" event=activate timeout=30000',
-].join("\n");
+);
 
 /** Only nameable once the person is on Connections. */
-const POINT_AT_THE_CATALOG = [
-  "guide/1",
-  'goal "connection.create"',
+const POINT_AT_THE_CATALOG = connectionGuide(
   'focus "connections.provider-picker" "Find the provider here — a name or a connector id both match." side=bottom',
   'wait target "connections.authorize" event=appear timeout=60000',
-].join("\n");
+);
 
-const ARRIVE_BY_ROUTE = [
-  "guide/1",
-  'goal "connection.create"',
+const ARRIVE_BY_ROUTE = connectionGuide(
   'focus "nav.connections" "Connections is the next stop. Open it however you like." side=right',
   'wait route "/connections" timeout=15000',
   'success "This is Connections. Adding one starts from the catalog."',
   "end",
-].join("\n");
+);
+
+afterEach(resetJourney);
+
+const journeyOptions = { timeout: 20_000 };
 
 describe(
   "adding a connection, one observation at a time",
-  { timeout: 20_000 },
+  journeyOptions,
   () => {
-    afterEach(resetJourney);
-
     it("points at Connections, waits for the person, then replans from where they arrived", async () => {
+      const firstAnswer =
+        "Connections is where a provider connection is added.";
       const agent = fakeAgentReplanning([
         {
-          answer: "Connections is where a provider connection is added.",
+          answer: firstAnswer,
           guide: POINT_AT_CONNECTIONS,
         },
         {
@@ -81,83 +101,47 @@ describe(
       expect(await stepOf()).toBe("Step 1 of 2");
       expect(journey.focused()).toEqual([]);
       await nextStep(user);
-      await waitFor(() =>
-        expect(journey.focused()).toEqual(["nav.connections"]),
-      );
+      await expectFocus(journey, "nav.connections");
 
-      // What it pointed at is the rail entry, resolved through the registry — the
-      // model named `nav.connections` and never saw an element or a selector.
-      const railEntry = resolveGuideTargetElement("nav.connections");
-      if (!railEntry) throw new Error("the guide pointed at nothing on screen");
+      const railEntry = target("nav.connections");
       expect(railEntry.className).toContain("railtree__row");
-      // It pointed. It did not move anybody: `navigate` was never asked for.
       expect(journey.navigations()).toEqual([]);
 
       await user.click(railEntry);
 
-      // The person did the thing the step was waiting on, so the tutorial moves
-      // to its closing card by itself; Done finishes it.
-      await waitFor(async () => expect(await stepOf()).toBe("Complete"));
-      await finishTutorial(user);
-      await waitFor(() => expect(journey.outcomes()).toHaveLength(1));
-      expect(journey.outcomes()[0]).toEqual({
-        kind: "completed",
-        goal: "connection.create",
-      });
+      await finishConnection(journey);
 
-      // The panel stepped aside while the tutorial was live. The answer it
-      // came with is still in the transcript when the person comes back.
+      // Reopening preserves the transcript across route changes.
       await openSupport(user);
-      expect(
-        await screen.findByText(
-          "Connections is where a provider connection is added.",
-        ),
-      ).toBeTruthy();
+      expect(await screen.findByText(firstAnswer)).toBeTruthy();
 
       await askSupport(user, "I am on Connections now. What next?");
 
-      // The replan is planned against the page the person reached, not the one
-      // they asked from: same conversation, new context, new vocabulary.
+      // Only the second turn can name the newly mounted catalog.
       const asked = agent.calls();
       expect(asked).toHaveLength(2);
-      const opening = asked[0];
-      const replan = asked[1];
+      const [opening, replan] = asked;
+      const picker = "connections.provider-picker";
       expect(opening?.context.route).toBe("/vault");
-      // The first turn could not have named the catalog even if it had wanted
-      // to: that control was not in the vocabulary it was given.
-      expect(
-        opening?.context.targets.some(
-          (target) => target.id === "connections.provider-picker",
-        ),
-      ).toBe(false);
+      expect(opening?.context.targets.map((t) => t.id)).not.toContain(picker);
       expect(replan?.context.route).toBe("/connections");
-      expect(
-        replan?.context.targets.find(
-          (target) => target.id === "connections.provider-picker",
-        ),
-      ).toMatchObject({ mounted: true });
+      const catalog = replan?.context.targets.find((t) => t.id === picker);
+      expect(catalog).toMatchObject({ mounted: true });
       expect(replan?.history.map((message) => message.role)).toEqual([
         "user",
         "assistant",
       ]);
 
       await tutorialCard();
-      await waitFor(() =>
-        expect(journey.focused()).toEqual([
-          "nav.connections",
-          "connections.provider-picker",
-        ]),
-      );
-      // The second trajectory names a control that did not exist in the
-      // vocabulary the first one was compiled against.
-      expect(resolveGuideTargetElement("connections.provider-picker")).toBe(
+      await expectFocus(journey, "nav.connections", picker);
+      expect(resolve(picker)).toBe(
         screen.getByRole("combobox", { name: "Command" }),
       );
       // Still nothing navigated, and the second tutorial is on its step.
       expect(journey.navigations()).toEqual([]);
       expect(journey.outcomes()).toHaveLength(1);
       expect(await screen.findByRole("button", { name: TOURING })).toBeTruthy();
-    }, 20_000);
+    });
 
     it("advances when the person arrives their own way, not when they take the highlight", async () => {
       const journey = renderJourney(
@@ -172,30 +156,17 @@ describe(
 
       await openSupport(user);
       await askSupport(user, "Where do connections live?");
-      await waitFor(() =>
-        expect(journey.focused()).toEqual(["nav.connections"]),
-      );
+      await expectFocus(journey, "nav.connections");
 
-      const railEntry = resolveGuideTargetElement("nav.connections");
-      if (!railEntry) throw new Error("the guide pointed at nothing on screen");
+      const railEntry = target("nav.connections");
       const clicksOnTheHighlight = countClicks(railEntry);
 
-      // The keyboard jump the shell has always had: `g` then `c`. The tutorial is
-      // waiting on arrival, and this is an arrival.
+      // The keyboard jump reaches the route without clicking the highlight.
       await user.keyboard("gc");
 
-      await waitFor(async () => expect(await stepOf()).toBe("Complete"));
-      await finishTutorial(user);
-      await waitFor(() => expect(journey.outcomes()).toHaveLength(1));
-      expect(journey.outcomes()[0]).toEqual({
-        kind: "completed",
-        goal: "connection.create",
-      });
-      // Semantic progress: the control it highlighted was never touched, and the
-      // guide never navigated on the person's behalf either.
+      await finishConnection(journey);
       expect(clicksOnTheHighlight()).toBe(0);
       expect(journey.navigations()).toEqual([]);
-      // The tutorial took its overlay down with it.
       expect(journey.drawn().filter((call) => call.kind === "focus")).toEqual([
         {
           kind: "focus",
@@ -211,6 +182,70 @@ describe(
           "This is Connections. Adding one starts from the catalog.",
         ),
       ).toBeTruthy();
-    }, 20_000);
+    });
   },
 );
+
+const ANSWER = "Connections is behind the sections key at the top.";
+
+const PHONE_GUIDE = connectionGuide(
+  'focus "nav.menu" "Sections live behind here." side=bottom',
+  'wait target "nav.menu" event=activate timeout=30000',
+  'focus "nav.connections" "And Connections is in here." side=right',
+  'wait target "nav.connections" event=activate timeout=30000',
+  'success "This is Connections."',
+  "end",
+);
+
+/** What `@media (max-width: 900px)` does to the rail. */
+function narrowTheWindow(): void {
+  const rail = document.querySelector<HTMLElement>(".rail");
+  if (!rail) throw new Error("the shell rendered no rail to hide");
+  rail.style.display = "none";
+}
+
+describe("support at phone width", journeyOptions, () => {
+  it("points at the drawer once the rail is gone, and still gets there", async () => {
+    const journey = renderJourney(fakeAgentAnswering(ANSWER, PHONE_GUIDE));
+    const { user } = journey;
+    const connections = "nav.connections";
+    expect(target(connections).className).toContain("railtree__row");
+    narrowTheWindow();
+
+    // The rail is still mounted but only the drawer can offer a visible row.
+    expect(resolve("nav.menu")).not.toBeNull();
+    expect(resolve(connections)).toBeNull();
+    expect(
+      document.querySelector(".rail a[href='/connections']"),
+    ).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Sections" }));
+    expect(target(connections).className).toContain("drawer__row");
+    expect(duplicateGuideTargetMounts()).toEqual([]);
+    await user.keyboard("{Escape}");
+
+    await openSupport(user);
+    const composer = await screen.findByLabelText<HTMLInputElement>(
+      "Ask about this screen",
+    );
+    await waitFor(() => expect(composer.disabled).toBe(false));
+    await askSupport(user, "Where are connections on this phone?");
+
+    await tutorialCard();
+    await expectFocus(journey, "nav.menu");
+    expect(journey.drawn().find((call) => call.kind === "focus")).toMatchObject(
+      { target: "nav.menu" },
+    );
+    await user.click(target("nav.menu"));
+    await expectFocus(journey, "nav.menu", connections);
+    expect(await stepOf()).toBe("Step 2 of 2");
+    await user.click(target(connections));
+    await finishConnection(journey);
+
+    expect(
+      await screen.findByRole("combobox", { name: "Command" }),
+    ).toBeTruthy();
+    const reopened = within(await openSupport(user));
+    expect(reopened.getByText(ANSWER)).toBeTruthy();
+    expect(reopened.getByText("This is Connections.")).toBeTruthy();
+  });
+});

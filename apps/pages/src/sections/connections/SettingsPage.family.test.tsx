@@ -3,11 +3,10 @@ import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.j
 import { mergeVercelCatalog } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { connectionRouteProvider } from "@opensesame/app-core/sections/connections/provider-route.js";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { API_FAMILIES, apiFamilyFor } from "./catalog-families.js";
 import { installConnectorIntegration } from "./connect/native-connector-integration.test-support.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 afterEach(cleanup);
@@ -22,24 +21,11 @@ function draw(route: string) {
   const row = connectionRouteProvider(providers, route);
   if (!row) throw new Error(`${route} opens no page`);
   render(
-    <MemoryRouter initialEntries={[`/connections/${route}`]}>
-      <ConnectorSettingsPage
-        provider={row}
-        providers={providers}
-        providerId={route}
-        connection={null}
-        connections={[]}
-        loading={false}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
+    settingsPage(row, {
+      providers,
+      providerId: route,
+      path: `/connections/${route}`,
+    }),
   );
 }
 

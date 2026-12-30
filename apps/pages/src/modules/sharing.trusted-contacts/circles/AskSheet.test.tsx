@@ -1,16 +1,19 @@
 /** @vitest-environment jsdom */
 import { listLocalShares } from "@opensesame/app-core/lib/local-share-grants.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import type { Armed } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import {
   Clock,
   armedCircle,
   who,
 } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
-import type { Armed } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import {
   DEFAULT_TIMING,
   approveRequest,
+  askStatus,
   askToShare,
+  noteCancellation,
+  readRequest,
 } from "@opensesame/app-core/lib/quorum/desk/index.js";
 import {
   decodePacket,
@@ -32,32 +35,17 @@ import {
   isDisabled,
 } from "../trusted-contacts.test-support.js";
 import { AskSheet } from "./AskSheet.js";
+import { CancelSheet } from "./CancelSheet.js";
 import {
   BANK_FOLDER,
   byId,
+  installSheetHarness,
   openVaultWith,
   recordCopies,
   seedTomb,
   sheetKey,
-  someItems,
   tabTo,
 } from "./circles.test-support.js";
-
-let restores: (() => void)[] = [];
-let copies: string[] = [];
-
-beforeEach(() => {
-  const recorded = recordCopies();
-  copies = recorded.copies;
-  restores = [recorded.restore, openVaultWith(someItems())];
-});
-
-afterEach(() => {
-  cleanup();
-  for (const restore of restores.reverse()) restore();
-  lockAllTombs();
-  clearNotices();
-});
 
 async function circle(people: readonly string[] = ["Pat"]) {
   const clock = new Clock();
@@ -92,6 +80,8 @@ const grant = (principalId: string) => ({
 });
 
 describe("asking the circle", () => {
+  afterEach(lockAllTombs);
+  const h = installSheetHarness();
   it("offers the people of the directory, what the vault holds, and the ledger's own policies and durations", async () => {
     const { armed } = await circle(["Pat", "Quinn"]);
     await open(armed);
@@ -137,7 +127,7 @@ describe("asking the circle", () => {
 
   it("says when there is nobody to ask about, or nothing to ask about, and waits", async () => {
     const { armed } = await circle([]);
-    restores.push(openVaultWith([], []));
+    h.restores.push(openVaultWith([], []));
     await open(armed);
     expect(
       await screen.findByRole("img", { name: "No people in the directory." }),
@@ -170,7 +160,7 @@ describe("asking the circle", () => {
     expect(screen.getByText("0 of 3 approved")).toBeTruthy();
     expect(screen.getByText("Banking / Savings · use")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy request" }));
-    const request = copies.at(-1) ?? "";
+    const request = h.copies.at(-1) ?? "";
     expect(request.startsWith("osq1.request.")).toBe(true);
     expect(isDisabled(sheetKey("Add approvals"))).toBe(true);
     expect(screen.queryByRole("button", { name: "Share it" })).toBeNull();
@@ -300,5 +290,98 @@ describe("asking the circle", () => {
     ).toBeTruthy();
     expect(isDisabled(sheetKey("Add approvals"))).toBe(true);
     expect(listNotices()).toEqual([]);
+  });
+});
+
+describe("cancelling a request", () => {
+  let recorded: ReturnType<typeof recordCopies>;
+  beforeEach(() => {
+    recorded = recordCopies();
+  });
+  afterEach(() => {
+    cleanup();
+    recorded.restore();
+    clearNotices();
+  });
+
+  const request = grant("local_5f5a5c1e-0000-4000-8000-000000000001");
+  async function openCancellation() {
+    const armed = await armedCircle(new Clock(), { recovers: false });
+    const asked = await askToShare(armed.owner, armed.circleId, request);
+    const user = userEvent.setup();
+    render(
+      <CancelSheet
+        desk={await deskOf(armed.owner)}
+        circleId={armed.circleId}
+        onClose={() => undefined}
+      />,
+    );
+    return { armed, asked, user };
+  }
+
+  it("signs a cancellation for the request pasted, shows it to hand on, and a contact who hears of it will not approve", async () => {
+    const { armed, asked, user } = await openCancellation();
+    expect(
+      screen.getByRole("dialog", { name: "Cancel a request" }),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(sheetKey("Close"));
+    expect(isDisabled(sheetKey("Sign the cancellation"))).toBe(true);
+
+    await user.click(screen.getByLabelText("The request to cancel"));
+    await user.paste(asked.packet);
+    await user.click(sheetKey("Sign the cancellation"));
+    await user.click(
+      await screen.findByRole("button", { name: "Copy cancellation" }),
+    );
+    const cancellation = recorded.copies.at(-1) ?? "";
+    expect(cancellation.startsWith("osq1.cancellation.")).toBe(true);
+    expect(screen.getByText("Cancellation signed")).toBeTruthy();
+    expect(fieldValue(screen.getByLabelText("The request to cancel"))).toBe("");
+
+    // The ledger on this device knows, and so does a contact's once they have it.
+    expect((await askStatus(armed.owner, asked.digest)).status.state).toBe(
+      "cancelled",
+    );
+    const ada = who(armed, "Ada");
+    await noteCancellation(ada, cancellation);
+    expect((await readRequest(ada, asked.packet)).phase).toBe("cancelled");
+    await expect(approveRequest(ada, asked.packet)).rejects.toBeTruthy();
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("will not take what is not a request, and says so without a notice", async () => {
+    const { armed, asked, user } = await openCancellation();
+    const approval = await approveRequest(who(armed, "Ada"), asked.packet);
+    await user.click(screen.getByLabelText("The request to cancel"));
+    await user.paste(approval);
+    expect(
+      await screen.findByRole("img", {
+        name: "This is an approval, not a request.",
+      }),
+    ).toBeTruthy();
+    expect(isDisabled(sheetKey("Sign the cancellation"))).toBe(true);
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("refuses another circle's request on the field and in the tray, and signs nothing", async () => {
+    const { user } = await openCancellation();
+    const other = await armedCircle(new Clock(), { recovers: false });
+    const strange = await askToShare(other.owner, other.circleId, request);
+    await user.click(screen.getByLabelText("The request to cancel"));
+    await user.paste(strange.packet);
+    await user.click(sheetKey("Sign the cancellation"));
+    await waitFor(() =>
+      expect(
+        listNotices().some((n) => n.id === "trusted-contacts:tcc-cancel"),
+      ).toBe(true),
+    );
+    expect(
+      within(screen.getByRole("dialog")).queryByRole("button", {
+        name: "Copy cancellation",
+      }),
+    ).toBeNull();
+    expect(fieldValue(screen.getByLabelText("The request to cancel"))).toBe(
+      strange.packet,
+    );
   });
 });

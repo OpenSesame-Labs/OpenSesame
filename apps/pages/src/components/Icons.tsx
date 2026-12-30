@@ -358,6 +358,14 @@ export const ICONS_BY_NAME = {
   alert: IconAlert,
 } satisfies Record<IconName, ComponentType<IconProps>>;
 
+export function IconPrint(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1" />
+    </Svg>
+  );
+}
+
 /**
  * Add a file: the folded page with a plus on it. The key that picks a file
  * from the device into a field wears it — an arrow out of a tray reads as

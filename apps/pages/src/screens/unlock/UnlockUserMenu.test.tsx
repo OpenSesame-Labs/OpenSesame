@@ -1,34 +1,11 @@
 import { accountSeams } from "@opensesame/app-core/lib/account.js";
 import { mintGuestSessionPerson } from "@opensesame/app-core/lib/local-guest.js";
 import { GUEST_TOMB, PERSONAL_TOMB } from "@opensesame/app-core/lib/vfs.js";
+import { memoryStorage } from "@opensesame/app-core/test-host.js";
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockUserMenu, unlockAccountLabel } from "./UnlockUserMenu.js";
-
-function memoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
 
 const originalAccount = { ...accountSeams };
 

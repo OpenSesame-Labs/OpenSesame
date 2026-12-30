@@ -22,12 +22,14 @@ import {
 } from "../../../lib/keymap.js";
 import {
   type SupportHarness,
-  type TestUser,
+  ask,
   disposeSupport,
   launcher,
   mountSupport,
   openPanel,
+  openSupport,
   reachable,
+  readyComposer,
 } from "./harness.js";
 
 /**
@@ -80,15 +82,6 @@ function vaultUnderneath(): VaultUnderneath {
   };
 }
 
-async function ask(user: TestUser, question: string): Promise<void> {
-  const field = await screen.findByLabelText<HTMLInputElement>(
-    "Ask about this screen",
-  );
-  await waitFor(() => expect(field.disabled).toBe(false));
-  await user.type(field, question);
-  await user.click(screen.getByRole("button", { name: "Ask" }));
-}
-
 function closeInside(sheet: HTMLElement): HTMLElement {
   return within(sheet).getByRole("button", { name: "Close" });
 }
@@ -106,14 +99,8 @@ afterEach(disposeSupport);
 
 describe("support panel focus", () => {
   it("Escape leaves a text field, keeps Tab inside the pane, then closes on a separate press", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const trigger = launcher();
-    const sheet = await openPanel(user);
-    const field = await screen.findByLabelText<HTMLInputElement>(
-      "Ask about this screen",
-    );
-    await waitFor(() => expect(field.disabled).toBe(false));
+    const { user, trigger, sheet } = await openSupport();
+    const field = await readyComposer();
     await user.type(field, "keep this draft");
     await user.keyboard("{Escape}");
     expect(document.activeElement).toBe(sheet);
@@ -132,19 +119,13 @@ describe("support panel focus", () => {
   });
 
   it("lands the caret on the dialog's own close control, not merely inside it", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
+    const { sheet } = await openSupport();
 
     expect(document.activeElement).toBe(closeInside(sheet));
   });
 
   it("restores the launcher after Escape and after the scrim", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-
-    const affordance = launcher();
-    const sheet = await openPanel(user);
+    const { user, trigger: affordance, sheet } = await openSupport();
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: "Escape",
     });
@@ -163,9 +144,7 @@ describe("support panel focus", () => {
   });
 
   it("wraps Tab in both directions and pulls stray focus back in", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentAnswering("Anything.") });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openSupport();
 
     const inside = reachable(sheet);
     const first = inside[0];

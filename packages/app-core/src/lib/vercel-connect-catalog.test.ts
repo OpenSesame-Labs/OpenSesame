@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Provider } from "./connections.js";
+import type { Connection, Provider } from "./connections.js";
 import { getBundledProviders } from "./embedded-catalog.js";
 import {
   catalogTileNote,
@@ -48,20 +48,15 @@ describe("Vercel Connect browse catalog", () => {
   });
 
   it("notes admitted but unconfigured Vercel rows without claiming a verification", () => {
-    const slack = vercelConnectCatalog().find((row) => row.id === "slack");
-    const stripe = vercelConnectCatalog().find((row) => row.id === "stripe");
-    expect(slack).toBeTruthy();
-    expect(stripe).toBeTruthy();
-    // SAFETY: fixture constructed in this test matches the declared contract.
-    expect(catalogTileNote(slack as Provider, null)).toEqual({
-      label: "Not configured",
-      tone: "chip",
-    });
-    // SAFETY: fixture constructed in this test matches the declared contract.
-    expect(catalogTileNote(stripe as Provider, null)).toEqual({
-      label: "Not configured",
-      tone: "chip",
-    });
+    const catalog = vercelConnectCatalog();
+    for (const id of ["slack", "stripe"]) {
+      const row = catalog.find((item) => item.id === id);
+      if (!row) throw new Error(`Missing catalog row for ${id}`);
+      expect(catalogTileNote(row, null), id).toEqual({
+        label: "Not configured",
+        tone: "chip",
+      });
+    }
   });
 
   it("keeps OpenSesame-only bundled rows that Vercel does not list", () => {
@@ -86,31 +81,18 @@ describe("Vercel Connect browse catalog", () => {
     );
   });
 
-  it("lists Bitbucket under backup/recovery", () => {
-    const row = vercelConnectCatalog().find((item) => item.id === "bitbucket");
-    expect(row).toMatchObject({
-      displayName: "Bitbucket",
-      category: "backup_recovery",
-      authKind: "oauth2_authorization_code",
-    });
-  });
-
-  it("lists Codeberg under backup/recovery", () => {
-    const row = vercelConnectCatalog().find((item) => item.id === "codeberg");
-    expect(row).toMatchObject({
-      displayName: "Codeberg",
-      category: "backup_recovery",
-      authKind: "oauth2_authorization_code",
-    });
-  });
-
-  it("lists Cursor Origin under backup/recovery", () => {
-    const row = vercelConnectCatalog().find((item) => item.id === "origin");
-    expect(row).toMatchObject({
-      displayName: "Cursor Origin",
-      category: "backup_recovery",
-      authKind: "oauth2_authorization_code",
-    });
+  it.each([
+    ["Bitbucket", "bitbucket"],
+    ["Codeberg", "codeberg"],
+    ["Cursor Origin", "origin"],
+  ])("lists %s under backup/recovery", (displayName, id) => {
+    expect(vercelConnectCatalog().find((item) => item.id === id)).toMatchObject(
+      {
+        displayName,
+        category: "backup_recovery",
+        authKind: "oauth2_authorization_code",
+      },
+    );
   });
 
   it("never replaces a bundled row Vercel does not list", () => {
@@ -137,30 +119,15 @@ describe("Vercel Connect browse catalog", () => {
       (provider) => provider.id === "google-wallet",
     );
     if (!wallet) throw new Error("Expected Google Wallet");
-    const connection: NonNullable<Parameters<typeof catalogTileNote>[1]> = {
+    const connection: Connection = {
+      ...activeConnectionFields(),
       connectionId: "local-wallet",
       connectionRef: "local/connector/local-wallet",
       logicalName: "local-wallet",
       displayName: "Local Google Wallet",
       providerId: "google-wallet",
       integrationId: null,
-      status: "active",
-      statusDetail: null,
       organizationId: "local",
-      projectId: null,
-      ownerKind: "user",
-      shareability: "private",
-      requestedScopes: [],
-      grantedScopes: [],
-      accountLabel: null,
-      expiresAt: null,
-      refreshable: false,
-      lastRefreshedAt: null,
-      maxInvokeLevel: 0,
-      egress: { scheme: "none", authorities: [], pathPrefixes: [] },
-      bindings: [],
-      createdAt: "2026-01-01T00:00:00Z",
-      updatedAt: "2026-01-01T00:00:00Z",
     };
     expect(catalogTileNote(wallet, connection, "native-local")).toEqual({
       label: "Configured",
@@ -181,30 +148,15 @@ describe("Vercel Connect browse catalog", () => {
   it("keeps legacy active Google Drive connections labeled connected", () => {
     // SAFETY: fixture constructed in this test matches the declared contract.
     const drive = { id: "google-drive" } as Provider;
-    const connection: NonNullable<Parameters<typeof catalogTileNote>[1]> = {
+    const connection: Connection = {
+      ...activeConnectionFields(),
       connectionId: "legacy-drive",
       connectionRef: "legacy-drive",
       logicalName: "legacy-drive",
       displayName: "Google Drive",
       providerId: "google-drive",
       integrationId: "google-drive",
-      status: "active",
-      statusDetail: null,
       organizationId: "org",
-      projectId: null,
-      ownerKind: "user",
-      shareability: "private",
-      requestedScopes: [],
-      grantedScopes: [],
-      accountLabel: null,
-      expiresAt: null,
-      refreshable: false,
-      lastRefreshedAt: null,
-      maxInvokeLevel: 0,
-      egress: { scheme: "none", authorities: [], pathPrefixes: [] },
-      bindings: [],
-      createdAt: "2026-01-01T00:00:00Z",
-      updatedAt: "2026-01-01T00:00:00Z",
     };
     expect(catalogTileNote(drive, connection)).toEqual({
       label: "Connected",
@@ -231,3 +183,24 @@ describe("Vercel Connect browse catalog", () => {
     }
   });
 });
+
+function activeConnectionFields() {
+  return {
+    status: "active",
+    statusDetail: null,
+    projectId: null,
+    ownerKind: "user",
+    shareability: "private",
+    requestedScopes: [],
+    grantedScopes: [],
+    accountLabel: null,
+    expiresAt: null,
+    refreshable: false,
+    lastRefreshedAt: null,
+    maxInvokeLevel: 0,
+    egress: { scheme: "none", authorities: [], pathPrefixes: [] },
+    bindings: [],
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+  } satisfies Partial<Connection>;
+}

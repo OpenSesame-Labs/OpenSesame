@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 /** Real composition/receipt/activation queue/registry/command; controlled module I/O. */
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import {
   bootPersonalLocal,
   draftFor,
@@ -47,11 +48,8 @@ const maxWaitMs = shellReadySeams.maxWaitMs;
 let stop = () => {};
 let coreWait: Promise<void> | null = null;
 const releases: (() => void)[] = [];
-function deferred() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+function activationGate() {
+  const { promise, resolve: release } = deferred();
   releases.push(release);
   return { promise, release };
 }
@@ -157,12 +155,15 @@ it("preserves actual command and settings drafts while the genuine feature queue
   fireEvent.change(screen.getByLabelText("Held settings draft"), {
     target: { value: "unsaved endpoint" },
   });
-  const hydrate = deferred();
-  vi.spyOn(loaderSeams, "hydrate").mockImplementationOnce(
-    () => hydrate.promise,
-  );
+  const hydrate = activationGate();
+  const entered = deferred();
+  vi.spyOn(loaderSeams, "hydrate").mockImplementationOnce(() => {
+    entered.resolve();
+    return hydrate.promise;
+  });
   await select(["connectors.external"], "enable-connectors-real-queue");
-  await waitFor(() => expect(loaderSeams.hydrate).toHaveBeenCalled());
+  await act(() => entered.promise);
+  expect(loaderSeams.hydrate).toHaveBeenCalled();
   expect(commandPathAuthorized("/connections")).toBe(false);
   expect(command()).toHaveProperty("value", "connections");
   expect(screen.getByLabelText("Held settings draft")).toHaveProperty(
@@ -190,7 +191,7 @@ it("preserves actual command and settings drafts while the genuine feature queue
   );
 });
 it("does not execute a late interpretation under a successor generation even when that successor now authorizes its destination", async () => {
-  const interpreted = deferred();
+  const interpreted = activationGate();
   const child = deriveLease(compositionStore.currentLease());
   bindLeaseToCapability(child.lease, "vault.passwords");
   const handle = registerContribution(
@@ -234,7 +235,7 @@ it("bounds presentation retention and leaves core drafts accessible when an acti
   fireEvent.change(screen.getByLabelText("Held settings draft"), {
     target: { value: "old visual frame" },
   });
-  const gate = deferred();
+  const gate = activationGate();
   coreWait = gate.promise;
   await select(["connectors.external"], "stalled-core-renewal");
   await waitFor(() =>

@@ -55,14 +55,16 @@ function Card({
   stepKey = "1:step:1",
   actionOnly = false,
   target = null,
+  required,
 }: {
   stepKey?: string;
   actionOnly?: boolean;
   target?: string | null;
+  required?: boolean;
 }): ReactElement {
   const card = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
-  useCoachFocus(true, stepKey, card, primary, actionOnly, target);
+  useCoachFocus(true, stepKey, card, primary, { actionOnly, target, required });
   return (
     <section ref={card}>
       {/* The exit key is found by its data attribute, as the real Head's
@@ -101,6 +103,42 @@ describe("the card's first move of focus", () => {
     expect(document.activeElement).toBe(target);
     target.remove();
     launcher.remove();
+  });
+
+  it("puts the caret in the optional name after the toolbar opens the editor", () => {
+    const toolbar = outside("button");
+    const field = document.createElement("input");
+    document.body.append(field);
+    vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(field);
+    const { rerender } = render(<Card />);
+    toolbar.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }),
+    );
+    toolbar.focus();
+    rerender(
+      <Card stepKey="name" target="item.editor.name" required={false} />,
+    );
+    expect(document.activeElement).toBe(field);
+    field.remove();
+    toolbar.remove();
+  });
+
+  it("selects the password suggestion once for replacement", () => {
+    const field = document.createElement("input");
+    field.type = "password";
+    field.value = "suggestion";
+    document.body.append(field);
+    vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(field);
+    const { rerender } = render(<Card target="item.editor.password" />);
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([
+      0,
+      field.value.length,
+    ]);
+    field.setSelectionRange(1, 1);
+    rerender(<Card target="item.editor.password" required={false} />);
+    expect(field.selectionEnd).toBe(1);
+    field.remove();
   });
 
   it("moves from Next to the username and keeps the caret as it becomes ready", () => {

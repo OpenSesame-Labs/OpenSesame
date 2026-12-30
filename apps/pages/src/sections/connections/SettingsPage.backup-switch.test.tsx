@@ -21,9 +21,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 const originalBackup = { ...backupSeams };
@@ -104,25 +103,7 @@ function githubProvider(): Provider {
 }
 
 function renderBackupSwitch() {
-  render(
-    <MemoryRouter initialEntries={["/settings/connections/github"]}>
-      <ConnectorSettingsPage
-        provider={githubProvider()}
-        providerId="github"
-        connection={null}
-        connections={[]}
-        loading={false}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
+  render(settingsPage(githubProvider()));
   return screen.getByRole("switch", { name: "GitHub backup" });
 }
 

@@ -1,4 +1,7 @@
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+import { configureHost } from "../host.js";
+import { createTestHost } from "../test-host.js";
+import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import * as kv from "./kv.js";
 import { registerNativeProviderCleanup } from "./native-connector-lifecycle.js";
 import { bindNativeProviderTransport } from "./native-connector-transport.js";
@@ -14,7 +17,18 @@ export const input = {
   authMount: "oidc",
   role: "browser-read",
 };
-export const disposers: (() => void)[] = [];
+const disposers: (() => void)[] = [];
+
+export function installNativeVaultFixture() {
+  beforeEach(kv.kvForgetAll);
+  afterEach(() => {
+    for (const dispose of disposers.splice(0).reverse()) dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    configureHost(createTestHost());
+    forgetAtRestKeyForTest();
+  });
+}
 export function backend() {
   const memory = new Map<string, string>();
   const disk = new Map<string, string>();

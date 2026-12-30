@@ -33,6 +33,19 @@ import {
 const caller = { principalRef: "principal-owner" };
 const OWNER_KEYS = generatePaymentApprovalKeyPair();
 
+const payment = {
+  caller,
+  nodeId: "child-a",
+  amount: "10",
+  destination: "0xabc",
+};
+function propose() {
+  const proposed = proposeWalletPayment({ ...payment });
+  expect(proposed.ok).toBe(true);
+  if (!proposed.ok) throw new Error("expected proposal");
+  return proposed.proposal;
+}
+
 async function approvedIssue(
   proposalId: string,
   amount: string,
@@ -86,31 +99,24 @@ describe("wallet-agent-broker", () => {
 
   it("ignores payload identity claims that do not match the caller", () => {
     const result = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
+      ...payment,
       claimedPrincipalRef: "forged-principal",
     });
     expect(result).toEqual({ ok: false, code: "CALLER_NOT_AUTHORIZED" });
   });
 
   it("refuses an approval self-signed with a key the owner never enrolled", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
+    const proposed = proposeWalletPayment({ ...payment });
     if (!proposed.ok) throw new Error("expected proposal");
+    const { proposal } = proposed;
     const selfSigned = await approvedIssue(
-      proposed.proposal.proposalId,
+      proposal.proposalId,
       "10",
       generatePaymentApprovalKeyPair(),
     );
     expect(selfSigned).toEqual({ ok: false, code: "key_not_enrolled" });
     // The refusal does not burn the proposal for the owner's real approval.
-    const owner = await approvedIssue(proposed.proposal.proposalId, "10");
+    const owner = await approvedIssue(proposal.proposalId, "10");
     expect(owner.ok).toBe(true);
   });
 
@@ -124,16 +130,9 @@ describe("wallet-agent-broker", () => {
   });
 
   it("proposes then executes only an internally issued ref", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
-    expect(proposed.proposal.settles).toBe(false);
-    const issued = await approvedIssue(proposed.proposal.proposalId, "10");
+    const proposal = propose();
+    expect(proposal.settles).toBe(false);
+    const issued = await approvedIssue(proposal.proposalId, "10");
     expect(issued.ok).toBe(true);
     if (!issued.ok) return;
     const executed = executeApprovedWalletPayment({
@@ -151,20 +150,13 @@ describe("wallet-agent-broker", () => {
   });
 
   it("refuses a second issue of the same proposal (WAL-D03)", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
-    const first = await approvedIssue(proposed.proposal.proposalId, "10");
+    const proposal = propose();
+    const first = await approvedIssue(proposal.proposalId, "10");
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     const availableBefore =
       getSpendingLedger().project("household")?.locallyAvailable;
-    const second = await approvedIssue(proposed.proposal.proposalId, "10");
+    const second = await approvedIssue(proposal.proposalId, "10");
     expect(second).toEqual({ ok: false, code: "PROPOSAL_ALREADY_ISSUED" });
     const execFirst = executeApprovedWalletPayment({
       caller,
@@ -178,14 +170,7 @@ describe("wallet-agent-broker", () => {
   });
 
   it("refuses issue without a digest-bound proof", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
+    const proposal = propose();
     const intent = localPaymentApprovalIntent({
       amount: "10",
       recipient: "0xabc",
@@ -193,7 +178,7 @@ describe("wallet-agent-broker", () => {
     });
     const digest = await buildLocalPaymentApprovalDigest(intent);
     const unsigned = await issuePreparedSpend({
-      proposalId: proposed.proposal.proposalId,
+      proposalId: proposal.proposalId,
       intent,
       proof: { boundDigest: digest, mechanism: "webauthn" },
     });
@@ -201,15 +186,8 @@ describe("wallet-agent-broker", () => {
   });
 
   it("refuses charging fees from the transfer allocation (WAL-E26)", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
-    const issued = await approvedIssue(proposed.proposal.proposalId, "10");
+    const proposal = propose();
+    const issued = await approvedIssue(proposal.proposalId, "10");
     expect(issued.ok).toBe(true);
     if (!issued.ok) return;
     const before = getSpendingLedger().project("household")?.locallyAvailable;
@@ -227,15 +205,8 @@ describe("wallet-agent-broker", () => {
   });
 
   it("refuses execute when the service worker updates mid-payment (WAL-B09)", async () => {
-    const proposed = proposeWalletPayment({
-      caller,
-      nodeId: "child-a",
-      amount: "10",
-      destination: "0xabc",
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
-    const issued = await approvedIssue(proposed.proposal.proposalId, "10");
+    const proposal = propose();
+    const issued = await approvedIssue(proposal.proposalId, "10");
     expect(issued.ok).toBe(true);
     if (!issued.ok) return;
     const refused = executeApprovedWalletPayment({

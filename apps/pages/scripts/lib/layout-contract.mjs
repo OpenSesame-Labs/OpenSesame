@@ -56,16 +56,21 @@ export const LAYOUT_AUDIT =
 
   // Components may return null or hide their contents at a breakpoint.
   // Check the actual rows and action labels after the screen settles.
-  for (const group of document.querySelectorAll("section.detail__group")) {
-    if (!drawn(group)) continue;
-    const body = [...group.children].filter(child =>
-      !child.matches("h1,h2,h3,h4,h5,h6,.detail__grouphead") && drawn(child)
-    );
-    if (!body.length || body.every(child => child.matches('a[href$="/edit"],[aria-label="Edit"]'))) {
+  const hasDetail = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return Boolean(node.textContent.trim());
+    if (!(node instanceof Element) || !visibleUp(node)) return false;
+    if (node.matches('h1,h2,h3,h4,h5,h6,.detail__grouphead,[aria-label="Edit"],[aria-label="Edit item"]')) return false;
+    if (node.matches("a[href]") && /\/edit\/?$/.test(node.pathname)) return false;
+    if (node.matches("a,button,input,select,textarea,output,img,canvas,svg,[role=img]")) return drawn(node);
+    return [...node.childNodes].some(hasDetail);
+  };
+  for (const group of document.querySelectorAll(".detail__group")) {
+    if (!drawn(group) || group.matches("details:not([open])")) continue;
+    if (![...group.childNodes].some(hasDetail)) {
       faults.push({ kind: "EMPTY-DETAIL-GROUP", what: "No viewable fields or actions", where: where(group) });
     }
   }
-  for (const key of document.querySelectorAll("button.icon-btn,a.icon-btn,button.go")) {
+  for (const key of document.querySelectorAll("button.icon-btn,a.icon-btn,button.go,a.go")) {
     if (!drawn(key)) continue;
     const text = document.createTreeWalker(key, NodeFilter.SHOW_TEXT);
     while (text.nextNode()) {

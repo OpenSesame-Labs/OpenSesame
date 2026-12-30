@@ -1,9 +1,15 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { readLocalDirectory } from "./local-directory.js";
 import { ALL_USERS_GROUP_ID } from "./local-groups.js";
-import { localRequestFixture } from "./local-request.fixture.js";
+import * as fixtures from "./local-request.fixture.js";
 import { signInLocalIdentity } from "./local-sessions.js";
+import {
+  createLocalShare,
+  grantIdentities,
+  listLocalShares,
+  revokeLocalShare,
+} from "./local-share-grants.js";
 import {
   approvePendingShare,
   denyPendingShare,
@@ -11,27 +17,14 @@ import {
   listShareTargets,
   submitLocalShare,
 } from "./local-share-grants-approvals.js";
-import {
-  createLocalShare,
-  grantIdentities,
-  listLocalShares,
-  revokeLocalShare,
-} from "./local-share-grants.js";
 import { shareAllows } from "./local-share-reach.js";
-import { lockAllTombs, writeFile } from "./vfs.js";
+import { writeFile } from "./vfs.js";
 
-beforeEach(() => {
-  vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
-  vi.stubGlobal("ArrayBuffer", new TextEncoder().encode("").buffer.constructor);
-});
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+beforeEach(fixtures.stubNodeArrays);
+afterEach(fixtures.resetLocalRequest);
 
 it("grants a vault to a person and lists it until revoked", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const shares = await createLocalShare(fixture.tomb, {
     principalId: fixture.personId,
     resourceKind: "vault",
@@ -49,7 +42,7 @@ it("grants a vault to a person and lists it until revoked", async () => {
 });
 
 it("grants a vault to the built-in All users group", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const shares = await createLocalShare(fixture.tomb, {
     principalId: ALL_USERS_GROUP_ID,
     resourceKind: "vault",
@@ -65,7 +58,7 @@ it("grants a vault to the built-in All users group", async () => {
 });
 
 it("grants a connector under the invoke policy", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const github = listShareTargets().find(
     (target) => target.kind === "connection" && target.id === "github",
   );
@@ -88,7 +81,7 @@ async function breakAccessTrail(tomb: string): Promise<void> {
 }
 
 it("a connector grant stands when the trail will not take its entry", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   await breakAccessTrail(fixture.tomb);
   const shares = await createLocalShare(fixture.tomb, {
     principalId: fixture.personId,
@@ -103,7 +96,7 @@ it("a connector grant stands when the trail will not take its entry", async () =
 });
 
 it("a connector revoke the trail will not record leaves the share for a retry", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const [share] = await createLocalShare(fixture.tomb, {
     principalId: fixture.personId,
     resourceKind: "connection",
@@ -140,7 +133,7 @@ it("lists folder and item targets the open vault names", () => {
 });
 
 it("holds an application grant until it is approved", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const directory = await readLocalDirectory(fixture.tomb);
   expect(grantIdentities(directory.entries).map((row) => row.kind)).toEqual([
     "person",
@@ -209,7 +202,7 @@ it("holds an application grant until it is approved", async () => {
 });
 
 it("covers an item grant only for that item", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const submitted = await submitLocalShare(fixture.tomb, {
     principalId: fixture.applicationId,
     resourceKind: "item",
@@ -248,7 +241,7 @@ async function agentNamed(tomb: string, name: string) {
 }
 
 it("holds an agent grant until it is approved", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   await fixture.change({ action: "create", kind: "agent", name: "Helper" });
   await signInLocalIdentity(fixture.tomb, fixture.personId);
   const agent = await agentNamed(fixture.tomb, "Helper");
@@ -285,7 +278,7 @@ it("holds an agent grant until it is approved", async () => {
 });
 
 it("refuses a grant to a disabled agent", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   await fixture.change({ action: "create", kind: "agent", name: "Helper" });
   await signInLocalIdentity(fixture.tomb, fixture.personId);
   const agent = await agentNamed(fixture.tomb, "Helper");
@@ -309,7 +302,7 @@ it("refuses a grant to a disabled agent", async () => {
 });
 
 it("serializes two concurrent share writes", async () => {
-  const fixture = await localRequestFixture();
+  const fixture = await fixtures.localRequestFixture();
   const input = (resourceId: string, resourceLabel: string) => ({
     principalId: fixture.personId,
     resourceKind: "connection" as const,

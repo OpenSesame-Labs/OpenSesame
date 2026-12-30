@@ -4,7 +4,7 @@ import {
   type OrganizationMembership,
   overlapCast,
 } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   OrganizationMembershipStore,
   OrganizationStores,
@@ -20,18 +20,13 @@ import {
   createPostgresOrganizationStores,
 } from "../src/repos/postgres.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let pg: PgTestContext;
 
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 interface Backend {
   repos: Repositories;
