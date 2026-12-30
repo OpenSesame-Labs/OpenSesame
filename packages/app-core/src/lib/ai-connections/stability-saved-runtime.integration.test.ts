@@ -1,10 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "../device-connector-records.js";
+import { readDeviceRows } from "../device-connector-records.js";
 import { bindHostedModelAuthority } from "../hosted-model-authority.js";
-import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import { inferenceSlugOptions, voiceSlugOptions } from "../model-slugs.js";
 import { loadNativeConnectorRecord } from "../native-connector-store.js";
 import { createProject, setActiveProject } from "../projects.js";
@@ -14,8 +10,6 @@ import {
 } from "../secret-backends/runtime.test-support.js";
 import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
-import { vfsFlush } from "../vfs.js";
 import { aiDelegationAvailable } from "./delegation.js";
 import { AiImageOutput } from "./image-output.js";
 import { inferAiConnection } from "./inference.js";
@@ -24,6 +18,7 @@ import {
   saveAiConnection,
   testAiConnection,
 } from "./runtime.js";
+import { coldSavedImageVault as coldReload } from "./saved-image.test-support.js";
 import { STABILITY_SD3_BASE, STABILITY_SD3_MODEL } from "./stability-target.js";
 import {
   RASTER_FIXTURES,
@@ -66,18 +61,6 @@ async function setup(providerId: "stability" | "byo-ai" = "stability") {
   };
   const options = { imagePrompt: STABILITY_PROMPT };
   return { vault, http, draft, options, capture };
-}
-async function coldReload() {
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
 }
 it.each(["stability", "byo-ai"] as const)(
   "actually tests, saves and cold-restores %s image verification with sealed credentials and no stored prompt/pixels",
