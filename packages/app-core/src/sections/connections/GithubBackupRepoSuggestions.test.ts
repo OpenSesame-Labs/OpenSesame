@@ -16,28 +16,27 @@ const ACCOUNT = {
   accountType: "User",
 };
 
-function manyRepos(count: number): RepoChoice[] {
-  return Array.from({ length: count }, (_, index) => {
-    const name = `repo-${String(index + 1).padStart(3, "0")}`;
-    return {
-      fullName: `octocat/${name}`,
-      installationId: "99",
-      accountLogin: "octocat",
-      accountType: "User",
-    };
-  });
+function repo(name: string, account = ACCOUNT): RepoChoice {
+  return { ...account, fullName: `${account.accountLogin}/${name}` };
+}
+
+function manyRepos(count: number) {
+  return Array.from({ length: count }, (_, i) =>
+    repo(`repo-${String(i + 1).padStart(3, "0")}`),
+  );
+}
+
+function suggestions(draft: string, repos: RepoChoice[], filter = draft) {
+  return buildRepoSuggestions({ draft, filter, repos, accounts: [ACCOUNT] });
 }
 
 describe("buildRepoSuggestions — ideal combobox", () => {
   it("shows every loaded repository when the filter is empty", () => {
-    const repos = manyRepos(120);
-    const rows = buildRepoSuggestions({
-      draft: "octocat/password-store",
-      filter: "",
-      repos,
-      accounts: [ACCOUNT],
-    });
-    const existing = rows.filter((row) => row.kind === "existing");
+    const existing = suggestions(
+      "octocat/password-store",
+      manyRepos(120),
+      "",
+    ).filter((row) => row.kind === "existing");
     expect(existing).toHaveLength(120);
     expect(existing[0]?.value).toBe("octocat/repo-001");
     expect(existing[119]?.value).toBe("octocat/repo-120");
@@ -46,32 +45,11 @@ describe("buildRepoSuggestions — ideal combobox", () => {
   it("narrows the open list as the person types characters", () => {
     const repos = [
       ...manyRepos(100),
-      {
-        fullName: "octocat/vault-backup",
-        installationId: "99",
-        accountLogin: "octocat",
-        accountType: "User",
-      },
-      {
-        fullName: "octocat/vault-notes",
-        installationId: "99",
-        accountLogin: "octocat",
-        accountType: "User",
-      },
-      {
-        fullName: "octocat/secrets",
-        installationId: "99",
-        accountLogin: "octocat",
-        accountType: "User",
-      },
+      ...["vault-backup", "vault-notes", "secrets"].map((name) => repo(name)),
     ];
-    const rows = buildRepoSuggestions({
-      draft: "octocat/vault",
-      filter: "vault",
-      repos,
-      accounts: [ACCOUNT],
-    });
-    const existing = rows.filter((row) => row.kind === "existing");
+    const existing = suggestions("octocat/vault", repos, "vault").filter(
+      (row) => row.kind === "existing",
+    );
     expect(existing.map((row) => row.value)).toEqual([
       "octocat/vault-backup",
       "octocat/vault-notes",
@@ -79,24 +57,16 @@ describe("buildRepoSuggestions — ideal combobox", () => {
   });
 
   it("matches typed owner/repo fragments against the full name", () => {
-    const repos = manyRepos(50).concat({
-      fullName: "acme/payments",
+    const acme = {
       installationId: "88",
       accountLogin: "acme",
       accountType: "Organization",
-    });
+    };
     const rows = buildRepoSuggestions({
       draft: "acme/pay",
       filter: "acme/pay",
-      repos,
-      accounts: [
-        ACCOUNT,
-        {
-          installationId: "88",
-          accountLogin: "acme",
-          accountType: "Organization",
-        },
-      ],
+      repos: manyRepos(50).concat(repo("payments", acme)),
+      accounts: [ACCOUNT, acme],
     });
     expect(
       rows.filter((row) => row.kind === "existing").map((r) => r.value),
@@ -104,12 +74,7 @@ describe("buildRepoSuggestions — ideal combobox", () => {
   });
 
   it("offers create for a novel valid slug under an install account", () => {
-    const rows = buildRepoSuggestions({
-      draft: "octocat/brand-new-backup",
-      filter: "octocat/brand-new-backup",
-      repos: manyRepos(100),
-      accounts: [ACCOUNT],
-    });
+    const rows = suggestions("octocat/brand-new-backup", manyRepos(100));
     expect(rows.some((row) => row.kind === "existing")).toBe(false);
     expect(rows).toContainEqual({
       kind: "create",
@@ -119,31 +84,13 @@ describe("buildRepoSuggestions — ideal combobox", () => {
   });
 
   it("keeps matching existing repos ahead of the create option", () => {
-    const repos = [
-      {
-        fullName: "octocat/vault",
-        installationId: "99",
-        accountLogin: "octocat",
-        accountType: "User",
-      },
-    ];
-    const rows = buildRepoSuggestions({
-      draft: "octocat/vault",
-      filter: "octocat/vault",
-      repos,
-      accounts: [ACCOUNT],
-    });
+    const rows = suggestions("octocat/vault", [repo("vault")]);
     expect(rows.map((row) => row.kind)).toEqual(["existing"]);
     expect(rows[0]?.value).toBe("octocat/vault");
   });
 
   it("does not invent repos under accounts where the App is not installed", () => {
-    const rows = buildRepoSuggestions({
-      draft: "stranger/not-mine",
-      filter: "stranger/not-mine",
-      repos: manyRepos(10),
-      accounts: [ACCOUNT],
-    });
+    const rows = suggestions("stranger/not-mine", manyRepos(10));
     expect(rows.filter((row) => row.kind === "create")).toEqual([]);
     expect(rows.filter((row) => row.kind === "existing")).toEqual([]);
   });
