@@ -4,8 +4,14 @@ import {
   PAYMENT_APPROVAL_DIGEST_VERSION,
   type PaymentApprovalDigestField,
   type PaymentApprovalIntent,
-  buildPaymentApprovalDigest,
 } from "./digest.js";
+
+import {
+  buildPaymentApprovalDigest,
+  generatePaymentApprovalKeyPair,
+  signPaymentApprovalDigest,
+  verifyDigestBoundApproval,
+} from "./index.js";
 
 function intent(
   overrides: Partial<PaymentApprovalIntent> = {},
@@ -40,10 +46,14 @@ const TAMPER = {
   effectiveEnforcement: "local_approval",
 } satisfies Record<PaymentApprovalDigestField, string>;
 
+function digest(overrides?: Partial<PaymentApprovalIntent>) {
+  return buildPaymentApprovalDigest(intent(overrides));
+}
+
 describe("buildPaymentApprovalDigest", () => {
   it("returns a stable 64-char lowercase hex digest", () => {
-    const a = buildPaymentApprovalDigest(intent());
-    const b = buildPaymentApprovalDigest(intent());
+    const a = digest();
+    const b = digest();
     expect(a).toBe(b);
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(PAYMENT_APPROVAL_DIGEST_VERSION).toBe(2);
@@ -52,21 +62,47 @@ describe("buildPaymentApprovalDigest", () => {
   it.each(PAYMENT_APPROVAL_DIGEST_FIELD_ORDER)(
     "changes when %s is tampered",
     (field) => {
-      const honest = buildPaymentApprovalDigest(intent());
-      const tampered = buildPaymentApprovalDigest(
-        intent({ [field]: TAMPER[field] }),
-      );
+      const honest = digest();
+      const tampered = digest({ [field]: TAMPER[field] });
       expect(tampered).not.toBe(honest);
     },
   );
 
   it("does not collide when text moves across a field boundary", () => {
-    const a = buildPaymentApprovalDigest(
-      intent({ amount: "1", recipient: "00Vendor" }),
-    );
-    const b = buildPaymentApprovalDigest(
-      intent({ amount: "100", recipient: "Vendor" }),
-    );
+    const a = digest({ amount: "1", recipient: "00Vendor" });
+    const b = digest({ amount: "100", recipient: "Vendor" });
     expect(a).not.toBe(b);
+  });
+});
+
+describe("@opensesame/wallet-consent exports", () => {
+  it("exposes digest build and cryptographic verify", async () => {
+    const expectedDigest = digest({
+      amount: "1.00",
+      recipient: "A",
+      maxFee: "0",
+      effectiveEnforcement: "local_approval",
+    });
+    const forged = await verifyDigestBoundApproval({
+      expectedDigest,
+      proof: { boundDigest: expectedDigest, mechanism: "webauthn" },
+      trustedKeys: [],
+    });
+    expect(forged.ok).toBe(false);
+    const keys = generatePaymentApprovalKeyPair();
+    expect(
+      await verifyDigestBoundApproval({
+        expectedDigest,
+        proof: {
+          boundDigest: expectedDigest,
+          verifiedBytes: signPaymentApprovalDigest(
+            expectedDigest,
+            keys.privateKeyPkcs8,
+          ),
+          publicKeySpki: keys.publicKeySpki,
+        },
+        trustedKeys: [keys.publicKeySpki],
+      }),
+    ).toEqual({ ok: true, verifiedMechanism: "es256" });
   });
 });
