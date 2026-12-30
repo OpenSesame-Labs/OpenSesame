@@ -29,7 +29,7 @@
  *   node scripts/quality/package-metrics-gate.mjs --update   # re-record the baseline
  *   node scripts/quality/package-metrics-gate.mjs --report   # full I/A/D table
  */
-import { globSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -38,6 +38,7 @@ import {
   mainSequenceDistance,
   sdpViolations,
 } from "../lib/martin-metrics.mjs";
+import { importedPackages } from "../lib/package-imports.mjs";
 import {
   abstractness,
   rustComponents,
@@ -67,7 +68,7 @@ function auditTypescriptImports(components) {
   const internal = new Set(components.map((component) => component.name));
   for (const component of components) {
     const declared = new Set([...component.deps, ...component.devDeps]);
-    const imported = importedPackages(component, internal);
+    const imported = importedPackages(root, component, components);
     for (const name of [...imported].sort()) {
       if (name === component.name || declared.has(name)) continue;
       findings.phantom.push({ from: component.name, to: name });
@@ -77,27 +78,6 @@ function auditTypescriptImports(components) {
       findings.unused.push({ from: component.name, to: name });
     }
   }
-}
-
-const IMPORT_SPECIFIER =
-  /(?:from|import|require)\s*\(?\s*["'](?<specifier>@opensesame\/[^"'/]+)/g;
-
-function importedPackages(component, internal) {
-  const found = new Set();
-  for (const extension of ["ts", "tsx", "mts", "cts", "js", "mjs"]) {
-    for (const file of globSync(`${component.dir}/**/*.${extension}`, {
-      cwd: root,
-      exclude: (entry) =>
-        entry === "node_modules" || entry === "dist" || entry === ".wxt",
-    })) {
-      const source = readFileSync(join(root, file), "utf8");
-      for (const match of source.matchAll(IMPORT_SPECIFIER)) {
-        const name = match.groups.specifier;
-        if (internal.has(name)) found.add(name);
-      }
-    }
-  }
-  return found;
 }
 
 function score() {

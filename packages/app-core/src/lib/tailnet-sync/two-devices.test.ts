@@ -6,6 +6,7 @@
  * in `spec/conformance/vault-drive-protocol.json`.
  */
 
+import { readFileSync } from "node:fs";
 import {
   type VaultItem,
   createItem,
@@ -13,7 +14,6 @@ import {
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import lockDefinition from "../../../../../marketplace/item-types/optional/combination-lock.json";
 import { sealTestVault } from "../vault/passkey.test-support.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
@@ -25,7 +25,13 @@ const PIN = "48291573";
 
 /** An installable item type; the registry it lands in is module-global. */
 const LOCK_ID = "combination-lock";
-const LOCK = JSON.stringify(lockDefinition);
+const LOCK = readFileSync(
+  new URL(
+    `../../../../../marketplace/item-types/optional/${LOCK_ID}.json`,
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 let clock = Date.parse("2026-09-01T00:00:00.000Z");
 

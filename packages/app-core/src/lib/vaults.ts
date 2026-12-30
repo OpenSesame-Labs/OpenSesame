@@ -78,17 +78,22 @@ import {
   tombStorageKeys,
 } from "./vault/tomb-migration.js";
 
-function describeVault(project: PagesProject): DeviceVault {
+/**
+ * A guest session that happens to run in this tomb (a first-run guest
+ * lives in `personal`) is the guest row's to report, not this vault's.
+ * A decoy is drawn as the vault the unlock screen was showing: the active one.
+ */
+function isOpenHere(project: PagesProject): boolean {
   const snapshot = vaultStore.getSnapshot();
+  if (snapshot.status !== "unlocked") return false;
+  return snapshot.decoy
+    ? project.id === activeProject().id
+    : snapshot.tomb === project.id && !snapshot.guest;
+}
+
+function describeVault(project: PagesProject): DeviceVault {
   const header = readTombHeader(project.id);
-  // A guest session that happens to run in this tomb (a first-run guest
-  // lives in `personal`) is the guest row's to report, not this vault's.
-  // A decoy is drawn as the vault the unlock screen was showing: the active one.
-  const open =
-    snapshot.status === "unlocked" &&
-    (snapshot.decoy
-      ? project.id === activeProject().id
-      : snapshot.tomb === project.id && !snapshot.guest);
+  const open = isOpenHere(project);
   const alias = open ? localVaultName(project.id) : "";
   const named = project.name !== project.id || Boolean(alias);
   const address = publishedAddressOf(header);
