@@ -1,7 +1,9 @@
 import { overlapCast } from "@opensesame/os-domain";
+import { afterEach, beforeEach, vi } from "vitest";
 import { configureHost, host } from "../host.js";
 import { createTestHost } from "../test-host.js";
-import { kvFlush, kvForgetAll } from "./kv.js";
+import { forgetAtRestKeyForTest } from "./at-rest/key.js";
+import { kvFlush, kvForgetAll, kvSeams } from "./kv.js";
 
 export function deferred() {
   let resolve = () => {};
@@ -91,4 +93,50 @@ export async function withFixture(
     kvForgetAll();
     configureHost(prior);
   }
+}
+
+export function diskBackend() {
+  const disk = new Map<string, string>();
+  const memory = new Map<string, string>();
+  vi.spyOn(kvSeams, "kvGet").mockImplementation(
+    (key) => memory.get(key) ?? null,
+  );
+  const write = vi
+    .spyOn(kvSeams, "kvSetDurable")
+    .mockImplementation(async (key, value) => {
+      disk.set(key, value);
+      memory.set(key, value);
+    });
+  return {
+    disk,
+    memory,
+    write,
+    reload: () => {
+      memory.clear();
+      for (const [key, value] of disk) memory.set(key, value);
+    },
+  };
+}
+
+export function installStorageHooks() {
+  beforeEach(kvForgetAll);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    configureHost(createTestHost());
+    forgetAtRestKeyForTest();
+  });
+}
+
+export function delayWrite(durable: typeof kvSeams.kvSetDurable) {
+  const gate = deferred();
+  const started = deferred();
+  return {
+    started: started.promise,
+    release: gate.resolve,
+    async write(key: string, value: string) {
+      started.resolve();
+      await gate.promise;
+      return durable(key, value);
+    },
+  };
 }
