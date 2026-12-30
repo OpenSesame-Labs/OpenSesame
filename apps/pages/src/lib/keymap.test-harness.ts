@@ -144,3 +144,27 @@ export function railRow() {
   document.body.append(nav);
   return row;
 }
+
+/** Record actions reaching the vault below a tutorial overlay. */
+export function recordingVault(
+  record: (name: string) => () => void,
+): VaultKeymapTarget {
+  return {
+    next: record("next"),
+    previous: record("previous"),
+    first: record("first"),
+    last: record("last"),
+    enter: record("enter"),
+    parent: record("parent"),
+    activate: record("activate"),
+    search: record("search"),
+    closeSearch: record("closeSearch"),
+    copySecret: record("copySecret"),
+    copyUsername: record("copyUsername"),
+    edit: record("edit"),
+    trash: record("trash"),
+    create: record("create"),
+    favorite: record("favorite"),
+    share: record("share"),
+  };
+}
