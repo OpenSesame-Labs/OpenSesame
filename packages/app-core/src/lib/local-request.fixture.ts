@@ -67,13 +67,7 @@ export async function localRequestFixture() {
       },
     },
   });
-  async function change(input: LocalDirectoryChange) {
-    return changeLocalDirectory(
-      tomb,
-      (await readLocalDirectory(tomb)).revision,
-      input,
-    );
-  }
+  const { change } = directoryActions(() => tomb);
   for (const kind of ["person", "organization", "application"] as const)
     await change({ action: "create", kind, name: `Test ${kind}` });
   const directory = await readLocalDirectory(tomb);
@@ -135,4 +129,26 @@ export function resetLocalRequest() {
   lockAllTombs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+}
+
+/** Resolve the current test vault and read its revision for every edit. */
+export function directoryActions(currentTomb: () => string) {
+  async function change(command: LocalDirectoryChange) {
+    const tomb = currentTomb();
+    return changeLocalDirectory(
+      tomb,
+      (await readLocalDirectory(tomb)).revision,
+      command,
+    );
+  }
+  async function create(
+    kind: "person" | "application" | "organization" | "agent",
+    name: string = kind,
+  ) {
+    const directory = await change({ action: "create", kind, name });
+    const entry = directory.entries.find((row) => row.name === name);
+    if (!entry) throw new Error(`Missing fixture identity ${name}`);
+    return entry.id;
+  }
+  return { change, create };
 }

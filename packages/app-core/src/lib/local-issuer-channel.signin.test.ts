@@ -16,14 +16,10 @@ import { listLocalAccessRequests } from "./local-access-requests.js";
 import { configureLocalApplication } from "./local-applications.js";
 import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
 import type { LocalAuthorizationRequest } from "./local-authorization.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
-import {
-  type LocalDirectoryChange,
-  readLocalDirectory,
-} from "./local-directory.js";
 import { bindLocalIamLockResets } from "./local-iam-lock-resets.js";
 import { LocalIssuerChannel } from "./local-issuer-channel.js";
 import { enrollLocalPasskey } from "./local-passkeys.js";
+import { directoryActions } from "./local-request.fixture.js";
 import { type LocalSession, signInLocalIdentity } from "./local-sessions.js";
 import { vaultStore } from "./vault/store.js";
 import { lockAllTombs, unlockTomb } from "./vfs.js";
@@ -41,20 +37,7 @@ let releasePasskey: () => void;
 let unbindLockResets: () => void;
 const status = vi.fn();
 
-async function change(command: LocalDirectoryChange) {
-  return changeLocalDirectory(
-    tomb,
-    (await readLocalDirectory(tomb)).revision,
-    command,
-  );
-}
-
-async function create(kind: "person" | "application" | "organization") {
-  const next = await change({ action: "create", kind, name: kind });
-  const entry = next.entries.find((row) => row.name === kind);
-  if (!entry) throw new Error("Missing test identity");
-  return entry.id;
-}
+const { change, create } = directoryActions(() => tomb);
 
 /** What the passkey does next: answer, wait for the test, or refuse. */
 let gate: Promise<void> = Promise.resolve();

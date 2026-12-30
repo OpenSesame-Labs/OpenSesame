@@ -8,14 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listReceipts } from "./device-receipts.js";
 import { configureLocalApplication } from "./local-applications.js";
 import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
-import {
-  type LocalDirectoryChange,
-  LocalDirectoryError,
-  readLocalDirectory,
-} from "./local-directory.js";
+import { LocalDirectoryError } from "./local-directory.js";
 import { bindLocalIamLockResets } from "./local-iam-lock-resets.js";
 import { enrollLocalPasskey } from "./local-passkeys.js";
+import { directoryActions } from "./local-request.fixture.js";
 import { signInLocalIdentity } from "./local-sessions.js";
 import {
   approveSiopAuthorization,
@@ -38,23 +34,7 @@ describe("siop-authority", () => {
   const redirect = "https://rp.example.test/callback";
   const fixedNow = 1_788_998_400;
 
-  async function change(command: LocalDirectoryChange) {
-    return changeLocalDirectory(
-      tomb,
-      (await readLocalDirectory(tomb)).revision,
-      command,
-    );
-  }
-
-  async function create(
-    kind: "person" | "application" | "organization",
-    name: string,
-  ) {
-    const directory = await change({ action: "create", kind, name });
-    const entry = directory.entries.find((row) => row.name === name);
-    if (!entry) throw new Error("Missing fixture identity");
-    return entry.id;
-  }
+  const { change, create } = directoryActions(() => tomb);
 
   function siopSearch() {
     return `?${serializeAuthorizationRequest({
