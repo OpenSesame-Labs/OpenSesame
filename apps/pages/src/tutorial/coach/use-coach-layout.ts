@@ -8,11 +8,14 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useSyncExternalStore,
 } from "react";
 import { padded } from "./CoachParts.js";
+import { createStepTarget, fieldWithButton } from "./coach-fields.js";
 import {
   type Box,
+  COACH_MARGIN,
   CONSTRAINED_CARD_HEIGHT,
   type CoachPlacement,
   NARROW_VIEWPORT_WIDTH,
@@ -112,28 +115,6 @@ function useRecoveryTarget(tour: GuideTourView, firstPassword: boolean) {
   };
 }
 
-function visibleTarget(
-  target: GuideTourView["target"],
-  original: GuideTourView["target"],
-  degraded: boolean,
-): HTMLElement | null {
-  if (target === null || (degraded && target === original)) return null;
-  const control = resolveGuideTargetElement(target);
-  // A connector tutorial waits for the commit but the field being edited
-  // can be several screens above it. Keep that field clear of the card.
-  const active = document.activeElement;
-  if (
-    target === "connections.connect.commit" &&
-    control instanceof HTMLButtonElement &&
-    (active instanceof HTMLInputElement ||
-      active instanceof HTMLTextAreaElement) &&
-    active.form &&
-    active.form === control.form
-  )
-    return active;
-  return control;
-}
-
 function missingTarget(
   target: GuideTourView["target"],
   tour: GuideTourView,
@@ -162,6 +143,18 @@ function targetForPlacement(
     left: rect.left - viewport.offsetLeft,
     top: rect.top - viewport.offsetTop,
   };
+}
+
+/** The field and button together, when a card above them leaves both clear. */
+function clearPair(
+  pair: Box | null,
+  viewport: ViewportFrame,
+  card: Size | null,
+  topInset: number,
+): Box | null {
+  if (pair === null || card === null) return null;
+  const box = toVisualFrame(padded(pair), viewport);
+  return box.top >= card.height + COACH_MARGIN + topInset ? box : null;
 }
 
 function sizeFlags(
@@ -243,6 +236,30 @@ function toLayoutFrame<T extends { left: number; top: number }>(
   };
 }
 
+/** Where the step's control, or the field being typed in for it, is now. */
+function useStepRect(
+  target: GuideTourView["target"],
+  tour: GuideTourView,
+  stepKey: string,
+) {
+  const unavailable = tour.degraded && target === tour.target;
+  const resolveControl = useCallback(
+    () =>
+      unavailable || target === null ? null : resolveGuideTargetElement(target),
+    [unavailable, target],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step starts from its own field.
+  const stepTarget = useMemo(createStepTarget, [stepKey]);
+  const rect = useLiveRect(
+    useCallback(
+      () => stepTarget(target, resolveControl()),
+      [stepTarget, target, resolveControl],
+    ),
+    stepKey,
+  );
+  return { rect, resolveControl };
+}
+
 /**
  * Where everything goes for one step: the aperture around the lit control,
  * the card beside it, and whether the control is there at all. Pure
@@ -270,13 +287,7 @@ export function useCoachLayout(
     });
   }, [tour.target]);
   const stepKey = `${runId}:${tour.kind}:${tour.step}:${target ?? ""}`;
-  const rect = useLiveRect(
-    useCallback(
-      () => visibleTarget(target, tour.target, tour.degraded),
-      [target, tour.degraded, tour.target],
-    ),
-    stepKey,
-  );
+  const { rect, resolveControl } = useStepRect(target, tour, stepKey);
   const viewport = useViewport();
   const phone = usePhoneLayout();
   const insets = useSafeInsets();
@@ -284,7 +295,10 @@ export function useCoachLayout(
   const box = rect === null ? null : padded(rect);
   // Cross into the visual viewport's frame for placement (see toVisualFrame).
   const relativeBox = box === null ? null : toVisualFrame(box, viewport);
-  const placementBox = targetForPlacement(rect, relativeBox, viewport);
+  const pair = phone ? fieldWithButton(target, resolveControl(), rect) : null;
+  const placementBox =
+    clearPair(pair, viewport, size, insets.top) ??
+    targetForPlacement(rect, relativeBox, viewport);
   const relativePlacement =
     size === null
       ? null
