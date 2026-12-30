@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
 import { installTestPasskeys } from "../../vault/passkey.test-support.js";
+import { unwrapSeams } from "../../vault/primary-unwrap.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   GUEST_TOMB,
@@ -26,6 +27,16 @@ async function lockedStore(): Promise<VaultStore> {
   kvSet(HEADER_KEY, JSON.stringify(header));
   const store = new VaultStore();
   store.rehydrate();
+  return store;
+}
+
+async function lockedStoreWithPin(): Promise<VaultStore> {
+  const store = await lockedStore();
+  await store.unlock(PASSWORD);
+  installTestPasskeys();
+  await store.enrollPasskey();
+  await store.enrollPin(PIN);
+  store.lock();
   return store;
 }
 
@@ -161,12 +172,7 @@ describe("the vault store while the device is held", () => {
   });
 
   it("refuses the real PIN with the text a wrong PIN gets", async () => {
-    const store = await lockedStore();
-    await store.unlock(PASSWORD);
-    installTestPasskeys();
-    await store.enrollPasskey();
-    await store.enrollPin(PIN);
-    store.lock();
+    const store = await lockedStoreWithPin();
     const wrong = await messageOf(store.unlockWithPin("13572468"));
 
     await extendHold(1);
@@ -216,5 +222,67 @@ describe("the vault store while the device is held", () => {
     const store = await lockedStore();
     await writeJournal(HOLD_KEY, { until: T0 + HOUR_MS, setAt: T0 });
     await messageOf(store.unlock(PASSWORD));
+  });
+});
+
+describe("a frozen refusal releases what the credential opened", () => {
+  // Every raw key a credential unwrapped, seen through the store's own seam: the
+  // real unwrapping still runs, and the bytes it hands back are kept to be read.
+  const opened: Uint8Array[] = [];
+  const real = { ...unwrapSeams };
+
+  function expectReleased(store: VaultStore): void {
+    expect(opened.length).toBeGreaterThan(0);
+    for (const raw of opened) {
+      expect(raw.length).toBeGreaterThan(0);
+      expect([...raw].every((byte) => byte === 0)).toBe(true);
+    }
+    const snap = store.getSnapshot();
+    expect(snap.status).toBe("locked");
+    expect(snap.awaitingSecondStep).toBe(false);
+    expect(() => store.pendingSecondStepCode()).not.toThrow();
+    expect(store.pendingSecondStepCode()).toBeNull();
+    // No raw key to enrol anything with: the store holds no session at all.
+    expect(() => store.exportSealed()).toThrow();
+  }
+
+  beforeEach(() => {
+    unwrapSeams.password = async (...args) => {
+      const raw = await real.password(...args);
+      opened.push(raw);
+      return raw;
+    };
+    unwrapSeams.pin = async (...args) => {
+      const raw = await real.pin(...args);
+      opened.push(raw);
+      return raw;
+    };
+    opened.length = 0;
+  });
+
+  afterEach(() => {
+    Object.assign(unwrapSeams, real);
+    clearJournal(HOLD_KEY);
+  });
+
+  it.each([
+    ["password", (store: VaultStore) => store.unlock(PASSWORD)],
+    ["PIN", (store: VaultStore) => store.unlockWithPin(PIN)],
+  ] as const)("zeroes the raw key a right %s unwrapped", async (_, unlock) => {
+    const store = await lockedStoreWithPin();
+    opened.length = 0;
+    await extendHold(1);
+    await expect(unlock(store)).rejects.toThrow();
+    expectReleased(store);
+  });
+
+  it("keeps the key once the hold has passed, so the test sees the difference", async () => {
+    const store = await lockedStoreWithPin();
+    opened.length = 0;
+    await extendHold(1);
+    vi.setSystemTime(Date.now() + HOUR_MS);
+    await store.unlock(PASSWORD);
+    expect(store.getSnapshot().status).toBe("unlocked");
+    expect(opened.some((raw) => raw.some((byte) => byte !== 0))).toBe(true);
   });
 });
