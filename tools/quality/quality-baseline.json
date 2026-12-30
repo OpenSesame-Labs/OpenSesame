@@ -698,7 +698,7 @@
       "max-lines": 404
     },
     "packages/app-core/src/tutorial/agents/ag-ui/ag-ui-agent.test.ts": {
-      "max-lines": 676
+      "max-lines": 603
     },
     "packages/app-core/src/tutorial/agents/ag-ui/ag-ui-agent.ts": {
       "complexity": 1
