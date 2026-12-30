@@ -1,11 +1,14 @@
 import { overlapCast } from "@opensesame/os-domain";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
-import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import { readDeviceRows } from "./device-connector-records.js";
-import * as kv from "./kv.js";
+import {
+  delayWrite,
+  diskBackend,
+  installStorageHooks,
+} from "./kv.entry-lifecycle.test-support.js";
 import {
   type NativeConfiguration,
   type NativePrivateState,
@@ -91,34 +94,7 @@ function input(id = "native-1") {
     runtime: runtime(),
   };
 }
-function diskBackend() {
-  const disk = new Map<string, string>();
-  const memory = new Map<string, string>();
-  vi.spyOn(kv.kvSeams, "kvGet").mockImplementation(
-    (key) => memory.get(key) ?? null,
-  );
-  const write = vi
-    .spyOn(kv.kvSeams, "kvSetDurable")
-    .mockImplementation(async (key, value) => {
-      disk.set(key, value);
-      memory.set(key, value);
-    });
-  return {
-    disk,
-    memory,
-    write,
-    reload: () => {
-      memory.clear();
-      for (const [key, value] of disk) memory.set(key, value);
-    },
-  };
-}
-beforeEach(kv.kvForgetAll);
-afterEach(() => {
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-  forgetAtRestKeyForTest();
-});
+installStorageHooks();
 
 it("commits verified facts and private authority atomically and exposes no credentials after reload", async () => {
   const backend = diskBackend();
@@ -215,19 +191,8 @@ it("returns the committed snapshot even if a caller edits its input while storag
   const backend = diskBackend();
   const durable = backend.write.getMockImplementation();
   if (!durable) throw new Error("Missing durable fixture");
-  let release = () => {};
-  let entered = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  backend.write.mockImplementation(async (key, value) => {
-    entered();
-    await gate;
-    return durable(key, value);
-  });
+  const { started, release, write } = delayWrite(durable);
+  backend.write.mockImplementation(write);
   const record = input();
   const saving = saveNativeConnector(record, classification);
   await started;
