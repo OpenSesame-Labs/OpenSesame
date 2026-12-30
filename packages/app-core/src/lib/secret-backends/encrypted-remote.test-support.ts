@@ -244,7 +244,7 @@ async function receive(
     return putObject(response, state, row, entered, release);
   return getObject(response, state, row, entered, release);
 }
-async function encryptedRemoteFixture(seal?: () => Promise<void>) {
+export async function encryptedRemoteFixture(seal?: () => Promise<void>) {
   const local = await runtimeFixture(seal);
   const tls = loopbackCertificate("encrypted-remote-");
   const entered = deferred<void>();
