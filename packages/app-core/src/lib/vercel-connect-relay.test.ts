@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyConnectCallbackBase } from "./connect-callback.js";
+import {
+  applyConnectCallbackBase,
+  connectCallbackBase,
+} from "./connect-callback.js";
 import { relayFetch } from "./vercel-connect-relay.js";
 
 afterEach(() => {
@@ -8,26 +11,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function stallRelay(message: string) {
+  applyConnectCallbackBase("https://relay.example");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException(message, "AbortError")),
+            { once: true },
+          );
+        }),
+    ),
+  );
+}
+
 describe("Connect relay transport", () => {
   it("aborts a stalled relay fetch and reports a timeout", async () => {
     vi.useFakeTimers();
-    applyConnectCallbackBase("https://relay.example");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_url: string, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener(
-              "abort",
-              () =>
-                reject(
-                  new DOMException("The operation was aborted.", "AbortError"),
-                ),
-              { once: true },
-            );
-          }),
-      ),
-    );
+    stallRelay("The operation was aborted.");
     const pending = relayFetch("/v1/connect/connections");
     const rejected = expect(pending).rejects.toMatchObject({
       status: 0,
@@ -38,21 +42,8 @@ describe("Connect relay transport", () => {
   });
 
   it("keeps a caller's abort distinct from the relay's own timeout", async () => {
-    applyConnectCallbackBase("https://relay.example");
+    stallRelay("aborted");
     const outer = new AbortController();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_url: string, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener(
-              "abort",
-              () => reject(new DOMException("aborted", "AbortError")),
-              { once: true },
-            );
-          }),
-      ),
-    );
     const pending = relayFetch("/v1/connect/connections", {
       signal: outer.signal,
     });
@@ -62,4 +53,23 @@ describe("Connect relay transport", () => {
     outer.abort();
     await rejected;
   });
+});
+
+it("is empty with nothing configured", () => {
+  expect(connectCallbackBase()).toBe("");
+});
+
+it("takes the deployed base and forgets it", () => {
+  applyConnectCallbackBase("https://relay.example ");
+  expect(connectCallbackBase()).toBe("https://relay.example");
+  applyConnectCallbackBase(undefined);
+  expect(connectCallbackBase()).toBe("");
+});
+
+it("resolves `/` to the page's own origin, where the app serves the relay", () => {
+  applyConnectCallbackBase("/");
+  expect(connectCallbackBase("https://opensesame.example")).toBe(
+    "https://opensesame.example",
+  );
+  expect(connectCallbackBase("")).toBe("");
 });
