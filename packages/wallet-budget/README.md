@@ -34,8 +34,8 @@ npm run wallet:test:domain     # os-domain wallet + wallet-budget + wallet-polic
 npm run wallet:test:security   # domain targets (this package included), the mainnet-deny test, then wallet-evm, wallet-consent and wallet-x402
 ```
 
-`conservation.test.ts` is a fast-check property over the conservation
-identity; `conservation-concurrent.test.ts` races concurrent reserves. The
+`conservation.test.ts` checks the conservation identity with fast-check
+and races concurrent reserves against the same remaining budget. The
 `npm run wallet:*` gates are described in [`scripts/wallet/README.md`](../../scripts/wallet/README.md).
 
 ## Related
