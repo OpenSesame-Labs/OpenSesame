@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
-import { createRepositories } from "@opensesame/database";
-import type { JsonObject, Repositories } from "@opensesame/os-domain";
-import { overlapCast } from "@opensesame/os-domain";
+import { type Repositories, createRepositories } from "@opensesame/database";
+import type { JsonObject } from "@opensesame/os-domain";
+import { isString, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import type { ControlPlaneConfig } from "../config.js";
 import { createControlPlane } from "../create-app.js";
@@ -10,7 +10,7 @@ import type {
   NotificationCallbackAdapter,
   NotificationCallbackAdapters,
 } from "../services/notification-callbacks.js";
-import { provisional as principal } from "./control-plane-fixture.js";
+import { provisional } from "./control-plane-fixture.js";
 
 /**
  * Provider callbacks (ADR 0084).
@@ -75,6 +75,16 @@ function authed(token: string) {
 const TENANT = "T_ACME";
 const SUBJECT = "U_ALICE";
 
+function stringField(data: JsonObject, field: string) {
+  const value = data[field];
+  if (!isString(value)) throw new Error(`Expected a string for ${field}`);
+  return value;
+}
+
+async function principal(app: App) {
+  return { accessToken: stringField(await provisional(app), "accessToken") };
+}
+
 async function bindSlack(
   app: App,
   token: string,
@@ -100,7 +110,7 @@ async function bindSlack(
     },
   );
   expect(done.status).toBe(201);
-  return overlapCast(await done.json()).id;
+  return stringField(overlapCast(await done.json()), "id");
 }
 
 let seq = 0;
@@ -127,14 +137,14 @@ async function ask(
     }),
   });
   expect(res.status).toBe(201);
-  return overlapCast(await res.json());
+  return { authReqId: stringField(overlapCast(await res.json()), "authReqId") };
 }
 
 async function inboxRefOf(app: App, token: string): Promise<string> {
   const res = await app.request("/v1/authorization-requests/inbox-ref", {
     headers: authed(token),
   });
-  return overlapCast(await res.json()).approverRef;
+  return stringField(overlapCast(await res.json()), "approverRef");
 }
 
 /** A Slack block-actions body, shaped as Slack sends it. */
@@ -197,17 +207,22 @@ async function auditReasons(
     .map((e) => String(overlapCast(e.metadata).reason ?? ""));
 }
 
+async function slackRequest() {
+  const { app, ctx } = plane();
+  const approver = await principal(app);
+  const requester = await principal(app);
+  const bindingId = await bindSlack(app, approver.accessToken);
+  const created = await ask(
+    app,
+    requester.accessToken,
+    await inboxRefOf(app, approver.accessToken),
+  );
+  return { app, ctx, approver, created, bindingId };
+}
+
 describe("a Slack callback that may settle", () => {
   it("contract: a signed, bound, first-seen callback settles the request", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       transactionRef: callbackTransactionRef(
         created.authReqId,
@@ -235,15 +250,7 @@ describe("a Slack callback that may settle", () => {
   it("adversarial: a valid signature from the wrong workspace settles nothing", async () => {
     // The cross-tenant case. Subject ids are unique within a tenant, so an
     // attacker who controls their own workspace can mint `U_ALICE` there.
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       tenantId: "T_ATTACKER",
       transactionRef: callbackTransactionRef(
@@ -260,15 +267,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: the right workspace and the wrong person settles nothing", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       subjectId: "U_MALLORY",
       transactionRef: callbackTransactionRef(
@@ -314,15 +313,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: an unsigned or wrongly signed body never reaches a lookup", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       transactionRef: callbackTransactionRef(
         created.authReqId,
@@ -343,15 +334,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: a correctly signed body from an hour ago is stale", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       transactionRef: callbackTransactionRef(
         created.authReqId,
@@ -368,15 +351,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: a byte-identical replay settles nothing the second time", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, created } = await slackRequest();
     const body = slackBody({
       transactionRef: callbackTransactionRef(
         created.authReqId,
@@ -393,15 +368,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: a revoked binding fails closed", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const bindingId = await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created, bindingId } = await slackRequest();
     const revoked = await app.request(
       `/v1/notification-channels/bindings/${bindingId}`,
       { method: "DELETE", headers: authed(approver.accessToken) },
@@ -423,15 +390,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: a reference minted to deny cannot be presented with an approve action", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const body = slackBody({
       actionId: "opensesame_approve",
       transactionRef: callbackTransactionRef(
@@ -447,15 +406,7 @@ describe("a Slack callback that may settle", () => {
   });
 
   it("adversarial: a forged transaction reference resolves to nothing", async () => {
-    const { app, ctx } = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    await bindSlack(app, approver.accessToken);
-    const created = await ask(
-      app,
-      requester.accessToken,
-      await inboxRefOf(app, approver.accessToken),
-    );
+    const { app, ctx, approver, created } = await slackRequest();
     const real = callbackTransactionRef(
       created.authReqId,
       "approved",
@@ -552,30 +503,34 @@ describe("a Slack callback that may settle", () => {
   });
 });
 
+function trackedRepositories(calls: string[]): Repositories {
+  const base = createRepositories();
+  return {
+    ...base,
+    channelBindings: {
+      ...base.channelBindings,
+      findByProviderIdentity: async (...args) => {
+        calls.push("findByProviderIdentity");
+        return base.channelBindings.findByProviderIdentity(...args);
+      },
+    },
+    callbackReplays: {
+      ...base.callbackReplays,
+      claim: async (record) => {
+        calls.push("claim");
+        return base.callbackReplays.claim(record);
+      },
+    },
+  };
+}
+
 describe("the order of the chain", () => {
   it("property: verify, then parse, then resolve the binding, then claim the replay", async () => {
     // The order is the security property. Parsing before verifying hands
     // attacker-chosen structure to a parser; claiming before resolving would
     // burn a ledger entry on a callback that names nobody.
     const calls: string[] = [];
-    const base = createRepositories();
-    const repos: Repositories = {
-      ...base,
-      channelBindings: {
-        ...base.channelBindings,
-        findByProviderIdentity: async (...args) => {
-          calls.push("findByProviderIdentity");
-          return base.channelBindings.findByProviderIdentity(...args);
-        },
-      },
-      callbackReplays: {
-        ...base.callbackReplays,
-        claim: async (record) => {
-          calls.push("claim");
-          return base.callbackReplays.claim(record);
-        },
-      },
-    };
+    const repos = trackedRepositories(calls);
     const adapter: NotificationCallbackAdapter = {
       kind: "slack",
       providerId: "slack",
@@ -645,24 +600,7 @@ describe("the order of the chain", () => {
 
   it("property: an unverified callback stops before anything is parsed or looked up", async () => {
     const calls: string[] = [];
-    const base = createRepositories();
-    const repos: Repositories = {
-      ...base,
-      channelBindings: {
-        ...base.channelBindings,
-        findByProviderIdentity: async (...args) => {
-          calls.push("findByProviderIdentity");
-          return base.channelBindings.findByProviderIdentity(...args);
-        },
-      },
-      callbackReplays: {
-        ...base.callbackReplays,
-        claim: async (record) => {
-          calls.push("claim");
-          return base.callbackReplays.claim(record);
-        },
-      },
-    };
+    const repos = trackedRepositories(calls);
     const adapter: NotificationCallbackAdapter = {
       kind: "slack",
       providerId: "slack",
