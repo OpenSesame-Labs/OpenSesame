@@ -20,8 +20,8 @@ import { QrCode } from "../../../components/QrCode.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 import { useCopySecret } from "../../../lib/vault/hooks.js";
 import { CeremonyEntry } from "./CeremonyEntry.js";
+import { Rail } from "./Rail.js";
 import type { Run } from "./run.js";
-import { Rail } from "./SecondStepCeremonies.js";
 
 /**
  * The account's authenticator app, set up in the one Security sheet: scan,
