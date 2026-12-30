@@ -4,6 +4,7 @@ export type FakeAcmeOptions = {
   publish?: boolean;
   /** An order answers `processing` this many times after finalize. */
   processingPolls?: number;
+  retryAfter?: string;
   /** The first signed request is refused as carrying a stale nonce. */
   staleNonceOnce?: boolean;
   /** Every signed request is refused as carrying a stale nonce. */
