@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Organization } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ConflictError,
   type OrganizationStore,
@@ -9,18 +9,14 @@ import { MemoryOrganizationStore } from "../src/repos/memory.js";
 import { createPostgresOrganizationStores } from "../src/repos/postgres.js";
 import { organizations } from "../src/schema/index.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 let owner: string;
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext(async (context) => {
+  ctx = context;
   owner = (await ctx.repos.principals.create(makePrincipal())).id;
 }, 60_000);
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 function org(patch: Partial<Organization> = {}): Organization {
   const id = randomUUID();
