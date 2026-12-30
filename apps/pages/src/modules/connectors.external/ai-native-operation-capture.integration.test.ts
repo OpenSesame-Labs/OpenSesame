@@ -24,7 +24,6 @@ import {
   runtimeFixture,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -37,6 +36,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
 import { bindAiConnectionRuntime } from "./ai-connection-runtime.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import { bindNativeModelRuntime } from "./native-model-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
 
@@ -92,26 +92,10 @@ function node() {
     signal: lifetime.signal,
     assertCurrent: () => lifetime.signal.throwIfAborted(),
   }));
-  const port: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: "ai-browser",
-      controlURL: "https://controlplane.tailscale.com",
-      authURL: "",
-      addresses: ["100.64.0.4"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer fixture");
-    },
-  };
+  const port = connectedBrowserNode(capture, lifetime, {
+    hostname: "ai-browser",
+    address: "100.64.0.4",
+  });
   releases.push(bindTailscaleBrowserNode(port));
   return { fetcher, capture };
 }

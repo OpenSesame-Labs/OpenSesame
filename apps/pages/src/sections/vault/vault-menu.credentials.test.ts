@@ -4,11 +4,11 @@ import {
   createCredential,
   manualPassword,
 } from "@opensesame/vault-core";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { MenuItem } from "../../components/context-menu/menu-model.js";
 import { credentialChoices } from "./account-credentials.js";
-import { makeAccount } from "./account.test-support.js";
-import { type VaultTreeActions, vaultItemMenu } from "./vault-menu.js";
+import { makeAccount, vaultTreeActions } from "./section-items.test-support.js";
+import { vaultItemMenu } from "./vault-menu.js";
 
 const apiKey = (key = "ak_1", id = "k"): LoginMethod => ({
   id,
@@ -40,23 +40,10 @@ function account(methods: LoginMethod[], keepPassword = true): AccountItem {
   };
 }
 
-function actions(): VaultTreeActions {
-  return {
-    open: vi.fn(),
-    preview: vi.fn(),
-    copySecret: vi.fn(),
-    copyCredential: vi.fn(),
-    copyUsername: vi.fn(),
-    edit: vi.fn(),
-    trash: vi.fn(),
-    favorite: vi.fn(),
-    share: vi.fn(),
-    shareGrant: vi.fn(),
-    create: vi.fn(),
-  };
-}
-
-const copyGroup = (item: AccountItem, a = actions()): readonly MenuItem[] => {
+const copyGroup = (
+  item: AccountItem,
+  a = vaultTreeActions(),
+): readonly MenuItem[] => {
   const group = vaultItemMenu(item, a)[1];
   if (!group) throw new Error("no copy group");
   return group;
@@ -72,7 +59,7 @@ describe("an account's copy menu asks which credential", () => {
   });
 
   it("is a submenu of every credential when there are several, never `Copy secret`", () => {
-    const a = actions();
+    const a = vaultTreeActions();
     const [copy] = copyGroup(account([apiKey(), token(), oauth]), a);
     expect(copy?.label).toBe("Copy");
     expect(copy?.disabled).toBeUndefined();
@@ -94,7 +81,7 @@ describe("an account's copy menu asks which credential", () => {
   });
 
   it("shows the y key on the credential y copies, and runs the one chosen", () => {
-    const a = actions();
+    const a = vaultTreeActions();
     const item = account([apiKey()]);
     const entries = copyGroup(item, a)[0]?.submenu?.[0] ?? [];
     expect(entries.filter((entry) => entry.hint === "y")).toHaveLength(1);
@@ -185,7 +172,8 @@ describe("a credential kept on its own copies as the one it is (ADR 0179)", () =
   const own = (method: LoginMethod) => createCredential(method, "Spare");
 
   it("is one row named for it, with no username", () => {
-    const group = vaultItemMenu(own(apiKey("ak_1")), actions())[1] ?? [];
+    const group =
+      vaultItemMenu(own(apiKey("ak_1")), vaultTreeActions())[1] ?? [];
     expect(group.map((row) => row.label)).toEqual(["Copy"]);
     const labels = group[0]?.submenu?.[0]?.map((entry) => entry.label);
     expect(labels).toEqual(["API key", "API key as header"]);
@@ -195,7 +183,7 @@ describe("a credential kept on its own copies as the one it is (ADR 0179)", () =
     const [copy, ...rest] =
       vaultItemMenu(
         own(manualPassword("p", "pw", "2026-01-01T00:00:00.000Z")),
-        actions(),
+        vaultTreeActions(),
       )[1] ?? [];
     expect(copy?.label).toBe("Copy password");
     expect(copy?.hint).toBe("y");
@@ -203,7 +191,7 @@ describe("a credential kept on its own copies as the one it is (ADR 0179)", () =
   });
 
   it("keeps a row visible and disabled when there is nothing to copy", () => {
-    const [copy] = vaultItemMenu(own(apiKey("")), actions())[1] ?? [];
+    const [copy] = vaultItemMenu(own(apiKey("")), vaultTreeActions())[1] ?? [];
     expect(copy?.disabled).toBe(true);
   });
 });

@@ -10,6 +10,9 @@ import {
   newValues,
 } from "@opensesame/vault-core";
 
+import { vi } from "vitest";
+import type { VaultTreeActions } from "./vault-menu.js";
+
 export { makeAccount } from "./account.test-support.js";
 
 function itemDefaults(notes = "") {
@@ -104,5 +107,21 @@ export function makeBoxItem(name = "Deposit box"): VaultItem {
       name,
     ),
     id: "itm_box",
+  };
+}
+
+export function vaultTreeActions(): VaultTreeActions {
+  return {
+    open: vi.fn(),
+    preview: vi.fn(),
+    copySecret: vi.fn(),
+    copyCredential: vi.fn(),
+    copyUsername: vi.fn(),
+    edit: vi.fn(),
+    trash: vi.fn(),
+    favorite: vi.fn(),
+    share: vi.fn(),
+    shareGrant: vi.fn(),
+    create: vi.fn(),
   };
 }

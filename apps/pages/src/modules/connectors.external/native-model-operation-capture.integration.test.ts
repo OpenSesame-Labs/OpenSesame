@@ -1,16 +1,16 @@
 /** @vitest-environment jsdom */
+
 import { performHostedInference } from "@opensesame/app-core/lib/hosted-inference.js";
-import { hostedModelAuthority } from "@opensesame/app-core/lib/hosted-model-authority.js";
 import {
   MODEL_TEST_SECRET,
   saveModelFixture,
 } from "@opensesame/app-core/lib/hosted-model.test-support.js";
+import { hostedModelAuthority } from "@opensesame/app-core/lib/hosted-model-authority.js";
 import {
   deferred,
   runtimeFixture,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -22,6 +22,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import { bindNativeModelRuntime } from "./native-model-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
 
@@ -76,26 +77,9 @@ function node() {
     signal: lifetime.signal,
     assertCurrent: () => lifetime.signal.throwIfAborted(),
   }));
-  const port: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: "model-browser",
-      controlURL: "https://controlplane.tailscale.com",
-      authURL: "",
-      addresses: ["100.64.0.3"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer fixture");
-    },
-  };
+  const port = connectedBrowserNode(capture, lifetime, {
+    hostname: "model-browser",
+  });
   releases.push(bindTailscaleBrowserNode(port));
   return {
     fetch,
