@@ -86,6 +86,11 @@
       .boot__notes { width: min(100%, 30rem); box-sizing: border-box; background: #161616; color: #dedede; display: grid; align-content: end; min-height: 30dvh; }
       .boot__notes h2 { margin: 0; padding: 0.85rem 2rem; border-top: 1px solid #565656; font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       .boot-choice { color-scheme: light dark; width: min(26rem, 80vw); padding: 1.25rem; border: 1px solid GrayText; border-radius: 0.75rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+      #reporting-notice { position: fixed; z-index: 1000; bottom: 4rem; right: 1rem; max-height: calc(100dvh - 5rem); overflow: auto; width: min(25rem, calc(100vw - 2rem)); box-sizing: border-box; background: Canvas; color: CanvasText; color-scheme: light dark; border: 1px solid GrayText; padding: .75rem 1rem; font: .9rem/1.4 system-ui, sans-serif; }
+      #reporting-notice label { display: inline-flex; gap: .5rem; min-height: 44px; align-items: center; font-weight: bold; cursor: pointer; }
+      #reporting-notice input { width: 1.2rem; height: 1.2rem; }
+      #reporting-notice button { float: right; width: 44px; height: 44px; display: grid; place-items: center; }
+      #reporting-notice p { margin: .25rem 0; }
       .boot-choice::backdrop { background: #0008; }
       .boot-choice p { margin: 0.6rem 0 1rem; }
       .boot-choice label { display: flex; align-items: center; min-height: 44px; gap: 0.5rem; font-weight: 600; }
@@ -114,6 +119,14 @@
     <title>OpenSesame</title>
   </head>
   <body>
+    <aside id="reporting-notice" hidden aria-live="polite">
+      <button type="button" aria-label="Dismiss reporting notice" title="Dismiss reporting notice">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M5 19L19 5" /></svg>
+      </button>
+      <label><input type="checkbox" autocomplete="off" /><strong></strong></label>
+      <p></p>
+      Uncheck to stop sharing. Closing this notice keeps sharing on. Change it in Settings → Features.
+    </aside>
     <dialog class="boot-choice" aria-labelledby="timeline-choice" aria-describedby="timeline-info">
       <form method="dialog">
           <label id="timeline-choice"><input type="checkbox" autocomplete="off" />Share how I use the app</label>

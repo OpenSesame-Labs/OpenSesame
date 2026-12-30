@@ -16,7 +16,7 @@ import {
   replay,
   timelines,
 } from "../server.mjs";
-import { interceptReports } from "./telemetry-browser.mjs";
+import { checkHostedReplay, interceptReports } from "./telemetry-browser.mjs";
 
 function response() {
   let resolve = () => {};
@@ -288,6 +288,11 @@ it("HTTP ingestion is write-only and local playback orders out-of-order events",
     "+4000ms  vault  error",
   ]);
 });
+
+if (process.argv.includes("--hosted-browser")) {
+  it("starts hosted replay and remembers opt-out across tabs", () =>
+    checkHostedReplay(fileURLToPath(new URL("../../dist", import.meta.url))));
+}
 
 // Build with the reserved example origin before running the browser check.
 if (process.argv.includes("--browser")) {
