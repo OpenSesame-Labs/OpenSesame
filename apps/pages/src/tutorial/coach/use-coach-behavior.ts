@@ -4,14 +4,15 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { isTouchPointer } from "../../lib/gestures.js";
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import { focusInto, openSurface } from "../../lib/modal-focus.js";
 import type { SupportController } from "../session.js";
 import { COACH_EXIT_SELECTOR } from "./CoachParts.js";
+import { focusGuideField, guideField } from "./coach-fields.js";
 import { focusIsElsewhere, inView } from "./scroll-renderer.js";
 
 /** How long a step change glides, matching `--coach-glide` in the stylesheet. */
@@ -90,31 +91,19 @@ function takeFocus(element: Element | null): boolean {
   return document.activeElement === element;
 }
 
-/**
- * Focus belongs to the card when a tour opens and again when it closes — to
- * whatever held it before, never to the page body. In between it moves only
- * if it was already ours: a person typing in the lit control keeps their caret.
- * The card is `visibility: hidden` until it has been measured and placed, and
- * a hidden control cannot take focus, so the first move waits for the placing.
- */
-export function useCoachFocus(
-  placed: boolean,
-  stepKey: string,
-  card: RefObject<HTMLElement | null>,
-  primary: RefObject<HTMLButtonElement | null>,
-  actionOnly = false,
-  requiredTarget: string | null = null,
-): void {
+function useFocusHistory(card: RefObject<HTMLElement | null>) {
   // What last held the keyboard outside the card.
   const lender = useRef<Element | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = document.activeElement;
+    const panel = card.current;
     return () => {
       // The launcher or a panel control may have disappeared while the guide
       // ran. The body is also connected, but focusing it does not give the
       // keyboard a useful starting point. A still-mounted control can become
       // hidden or disabled as well, so check that it actually took focus.
-      if (focusIsElsewhere()) return;
+      if (!panel?.contains(document.activeElement) && focusIsElsewhere())
+        return;
       // A step can leave a sheet or a list open. The page behind it is out of
       // reach, so the keyboard goes to what is open and not to the page.
       const surface = openSurface();
@@ -122,15 +111,16 @@ export function useCoachFocus(
       if (takeFocus(before) || takeFocus(lender.current)) return;
       resolveGuideTargetElement("shell.support")?.focus();
     };
-  }, []);
-  const arrived = useRef(false);
+  }, [card]);
   // Whose hands were last on the page: the card's, or somewhere else. A step
   // that navigates makes the page move focus on arrival (the vault lands it on
   // its tree); that is the page, not the person, so the card takes it back
   // unless the person's last input went outside the card.
   const lastInputInCard = useRef(true);
+  const lastInput = useRef<EventTarget | null>(null);
   useEffect(() => {
     const note = (event: Event): void => {
+      lastInput.current = event.target;
       lastInputInCard.current =
         event.target instanceof Node &&
         (card.current?.contains(event.target) ?? false);
@@ -151,11 +141,126 @@ export function useCoachFocus(
       document.removeEventListener("keydown", note, true);
     };
   }, [card]);
+  return { lastInputInCard, lastInput };
+}
+
+interface StepFocus {
+  actionOnly?: boolean;
+  target?: string | null;
+  required?: boolean | undefined;
+  goal?: string | null;
+}
+
+function outsideActiveModal(held: Element | null, control: HTMLElement | null) {
+  const modal = held?.closest('[aria-modal="true"]');
+  return modal && control && !modal.contains(control);
+}
+
+// A new draft focuses its primary field. Hand off only within that editor
+// and only if the person hasn't already clicked or typed in the field.
+function editorLanding(
+  held: Element | null,
+  field: HTMLInputElement | HTMLTextAreaElement,
+  lastInput: EventTarget | null,
+) {
+  return (
+    held instanceof HTMLInputElement &&
+    held !== lastInput &&
+    !held.value &&
+    held.form?.matches("form.editor") &&
+    held.form === field.form
+  );
+}
+
+function focusStepField(
+  control: HTMLElement | null,
+  held: Element | null,
+  previous: Element | null,
+  lastInput: EventTarget | null,
+  { target, required = false, goal = null }: StepFocus,
+) {
+  if (!target || !control) return null;
+  if (!required && target === "connections.connect.commit") return null;
+  const field = guideField(target, control);
+  if (
+    !field ||
+    (held !== field &&
+      held !== previous &&
+      typingElsewhere(held) &&
+      !(target === "item.editor.name" && editorLanding(held, field, lastInput)))
+  )
+    return null;
+  return focusGuideField(field, target, goal, required) ? field : null;
+}
+
+function focusAction(
+  control: HTMLElement | null,
+  card: HTMLElement | null,
+  primary: HTMLButtonElement | null,
+  { actionOnly, target, required }: StepFocus,
+) {
+  if (required && control instanceof HTMLButtonElement && !control.disabled) {
+    control.focus({ preventScroll: true });
+  }
+  if (!required || !control || document.activeElement !== control) {
+    const focus =
+      actionOnly || (required && target)
+        ? card?.querySelector<HTMLButtonElement>(COACH_EXIT_SELECTOR)
+        : primary;
+    focus?.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * Give typing steps the caret and other steps the card or required button.
+ * Preserve a person's edits elsewhere and return focus when the tour closes.
+ * The card is `visibility: hidden` until it has been measured and placed, and
+ * a hidden control cannot take focus, so the first move waits for the placing.
+ */
+export function useCoachFocus(
+  placed: boolean,
+  stepKey: string,
+  card: RefObject<HTMLElement | null>,
+  primary: RefObject<HTMLButtonElement | null>,
+  {
+    actionOnly = false,
+    target = null,
+    required = target !== null,
+    goal = null,
+  }: StepFocus = {},
+): void {
+  const { lastInputInCard, lastInput } = useFocusHistory(card);
+  const arrived = useRef(false);
+  const focusedStep = useRef<string | null>(null);
+  const guidedField = useRef<Element | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new step, placing, or a change in available actions is the trigger.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!placed) return;
     const held = document.activeElement;
-    if (!arrived.current && typingElsewhere(held)) {
+    // Repainting Next after validation or opening the soft keyboard must
+    // never pull focus back from a control the person moved to.
+    if (focusedStep.current === stepKey && held !== document.body) return;
+    focusedStep.current = null;
+    const control = target ? resolveGuideTargetElement(target) : null;
+    if (outsideActiveModal(held, control)) return;
+    const field = focusStepField(
+      control,
+      held,
+      guidedField.current,
+      lastInput.current,
+      {
+        target,
+        goal,
+        required,
+      },
+    );
+    if (field) {
+      guidedField.current = field;
+      focusedStep.current = stepKey;
+      arrived.current = true;
+      return;
+    }
+    if (typingElsewhere(held)) {
       // A start with no gesture in the Support UI: leave the caret where the
       // person is working, and do not claim it on a later step either.
       lastInputInCard.current = false;
@@ -165,18 +270,14 @@ export function useCoachFocus(
       card.current?.contains(held) ||
       lastInputInCard.current
     ) {
-      if (!focusRequiredControl(requiredTarget)) {
-        const focus =
-          actionOnly || requiredTarget
-            ? card.current?.querySelector<HTMLButtonElement>(
-                COACH_EXIT_SELECTOR,
-              )
-            : primary.current;
-        focus?.focus({ preventScroll: true });
-      }
+      focusAction(control, card.current, primary.current, {
+        actionOnly,
+        target,
+        required,
+      });
     }
     arrived.current = true;
-  }, [stepKey, placed, actionOnly, requiredTarget]);
+  }, [stepKey, placed, actionOnly, required, target, goal]);
 }
 
 /**
@@ -286,21 +387,4 @@ export function observeScrollIntent(
     window.removeEventListener("pointermove", onPointerMove, true);
     window.removeEventListener("keydown", onKey, true);
   };
-}
-
-// Focus a single actionable target. Never guess a child in a group or open the software keyboard.
-function focusRequiredControl(id: string | null) {
-  if (!id) return false;
-  const target = resolveGuideTargetElement(id);
-  if (
-    (target instanceof HTMLButtonElement && !target.disabled) ||
-    ((target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement) &&
-      editable(target) &&
-      !target.disabled &&
-      !target.readOnly &&
-      !isTouchPointer())
-  )
-    target.focus({ preventScroll: true });
-  return target !== null && document.activeElement === target;
 }

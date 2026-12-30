@@ -21,6 +21,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconRefresh,
+  IconSkip,
   IconSupport,
   IconX,
 } from "../../components/Icons.js";
@@ -45,6 +46,8 @@ export function coachMessage(
   if (recovery === "pepper")
     return "Set the position to end or turn off “Type part of the password yourself”.";
   if (recovery === "save") return "Select Save item to save the password.";
+  if (ready && !tour.action && tour.target === "settings.account-pack")
+    return "Account is already on. Select Next.";
   if (ready && !tour.action && tour.target === "editor.password-options")
     return "Password options are open. Select Next.";
   return tour.message;
@@ -228,6 +231,7 @@ function Cue({
 }
 
 export function Foot({
+  skip = false,
   tour,
   missing,
   support,
@@ -236,6 +240,7 @@ export function Foot({
   canBack,
   ready,
 }: {
+  skip?: boolean;
   tour: GuideTourView;
   missing: boolean;
   support: SupportController;
@@ -245,6 +250,8 @@ export function Foot({
   ready: boolean;
 }): ReactElement {
   const closing = tour.kind === "close";
+  const action = closing ? "Done" : skip ? "Skip" : "Next";
+  const Icon = closing ? IconCheck : skip ? IconSkip : IconChevronRight;
   return (
     <footer className="coach__foot">
       <span className="coach__cue">
@@ -276,8 +283,8 @@ export function Foot({
         )}
         <button
           ref={primary}
-          aria-label={closing ? "Done" : "Next"}
-          title={closing ? "Done" : "Next"}
+          aria-label={action}
+          title={action}
           type="button"
           className="icon-btn coach__btn coach__btn--go"
           aria-disabled={!ready || tour.action ? true : undefined}
@@ -285,7 +292,7 @@ export function Foot({
             if (ready && !tour.action) support.nextStep();
           }}
         >
-          {closing ? <IconCheck size={15} /> : <IconChevronRight size={15} />}
+          <Icon size={15} />
         </button>
       </div>
     </footer>
@@ -374,7 +381,7 @@ export function canReturn(
   if (!tour.canBack || narrowFilterHidden(goal, target)) return false;
   if (goal === "gate.front-door") return gateCanReturn(tour, target);
   if (
-    target === "item.editor.save" &&
+    (target === "item.editor.name" || target === "item.editor.save") &&
     (goal === "vault.item.create" || goal === "vault.item.edit")
   )
     return false;
