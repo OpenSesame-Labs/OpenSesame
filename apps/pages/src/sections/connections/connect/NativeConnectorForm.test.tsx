@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
+
 import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
+import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
+import { nativeBrowserOAuthProfile } from "@opensesame/app-core/lib/native-browser-oauth-profile.js";
 import {
   cleanup,
   fireEvent,
@@ -12,11 +15,16 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import {
+  configurableDescriptor,
+  nativeUiBrowserView,
   nativeUiController,
   nativeUiDescriptor,
+  nativeUiSigninDescriptor,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
 import { nativeDeviceProviderDescriptor } from "./native-device-provider-descriptor.js";
+
+import { nativeProviderDescriptor } from "./native-provider-descriptor.js";
 
 afterEach(cleanup);
 
@@ -46,10 +54,9 @@ function draw({
   return { onChanged, onFlash, container };
 }
 
-const keyField = () =>
-  screen.getByLabelText("Algolia API key", {
-    selector: 'input[type="password"]',
-  });
+const keyLabel = "Algolia API key";
+const passwordInput = { selector: 'input[type="password"]' };
+const keyField = () => screen.getByLabelText(keyLabel, passwordInput);
 const verifyButton = { name: "Verify and connect Algolia" };
 const verify = () => userEvent.click(screen.getByRole("button", verifyButton));
 
@@ -150,11 +157,7 @@ it("keeps unavailable native routes disabled instead of offering invented OAuth 
       name: "Algolia has no supported browser connection method.",
     }),
   ).toBeTruthy();
-  expect(
-    screen.queryByLabelText("Algolia API key", {
-      selector: 'input[type="password"]',
-    }),
-  ).toBeNull();
+  expect(screen.queryByLabelText(keyLabel, passwordInput)).toBeNull();
   expect(controller.configure).not.toHaveBeenCalled();
 });
 
@@ -169,18 +172,6 @@ it("does not load a saved secret into an editable field", () => {
   );
 });
 
-function configurableDescriptor(policy = false) {
-  const descriptor = nativeUiDescriptor();
-  descriptor.methods = descriptor.methods
-    .filter((method) => method.id === "api-key")
-    .map((method) => ({
-      ...method,
-      available: false,
-      configurable: true,
-      unavailableKind: policy ? ("policy" as const) : undefined,
-    }));
-  return descriptor;
-}
 it.each([false, true])(
   "opens only the compiled editor without admitting connection for saved=%s",
   async (saved) => {
@@ -314,3 +305,89 @@ it("offers the real vault import destination for a companion without a false Con
   ).toBe("https://keepass.info/help/base/index.html");
   expect(screen.queryByLabelText("Icon")).toBeNull();
 });
+
+it("uses the provider sign-in controller on the first action without requiring cosmetic metadata", async () => {
+  const controller = nativeUiController();
+  const pending = deferred<ReturnType<typeof nativeUiView>>();
+  controller.connect.mockReturnValue(pending.promise);
+  const descriptor = nativeUiSigninDescriptor();
+  const { onChanged, onFlash } = draw({ descriptor, controller });
+  expect(screen.queryByLabelText("Icon")).toBeNull();
+  expect(screen.queryByLabelText("Connector name")).toBeNull();
+  expect(
+    screen.getByRole("radio", { name: "Sign in", checked: true }),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText(keyLabel, passwordInput)).toBeNull();
+  const signIn = screen.getByRole("button", { name: "Sign in to Algolia" });
+  await userEvent.click(signIn);
+  expect(controller.connect).toHaveBeenCalledOnce();
+  expect(controller.configure).not.toHaveBeenCalled();
+  expect(controller.authorize).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
+  expect(onFlash).not.toHaveBeenCalled();
+  expect(signIn).toHaveProperty("disabled", true);
+  pending.resolve(nativeUiView());
+  await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+  expect(onFlash).toHaveBeenCalledWith({
+    tone: "ok",
+    text: "Algolia access verified and saved on this device.",
+  });
+});
+
+it.each(["google", "microsoft"])(
+  "uses the compiled %s public form without sending registration-only fields",
+  async (id) => {
+    const plan = connectPlan(id);
+    const profile = nativeBrowserOAuthProfile(id);
+    if (!plan || !profile)
+      throw new Error("Public browser provider contract missing");
+    const descriptor = nativeProviderDescriptor(plan, {
+      callbackUrl: "https://app.example/connect/native-callback",
+      apiKey: { available: false },
+      oauth: { available: true, profile },
+      mcp: { available: false, actor: "mcp" },
+    });
+    const view = nativeUiBrowserView(id, profile);
+    const controller = nativeUiController(view);
+    controller.connect.mockResolvedValue(view);
+    const { onChanged, onFlash } = draw({ descriptor, controller });
+    expect(screen.queryByLabelText("Connector name")).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    await userEvent.type(
+      screen.getByLabelText(`${profile.name} public client ID`),
+      "public-browser-client",
+    );
+    await userEvent.click(
+      screen.getByText("Sign-in options", { selector: "summary" }),
+    );
+    const registration = screen.getByLabelText(
+      id === "google" ? "Authorized JavaScript origin" : "OAuth callback URL",
+    );
+    expect(registration).toHaveProperty("readOnly", true);
+    await userEvent.click(
+      screen.getByRole("button", { name: `Sign in to ${plan.name}` }),
+    );
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(view));
+    expect(controller.connect).toHaveBeenCalledOnce();
+    expect(controller.configure).not.toHaveBeenCalled();
+    expect(onFlash).toHaveBeenCalledWith({
+      tone: "ok",
+      text: `${plan.name} access verified and saved on this device.`,
+    });
+    const sent = controller.connect.mock.calls[0]?.[0];
+    expect(sent?.parameters).toEqual(
+      id === "google"
+        ? { client_id: "public-browser-client", token_auth_method: "provider" }
+        : {
+            client_id: "public-browser-client",
+            tenant: "common",
+            token_auth_method: "provider",
+          },
+    );
+    expect(sent?.credentials).toEqual({});
+    for (const scope of profile.requiredScopes)
+      expect(sent?.requestedScopes.user).toContain(scope);
+    expect(JSON.stringify(sent)).not.toContain("redirect_uri");
+    expect(JSON.stringify(sent)).not.toContain("javascript_origin");
+  },
+);
