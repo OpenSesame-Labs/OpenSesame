@@ -1,11 +1,14 @@
 /** @vitest-environment jsdom */
 import * as fc from "fast-check";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStore, sessionStore } from "../ports.js";
+import { memoryStorage } from "../test-host.js";
+import { completeSignIn } from "./federation.js";
 import {
   PENDING_MAX_AGE_MS,
   PKCE_KEY,
   clearPendingSignIn,
+  peekPending,
   storePending,
   takeMatchingPending,
 } from "./federation-pending.js";
@@ -51,20 +54,6 @@ function record(state: State, createdAt: number) {
     jwksUri: "https://issuer.example/jwks",
     scope: "openid",
     createdAt,
-  };
-}
-
-function storage() {
-  const values = new Map<string, string>();
-  return {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      values.set(key, value);
-    },
-    removeItem: (key: string) => {
-      values.delete(key);
-    },
-    clear: () => values.clear(),
   };
 }
 
@@ -166,6 +155,11 @@ function applyAction(world: World, action: Action): void {
   expect(observed(sessionStore())).toEqual(world.session);
 }
 
+beforeEach(() => {
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -173,8 +167,6 @@ afterEach(() => {
 
 it("preserves a live transaction for an unrelated response and consumes a matching response once", () => {
   vi.spyOn(Date, "now").mockReturnValue(1_000_000);
-  vi.stubGlobal("localStorage", storage());
-  vi.stubGlobal("sessionStorage", storage());
   storePending(record(states.alpha, Date.now()));
 
   expect(takeMatchingPending(states.bravo)).toMatchObject({
@@ -192,8 +184,6 @@ it("preserves a live transaction for an unrelated response and consumes a matchi
 it("accepts the maximum age and rejects an older transaction", () => {
   let now = 1_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
-  vi.stubGlobal("localStorage", storage());
-  vi.stubGlobal("sessionStorage", storage());
 
   storePending(record(states.alpha, now));
   now += PENDING_MAX_AGE_MS;
@@ -210,8 +200,6 @@ it("accepts the maximum age and rejects an older transaction", () => {
 it("preserves correlation and consumes only the matching live legacy transaction", () => {
   let world: World = { now: 1_000_000, local: null, session: null };
   vi.spyOn(Date, "now").mockImplementation(() => world.now);
-  vi.stubGlobal("localStorage", storage());
-  vi.stubGlobal("sessionStorage", storage());
 
   fc.assert(
     fc.property(
@@ -225,4 +213,64 @@ it("preserves correlation and consumes only the matching live legacy transaction
     ),
     { seed: 20261116, numRuns: 300 },
   );
+});
+
+function pending(state: string) {
+  const issuer = "http://127.0.0.1:9090";
+  return {
+    upstreamId: "mock",
+    issuer,
+    verifier: "test-verifier-abcdefghijklmnopqrstuvwxyz0123456789",
+    state,
+    tokenEndpoint: `${issuer}/token`,
+    jwksUri: `${issuer}/jwks`,
+    scope: "openid",
+  };
+}
+
+function seedPending() {
+  localStore().setItem(
+    PKCE_KEY,
+    JSON.stringify({ ...pending("state-ab12"), createdAt: Date.now() }),
+  );
+}
+
+describe("legacy pending correlation", () => {
+  beforeEach(() => {
+    history.replaceState(null, "", "/");
+  });
+  afterEach(() => {
+    history.replaceState(null, "", "/");
+  });
+
+  it("PKCE-SWAP: conflicting local and session pending is refused and cleared", () => {
+    seedPending();
+    sessionStore().setItem(
+      PKCE_KEY,
+      JSON.stringify({ ...pending("other-state-9"), createdAt: Date.now() }),
+    );
+    expect(peekPending()).toEqual({ pending: null, stale: true });
+    expect(localStore().getItem(PKCE_KEY)).toBeNull();
+    expect(sessionStore().getItem(PKCE_KEY)).toBeNull();
+  });
+
+  it("PKCE-STORE: storePending drops a session-lane copy", () => {
+    sessionStore().setItem(PKCE_KEY, '{"state":"old"}');
+    storePending(pending("state-new-1"));
+    expect(sessionStore().getItem(PKCE_KEY)).toBeNull();
+    expect(JSON.parse(localStore().getItem(PKCE_KEY) ?? "null")?.state).toBe(
+      "state-new-1",
+    );
+  });
+
+  it("OIDC-ERROR-STATE: login_required without matching state does not consume pending", async () => {
+    seedPending();
+    history.replaceState(null, "", "/?error=login_required");
+    await expect(completeSignIn()).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    expect(JSON.parse(localStore().getItem(PKCE_KEY) ?? "null")?.state).toBe(
+      "state-ab12",
+    );
+  });
 });

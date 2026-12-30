@@ -7,7 +7,7 @@ import {
   renderModule,
   renderPlanJson,
 } from "../../scripts/emit-connect-presets.mjs";
-import type { WebStorage } from "../ports.js";
+import { memoryStorage } from "../test-host.js";
 import {
   authorizeBody,
   createBody,
@@ -31,19 +31,6 @@ import {
 } from "./connect-plan.js";
 import { CONNECT_PLAN_JSON } from "./connect-presets.generated.js";
 import { updateBody } from "./connect-update.js";
-
-function memoryStore(): WebStorage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    key: (index) => [...map.keys()][index] ?? null,
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => void map.set(key, value),
-    removeItem: (key) => void map.delete(key),
-  };
-}
 
 import { assertConnectAccepts } from "./vercel-connect-schema.test-support.js";
 
@@ -336,14 +323,14 @@ describe("drafts", () => {
   });
 
   it("keys a person's tokens by principal, or by the vault instance when signed out", () => {
-    const store = memoryStore();
+    const store = memoryStorage();
     expect(connectSubjectId("prn_1", "tomb", store)).toBe("prn_1");
     // No durable instance id means no signed-out subject: a vault name is
     // not an identity and must never inherit another vault's token.
     expect(connectSubjectId(null, "personal", store)).toBeNull();
-    expect(connectSubjectId(null, "personal", memoryStore())).toBeNull();
+    expect(connectSubjectId(null, "personal", memoryStorage())).toBeNull();
     expect(connectSubjectId(" ", "", store)).toBeNull();
-    const instanceStore = memoryStore();
+    const instanceStore = memoryStorage();
     const firstVault = connectSubjectId(
       null,
       "personal",
