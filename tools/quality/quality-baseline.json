@@ -18,7 +18,7 @@
   "totals": {
     "files": 422,
     "violations": 675,
-    "oversizedLines": 200264
+    "oversizedLines": 200244
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -617,7 +617,7 @@
       "max-lines": 411
     },
     "packages/app-core/src/lib/siop-authority.test.ts": {
-      "max-lines": 437
+      "max-lines": 417
     },
     "packages/app-core/src/lib/siop-keys.ts": {
       "complexity": 1
