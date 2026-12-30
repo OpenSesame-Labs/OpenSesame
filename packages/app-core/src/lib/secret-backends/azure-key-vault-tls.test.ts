@@ -207,29 +207,6 @@ it("cancels the original partially received TLS body on exact-session disconnect
     held.release();
   }
 });
-it("cancels partially received authentication bodies on captured-owner withdrawal", async () => {
-  let response: Response | undefined;
-  const { fixture, backend, config } = await setup((value) => {
-    response = value;
-  });
-  const held = fixture.holdNext(200);
-  const pending = backend.authenticate(config);
-  const refused = expect(pending).rejects.toMatchObject({ code: "stale" });
-  try {
-    await held.arrived;
-    await vi.waitFor(() => expect(response?.bodyUsed).toBe(true));
-    fixture.controller.abort();
-    await refused;
-    await physicallyClosed(held.closed);
-    const count = fixture.requests.length;
-    await expect(backend.authenticate(config)).rejects.toMatchObject({
-      code: "stale",
-    });
-    expect(fixture.requests).toHaveLength(count);
-  } finally {
-    held.release();
-  }
-});
 it.each([401, 409, 429, 500])(
   "retires unfinished HTTP%s error bodies without awaiting provider completion",
   async (status) => {
@@ -254,22 +231,41 @@ it.each([401, 409, 429, 500])(
     }
   },
 );
-it("cancels an unfinished HTTP403 classification body when its captured owner ends", async () => {
-  let response: Response | undefined;
-  const { fixture, backend, config } = await setup((value) => {
-    response = value;
+for (const [status, name] of [
+  [
+    200,
+    "cancels partially received authentication bodies on captured-owner withdrawal",
+  ],
+  [
+    403,
+    "cancels an unfinished HTTP403 classification body when its captured owner ends",
+  ],
+] as const) {
+  it(name, async () => {
+    let response: Response | undefined;
+    const { fixture, backend, config } = await setup((value) => {
+      response = value;
+    });
+    const held = fixture.holdNext(status);
+    const pending = backend.authenticate(config);
+    const refused = expect(pending).rejects.toMatchObject({ code: "stale" });
+    try {
+      await held.arrived;
+      await vi.waitFor(() => expect(response?.bodyUsed).toBe(true));
+      fixture.controller.abort();
+      await refused;
+      await physicallyClosed(held.closed);
+      if (status === 403) {
+        expect(fixture.requests).toHaveLength(1);
+        return;
+      }
+      const count = fixture.requests.length;
+      await expect(backend.authenticate(config)).rejects.toMatchObject({
+        code: "stale",
+      });
+      expect(fixture.requests).toHaveLength(count);
+    } finally {
+      held.release();
+    }
   });
-  const held = fixture.holdNext(403);
-  const pending = backend.authenticate(config);
-  const refused = expect(pending).rejects.toMatchObject({ code: "stale" });
-  try {
-    await held.arrived;
-    await vi.waitFor(() => expect(response?.bodyUsed).toBe(true));
-    fixture.controller.abort();
-    await refused;
-    await physicallyClosed(held.closed);
-    expect(fixture.requests).toHaveLength(1);
-  } finally {
-    held.release();
-  }
-});
+}
