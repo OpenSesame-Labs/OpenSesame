@@ -1,5 +1,11 @@
 import { Buffer } from "node:buffer";
-import { bytesToB64 } from "@opensesame/vault-core";
+import {
+  type SealedBlob,
+  bytesToB64,
+  importVaultKey,
+  vaultSealBinding,
+} from "@opensesame/vault-core";
+import { gcmSeal } from "@opensesame/vault-core/gcm.js";
 import { expect, it } from "vitest";
 import { verifyHumanVaultData } from "./human-vault-data.js";
 import {
@@ -7,6 +13,27 @@ import {
   unavailable,
   useFixture,
 } from "./human-vault-data.test-support.js";
+
+/** Actual existing vault-core AEAD; raw JSON is needed to retain malformed tokens. */
+async function sealRawBody(
+  root: Uint8Array,
+  text: string,
+): Promise<SealedBlob> {
+  const key = await importVaultKey(root);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plaintext = new TextEncoder().encode(text);
+  try {
+    const body = await gcmSeal(
+      key,
+      plaintext,
+      iv,
+      new TextEncoder().encode(vaultSealBinding(tomb, "body")),
+    );
+    return { ivB64: bytesToB64(iv), ctB64: bytesToB64(body) };
+  } finally {
+    plaintext.fill(0);
+  }
+}
 
 it("keeps a caller-owned Buffer root intact on genuine successful verification and failed MAC", () =>
   useFixture(async (value) => {
@@ -94,3 +121,38 @@ it("refuses raw duplicate header keys and malformed scalar tombs without exposin
       verifyHumanVaultData(tomb, header, value.body, value.root),
     ).resolves.toMatchObject({ bodyRevision: 0 });
   }));
+
+for (const [title, bodyRevision, invalid] of [
+  [
+    "refuses a genuinely bound fractional revision that JSON.parse would round upward to the outer minimum",
+    1,
+    '"rev":0.99999999999999999',
+  ],
+  [
+    "refuses duplicate authenticated BODY revision declarations rather than reporting only the last parsed value",
+    0,
+    '"rev":2,"rev":0',
+  ],
+] as const) {
+  it(title, () =>
+    useFixture(async ({ root, header }) => {
+      const rawHeader = JSON.stringify(
+        bodyRevision === 0 ? header : { ...header, bodyRev: bodyRevision },
+      );
+      // Keep revision tokens verbatim so JSON parsing cannot round or collapse them.
+      const seal = (revision: string) =>
+        sealRawBody(root, `{"v":1,${revision},"items":[],"folders":[]}`);
+      const positive = await seal(`"rev":${bodyRevision}`);
+      const checkValid = () =>
+        expect(
+          verifyHumanVaultData(tomb, rawHeader, positive, root),
+        ).resolves.toMatchObject({ bodyRevision });
+      await checkValid();
+      const malformed = await seal(invalid);
+      await expect(
+        verifyHumanVaultData(tomb, rawHeader, malformed, root),
+      ).rejects.toThrow(unavailable);
+      await checkValid();
+    }),
+  );
+}
