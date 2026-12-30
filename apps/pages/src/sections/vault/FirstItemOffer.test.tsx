@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   registerContributionForTest,
   resetContributionsForTest,
@@ -23,21 +24,13 @@ import {
   passwordTypesMissing,
 } from "./FirstItemOffer.js";
 import { ImportKey } from "./import/ImportKey.js";
+import { makeFile } from "./import/import-file.test-support.js";
 
 describe("FirstItemOffer", () => {
   Object.assign(vaultHooksSeams, {
     useVault: () => ({ items: [], folders: [] }),
     useVaultStore: () => ({ applyImport: vi.fn(), importSealed: vi.fn() }),
   });
-
-  function makeFile(name: string, contents: string): File {
-    const file = new File([contents], name, { type: "text/plain" });
-    // jsdom's File does not implement Blob#text; the pipeline awaits it.
-    Object.defineProperty(file, "text", {
-      value: () => Promise.resolve(contents),
-    });
-    return file;
-  }
 
   /** The empty list's offer beside the path strip's Import key, as the vault mounts them. */
   function vault(listedCount: number) {

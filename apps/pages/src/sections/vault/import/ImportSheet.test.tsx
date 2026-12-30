@@ -9,8 +9,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-/** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** @vitest-environment jsdom */
+import { makeFile } from "./import-file.test-support.js";
 
 type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
 const vault: VaultFixture = { current: { items: [], folders: [] } };
@@ -25,15 +26,6 @@ Object.assign(vaultHooksSeams, {
 });
 
 import { ImportKey } from "./ImportKey.js";
-
-function makeFile(name: string, contents: string): File {
-  const file = new File([contents], name, { type: "text/plain" });
-  // jsdom's File does not implement Blob#text; the pipeline awaits it.
-  Object.defineProperty(file, "text", {
-    value: () => Promise.resolve(contents),
-  });
-  return file;
-}
 
 const BITWARDEN_JSON = JSON.stringify({
   encrypted: false,
