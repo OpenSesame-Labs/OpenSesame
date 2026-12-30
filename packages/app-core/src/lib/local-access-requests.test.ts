@@ -6,6 +6,7 @@ import {
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  type LocalAccessRequest,
   consumeLocalAccessRequest,
   createLocalAccessRequest,
   decideLocalAccessRequest,
@@ -15,11 +16,11 @@ import {
 } from "./local-access-requests.js";
 import { configureLocalApplication } from "./local-applications.js";
 import { revokeLocalPasskey } from "./local-credentials.js";
+import { localRequestFixture } from "./local-request.fixture.js";
 import {
   localDecisionDigest,
   readLocalRequestRecords,
 } from "./local-request-store.js";
-import { localRequestFixture } from "./local-request.fixture.js";
 import {
   type LocalSession,
   revokeLocalIdentitySession,
@@ -50,6 +51,14 @@ function createRequest() {
   });
 }
 
+function decide(request: LocalAccessRequest, decision: "approve" | "deny") {
+  return decideLocalAccessRequest(tomb, {
+    ...request,
+    principalId: personId,
+    decision,
+  });
+}
+
 beforeEach(async () => {
   ({ tomb, personId, applicationId, organizationId, session, device } =
     await localRequestFixture());
@@ -63,11 +72,7 @@ afterEach(() => {
 it("persists a real request, verifies bound consent, and consumes its effect once", async () => {
   const pending = await createRequest();
   expect((await listLocalAccessRequests(tomb))[0]).toEqual(pending);
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(pending, "approve");
   expect(approved.status).toBe("approved");
   expect(JSON.stringify(approved)).not.toContain("publicKeyB64");
   const effect = vi.fn(async () => "completed");
@@ -84,22 +89,12 @@ it("persists a real request, verifies bound consent, and consumes its effect onc
 
 it("denial is terminal and never invokes an effect", async () => {
   const pending = await createRequest();
-  const denied = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "deny",
-  });
+  const denied = await decide(pending, "deny");
   const effect = vi.fn(async () => undefined);
   await expect(
     consumeLocalAccessRequest(tomb, session, denied, effect),
   ).rejects.toThrow();
-  await expect(
-    decideLocalAccessRequest(tomb, {
-      ...denied,
-      principalId: personId,
-      decision: "approve",
-    }),
-  ).rejects.toThrow();
+  await expect(decide(denied, "approve")).rejects.toThrow();
   expect(effect).not.toHaveBeenCalled();
   await removeSettledLocalAccessRequest(tomb, denied);
   expect(await listLocalAccessRequests(tomb)).toEqual([]);
@@ -122,12 +117,7 @@ it("rejects stale/swapped request references before opening the authenticator", 
 });
 
 it("rejects a forged requester session and cross-vault references", async () => {
-  const pending = await createRequest();
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(await createRequest(), "approve");
   await expect(
     consumeLocalAccessRequest(
       tomb,
@@ -144,12 +134,7 @@ it("rejects a forged requester session and cross-vault references", async () => 
 it.each(["key", "policy"] as const)(
   "refuses a changed %s before consumption",
   async (fault) => {
-    const pending = await createRequest();
-    const approved = await decideLocalAccessRequest(tomb, {
-      ...pending,
-      principalId: personId,
-      decision: "approve",
-    });
+    const approved = await decide(await createRequest(), "approve");
     const effect = vi.fn(async () => undefined);
     if (fault === "policy")
       await configureLocalApplication(tomb, 1, applicationId, registration());
@@ -173,23 +158,12 @@ it("withdrawal wins while the approver is touching the authenticator", async () 
     await revokeLocalAccessRequest(tomb, pending);
     return response;
   });
-  await expect(
-    decideLocalAccessRequest(tomb, {
-      ...pending,
-      principalId: personId,
-      decision: "approve",
-    }),
-  ).rejects.toThrow();
+  await expect(decide(pending, "approve")).rejects.toThrow();
   expect((await listLocalAccessRequests(tomb))[0]?.status).toBe("revoked");
 });
 
 it("revoking the requester session prevents an approved effect", async () => {
-  const pending = await createRequest();
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(await createRequest(), "approve");
   await revokeLocalIdentitySession(tomb, session.id);
   const effect = vi.fn(async () => undefined);
   await expect(
@@ -210,16 +184,8 @@ it("an owner cannot request a scope that its application policy denies", async (
 it("concurrent approvers cannot settle the same version twice", async () => {
   const pending = await createRequest();
   const results = await Promise.allSettled([
-    decideLocalAccessRequest(tomb, {
-      ...pending,
-      principalId: personId,
-      decision: "approve",
-    }),
-    decideLocalAccessRequest(tomb, {
-      ...pending,
-      principalId: personId,
-      decision: "deny",
-    }),
+    decide(pending, "approve"),
+    decide(pending, "deny"),
   ]);
   expect(
     results.filter((result) => result.status === "fulfilled"),
@@ -230,12 +196,7 @@ it("concurrent approvers cannot settle the same version twice", async () => {
 });
 
 it("retains consumed state after an effect fails instead of replaying it", async () => {
-  const pending = await createRequest();
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(await createRequest(), "approve");
   await expect(
     consumeLocalAccessRequest(tomb, session, approved, async () => {
       throw new Error("Effect failed");
@@ -248,12 +209,7 @@ it("retains consumed state after an effect fails instead of replaying it", async
 });
 
 it("fails before effects on storage error and refuses corrupted bindings", async () => {
-  const pending = await createRequest();
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(await createRequest(), "approve");
   const effect = vi.fn(async () => undefined);
   const write = vi
     .spyOn(vfsSeams, "writeRaw")
@@ -283,13 +239,7 @@ it("projects expiry and permits deleting expired history without approval", asyn
   vi.spyOn(Date, "now").mockReturnValue(pending.expiresAt);
   const expired = (await listLocalAccessRequests(tomb))[0];
   expect(expired.status).toBe("expired");
-  await expect(
-    decideLocalAccessRequest(tomb, {
-      ...expired,
-      principalId: personId,
-      decision: "approve",
-    }),
-  ).rejects.toThrow();
+  await expect(decide(expired, "approve")).rejects.toThrow();
   await removeSettledLocalAccessRequest(tomb, expired);
   expect(await listLocalAccessRequests(tomb)).toEqual([]);
 });
@@ -301,11 +251,7 @@ it("approval opens a fresh authenticator ceremony bound to the decision digest",
   const decisionDigest = await localDecisionDigest(row, personId, "approve");
   const random = vi.spyOn(crypto, "getRandomValues");
   const get = vi.spyOn(device, "get");
-  await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  await decide(pending, "approve");
   expect(get).toHaveBeenCalledOnce();
   const nonce = random.mock.calls[0]?.[0];
   if (!nonce) throw new Error("Missing ceremony nonce");
@@ -328,24 +274,13 @@ it("a live requester session cannot approve without the authenticator", async ()
   vi.spyOn(device, "get").mockRejectedValue(
     new Error("no authenticator present"),
   );
-  await expect(
-    decideLocalAccessRequest(tomb, {
-      ...pending,
-      principalId: personId,
-      decision: "approve",
-    }),
-  ).rejects.toThrow();
+  await expect(decide(pending, "approve")).rejects.toThrow();
   expect((await listLocalAccessRequests(tomb))[0]?.status).toBe("pending");
 });
 
 it("completes create, approval, and consumption with no Identity or Host backend", async () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
-  const pending = await createRequest();
-  const approved = await decideLocalAccessRequest(tomb, {
-    ...pending,
-    principalId: personId,
-    decision: "approve",
-  });
+  const approved = await decide(await createRequest(), "approve");
   const effect = vi.fn(async () => "done");
   const result = await consumeLocalAccessRequest(
     tomb,
