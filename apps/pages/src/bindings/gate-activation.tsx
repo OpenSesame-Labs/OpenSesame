@@ -1,5 +1,9 @@
 import { ambientBootRequested } from "@opensesame/app-core/lib/ambient-auth-seam.js";
-import { activatePlan } from "@opensesame/app-core/lib/capabilities/change.js";
+import {
+  activatePlan,
+  activatedGeneration,
+  subscribeActivated,
+} from "@opensesame/app-core/lib/capabilities/change.js";
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { runtimeConfigSnapshot } from "@opensesame/app-core/lib/runtime-config.js";
 import {
@@ -8,6 +12,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -50,9 +55,19 @@ export function useGateActivation(required: boolean, start = activatePlan) {
     if (!active) return;
     request(true);
     early?.release();
-    allowOfflineDownloads();
+    if (!navigator.serviceWorker?.controller) {
+      allowOfflineDownloads();
+      return;
+    }
+    // Installed pages already have a release cache. Avoid rechecking its
+    // hundreds of entries while the shell is reading the very same files.
+    return afterActivation(
+      () => activatedGeneration() === compositionStore.getSnapshot().generation,
+      subscribeActivated,
+      allowOfflineDownloads,
+    );
   }, [active, early]);
-  return { request, support, openSupport };
+  return useMemo(() => ({ request, support, openSupport }), [support]);
 }
 
 export const GateActivation = createContext<ReturnType<
@@ -107,4 +122,33 @@ export function SignInPanel(props: ComponentProps<typeof Panel>) {
       <Panel {...props} />
     </Suspense>
   );
+}
+
+/** Bound the wait even if an approved module stalls or the tab is hidden. */
+export function afterActivation(
+  ready: () => boolean,
+  subscribe: (listener: () => void) => () => void,
+  run: () => void,
+) {
+  let frame = 0;
+  const timeout = setTimeout(finish, 10_000);
+  const unsubscribe = subscribe(check);
+  function cancel() {
+    clearTimeout(timeout);
+    if (frame) cancelAnimationFrame(frame);
+    unsubscribe();
+  }
+  function finish() {
+    cancel();
+    run();
+  }
+  function check() {
+    if (ready() && !frame)
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (ready()) finish();
+      });
+  }
+  check();
+  return cancel;
 }
