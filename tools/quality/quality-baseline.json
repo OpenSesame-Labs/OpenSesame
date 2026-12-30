@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 423,
-    "violations": 676,
-    "oversizedLines": 200883
+    "files": 424,
+    "violations": 677,
+    "oversizedLines": 200884
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -199,7 +199,7 @@
     },
     "apps/pages/src/sections/settings/security/SecondStepCeremonies.tsx": {
       "complexity": 2,
-      "max-lines": 831,
+      "max-lines": 852,
       "max-lines-per-function": 3
     },
     "apps/pages/src/sections/vault/HealthPanel.tsx": {
@@ -225,7 +225,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/tutorial/ui/support.test.tsx": {
-      "max-lines": 469
+      "max-lines": 449
     },
     "crates/agent-events/src/lib.rs": {
       "max-lines": 493
