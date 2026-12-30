@@ -2,6 +2,7 @@
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import { expect, it, vi } from "vitest";
 import {
+  FIRST_ACCOUNT_EDITOR_GUIDE,
   FIRST_ITEM_GUIDE,
   FIRST_VAULT_PACK_GUIDE,
   FIRST_VAULT_SHELL_GUIDE,
@@ -84,20 +85,23 @@ it("explains verification and the next step without timing out the provider", ()
   expect(guideGoal("gate.local-only")?.guide).toContain("unlock.local-only");
 });
 
-it("requires a ready website name and username in every first-account walk", () => {
+it("lets people skip the account name but requires a username", () => {
   for (const guide of [
+    FIRST_ACCOUNT_EDITOR_GUIDE,
     FIRST_ITEM_GUIDE,
     FIRST_VAULT_SHELL_GUIDE,
     FIRST_VAULT_PACK_GUIDE,
+    guideGoal("vault.item.existing")?.guide ?? "",
   ]) {
     const steps = guide.split("\n");
-    for (const field of ["item.editor.name", "item.editor.username"]) {
-      const index = steps.findIndex((line) =>
-        line.startsWith(`focus "${field}"`),
-      );
-      expect(index).toBeGreaterThanOrEqual(0);
-      expect(steps[index + 1]).toContain(`wait target "${field}" event=ready`);
-    }
+    const name = steps.findIndex((line) =>
+      line.startsWith('focus "item.editor.name"'),
+    );
+    expect(name).toBeGreaterThanOrEqual(0);
+    expect(steps[name + 1]).toContain('focus "item.editor.username"');
+    expect(steps[name + 2]).toContain(
+      'wait target "item.editor.username" event=ready',
+    );
   }
 });
 

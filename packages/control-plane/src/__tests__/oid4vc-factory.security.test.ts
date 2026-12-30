@@ -2,14 +2,14 @@
 
 import { createHash } from "node:crypto";
 import { deriveSubjectRef } from "@opensesame/openid4vci";
-import { type JsonObject, overlapCast } from "@opensesame/os-domain";
-import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { describe, expect, it } from "vitest";
 import {
   createTestKeyPair,
   issueCredential,
   present,
-} from "../../../../packages/openid4vp/src/__fixtures__/holder.js";
+} from "@opensesame/openid4vp/testkit/holder";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
+import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { resetInteractionLinkBudget } from "../routes/interaction-handoff.js";
 import { seedOwnedCeremony } from "./seed-ceremony-subject.js";

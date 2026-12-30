@@ -1,4 +1,5 @@
 import { escapeHtml } from "../middleware/security-headers.js";
+import { actionIcon, keyStyles, submitKey } from "./action-key.js";
 
 /**
  * One sign-in method a tenant offers, as the login page renders it.
@@ -256,6 +257,7 @@ export const sharedStyles = `
     color: var(--fg);
     cursor: pointer;
   }
+${keyStyles}
   .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn-primary:hover { background: #0a5c54; }
   .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
@@ -337,7 +339,7 @@ export function renderHopPage(url: string, lede: string): string {
   <main>
     <h1>Continuing sign-in</h1>
     <p class="lede">${escapeHtml(lede)}</p>
-    <p><a class="btn btn-primary" href="${href}">Continue</a></p>
+    <p class="go-row"><a class="go btn btn-primary" href="${href}" aria-label="Continue" title="Continue">${actionIcon("next")}</a><span aria-hidden="true">Continue</span></p>
   </main>
 </body>
 </html>`;
@@ -365,19 +367,18 @@ export function renderLoginPage(model: LoginPageModel): string {
   // that slot (ADR 0033 §4: identity before an anonymous principal), so the
   // session action steps down to secondary rather than competing with it.
   const hasFederated = (model.federated?.upstreams.length ?? 0) > 0;
-  const sessionButtonClass = hasFederated ? "btn" : "btn btn-primary";
   const continueBlock = model.principalId
     ? `<p>Signed in as <code>${escapeHtml(model.principalId)}</code>.</p>
        <form method="post" action="${action}">
          <input type="hidden" name="_csrf" value="${csrf}"/>
          <input type="hidden" name="action" value="continue"/>
-         <button type="submit" class="${sessionButtonClass}">Continue</button>
+         ${submitKey("next", "Continue", !hasFederated)}
        </form>`
     : `<p>No session yet. Start a session to authorize this application.</p>
        <form method="post" action="${action}">
          <input type="hidden" name="_csrf" value="${csrf}"/>
          <input type="hidden" name="action" value="start"/>
-         <button type="submit" class="${sessionButtonClass}">Start a session</button>
+         ${submitKey("enter", "Start a session", !hasFederated)}
        </form>`;
 
   // A visitor who arrived through an organization's slug asked a specific
@@ -496,7 +497,7 @@ function renderFederatedBlock(
       return `<form method="post" action="${startAction}">
          <input type="hidden" name="_csrf" value="${csrf}"/>
          <input type="hidden" name="issuer" value="${escapeHtml(upstream.issuer)}"/>${provider}
-         <button type="submit" class="${primary ? "btn btn-primary" : "btn"}">Sign in with ${escapeHtml(upstream.label)}</button>
+         <button type="submit" class="choice ${primary ? "btn btn-primary" : "btn"}" aria-label="Sign in with ${escapeHtml(upstream.label)}">${escapeHtml(upstream.label)}</button>
        </form>`;
     })
     .join("\n");
@@ -563,7 +564,7 @@ function renderOrgBlock(model: LoginPageModel): string {
            <input id="realm-email" name="email" type="email" autocomplete="email" required/>
          </label>
          ${renderError(realm.error)}
-         <button type="submit" class="btn">Continue with your work email</button>
+         ${submitKey("search", "Continue with your work email")}
        </form>`
     : "";
 
@@ -575,10 +576,9 @@ function renderOrgBlock(model: LoginPageModel): string {
     );
   }
 
-  const methods = org.methods ?? [];
   const startAction = model.federated?.startAction;
   const slug = escapeHtml(org.slug ?? "");
-  const methodForms = methods
+  const methodForms = (org.methods ?? [])
     .map((method) => {
       // Native SAML posts the organization, not an issuer: the tenant's
       // entityID is a name and `/federated/start` would refuse it as an
@@ -589,14 +589,14 @@ function renderOrgBlock(model: LoginPageModel): string {
           : `<form method="post" action="${escapeHtml(org.samlAction)}">
          <input type="hidden" name="_csrf" value="${csrf}"/>
          <input type="hidden" name="slug" value="${slug}"/>
-         <button type="submit" class="btn btn-primary">Continue with ${escapeHtml(method.label)}</button>
+         <button type="submit" class="choice btn btn-primary" aria-label="Continue with ${escapeHtml(method.label)}">${escapeHtml(method.label)}</button>
        </form>`;
       }
       if (method.issuer === undefined || startAction === undefined) return "";
       return `<form method="post" action="${escapeHtml(startAction)}">
          <input type="hidden" name="_csrf" value="${csrf}"/>
          <input type="hidden" name="issuer" value="${escapeHtml(method.issuer)}"/>
-         <button type="submit" class="btn btn-primary">Continue with ${escapeHtml(method.label)}</button>
+         <button type="submit" class="choice btn btn-primary" aria-label="Continue with ${escapeHtml(method.label)}">${escapeHtml(method.label)}</button>
        </form>`;
     })
     .filter(Boolean)
@@ -607,12 +607,12 @@ function renderOrgBlock(model: LoginPageModel): string {
          <label class="field" for="org-slug"><span>Organization name</span>
            <input id="org-slug" name="slug" value="${escapeHtml(org.slug ?? "")}" autocomplete="organization" required/>
          </label>
-         <button type="submit" class="btn">Continue with your organization</button>
+         ${submitKey("search", "Continue with your organization")}
        </form>`;
 
   // A resolved organization is the step the visitor asked for: its method
   // buttons stand open, and re-picking the organization folds away.
-  if (methods.length > 0) {
+  if (methodForms) {
     return `<div class="panel">
        <h2>Your organization</h2>
        ${renderError(org.error)}
@@ -667,7 +667,7 @@ function renderLdapBlock(model: LoginPageModel): string {
          <label class="field" for="ldap-password"><span>Password</span>
            <input id="ldap-password" name="password" type="password" autocomplete="current-password" required/>
          </label>
-         <button type="submit" class="btn btn-primary">Sign in</button>
+         ${submitKey("enter", "Sign in", true)}
        </form>`,
     // The one password form on the page: reached by resolving this tenant's
     // slug, so it is the step being taken.
@@ -692,7 +692,7 @@ function renderEmailBlock(model: LoginPageModel): string {
          <label class="field" for="magic-email"><span>Email address</span>
            <input id="magic-email" name="email" type="email" autocomplete="email" required/>
          </label>
-         <button type="submit" class="btn">Email me a sign-in link</button>
+         ${submitKey("mail", "Email me a sign-in link")}
        </form>`,
     email.sent === true || email.error !== undefined,
   );
@@ -723,7 +723,7 @@ function renderByoBlock(model: LoginPageModel): string {
          <label class="field" for="byo-client-secret"><span>Client secret (optional)</span>
            <input id="byo-client-secret" name="client_secret" type="password" autocomplete="off"/>
          </label>
-         <button type="submit" class="btn">Continue with your provider</button>
+         ${submitKey("enter", "Continue with your provider")}
        </form>
        <p class="note">Leave the client fields empty to let this server register itself with your provider automatically.</p>`,
     byo.error !== undefined || Boolean(byo.issuerValue),

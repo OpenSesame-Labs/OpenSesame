@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { failingActions, passingActions } from "./action-cases.test-support.js";
 import { lintFile, lintSections } from "./design-lint.test-support.js";
 
 /**
@@ -16,6 +17,7 @@ import { lintFile, lintSections } from "./design-lint.test-support.js";
 type Case = { rule: string; file: string; why: string; text: string };
 
 const SHOULD_FAIL: readonly Case[] = [
+  ...failingActions,
   {
     rule: "plain-language",
     file: "technical.tsx",
@@ -145,6 +147,7 @@ const SHOULD_FAIL: readonly Case[] = [
 ];
 
 const SHOULD_PASS: readonly Case[] = [
+  ...passingActions,
   {
     rule: "plain-language",
     file: "passkey.tsx",
@@ -266,6 +269,15 @@ const lintVerb = (
 ) => lintFile(path, contents);
 
 describe("word-verb buttons fail design lint", () => {
+  it.each([
+    ["apps/pages/index.html", "Apply choice"],
+    ["ops/vercel/telemetry/index.html", "Play"],
+    ["ops/vercel/telemetry/dashboard.jsx", "Test connection"],
+    ["apps/pages/src/components/RecoveryKeyOffer.tsx", "Print"],
+  ])("checks actions in %s", (path, action) => {
+    const result = lintVerb(`<button>${action}</button>`, path);
+    expect(result.output).toContain("word-verb-button");
+  });
   it.each([
     [
       "an arrow function in onClick",

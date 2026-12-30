@@ -10,27 +10,22 @@ import { authenticator } from "./local-authenticator.fixture.js";
 import { revokeRecordedLocalGrant } from "./local-grant-admin.js";
 import { enrollLocalPasskey } from "./local-passkeys.js";
 import { resolveCurrentAccessRole } from "./local-rbac.js";
-import { localRequestFixture } from "./local-request.fixture.js";
+import * as fixtures from "./local-request.fixture.js";
 import {
   revokeLocalIdentitySession,
   signInLocalIdentity,
 } from "./local-sessions.js";
 import { listVaultSessions } from "./local-vault-sessions.js";
-import { lockAllTombs } from "./vfs.js";
 
 const OPERATOR_ONLY = /Only an operator/;
 
-afterEach(() => {
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(fixtures.resetLocalRequest);
 
 // A signed-in local person is the actor (`resolveCurrentAccessRole`): an
 // organization member holds none of the Access capabilities.
 describe("local Access capabilities for a signed-in member", () => {
   it("refuses a signed-in member, after the operator's own changes succeed", async () => {
-    const fixture = await localRequestFixture();
+    const fixture = await fixtures.localRequestFixture();
     const withBob = await fixture.change({
       action: "create",
       kind: "person",
@@ -120,7 +115,7 @@ describe("local Access capabilities for a signed-in member", () => {
   });
 
   it("does not promote an expired member session to the vault custodian", async () => {
-    const fixture = await localRequestFixture();
+    const fixture = await fixtures.localRequestFixture();
     const withBob = await fixture.change({
       action: "create",
       kind: "person",

@@ -2,18 +2,18 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandboxClaimRequiredError } from "@opensesame/agent-sandboxes";
-import {
-  type BrowserDriver,
-  CandidateCustody,
-  type ResetRun,
-} from "@opensesame/cua-password-reset";
-import type { PasswordMethod } from "@opensesame/vault-core";
+import type { BrowserDriver } from "@opensesame/cua-password-reset";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BUNDLED_LOCAL_MODULE,
   type PasswordResetConfiguration,
   loadResetConfiguration,
 } from "./password-reset-config.js";
+import {
+  ORIGIN,
+  bundledConfig,
+  resetContext,
+} from "./password-reset-local-fixtures.js";
 import { createLocalPasswordResetEffects } from "./password-reset-local-runtime.js";
 import type { ResetRuntimeContext } from "./password-reset-runtime.js";
 import {
@@ -21,9 +21,7 @@ import {
   loadBoatProviderState,
   saveBoatProviderState,
 } from "./password-reset-sandbox-provider.js";
-import type { ResetVault } from "./password-reset-vault.js";
 
-const ORIGIN = "http://127.0.0.1:4317";
 const directories: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -55,17 +53,6 @@ function recipeJson() {
       },
     ],
   });
-}
-
-function bundledConfig(): PasswordResetConfiguration {
-  return {
-    schemaVersion: 1,
-    origin: ORIGIN,
-    itemId: "item-1",
-    transport: "cdp",
-    recipe: "recipe.json",
-    runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps: 40 },
-  };
 }
 
 async function configDir(config: PasswordResetConfiguration) {
@@ -154,29 +141,6 @@ describe("boat registration state persistence", () => {
   });
 });
 
-const METHOD: PasswordMethod = {
-  id: "password-1",
-  type: "password",
-  generator: {
-    id: "derived",
-    counter: 1,
-    rules: {
-      length: 24,
-      lower: true,
-      upper: true,
-      digits: true,
-      symbols: true,
-      avoidAmbiguous: false,
-      minDigits: 1,
-      minSymbols: 1,
-    },
-  },
-  pepper: true,
-  pepperAt: "end",
-  secret: Buffer.alloc(32, 7).toString("base64"),
-  changedAt: "2026-10-28T00:00:00.000Z",
-};
-
 function fakeDriver(): BrowserDriver {
   return {
     open: vi.fn(async () => {}),
@@ -203,44 +167,11 @@ function providerContext(
     ...bundledConfig(),
     runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps: 40, provider },
   };
-  const run: ResetRun = {
-    id: "run-1",
-    domain: "127.0.0.1",
-    origin: ORIGIN,
-    itemId: "item-1",
-    transport: "cdp",
-    grantIds: {},
-    cursor: 0,
-    status: "running",
-    updatedAt: "2026-10-28T00:00:00.000Z",
-    recipe: JSON.parse(recipeJson()),
-  };
-  // SAFETY: checked at the test boundary: the bundled runtime never reads the vault store.
-  const store = {} as ResetVault["store"];
-  // SAFETY: checked at the test boundary: the bundled runtime reads only the item id and username.
-  const item = {
-    id: "item-1",
-    username: "person@example.test",
-  } as ResetVault["item"];
-  return {
-    run,
-    candidate: new CandidateCustody(
-      METHOD,
-      () => "person-pepper",
-      () => {},
-    ),
-    item,
-    store,
-    loaded: { config, directory: "/tmp", recipe: run.recipe },
-    agent: {
-      headers: vi.fn(async () => ({
-        authorization: ["Bearer", "test"].join(" "),
-        "x-opensesame-agent-client": crypto.randomUUID(),
-        "x-opensesame-agent-audience": "urn:opensesame:agent:mcp-host" as const,
-      })),
-      forget: vi.fn(),
-    },
-  };
+  return resetContext(
+    config,
+    JSON.parse(recipeJson()),
+    ["Bearer", "test"].join(" "),
+  );
 }
 
 describe("sandbox provider allocation", () => {

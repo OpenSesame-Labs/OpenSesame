@@ -250,7 +250,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
     id: "help.vault.item.create",
     title: "How do I add an account or a secret?",
     answer:
-      "Open Vault, choose the item type and select New item (+). For an account, enter the website name and username. Replace the suggested password if you already have one. Select Save item.",
+      "Open Vault, choose the item type and select New item (+). For an account, enter your username. The account name and website are optional. Replace the suggested password if you already have one. Select Save item.",
     routes: [],
     goal: "vault.item.create",
     keywords: [

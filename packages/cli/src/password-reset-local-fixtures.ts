@@ -148,6 +148,14 @@ export function localContext(maxSteps = 40): ResetRuntimeContext {
     ...bundledConfig(),
     runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps },
   };
+  return resetContext(config, JSON.parse(recipeJson()));
+}
+
+export function resetContext(
+  config: PasswordResetConfiguration,
+  recipe: ResetRun["recipe"],
+  authorization = "Bearer [REDACTED]",
+): ResetRuntimeContext {
   const run: ResetRun = {
     id: "run-1",
     domain: "127.0.0.1",
@@ -158,7 +166,7 @@ export function localContext(maxSteps = 40): ResetRuntimeContext {
     cursor: 0,
     status: "running",
     updatedAt: "2026-10-28T00:00:00.000Z",
-    recipe: JSON.parse(recipeJson()),
+    recipe,
   };
   // SAFETY: the local runtime never reads the vault store.
   const store = {} as ResetVault["store"];
@@ -170,7 +178,7 @@ export function localContext(maxSteps = 40): ResetRuntimeContext {
   return {
     run,
     candidate: new CandidateCustody(
-      METHOD,
+      structuredClone(METHOD),
       () => "person-pepper",
       () => {},
     ),
@@ -179,7 +187,7 @@ export function localContext(maxSteps = 40): ResetRuntimeContext {
     loaded: { config, directory: "/tmp", recipe: run.recipe },
     agent: {
       headers: vi.fn(async () => ({
-        authorization: "Bearer [REDACTED]",
+        authorization,
         "x-opensesame-agent-client": crypto.randomUUID(),
         "x-opensesame-agent-audience": "urn:opensesame:agent:mcp-host" as const,
       })),

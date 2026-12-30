@@ -2,7 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
 import { defaultCapabilityConnectors } from "./capabilities.js";
+import type { PagesSettings } from "./settings.js";
 import { GUEST_TOMB } from "./vfs.js";
+
+type Endpoints = Pick<PagesSettings, "hostApi" | "identityApi" | "daemonApi">;
+
+function endpoints(overrides: Partial<Endpoints> = {}): PagesSettings {
+  return {
+    hostApi: "http://127.0.0.1:8787",
+    identityApi: "http://127.0.0.1:18788",
+    daemonApi: "http://127.0.0.1:18790",
+    ...overrides,
+    capabilityConnectors: {
+      ...defaultCapabilityConnectors(),
+      encryption: { providerId: "webcrypto" },
+      history: { providerId: "github" },
+    },
+  };
+}
 
 afterEach(() => {
   configureHost(createTestHost());
@@ -21,16 +38,7 @@ describe("runtime endpoint defaults", () => {
     );
     const { loadSettings, saveSettings } = await import("./settings.js");
 
-    saveSettings({
-      hostApi: "http://127.0.0.1:18787",
-      identityApi: "http://127.0.0.1:18788",
-      daemonApi: "http://127.0.0.1:18790",
-      capabilityConnectors: {
-        ...defaultCapabilityConnectors(),
-        encryption: { providerId: "webcrypto" },
-        history: { providerId: "github" },
-      },
-    });
+    saveSettings(endpoints({ hostApi: "http://127.0.0.1:18787" }));
 
     expect(loadSettings().hostApi).toBe("http://localhost:18787");
     expect(loadSettings().identityApi).toBe("http://localhost:18788");
@@ -89,48 +97,16 @@ describe("runtime endpoint defaults", () => {
 
   it("auto-connects on loopback and refuses loopback Identity from github.io", async () => {
     const { shouldAutoConnect } = await import("./settings.js");
+    expect(shouldAutoConnect(endpoints(), "127.0.0.1")).toBe(true);
+    expect(shouldAutoConnect(endpoints(), "opensesame-labs.github.io")).toBe(
+      false,
+    );
     expect(
       shouldAutoConnect(
-        {
-          hostApi: "http://127.0.0.1:8787",
-          identityApi: "http://127.0.0.1:18788",
-          daemonApi: "http://127.0.0.1:18790",
-          capabilityConnectors: {
-            ...defaultCapabilityConnectors(),
-            encryption: { providerId: "webcrypto" },
-            history: { providerId: "github" },
-          },
-        },
-        "127.0.0.1",
-      ),
-    ).toBe(true);
-    expect(
-      shouldAutoConnect(
-        {
-          hostApi: "http://127.0.0.1:8787",
-          identityApi: "http://127.0.0.1:18788",
-          daemonApi: "http://127.0.0.1:18790",
-          capabilityConnectors: {
-            ...defaultCapabilityConnectors(),
-            encryption: { providerId: "webcrypto" },
-            history: { providerId: "github" },
-          },
-        },
-        "opensesame-labs.github.io",
-      ),
-    ).toBe(false);
-    expect(
-      shouldAutoConnect(
-        {
+        endpoints({
           hostApi: "https://host.example",
           identityApi: "https://id.example",
-          daemonApi: "http://127.0.0.1:18790",
-          capabilityConnectors: {
-            ...defaultCapabilityConnectors(),
-            encryption: { providerId: "webcrypto" },
-            history: { providerId: "github" },
-          },
-        },
+        }),
         "opensesame-labs.github.io",
       ),
     ).toBe(true);
@@ -239,16 +215,7 @@ describe("settings subscriptions and guards", () => {
     const { shouldAutoConnect } = await import("./settings.js");
     expect(
       shouldAutoConnect(
-        {
-          hostApi: "",
-          identityApi: "",
-          daemonApi: "",
-          capabilityConnectors: {
-            ...defaultCapabilityConnectors(),
-            encryption: { providerId: "webcrypto" },
-            history: { providerId: "github" },
-          },
-        },
+        endpoints({ hostApi: "", identityApi: "", daemonApi: "" }),
         "127.0.0.1",
       ),
     ).toBe(false);

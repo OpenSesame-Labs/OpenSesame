@@ -3,7 +3,10 @@
 // and the host allowed, the same page reads them, and nothing else changes.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachPopup, connectBrowser } from "./harness/cdp.mjs";
+import {
+  attachPopup,
+  connectBrowser,
+} from "../../../scripts/test/extension-popup-cdp.mjs";
 import { GOOD } from "./harness/provider.mjs";
 import { startSession } from "./harness/session.mjs";
 

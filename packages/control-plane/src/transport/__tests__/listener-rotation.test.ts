@@ -3,6 +3,7 @@ import { IncomingMessage } from "node:http";
 import net from "node:net";
 import { join } from "node:path";
 import tls from "node:tls";
+import { createDisposablePki, writeBindings } from "@opensesame/testing/pki";
 import { describe, expect, it } from "vitest";
 import {
   type TransportListenerConfig,
@@ -15,7 +16,6 @@ import {
   bindingPeerOf,
   requestEvidenceOf,
 } from "../request-evidence.js";
-import { createDisposablePki, writeBindings } from "./pki.js";
 import { mappingBindings } from "./server-helpers.js";
 import { pinnedAgent, rawHandshake, tlsRequest } from "./tls-client.js";
 
@@ -210,7 +210,7 @@ describe("identity trust rotation", () => {
         },
         ...["edge.example", "user.example"].map((dns) => {
           // SAFETY: mappingBindings returns the checked host-mapping fixture, and the first binding is the entry this test copies.
-          const set = mappingBindings(dns) as { bindings: object[] };
+          const set = mappingBindings(dns);
           return { ...set.bindings[0], id: `mapping-${dns.split(".")[0]}` };
         }),
       ],

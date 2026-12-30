@@ -12,34 +12,23 @@
 
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import {
-  fakeAgentAlwaysUnavailable,
   fakeAgentAnswering,
   fakeAgentDownloadable,
   fakeAgentDownloading,
   fakeAgentFailing,
   fakeAgentHanging,
 } from "@opensesame/support-agent";
-import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  type TestUser,
+  ask,
   disposeSupport,
+  launchLockTutorial,
   launcher,
-  mountSupport,
-  openPanel,
+  openSupport,
+  openWrittenHelp,
   tutorialCard,
-  walkthrough,
 } from "./harness.js";
-
-async function ask(user: TestUser, question: string): Promise<void> {
-  const field = await screen.findByLabelText<HTMLInputElement>(
-    "Ask about this screen",
-  );
-  await waitFor(() => expect(field.disabled).toBe(false));
-  await user.type(field, question);
-  await user.click(screen.getByRole("button", { name: "Ask" }));
-}
 
 afterEach(() => {
   disposeSupport();
@@ -48,9 +37,7 @@ afterEach(() => {
 
 describe("states an assistive technology has to hear", () => {
   it("says it is thinking in words, in a live status, beside a way out", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentHanging() });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openSupport(fakeAgentHanging());
     await ask(user, "something slow");
 
     const pending = await within(sheet).findByRole("status");
@@ -62,9 +49,7 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("reports download progress as text, not only as a bar", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentDownloading(0.4) });
-    const sheet = await openPanel(user);
+    const { sheet } = await openSupport(fakeAgentDownloading(0.4));
 
     const read = await within(sheet).findByRole("status");
     expect(read.tagName).toBe("OUTPUT");
@@ -81,9 +66,7 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("offers the download as a named gesture rather than an ambient fetch", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentDownloadable() });
-    const sheet = await openPanel(user);
+    const { sheet } = await openSupport(fakeAgentDownloadable());
 
     expect(
       await within(sheet).findByRole("button", {
@@ -94,12 +77,7 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("names the field by what it now does, and never disables the written help", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-    });
-    const sheet = await openPanel(user);
+    const { sheet } = await openWrittenHelp();
 
     // No prose narrating why nothing can answer. The field's own name says
     // what it does instead, and it stays usable: searching the written help
@@ -113,9 +91,9 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("raises a failure as a notice, in a sentence, with no code in it", async () => {
-    const user = userEvent.setup();
-    mountSupport({ agent: fakeAgentFailing("AGENT_PROTOCOL_ERROR") });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openSupport(
+      fakeAgentFailing("AGENT_PROTOCOL_ERROR"),
+    );
     await ask(user, "anything");
 
     // The sheet carries no alert of its own: a failure is a notice in the tray.
@@ -132,11 +110,9 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("puts an answer into a named, polite live region", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAnswering("The lock is on the statusline."),
-    });
-    const sheet = await openPanel(user);
+    const { user, sheet } = await openSupport(
+      fakeAgentAnswering("The lock is on the statusline."),
+    );
     await ask(user, "where is the lock");
 
     const thread = await within(sheet).findByRole("region", {
@@ -149,14 +125,7 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("says a tutorial's progress in words, and announces each step politely", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-      targets: ["shell.lock"],
-    });
-    await openPanel(user);
-    await user.click(walkthrough("Lock the vault"));
+    const { user } = await launchLockTutorial();
 
     const card = await tutorialCard();
     expect(card.textContent).toContain("Lock the vault");
@@ -181,13 +150,10 @@ describe("states an assistive technology has to hear", () => {
   });
 
   it("names the transport warning as text when an answer will leave the device", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAnswering("Anything."),
+    const { sheet } = await openSupport(fakeAgentAnswering("Anything."), {
       transport: "remote",
       warning: "Answers leave this device.",
     });
-    const sheet = await openPanel(user);
 
     expect(
       await within(sheet).findByText("Answers leave this device."),

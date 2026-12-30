@@ -69,6 +69,24 @@ function Choice({ label, name, draft, change }) {
   );
 }
 
+function Command({ label, path, ...props }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...props}>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d={path} />
+      </svg>
+    </button>
+  );
+}
+
 function Storage(props) {
   return (
     <>
@@ -80,13 +98,12 @@ function Storage(props) {
       <Choice label="Replay access" name="access" {...props} />
       <Choice label="Time range (minutes)" name="minutes" {...props} />
       <Choice label="Maximum sessions" name="limit" {...props} />
-      <button
-        type="button"
+      <Command
+        label="Test connection"
+        path="M2 12h5l3-8 4 16 3-8h5"
         disabled={props.busy || props.paused || props.dirty}
         onClick={props.refresh}
-      >
-        Test connection
-      </button>
+      />
       <details>
         <summary>Connect storage</summary>
         <p>
@@ -114,13 +131,16 @@ function Alerts({ watching, watch, ...props }) {
         details.
       </p>
       <Choice label="Notify me about" name="alerts" {...props} />
-      <button
-        type="button"
+      <Command
+        label={watching ? "Stop notifications" : "Start notifications"}
+        path={
+          watching
+            ? "M3 3l18 18M6 6v7l-2 4h13M9 4q9-3 9 6v3M10 20h4"
+            : "M6 10a6 6 0 0 1 12 0v3l2 4H4l2-4zM10 20h4M12 2v2"
+        }
         disabled={!watching && (props.dirty || props.busy || props.paused)}
         onClick={watch}
-      >
-        {watching ? "Stop notifications" : "Start notifications"}
-      </button>
+      />
       <p>
         {watching
           ? "Monitoring this tab. Closing it stops checks."
@@ -229,14 +249,13 @@ function Dashboard({ initial }) {
         <Integrations
           {...{ watching, watch, draft, change, refresh, busy, dirty, paused }}
         />
-        <button
-          type="button"
+        <Command
+          label="Save settings"
+          path="M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8"
           className="primary"
           disabled={!dirty || busy || watching}
           onClick={save}
-        >
-          Save settings
-        </button>
+        />
         <output>
           {dirty
             ? watching

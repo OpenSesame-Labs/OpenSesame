@@ -2,16 +2,22 @@
  * Default wallet-native mounts: registration + rendezvous are always live.
  */
 
-import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
+import {
+  type JsonValue,
+  isJsonObject,
+  isString,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { verifiedPrincipal } from "./authentication-fixture.js";
+import { protocolFeatures } from "./control-plane-fixture.js";
 
-function testConfig() {
+function testConfig(claimPepper = "wallet-native-mount-test-pepper-32b!") {
   return {
     publicUrl: "http://127.0.0.1:8788",
     issuer: "http://127.0.0.1:8788",
-    claimPepper: "wallet-native-mount-test-pepper-32b!",
+    claimPepper,
     isProduction: false,
   } as const;
 }
@@ -19,7 +25,7 @@ function testConfig() {
 type CapabilityRow = { id: string; state: string };
 
 async function readCapabilities(res: Response): Promise<CapabilityRow[]> {
-  const parsed: unknown = await res.json();
+  const parsed: JsonValue = await res.json();
   if (!isJsonObject(parsed) || !Array.isArray(parsed.capabilities)) {
     throw new Error("capabilities response malformed");
   }
@@ -56,7 +62,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
       headers: auth,
     });
     expect(res.status).toBe(200);
-    const parsed: unknown = await res.json();
+    const parsed: JsonValue = await res.json();
     if (!isJsonObject(parsed) || !Array.isArray(parsed.registrations)) {
       throw new Error("registrations response malformed");
     }
@@ -77,16 +83,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     const { app } = createControlPlane({
       config: {
         ...testConfig(),
-        protocolFeatures: {
-          oid4vp: true,
-          oid4vci: false,
-          fedcm: false,
-          digitalCredentialsApi: false,
-          openidFederation: false,
-          sdJwtVc: false,
-          tokenStatusList: false,
-          presentationAgentIntents: false,
-        },
+        protocolFeatures: protocolFeatures({ oid4vp: true }),
       },
     });
     const caps = await app.request("/v1/wallet-native/capabilities");
@@ -96,7 +93,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     const ping = await app.request("/v1/openid4vp/ping");
     expect(ping.status).toBe(200);
     // SAFETY: ping body is a fixed JSON object from the mounted verifier.
-    const body = overlapCast<{ ok: boolean }>(await ping.json());
+    const body: { ok: boolean } = overlapCast(await ping.json());
     expect(body.ok).toBe(true);
   });
 
@@ -104,16 +101,7 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     const { app } = createControlPlane({
       config: {
         ...testConfig(),
-        protocolFeatures: {
-          oid4vp: false,
-          oid4vci: true,
-          fedcm: false,
-          digitalCredentialsApi: false,
-          openidFederation: false,
-          sdJwtVc: false,
-          tokenStatusList: false,
-          presentationAgentIntents: false,
-        },
+        protocolFeatures: protocolFeatures({ oid4vci: true }),
       },
     });
     const caps = await app.request("/v1/wallet-native/capabilities");
@@ -123,5 +111,52 @@ describe("resolveWalletNativeMounts via createControlPlane", () => {
     // Metadata itself requires an https issuer identifier (OID4VCI); the
     // focused issuance suite covers that with an https fixture. Here we only
     // prove the surface is mounted rather than Unavailable.
+  });
+});
+
+describe("hosted OpenID4VP routes (F08 / V-03)", () => {
+  function plane() {
+    return createControlPlane({
+      config: {
+        ...testConfig("openid4vp-route-test-pepper-32bytes!"),
+        protocolFeatures: protocolFeatures({ oid4vp: true }),
+      },
+    });
+  }
+
+  it.each([
+    ["refuses an unauthenticated begin", "ixn_does_not_exist", "a", false, 401],
+    [
+      "refuses begin for an unknown interaction (T-09 shape)",
+      "ixn_missing_subject_zzzz",
+      "b",
+      true,
+      404,
+    ],
+  ] as const)(
+    "%s",
+    async (_title, interactionId, digit, authenticated, expected) => {
+      const { app } = plane();
+      const auth = authenticated ? (await verifiedPrincipal(app)).auth : {};
+      const res = await app.request("/v1/openid4vp/presentations", {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/json" },
+        body: JSON.stringify({
+          interactionId,
+          requestDigest: `sha256:${digit.repeat(64)}`,
+        }),
+      });
+      expect(res.status).toBe(expected);
+    },
+  );
+
+  it("does not settle from the public direct_post callback alone (T-23)", async () => {
+    const { app } = plane();
+    const res = await app.request("/v1/openid4vp/response", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "state=forged&vp_token=%7B%7D",
+    });
+    expect(res.status).toBe(404);
   });
 });

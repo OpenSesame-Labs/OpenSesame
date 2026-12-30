@@ -14,20 +14,16 @@
 
 /** The verbs of an action that executes. */
 const EXECUTING =
-  /^(Accept|Add|Allow|Apply|Approve|Authorize|Block|Cancel|Change|Check|Clear|Close|Confirm|Connect|Copy|Create|Decline|Delete|Deny|Detect|Disable|Discard|Disconnect|Dismiss|Download|Edit|Email|Enable|Enroll|Export|Finish|Forget|Generate|Grant|Import|Install|Issue|Keep|Link|Load|Lock|Mint|Move|Pause|Pin|Print|Prove|Publish|Refresh|Register|Reload|Remove|Rename|Renew|Replace|Request|Re-authorize|Reset|Restart|Restore|Resume|Retry|Review|Revoke|Rotate|Run|Save|Scan|Seal|Send|Share|Show|Start|Stop|Submit|Suggest|Switch|Sync|Test|Try|Undo|Unlink|Unlock|Unpin|Update|Upload|Use|Verify|View|Wipe|Withdraw)\b/;
+  /^(Play|Back|Choose|Clear|Continue|Details|Done|End|Erase|Go to|Join|Leave|Look up|Manage|New|Next|Not now|Open|Remember|Remind|Replay|Set up|Sign out|Skip|Turn|Visit|Walk me|Accept|Add|Allow|Apply|Approve|Authorize|Block|Cancel|Change|Check|Close|Confirm|Connect|Copy|Create|Decline|Delete|Deny|Detect|Disable|Discard|Disconnect|Dismiss|Download|Edit|Email|Enable|Enroll|Export|Finish|Forget|Generate|Grant|Import|Install|Issue|Keep|Link|Load|Lock|Mint|Move|Pause|Pin|Print|Prove|Publish|Refresh|Register|Reload|Remove|Rename|Renew|Replace|Request|Re-authorize|Reset|Restart|Restore|Resume|Retry|Review|Revoke|Rotate|Run|Save|Scan|Seal|Send|Share|Show|Start|Stop|Submit|Suggest|Switch|Sync|Test|Try|Undo|Unlink|Unlock|Unpin|Update|Upload|Use|Verify|View|Wipe|Withdraw)\b/i;
 
-/**
- * A button whose face may carry words: an icon key, the `.go` square, a
- * control that states a choice (a tab, a radio, a switch, a menu entry, a
- * pressed toggle), or one that names its choice object by class — the guest
- * and setup roads, the unlock screen's mode switch, a menu's entries, and
- * `choice` for any other button whose words are the thing chosen.
- */
-const KEY = /\b(icon-btn|go)\b/;
+/** Role-based choices, menu entries and names supplied by a choice list. */
 const CHOICE_ROLE =
   /\brole="(tab|radio|switch|menuitem|menuitemradio|menuitemcheckbox|option)"|\baria-pressed=/;
 const CHOICE_CLASS =
-  /\b(choice|road|vault-row__body--road|unlock__switch|identity-ceremony__later|broker__link|account-switcher__(exit|add)|signin__menu-item)\b/;
+  /\b(choice|road|vault-row__body--road|unlock__switch|broker__link|account-switcher__(exit|add)|signin__menu-item)\b/;
+// A CSS class alone cannot turn an executing verb into a choice.
+const NAMED_CHOICE =
+  /^(?:Email me a sign-in link|Show me:|Use (?:a different (?:account|link)|a recovery code|my recovery key|the code instead|the hosted sign-in page instead|without an account)$|Choose (?:a passkey device|features first)|Sign in instead|Continue (?:as guest|with$)|Join a session|Open deadman switch)/;
 const NOTICE_DISMISS_HOMES = new Set([
   "apps/pages/src/components/ToastStack.tsx",
   "apps/pages/src/components/InlineRecommendations.tsx",
@@ -82,8 +78,10 @@ function faces(face) {
     .trim();
   if (text) out.push(text);
   for (const match of inner.matchAll(/\{([^{}]*)\}/g)) {
-    for (const literal of match[1].matchAll(/"([^"\n]+)"|`([^`$\n]+)/g)) {
-      out.push((literal[1] ?? literal[2]).trim());
+    for (const literal of match[1].matchAll(
+      /"([^"\n]+)"|'([^'\n]+)'|`([^`$\n]+)/g,
+    )) {
+      out.push((literal[1] ?? literal[2] ?? literal[3]).trim());
     }
   }
   return out;
@@ -105,25 +103,45 @@ function noticeDismiss(tag, face) {
   );
 }
 
-/** Source offsets of every button that paints an executing verb. */
+/** Buttons and links styled as buttons share the same action vocabulary. */
 export function wordVerbHits(source, { path = "" } = {}) {
   const hits = [];
-  for (const match of source.matchAll(/<button\b/g)) {
+  for (const match of source.matchAll(
+    /<(button|Link|NavLink|UpLink|a|IconKey|ActionKey)\b/g,
+  )) {
     const start = match.index ?? 0;
     const end = tagEnd(source, start);
     const tag = source.slice(start, end);
     if (tag.endsWith("/>")) continue;
-    if (KEY.test(tag.match(/className=("[^"]*"|\{[\s\S]*?\})/)?.[1] ?? "")) {
-      continue;
-    }
-    if (wordsAreChoice(tag) || plainKey(tag, path)) continue;
-    const close = source.indexOf("</button>", end);
+    if (!checkFace(match[1], tag, path)) continue;
+    const close = source.indexOf(`</${match[1]}>`, end);
     if (close === -1) continue;
     const face = source.slice(end, close);
+    if (
+      path === "apps/pages/auth/native-google.html" &&
+      face.trim() === "Continue with Google"
+    )
+      continue;
     if (NOTICE_DISMISS_HOMES.has(path) && noticeDismiss(tag, face)) continue;
-    if (faces(face).some((word) => EXECUTING.test(word))) {
+    if (
+      faces(face).some(
+        (word) => EXECUTING.test(word) && !NAMED_CHOICE.test(word),
+      )
+    ) {
       hits.push(start);
     }
   }
   return hits;
+}
+
+function checkFace(element, tag, path) {
+  const classes =
+    tag.match(/className=("[^"]*"|'[^']*'|\{[\s\S]*?\})/)?.[1] ?? "";
+  const link = /^(?:a|Link|NavLink|UpLink)$/.test(element);
+  if (link && !/\b(btn|go)\b/.test(classes) && !/role=["']button["']/.test(tag))
+    return false;
+  if (CHOICE_ROLE.test(tag) || plainKey(tag, path)) return false;
+  if (/\b(account-switcher__(exit|add)|vault-row__body--road)\b/.test(classes))
+    return false;
+  return true;
 }

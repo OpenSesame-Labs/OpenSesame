@@ -1,6 +1,7 @@
 import { withTestResources } from "@opensesame/testing";
+import { afterAll, beforeAll } from "vitest";
 import type { Repositories } from "../src/repos/interfaces.js";
-import type { createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
 
 /**
  * Run the outbox contract with a caller-owned migrated Postgres context. The
@@ -15,4 +16,18 @@ export async function withPostgresRepos<T>(
     const context = await owner.acquire();
     return fn(context.repos);
   });
+}
+
+export type { PgTestContext };
+
+/** One migrated database per suite. Register cleanup even if setup fails. */
+export function usePgContext(
+  setup: (context: PgTestContext) => void | Promise<void>,
+  timeout?: number,
+) {
+  const owner = createPgOwner();
+  beforeAll(async () => {
+    await setup(await owner.acquire());
+  }, timeout);
+  afterAll(() => owner.close());
 }

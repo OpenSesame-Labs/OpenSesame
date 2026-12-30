@@ -1,63 +1,24 @@
 import { randomUUID } from "node:crypto";
-import {
-  type AuthorizationRequest,
-  type ClaimSession,
-  type ExternalIdentity,
-  type Principal,
-  overlapCast,
-} from "@opensesame/os-domain";
-import { describe, expect, it } from "vitest";
+import { overlapCast } from "@opensesame/os-domain";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ConflictError, MemoryRepositories, withOutbox } from "../src/index.js";
+import { makeClaim, makeIdentity, makePrincipal } from "./factories.js";
 
-function makePrincipal(overrides: Partial<Principal> = {}): Principal {
-  const now = new Date();
-  return {
-    id: overrides.id ?? randomUUID(),
-    state: "active",
-    assurance: "provisional",
-    createdAt: now,
-    updatedAt: now,
-    version: 1,
-    ...overrides,
-  };
-}
+let repos: MemoryRepositories;
+beforeEach(() => {
+  repos = new MemoryRepositories();
+});
 
-function makeIdentity(
-  principalId: string,
-  overrides: Partial<ExternalIdentity> = {},
-): ExternalIdentity {
-  return {
-    id: overrides.id ?? randomUUID(),
-    principalId,
-    kind: "oidc",
-    issuer: "https://idp.example",
-    subject: overrides.subject ?? randomUUID(),
-    assurance: "verified",
-    linkedAt: new Date(),
-    metadata: {},
-    ...overrides,
-  };
-}
+const tuple = (subject: string) => ({
+  kind: "oidc" as const,
+  issuer: "https://idp.example",
+  subject,
+});
 
-function makeClaim(overrides: Partial<ClaimSession> = {}): ClaimSession {
-  const now = new Date();
-  return {
-    id: overrides.id ?? randomUUID(),
-    type: "resource_bundle",
-    state: "pending",
-    tokenDigest: overrides.tokenDigest ?? new Uint8Array([1, 2, 3, 4]),
-    targetManifest: {},
-    targetManifestDigest: "sha256:deadbeef",
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + 60_000),
-    version: 1,
-    ...overrides,
-  };
-}
+const register = () => repos.principals.create(makePrincipal());
 
 describe("MemoryRepositories", () => {
   it("creates a principal", async () => {
-    const repos = new MemoryRepositories();
     const principal = makePrincipal();
     const created = await repos.principals.create(principal);
     expect(created.id).toBe(principal.id);
@@ -65,9 +26,9 @@ describe("MemoryRepositories", () => {
   });
 
   it("cloneClaim isolates reviewDecision mutations", async () => {
-    const repos = new MemoryRepositories();
     const created = await repos.claimSessions.create(
       makeClaim({
+        tokenDigest: new Uint8Array([1, 2, 3, 4]),
         reviewDecision: { verdict: "allow", nested: { note: "orig" } },
       }),
     );
@@ -89,51 +50,30 @@ describe("MemoryRepositories", () => {
   });
 
   it("rejects external identity unique collision on kind+issuer+tenant+subject", async () => {
-    const repos = new MemoryRepositories();
-    const a = await repos.principals.create(makePrincipal());
-    const b = await repos.principals.create(makePrincipal());
-
-    await repos.externalIdentities.create(
-      makeIdentity(a.id, {
-        kind: "oidc",
-        issuer: "https://idp.example",
-        tenant: "acme",
-        subject: "user-1",
-      }),
-    );
-
+    const a = await register();
+    const b = await register();
+    const key = { ...tuple("user-1"), tenant: "acme" };
+    const identities = repos.externalIdentities;
+    await identities.create(makeIdentity(a.id, key));
     await expect(
-      repos.externalIdentities.create(
-        makeIdentity(b.id, {
-          kind: "oidc",
-          issuer: "https://idp.example",
-          tenant: "acme",
-          subject: "user-1",
-        }),
-      ),
+      identities.create(makeIdentity(b.id, key)),
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
   it("does not enforce email uniqueness", async () => {
-    const repos = new MemoryRepositories();
-    const a = await repos.principals.create(makePrincipal());
-    const b = await repos.principals.create(makePrincipal());
-
-    await repos.externalIdentities.create(
-      makeIdentity(a.id, {
-        subject: "sub-a",
-        emailNormalized: "same@example.com",
-      }),
-    );
-    await repos.externalIdentities.create(
-      makeIdentity(b.id, {
-        subject: "sub-b",
-        emailNormalized: "same@example.com",
-      }),
-    );
-
+    const a = await register();
+    const b = await register();
+    const emailNormalized = "same@example.com";
+    for (const [principal, subject] of [
+      [a, "sub-a"],
+      [b, "sub-b"],
+    ] as const) {
+      await repos.externalIdentities.create(
+        makeIdentity(principal.id, { subject, emailNormalized }),
+      );
+    }
     const matches =
-      await repos.externalIdentities.listByEmailNormalized("same@example.com");
+      await repos.externalIdentities.listByEmailNormalized(emailNormalized);
     expect(matches).toHaveLength(2);
     expect(new Set(matches.map((m) => m.principalId))).toEqual(
       new Set([a.id, b.id]),
@@ -141,8 +81,9 @@ describe("MemoryRepositories", () => {
   });
 
   it("enforces claim row version CAS", async () => {
-    const repos = new MemoryRepositories();
-    const claim = await repos.claimSessions.create(makeClaim({ version: 1 }));
+    const claim = await repos.claimSessions.create(
+      makeClaim({ tokenDigest: new Uint8Array([1, 2, 3, 4]), version: 1 }),
+    );
 
     const updated = await repos.claimSessions.updateWithVersion(claim.id, 1, {
       state: "presented",
@@ -165,7 +106,6 @@ describe("MemoryRepositories", () => {
   });
 
   it("appends outbox in the same transaction as domain writes", async () => {
-    const repos = new MemoryRepositories();
     const principal = makePrincipal();
 
     const { result, outbox } = await withOutbox(
@@ -190,13 +130,11 @@ describe("MemoryRepositories", () => {
 });
 
 describe("authorizationRequests repository", () => {
-  function makeRequest(
-    overrides: Partial<AuthorizationRequest> = {},
-  ): AuthorizationRequest {
+  function createRequest(principalId = randomUUID()) {
     const now = new Date();
-    return {
-      id: overrides.id ?? randomUUID(),
-      principalId: overrides.principalId ?? randomUUID(),
+    return repos.authorizationRequests.create({
+      id: randomUUID(),
+      principalId,
       requesterRef: "req_opaque",
       authorizationDetails: [{ type: "connection_delegation" }],
       requestDigest: "a".repeat(64),
@@ -206,39 +144,22 @@ describe("authorizationRequests repository", () => {
       createdAt: now,
       expiresAt: new Date(now.getTime() + 300_000),
       version: 1,
-      ...overrides,
-    };
+    });
   }
 
   it("adversarial: two approvers racing cannot both believe they settled it", async () => {
-    const repos = new MemoryRepositories();
-    const created = await repos.authorizationRequests.create(makeRequest());
-
-    await repos.authorizationRequests.updateWithVersion(
-      created.id,
-      created.version,
-      { status: "approved" },
-    );
-    // The loser read the same version and must be told, not silently applied.
-    await expect(
-      repos.authorizationRequests.updateWithVersion(
-        created.id,
-        created.version,
-        { status: "denied" },
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
+    const { id, version } = await createRequest();
+    const settle = (status: "approved" | "denied") =>
+      repos.authorizationRequests.updateWithVersion(id, version, { status });
+    await settle("approved");
+    await expect(settle("denied")).rejects.toBeInstanceOf(ConflictError);
   });
 
   it("contract: an inbox lists only its own principal's requests", async () => {
-    const repos = new MemoryRepositories();
     const mine = randomUUID();
     const theirs = randomUUID();
-    await repos.authorizationRequests.create(
-      makeRequest({ principalId: mine }),
-    );
-    await repos.authorizationRequests.create(
-      makeRequest({ principalId: theirs }),
-    );
+    await createRequest(mine);
+    await createRequest(theirs);
 
     const listed = await repos.authorizationRequests.listForPrincipal(mine);
     expect(listed).toHaveLength(1);
@@ -246,14 +167,9 @@ describe("authorizationRequests repository", () => {
   });
 
   it("property: filtering by status excludes settled requests", async () => {
-    const repos = new MemoryRepositories();
     const principalId = randomUUID();
-    const open = await repos.authorizationRequests.create(
-      makeRequest({ principalId }),
-    );
-    const closed = await repos.authorizationRequests.create(
-      makeRequest({ principalId }),
-    );
+    const open = await createRequest(principalId);
+    const closed = await createRequest(principalId);
     await repos.authorizationRequests.updateWithVersion(
       closed.id,
       closed.version,
@@ -268,8 +184,7 @@ describe("authorizationRequests repository", () => {
   });
 
   it("chaos: a stored request is a copy, so mutating it cannot rewrite the row", async () => {
-    const repos = new MemoryRepositories();
-    const created = await repos.authorizationRequests.create(makeRequest());
+    const created = await createRequest();
     created.status = "approved";
     created.authorizationDetails.push({ type: "smuggled" });
 
@@ -278,5 +193,69 @@ describe("authorizationRequests repository", () => {
     expect(fresh?.authorizationDetails).toEqual([
       { type: "connection_delegation" },
     ]);
+  });
+});
+
+describe("memory external identities under concurrent transactions", () => {
+  it.each([
+    [
+      "rejects the second commit of the same tuple instead of retargeting lookups",
+      "shared-subject",
+      false,
+    ],
+    [
+      "strands none of the losing transaction's earlier writes",
+      "raced-subject",
+      true,
+    ],
+  ] as const)("%s", async (_title, subject, deferPrincipal) => {
+    const identities = repos.externalIdentities;
+    const key = tuple(subject);
+    const winner = makeIdentity((await register()).id, key);
+    const loser = deferPrincipal ? makePrincipal() : await register();
+    const losingTx = repos.transaction(async (uow) => {
+      if (deferPrincipal) await repos.principals.create(loser, uow);
+      await identities.create(makeIdentity(loser.id, key), uow);
+      // Both inserts pass their call-time checks. Commit the independent
+      // transaction first so the deferred insert must conflict at commit.
+      const winningTx = repos.transaction((tx) =>
+        identities.create(winner, tx),
+      );
+      await expect(winningTx).resolves.toMatchObject({ id: winner.id });
+    });
+    await expect(losingTx).rejects.toBeInstanceOf(ConflictError);
+    const found = await identities.findByTuple(key);
+    expect(found?.id).toBe(winner.id);
+    expect(found?.principalId).toBe(winner.principalId);
+    expect(await identities.listByPrincipal(loser.id)).toHaveLength(0);
+    if (deferPrincipal)
+      expect(await repos.principals.getById(loser.id)).toBeNull();
+  });
+
+  it("allows deleting and recreating a tuple in one transaction", async () => {
+    const identities = repos.externalIdentities;
+    const key = tuple("moved-subject");
+    const first = await register();
+    const second = await register();
+    const original = makeIdentity(first.id, key);
+    await identities.create(original);
+    const replacement = makeIdentity(second.id, key);
+    await repos.transaction(async (uow) => {
+      await identities.deleteById(original.id, uow);
+      await identities.create(replacement, uow);
+    });
+    const found = await identities.findByTuple(key);
+    expect(found?.id).toBe(replacement.id);
+    expect(found?.principalId).toBe(second.id);
+  });
+
+  it("still rejects a duplicate tuple outside any transaction", async () => {
+    const principal = await register();
+    const insert = () =>
+      repos.externalIdentities.create(
+        makeIdentity(principal.id, tuple("solo-subject")),
+      );
+    await insert();
+    await expect(insert()).rejects.toBeInstanceOf(ConflictError);
   });
 });

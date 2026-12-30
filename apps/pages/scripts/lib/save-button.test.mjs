@@ -27,6 +27,18 @@ afterEach(() => {
 });
 
 describe("save button vault transport", () => {
+  it("keeps custom names off the face of the save key", () => {
+    const element = button("https://vault.example");
+    const key = saveButton(element);
+    for (const label of ["Save in OpenSesame", "Store this item"]) {
+      element.setAttribute("label", label);
+      expect(key.title).toBe(label);
+      expect(key.getAttribute("aria-label")).toBe(label);
+      expect(key.textContent).toBe("");
+      expect(key.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+    }
+  });
+
   it("refuses a cleartext remote vault for a secret payload", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const element = button("http://vault.example");

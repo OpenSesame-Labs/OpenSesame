@@ -1,6 +1,4 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   assertsNoInteractionSettlementTool,
   assertsNoSecretNames,
@@ -11,15 +9,9 @@ import { assertsNoMaterializeTool, toolsManifest } from "./tools.js";
 
 describe("registry parity — mcp-client", () => {
   it("implements exactly the registry's mcp_client catalog", () => {
-    const implemented = new Set<string>([...toolsManifest]);
-    const demanded = new Set<string>([...mcpClientCatalog()]);
+    const implemented = new Set<string>(toolsManifest);
+    const demanded = new Set<string>(mcpClientCatalog());
     expect([...implemented].sort()).toEqual([...demanded].sort());
-    for (const name of demanded) {
-      expect(implemented.has(name), `missing tool: ${name}`).toBe(true);
-    }
-    for (const name of implemented) {
-      expect(demanded.has(name), `undeclared tool: ${name}`).toBe(true);
-    }
   });
 
   it("the grown manifest still passes both secret-name fences", () => {
@@ -45,10 +37,7 @@ describe("registry parity — mcp-client", () => {
 /** The backticked tool names listed under `### <heading>` in the MCP skill. */
 function skillTools(heading: string): string[] {
   const skill = readFileSync(
-    join(
-      dirname(fileURLToPath(import.meta.url)),
-      "../../../skills/opensesame-mcps/SKILL.md",
-    ),
+    new URL("../../../skills/opensesame-mcps/SKILL.md", import.meta.url),
     "utf8",
   );
   const start = skill.indexOf(`### ${heading}`);
@@ -58,3 +47,12 @@ function skillTools(heading: string): string[] {
   const list = end < 0 ? rest : rest.slice(0, end);
   return Array.from(list.matchAll(/^- `([a-z0-9_]+)`/gm), (m) => m[1] ?? "");
 }
+
+describe("mcp-client tools", () => {
+  it("never lists materialize", () => {
+    expect(toolsManifest).not.toContain("materialize");
+    expect(() =>
+      assertsNoMaterializeTool([...toolsManifest, "materialize"]),
+    ).toThrow("materialize_tools_forbidden");
+  });
+});

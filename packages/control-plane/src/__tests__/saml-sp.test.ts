@@ -4,6 +4,7 @@ import {
 } from "@opensesame/mock-upstream-idp/testkit";
 import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../config.js";
 import {
   resetSamlMetadataCache,
   resetSamlMintBudget,
@@ -34,11 +35,11 @@ import { hopUrl } from "./upstream-hop.js";
  * signature checks below mean anything.
  */
 
+const config = { ...loadConfig(), publicUrl: "https://id.example.com" };
+
 describe("SP metadata document", () => {
   it("names the ACS and entityID this deployment publishes", () => {
-    const xml = samlServiceProviderMetadata(
-      overlapCast({ publicUrl: "https://id.example.com" }),
-    );
+    const xml = samlServiceProviderMetadata(config);
     expect(xml).toContain('entityID="https://id.example.com/v1/saml/metadata"');
     expect(xml).toContain('Location="https://id.example.com/v1/saml/acs"');
     expect(xml).toContain(
@@ -51,24 +52,18 @@ describe("SP metadata document", () => {
   });
 
   it("is byte-stable across reads", () => {
-    const config = overlapCast({ publicUrl: "https://id.example.com/" });
-    expect(samlServiceProviderMetadata(config)).toBe(
-      samlServiceProviderMetadata(config),
+    const trailing = { ...config, publicUrl: `${config.publicUrl}/` };
+    expect(samlServiceProviderMetadata(trailing)).toBe(
+      samlServiceProviderMetadata(trailing),
     );
   });
 
   it("matches its characterization snapshot", () => {
-    expect(
-      samlServiceProviderMetadata(
-        overlapCast({ publicUrl: "https://id.example.com" }),
-      ),
-    ).toMatchSnapshot();
+    expect(samlServiceProviderMetadata(config)).toMatchSnapshot();
   });
 });
 
 describe("RelayState policy", () => {
-  const config = overlapCast({ publicUrl: "https://id.example.com" });
-
   it.each([
     ["absent", undefined, "/"],
     ["a same-origin path", "/dashboard?x=1", "/dashboard?x=1"],
@@ -87,6 +82,8 @@ describe("native SAML SP, SP-initiated", () => {
   let started: Started;
   let base: string;
   const organizationId = "org_saml_sp";
+  // Cases share an organization. Keep the per-minute quota local to each test.
+  afterEach(resetSamlMintBudget);
 
   beforeAll(async () => {
     resetSamlMetadataCache();
@@ -348,9 +345,6 @@ describe("native SAML SP, SP-initiated", () => {
   }, 30_000);
 
   it("promotes a leftover provisional owner before a returning SAML sign-in", async () => {
-    // Earlier tests in this file have spent the per-organization mint
-    // budget for this minute; this test needs one first sign-in of its own.
-    resetSamlMintBudget();
     const subject = `saml-return-provisional-${Date.now()}`;
     idp.setSubject(subject);
 
@@ -381,12 +375,13 @@ describe("native SAML SP, SP-initiated", () => {
     // the verified tuple exists, but its owner never became durable.
     await started.ctx.repos.principals.update(
       identity.principalId,
-      {
+      // This simulated interrupted write explicitly clears the stored timestamp.
+      overlapCast({
         state: "provisional",
         assurance: "provisional",
         verifiedAt: undefined,
         updatedAt: new Date(),
-      },
+      }),
       promoted.version,
     );
 

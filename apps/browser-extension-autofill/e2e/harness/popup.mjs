@@ -1,8 +1,11 @@
 // Driving the real toolbar popup the way a person does: real clicks on its own
-// keys (`cdp.mjs` says why it cannot be a tab). The popup opens for the tab in
+// keys (`extension-popup-cdp.mjs` says why it cannot be a tab). The popup opens for the tab in
 // view, so the login page is brought to the front first; `openPopup` is the
 // background API a toolbar click calls.
-import { attachPopup, connectBrowser } from "./cdp.mjs";
+import {
+  attachPopup,
+  connectBrowser,
+} from "../../../../scripts/test/extension-popup-cdp.mjs";
 
 export const WORDS = {
   ready: "Ready",
@@ -126,7 +129,7 @@ export async function switchOnAndPair(session, popup) {
   await popup.waitFor(
     () => document.getElementById("code")?.textContent !== "",
   );
-  session.daemon.approve(
+  await session.daemon.approve(
     await popup.evaluate(() => document.getElementById("code").textContent),
   );
   await popup.click("#pair");

@@ -29,7 +29,7 @@ export const tutorialPins = Object.freeze({
   "item-reference-help":
     "074e31f8b65ef89ccc1f5f306e51f72299bcebbc64d529f62e2f1dccbf0cba01",
   "keyboard-goals":
-    "42b534b264e67fd2bead9d095101444c7f99b982f53cad53067941f8e722f90c",
+    "9ee5f0e274d8573a65ad5baf64417c1efaf366dd0f7a5ecfaa007fc5fd4ca80f",
   "section-nav-goals":
     "52c5ce79b6c6865bfcf2353f2058a0dcf5220d58e26fb41738b855c0f35860d4",
   "settings-goals":
@@ -37,5 +37,5 @@ export const tutorialPins = Object.freeze({
   "shell-catalog":
     "5cd00570720724e4150977a2ae437fe1da40bf665d68c8df52276b42bdb543b7",
   "vault-catalog":
-    "551b4ad4e8dcb4e544f14471e482bfed2b6b6e1a758733beaa9f72861bde1218",
+    "f99090d5b3a8c34cea359cdd73b7861004738dda254b30746aaf0e3fecf7fab4",
 });

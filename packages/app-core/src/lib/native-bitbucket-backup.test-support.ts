@@ -7,7 +7,10 @@ import type { Duplex } from "node:stream";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { expect, vi } from "vitest";
 import { z } from "zod";
-import { configureNativeApiConnector } from "./native-api-connectors.js";
+import {
+  type NativeApiConfigureInput,
+  configureNativeApiConnector,
+} from "./native-api-connectors.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
 import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
@@ -28,7 +31,7 @@ type Exchange = {
   closed: boolean;
   premature: boolean;
 };
-type State = {
+export type State = {
   files: Map<string, Blob>;
   snapshots: Map<string, Map<string, Blob>>;
   head: string;
@@ -45,13 +48,17 @@ type State = {
   race: boolean;
   afterWriteRace: boolean;
 };
-function commit(state: State) {
+export function commit(state: State) {
   state.head = createHash("sha1")
     .update(`commit-${state.snapshots.size}`)
     .digest("hex");
   state.snapshots.set(state.head, new Map(state.files));
 }
-function reply(response: ServerResponse, body: BoundaryValue, status = 200) {
+export function reply(
+  response: ServerResponse,
+  body: BoundaryValue,
+  status = 200,
+) {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 }
@@ -163,10 +170,12 @@ function providerResource(
   }
   return false;
 }
-async function receive(
+export async function recordRequest(
   request: IncomingMessage,
   response: ServerResponse,
   state: State,
+  origin: string,
+  token: string,
 ) {
   const chunks: Buffer[] = [];
   for await (const part of request) chunks.push(Buffer.from(part));
@@ -182,13 +191,12 @@ async function receive(
     row.closed = true;
     row.premature = !response.writableEnded;
   });
-  const url = new URL(row.url, "https://api.bitbucket.org");
-  expect(request.headers.authorization).toBe(`Bearer ${bitbucketBackupToken}`);
+  const url = new URL(row.url, origin);
+  expect(request.headers.authorization).toBe(`Bearer ${token}`);
   expect(request.headers["private-token"]).toBeUndefined();
   if (state.writeDeny && row.method !== "GET")
-    return reply(response, { message: bitbucketBackupToken }, state.writeDeny);
-  if (state.deny)
-    return reply(response, { message: bitbucketBackupToken }, state.deny);
+    return reply(response, { message: token }, state.writeDeny);
+  if (state.deny) return reply(response, { message: token }, state.deny);
   if (state.hold === row.method && url.pathname.includes(state.holdPath)) {
     state.held = row;
     state.heldResponse = response;
@@ -199,6 +207,22 @@ async function receive(
     response.write("{");
     return;
   }
+  return { row, url };
+}
+async function receive(
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: State,
+) {
+  const exchange = await recordRequest(
+    request,
+    response,
+    state,
+    "https://api.bitbucket.org",
+    bitbucketBackupToken,
+  );
+  if (!exchange) return;
+  const { row, url } = exchange;
   if (providerResource(state, url, response)) return;
   if (row.method === "GET" && url.pathname.startsWith(`${base}/src/`))
     return readContent(state, url, response);
@@ -219,10 +243,15 @@ function backupDraft() {
   };
 }
 export async function nativeBitbucketBackupFixture(seal?: () => Promise<void>) {
-  const local = await runtimeFixture(seal);
-  const { directory, cert, key } = loopbackCertificate(
-    "native-bitbucket-backup-",
-  );
+  return forgeBackupFixture({
+    origin: "https://api.bitbucket.org",
+    holdPath: "/src",
+    receive,
+    draft: backupDraft(),
+    seal,
+  });
+}
+function initialState(holdPath: string): State {
   const state: State = {
     files: new Map(),
     snapshots: new Map(),
@@ -233,14 +262,35 @@ export async function nativeBitbucketBackupFixture(seal?: () => Promise<void>) {
     deny: 0,
     writeDeny: 0,
     hold: "",
-    holdPath: "/src",
+    holdPath,
     corrupt: "",
     race: false,
     afterWriteRace: false,
   };
   commit(state);
+  return state;
+}
+
+export async function forgeBackupFixture<T extends NativeApiConfigureInput>({
+  origin,
+  holdPath,
+  receive: handle,
+  draft,
+  seal,
+}: {
+  origin: string;
+  holdPath: string;
+  receive: typeof receive;
+  draft: T;
+  seal: (() => Promise<void>) | undefined;
+}) {
+  const local = await runtimeFixture(seal);
+  const { directory, cert, key } = loopbackCertificate(
+    `native-${draft.providerId}-backup-`,
+  );
+  const state = initialState(holdPath);
   const server = createServer({ key, cert }, (request, response) => {
-    void receive(request, response, state).catch((error: Error) => {
+    void handle(request, response, state).catch((error: Error) => {
       state.errors.push(error);
       response.destroy();
     });
@@ -259,10 +309,10 @@ export async function nativeBitbucketBackupFixture(seal?: () => Promise<void>) {
   const transport: NativeProviderTransport = {
     signal: provider.signal,
     assertCurrent: () => provider.signal.throwIfAborted(),
-    supportsNativeOrigin: (origin) => origin === "https://api.bitbucket.org",
+    supportsNativeOrigin: (candidate) => candidate === origin,
     fetch: (input, init) => {
       const url = new URL(String(input));
-      expect(url.origin).toBe("https://api.bitbucket.org");
+      expect(url.origin).toBe(origin);
       expect(init).toMatchObject({
         credentials: "omit",
         redirect: "error",
@@ -284,7 +334,7 @@ export async function nativeBitbucketBackupFixture(seal?: () => Promise<void>) {
   const browserFetch = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
-  const draft = backupDraft();
+
   const saved = await configureNativeApiConnector(draft, transport);
   return {
     local,

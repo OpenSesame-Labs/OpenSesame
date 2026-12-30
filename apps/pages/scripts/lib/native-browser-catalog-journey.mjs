@@ -33,7 +33,7 @@ export async function nativeEnableConnections(page, base) {
 async function scrollWholeCatalog(page) {
   await page.waitForFunction(() => {
     const more = [...document.querySelectorAll("#catalog button")].find((key) =>
-      /^Load \d+ more$/.test(key.textContent ?? ""),
+      /^Load \d+ more$/.test(key.getAttribute("aria-label") ?? ""),
     );
     more?.scrollIntoView();
     return !more;

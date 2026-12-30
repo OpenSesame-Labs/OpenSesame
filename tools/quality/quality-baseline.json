@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 427,
-    "violations": 680,
-    "oversizedLines": 203220
+    "files": 424,
+    "violations": 677,
+    "oversizedLines": 201979
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -104,11 +104,11 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/UnlockScreen.test.tsx": {
-      "max-lines": 1215
+      "max-lines": 1174
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 729,
+      "max-lines": 727,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
@@ -141,7 +141,7 @@
       "max-lines": 814
     },
     "apps/pages/src/sections/IdentitySection.tsx": {
-      "max-lines": 802,
+      "max-lines": 797,
       "max-lines-per-function": 2
     },
     "apps/pages/src/sections/SettingsSection.tsx": {
@@ -199,17 +199,14 @@
     },
     "apps/pages/src/sections/settings/security/SecondStepCeremonies.tsx": {
       "complexity": 2,
-      "max-lines": 854,
+      "max-lines": 852,
       "max-lines-per-function": 3
     },
     "apps/pages/src/sections/vault/HealthPanel.tsx": {
       "max-lines-per-function": 1
     },
     "apps/pages/src/sections/vault/ItemDetail.test.tsx": {
-      "max-lines": 586
-    },
-    "apps/pages/src/sections/vault/ItemEditor.test.tsx": {
-      "max-lines": 466
+      "max-lines": 519
     },
     "apps/pages/src/sections/vault/ItemEditor.tsx": {
       "complexity": 1,
@@ -220,9 +217,6 @@
     },
     "apps/pages/src/sections/vault/VaultTree.tsx": {
       "max-lines-per-function": 1
-    },
-    "apps/pages/src/tutorial/__tests__/a11y/stylesheet-contract.test.ts": {
-      "max-nested-callbacks": 1
     },
     "apps/pages/src/tutorial/first-visit/FirstVisitOffer.tsx": {
       "max-lines-per-function": 1
@@ -769,7 +763,7 @@
       "max-lines": 2335
     },
     "packages/control-plane/src/__tests__/approval-ceremony.test.ts": {
-      "max-lines": 1125
+      "max-lines": 1059
     },
     "packages/control-plane/src/__tests__/auth-upstream.test.ts": {
       "max-lines": 636
@@ -781,7 +775,7 @@
       "max-lines": 995
     },
     "packages/control-plane/src/__tests__/federated-interaction.test.ts": {
-      "max-lines": 1611
+      "max-lines": 1455
     },
     "packages/control-plane/src/__tests__/federated-leg.chaos.test.ts": {
       "complexity": 1,
@@ -806,10 +800,10 @@
       "max-lines": 407
     },
     "packages/control-plane/src/__tests__/notification-callbacks.test.ts": {
-      "max-lines": 692
+      "max-lines": 630
     },
     "packages/control-plane/src/__tests__/oauth-clients-edge.test.ts": {
-      "max-lines": 468
+      "max-lines": 452
     },
     "packages/control-plane/src/__tests__/oauth2-leg.test.ts": {
       "max-lines": 489
@@ -827,7 +821,7 @@
       "max-lines": 418
     },
     "packages/control-plane/src/__tests__/origin-claim-admin.test.ts": {
-      "max-lines": 1041
+      "max-lines": 916
     },
     "packages/control-plane/src/__tests__/origin-consent-ui.test.ts": {
       "max-lines": 700
@@ -842,16 +836,13 @@
       "max-lines": 474
     },
     "packages/control-plane/src/__tests__/projects-edge.test.ts": {
-      "max-lines": 801
+      "max-lines": 717
     },
     "packages/control-plane/src/__tests__/registry.units.test.ts": {
       "max-lines": 1162
     },
-    "packages/control-plane/src/__tests__/saml-security.test.ts": {
-      "max-lines": 456
-    },
     "packages/control-plane/src/__tests__/saml-sp.test.ts": {
-      "max-lines": 466
+      "max-lines": 461
     },
     "packages/control-plane/src/__tests__/scim.test.ts": {
       "max-lines": 563
@@ -1117,14 +1108,11 @@
     "packages/database/tests/interactions-repos.test.ts": {
       "max-lines": 529
     },
-    "packages/database/tests/notification-repos.test.ts": {
-      "max-lines": 624
-    },
     "packages/database/tests/pact.test.ts": {
       "max-nested-callbacks": 1
     },
     "packages/database/tests/postgres-repos.test.ts": {
-      "max-lines": 1279
+      "max-lines": 1254
     },
     "packages/env-spec-bridge/bin/opensesame-env-parse.mjs": {
       "complexity": 1
@@ -1376,7 +1364,7 @@
       "max-lines-per-function": 1
     },
     "packages/wallet/src/google.test.ts": {
-      "max-lines": 597
+      "max-lines": 533
     },
     "packages/wallet/src/google.ts": {
       "max-lines": 405

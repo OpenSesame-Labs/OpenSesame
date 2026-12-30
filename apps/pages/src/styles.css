@@ -435,21 +435,6 @@ kbd {
   background: color-mix(in srgb, var(--ink) 82%, var(--canvas));
 }
 
-/* The whole native app link, including its visible verb, opens the app. */
-a.go:has(> .go-verb) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: auto;
-  height: auto;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-}
-
-a.go > .go-verb {
-  color: inherit;
-}
-
 .go:disabled {
   opacity: 0.4;
   cursor: not-allowed;

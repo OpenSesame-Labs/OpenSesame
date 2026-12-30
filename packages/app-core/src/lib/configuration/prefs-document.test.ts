@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { PREFS as defaults } from "./adv-fixtures.js";
 import type { CoupledRecord } from "./cas.js";
 import {
   applySourceEdit,
@@ -15,13 +16,6 @@ import {
 } from "./prefs-document.js";
 import { patchYamlTopLevel } from "./yaml-patch.js";
 
-const defaults = {
-  theme: "system" as const,
-  autoLockMinutes: 0,
-  lockOnHide: false,
-  signOutOnLock: false,
-  clipboardClearSeconds: 30,
-};
 const prefs = { ...defaults, prefsRevision: 2 };
 
 describe("prefs document", () => {

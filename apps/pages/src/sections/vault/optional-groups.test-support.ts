@@ -27,7 +27,7 @@ export function checkGroupContents(container: HTMLElement) {
 }
 
 export function checkOptionalGroups(show: (item: VaultItem) => void) {
-  it("omits the credentials and websites groups when the editor has only blank fields", () => {
+  it("shows all domains and omits credentials for a blank account", () => {
     const item: AccountItem = {
       ...makeAccount(),
       username: "",
@@ -35,9 +35,8 @@ export function checkOptionalGroups(show: (item: VaultItem) => void) {
       uris: [{ id: "blank", uri: "", match: "domain" }],
     };
     show(item);
-    expect(
-      screen.queryByRole("heading", { name: /Credentials|Websites/ }),
-    ).toBeNull();
+    expect(screen.getByText("All domains")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Credentials" })).toBeNull();
     expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
   });
 

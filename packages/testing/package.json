@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./pki": {
+      "types": "./src/pki.test-support.ts",
+      "default": "./src/pki.test-support.ts"
+    },
     "./ports": {
       "types": "./src/free-port.ts",
       "default": "./src/free-port.ts"

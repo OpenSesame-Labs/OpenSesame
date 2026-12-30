@@ -1,10 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Interaction } from "@opensesame/os-domain";
-import type {
-  InteractionProofAttempt,
-  Repositories,
-  WalletRegistration,
+import { afterAll, beforeAll } from "vitest";
+import {
+  type InteractionProofAttempt,
+  MemoryRepositories,
+  type Repositories,
+  type WalletRegistration,
 } from "../src/index.js";
+import { makePrincipal } from "./factories.js";
+import { createPgOwner } from "./pg-harness-full.js";
 
 export function makeInteraction(
   overrides: Partial<Interaction> = {},
@@ -86,4 +90,30 @@ export async function refusalText<Written>(
     return parts.length > 0 ? parts.join("\n") : String(cursor);
   }
   throw new Error("expected the write to be refused");
+}
+
+async function fixture(repos: Repositories): Promise<Fixture> {
+  const approver = await repos.principals.create(makePrincipal());
+  return {
+    repos,
+    approverId: approver.id,
+    newInteraction: (overrides) =>
+      repos.interactions.create(makeInteraction(overrides)),
+  };
+}
+
+export const memoryFixture = () => fixture(new MemoryRepositories());
+
+export function runWalletContract(
+  contract: (label: string, setup: () => Promise<Fixture>) => void,
+) {
+  contract("MemoryRepositories", memoryFixture);
+  // Keep each contract's migrated database independent, even in the same file.
+  const owner = createPgOwner();
+  let repos: Repositories;
+  beforeAll(async () => {
+    repos = (await owner.acquire()).repos;
+  }, 60_000);
+  afterAll(() => owner.close());
+  contract("PostgresRepositories", () => fixture(repos));
 }

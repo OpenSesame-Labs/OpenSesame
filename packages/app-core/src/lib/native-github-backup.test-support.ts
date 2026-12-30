@@ -20,15 +20,17 @@ export const githubBackupTarget = {
   branch: "backup/encrypted",
 };
 const base = "/repos/octocat/sealed-vault";
+// Codeberg implements the same repository Contents API. Each fixture owns
+// its files and snapshots, and handles its own routes and HTTP methods.
 type Blob = { bytes: Buffer; sha: string };
-type Exchange = {
+export type Exchange = {
   method: string;
   url: string;
   body: string;
   closed: boolean;
   premature: boolean;
 };
-type State = {
+export type RepositoryState = {
   files: Map<string, Blob>;
   snapshots: Map<string, Map<string, Blob>>;
   head: string;
@@ -47,17 +49,41 @@ export function gitBlob(bytes: Buffer): string {
     .update(bytes)
     .digest("hex");
 }
-function commit(state: State) {
+function commit(state: RepositoryState) {
   state.head = createHash("sha1")
     .update(`commit-${state.snapshots.size}`)
     .digest("hex");
   state.snapshots.set(state.head, new Map(state.files));
 }
-function reply(response: ServerResponse, body: BoundaryObject, status = 200) {
+export function repositoryState(): RepositoryState {
+  const state: RepositoryState = {
+    files: new Map(),
+    snapshots: new Map(),
+    head: "",
+    requests: [],
+    errors: [],
+    deny: 0,
+    hold: "",
+    corrupt: "",
+    race: false,
+  };
+  commit(state);
+  return state;
+}
+export function reply(
+  response: ServerResponse,
+  body: BoundaryObject,
+  status = 200,
+) {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 }
-function readContent(state: State, url: URL, response: ServerResponse) {
+export function readContent(
+  state: RepositoryState,
+  base: string,
+  url: URL,
+  response: ServerResponse,
+) {
   const id = decodeURIComponent(url.pathname.slice(`${base}/contents/`.length));
   const stored = state.snapshots
     .get(url.searchParams.get("ref") ?? "")
@@ -92,13 +118,17 @@ const payload = z
     sha: z.string().optional(),
   })
   .strict();
-function writeContent(
-  state: State,
+export function writeContent(
+  state: RepositoryState,
+  base: string,
   url: URL,
-  body: string,
+  row: Exchange,
+  provider: "github" | "codeberg",
   response: ServerResponse,
 ) {
-  const input = payload.parse(JSON.parse(body));
+  const input = payload.parse(JSON.parse(row.body));
+  if (provider === "codeberg")
+    expect(row.method).toBe(input.sha === undefined ? "POST" : "PUT");
   const id = decodeURIComponent(url.pathname.slice(`${base}/contents/`.length));
   let prior = state.files.get(id);
   if (state.race) {
@@ -121,14 +151,22 @@ function writeContent(
     return reply(response, { content: { type: "file", path: id, sha } }, 201);
   return reply(
     response,
-    { content: { type: "file", path: id, sha }, commit: { sha: state.head } },
+    {
+      content: { type: "file", path: id, sha },
+      commit: {
+        sha:
+          provider === "codeberg" && state.corrupt === "commit"
+            ? "f".repeat(40)
+            : state.head,
+      },
+    },
     prior ? 200 : 201,
   );
 }
 async function receive(
   request: IncomingMessage,
   response: ServerResponse,
-  state: State,
+  state: RepositoryState,
 ) {
   const chunks: Buffer[] = [];
   for await (const part of request) chunks.push(Buffer.from(part));
@@ -169,25 +207,15 @@ async function receive(
     });
   if (!url.pathname.startsWith(`${base}/contents/`))
     return reply(response, {}, 404);
-  if (row.method === "GET") return readContent(state, url, response);
-  if (row.method === "PUT") return writeContent(state, url, row.body, response);
+  if (row.method === "GET") return readContent(state, base, url, response);
+  if (row.method === "PUT")
+    return writeContent(state, base, url, row, "github", response);
   return reply(response, {}, 405);
 }
 export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
   const local = await runtimeFixture(seal);
   const { directory, cert, key } = loopbackCertificate("native-github-backup-");
-  const state: State = {
-    files: new Map(),
-    snapshots: new Map(),
-    head: "",
-    requests: [],
-    errors: [],
-    deny: 0,
-    hold: "",
-    corrupt: "",
-    race: false,
-  };
-  commit(state);
+  const state = repositoryState();
   const server = createServer({ key, cert }, (request, response) => {
     void receive(request, response, state).catch((error: Error) => {
       state.errors.push(error);

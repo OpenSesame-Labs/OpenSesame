@@ -1,9 +1,16 @@
+import { afterEach, beforeEach, vi } from "vitest";
 import { configureHost } from "../../host.js";
+import { sessionStore } from "../../ports.js";
 import { createTestHost } from "../../test-host.js";
 import { forgetAtRestKeyForTest } from "../at-rest/key.js";
 import { forgetHeldWebStorageForTest } from "../at-rest/web-storage.js";
 import { defaultCapabilityConnectors } from "../capabilities.js";
-import { clearHostSession, clearSession } from "../identity.js";
+import {
+  clearHostSession,
+  clearSession,
+  endSession,
+  settleRevokes,
+} from "../identity.js";
 import {
   IDENTITY_REVOCATION_PREFIX,
   forgetRevocationMemoryForTest,
@@ -11,7 +18,7 @@ import {
 import { resetSharedSignOutForTest } from "../identity-shared-signout.js";
 import { localNetworkFetchSeams } from "../local-network-fetch.js";
 import { saveSettings } from "../settings.js";
-import { HOST, IDENTITY } from "./identity-session-support.js";
+import { HOST, IDENTITY, stubBasic } from "./identity-session-support.js";
 import { loopbackProfileEligible } from "./loopback-profile.js";
 import { webLocksDouble } from "./web-locks-double.js";
 
@@ -31,6 +38,10 @@ export function freshSignOutBrowser(
   localNetworkFetchSeams.eligible = loopbackProfileEligible;
   clearSession();
   clearHostSession();
+  saveLoopbackSettings();
+}
+
+function saveLoopbackSettings() {
   saveSettings({
     hostApi: HOST,
     identityApi: IDENTITY,
@@ -62,4 +73,33 @@ export function journalKeys(): string[] {
     if (key?.startsWith(IDENTITY_REVOCATION_PREFIX)) keys.push(key);
   }
   return keys;
+}
+
+/** Isolate remote guest sessions without replacing the suite's host. */
+export function useRemoteGuestSession() {
+  const previousEligibility = localNetworkFetchSeams.eligible;
+  const clearGuest = () => {
+    sessionStore().removeItem("opensesame.guest.identity-isolated");
+    clearSession();
+    clearHostSession();
+  };
+  beforeEach(async () => {
+    stubBasic();
+    // Allow cleanup to finish any outstanding revoke.
+    localNetworkFetchSeams.eligible = loopbackProfileEligible;
+    endSession();
+    await settleRevokes();
+    clearGuest();
+    saveLoopbackSettings();
+  });
+  afterEach(async () => {
+    try {
+      await settleRevokes();
+    } finally {
+      localNetworkFetchSeams.eligible = previousEligibility;
+      clearGuest();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
 }

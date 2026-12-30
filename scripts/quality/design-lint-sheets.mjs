@@ -83,14 +83,14 @@ function slotBranches(expression) {
 }
 
 function checkWordSlots(file, source, report, lineOf) {
-  for (const match of source.matchAll(/<button\b/g)) {
+  for (const match of source.matchAll(/<(button|Link|NavLink|UpLink|a)\b/g)) {
     const start = match.index ?? 0;
     const end = tagEnd(source, start);
     const tag = source.slice(start, end);
     if (tag.endsWith("/>")) continue;
     if (!TEXT_BUTTON.test(attribute(tag, "className") ?? "")) continue;
     if (wordsAreChoice(tag)) continue;
-    const close = source.indexOf("</button>", end);
+    const close = source.indexOf(`</${match[1]}>`, end);
     if (close === -1) continue;
     // The face, without the tags nested in it: an icon's props are not words.
     const face = source.slice(end, close).replace(/<[^>]*>/g, " ");
