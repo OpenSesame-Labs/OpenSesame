@@ -12,68 +12,56 @@ const approveAppIntegration: CliAppIntegrationPort = {
 };
 
 async function withTerminal<T>(body: () => Promise<T>): Promise<T> {
-  const stdinTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
-  const stdoutTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
-  Object.defineProperty(process.stdin, "isTTY", {
-    value: true,
-    configurable: true,
-  });
-  Object.defineProperty(process.stdout, "isTTY", {
-    value: true,
-    configurable: true,
-  });
+  const streams = [process.stdin, process.stdout].map((stream) => ({
+    stream,
+    original: Object.getOwnPropertyDescriptor(stream, "isTTY"),
+  }));
   try {
+    for (const { stream } of streams)
+      Object.defineProperty(stream, "isTTY", {
+        value: true,
+        configurable: true,
+      });
     return await body();
   } finally {
-    if (stdinTty) Object.defineProperty(process.stdin, "isTTY", stdinTty);
-    if (stdoutTty) Object.defineProperty(process.stdout, "isTTY", stdoutTty);
+    for (const { stream, original } of streams) {
+      if (original) Object.defineProperty(stream, "isTTY", original);
+      else Reflect.deleteProperty(stream, "isTTY");
+    }
   }
 }
+
 describe("password-agent CLI", () => {
   it("preserves child flags after the separator", () => {
-    expect(
-      parseArgs([
-        "run",
-        "--env",
-        "TOKEN=op://v/i/f",
-        "--",
-        "node",
-        "--json",
-        "--api",
-        "literal",
-      ]),
-    ).toMatchObject({
+    const args = [
+      "--env",
+      "TOKEN=op://v/i/f",
+      "--",
+      "node",
+      "--json",
+      "--api",
+      "literal",
+    ];
+    expect(parseArgs(["run", ...args])).toMatchObject({
       name: "parity",
       verb: "run",
-      args: [
-        "--env",
-        "TOKEN=op://v/i/f",
-        "--",
-        "node",
-        "--json",
-        "--api",
-        "literal",
-      ],
+      args,
       flags: { json: false },
     });
   });
   it("returns metadata without field values", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const item = {
+      id: "a".repeat(26),
+      title: "OpenAI",
+      category: "API_CREDENTIAL",
+      vault: { id: "b".repeat(26), name: "Automation" },
+    };
     const invoke = vi.fn(async (args: readonly string[]) =>
       args.includes("list")
-        ? JSON.stringify([
-            {
-              id: "a".repeat(26),
-              title: "OpenAI",
-              category: "API_CREDENTIAL",
-              vault: { id: "b".repeat(26), name: "Automation" },
-            },
-          ])
+        ? JSON.stringify([item])
         : JSON.stringify({
-            id: "a".repeat(26),
-            title: "OpenAI",
-            category: "API_CREDENTIAL",
-            vault: { id: "b".repeat(26), name: "Automation" },
+            ...item,
             fields: [
               {
                 id: "credential",
@@ -184,6 +172,80 @@ describe("password-agent CLI", () => {
       expect(invoke).not.toHaveBeenCalled();
     } finally {
       stderr.mockRestore();
+    }
+  });
+});
+
+describe("os:// references in the CLI run lane", () => {
+  it("gates a child with os:// env values and mounts", async () => {
+    const readLocal = vi.fn(async (reference: string) =>
+      reference.endsWith("/cert") ? "pem-bytes" : "local-value",
+    );
+    const runWithValues = vi.fn(async () => 0);
+    const code = await runCli(
+      [
+        "run",
+        "--env",
+        "API=os://personal/item-1/apiKey",
+        "--mount",
+        "CERT_FILE=os://personal/item-1/cert",
+        "--",
+        "node",
+        "app.js",
+      ],
+      {
+        parityPort: {
+          invoke: vi.fn(async () => ""),
+          readLocal,
+          runWithValues,
+        },
+        appIntegration: approveAppIntegration,
+      },
+    );
+    if (isCliAppApprovalBlocked()) {
+      expect(code).toBe(1);
+      expect(readLocal).not.toHaveBeenCalled();
+      expect(runWithValues).not.toHaveBeenCalled();
+      return;
+    }
+    expect(code).toBe(0);
+    expect(readLocal).toHaveBeenCalledWith("os://personal/item-1/apiKey");
+    expect(readLocal).toHaveBeenCalledWith("os://personal/item-1/cert");
+    expect(runWithValues).toHaveBeenCalledWith(
+      ["node", "app.js"],
+      { API: "local-value" },
+      [{ name: "CERT_FILE", value: "pem-bytes" }],
+      ["local-value", "pem-bytes"],
+    );
+  });
+
+  it("gates reading an os:// reference for a human at a terminal", async () => {
+    const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const readLocal = vi.fn(async () => "local-value\n");
+    try {
+      const code = await withTerminal(() =>
+        runCli(["reveal", "os://personal/item-1/apiKey", "--reveal"], {
+          parityPort: {
+            invoke: vi.fn(async () => ""),
+            readLocal,
+          },
+          appIntegration: approveAppIntegration,
+        }),
+      );
+      if (isCliAppApprovalBlocked()) {
+        expect(code).toBe(1);
+        expect(readLocal).not.toHaveBeenCalled();
+        expect(
+          stdout.mock.calls.map(([value]) => String(value)).join(""),
+        ).not.toContain("local-value");
+        return;
+      }
+      expect(code).toBe(0);
+      expect(readLocal).toHaveBeenCalledWith("os://personal/item-1/apiKey");
+      const out = stdout.mock.calls.map(([value]) => String(value)).join("");
+      expect(out).toContain("local-value");
+    } finally {
+      stdout.mockRestore();
     }
   });
 });
