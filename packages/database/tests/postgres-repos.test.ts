@@ -1059,94 +1059,72 @@ describe("PostgresRepositories.approvalActivations", () => {
   });
 });
 
-describe("PostgresRepositories.comparisonChallenges", () => {
+describe.each(notificationStores)("%s.comparisonChallenges", (_name, open) => {
   it("adversarial: the budget runs out and re-issuing does not refill it", async () => {
+    const challenges = open().comparisonChallenges;
     const now = new Date();
     const authReqId = `areq_${randomUUID()}`;
-    await ctx.repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-    );
+    const create = () =>
+      challenges.create(makeComparisonChallenge({ authReqId, maxAttempts: 2 }));
+    const attempt = () => challenges.consumeAttempt(authReqId, now);
+    await create();
+    expect((await attempt())?.attempts).toBe(1);
+    expect((await attempt())?.attempts).toBe(2);
+    expect(await attempt()).toBeNull();
 
-    expect(
-      (await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(1);
-    expect(
-      (await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now))
-        ?.attempts,
-    ).toBe(2);
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-
-    await expect(
-      ctx.repos.comparisonChallenges.create(
-        makeComparisonChallenge({ authReqId, maxAttempts: 2 }),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(authReqId, now),
-    ).toBeNull();
-    expect(
-      (await ctx.repos.comparisonChallenges.getForRequest(authReqId))?.attempts,
-    ).toBe(2);
+    // Reissuing a challenge must not replenish its attempt budget.
+    await expect(create()).rejects.toBeInstanceOf(ConflictError);
+    expect(await attempt()).toBeNull();
+    expect((await challenges.getForRequest(authReqId))?.attempts).toBe(2);
   });
 
   it("contract: a challenge is satisfied exactly once", async () => {
+    const challenges = open().comparisonChallenges;
     const authReqId = `areq_${randomUUID()}`;
-    await ctx.repos.comparisonChallenges.create(
-      makeComparisonChallenge({ authReqId }),
-    );
+    await challenges.create(makeComparisonChallenge({ authReqId }));
     const at = new Date();
 
     expect(
-      (await ctx.repos.comparisonChallenges.markSatisfied(authReqId, at))
-        ?.satisfiedAt,
+      (await challenges.markSatisfied(authReqId, at))?.satisfiedAt,
     ).toEqual(at);
-    expect(
-      await ctx.repos.comparisonChallenges.markSatisfied(authReqId, new Date()),
-    ).toBeNull();
-    expect(
-      await ctx.repos.comparisonChallenges.consumeAttempt(
-        authReqId,
-        new Date(),
-      ),
-    ).toBeNull();
+    expect(await challenges.markSatisfied(authReqId, new Date())).toBeNull();
+    // And a satisfied challenge stops accepting guesses.
+    expect(await challenges.consumeAttempt(authReqId, new Date())).toBeNull();
   });
 });
 
-describe("PostgresRepositories.approvalReceipts", () => {
+describe.each(notificationStores)("%s.approvalReceipts", (_name, open) => {
   it("contract: one receipt per request, and it reads back whole", async () => {
-    const principalId = await seedPrincipal();
+    const { approvalReceipts: receipts, principals } = open();
+    const { id: principalId } = await principals.create(makePrincipal());
     const authReqId = `areq_${randomUUID()}`;
-    const receipt = await ctx.repos.approvalReceipts.create(
+    const receipt = await receipts.create(
       makeApprovalReceipt(principalId, { authReqId }),
     );
 
-    const stored = await ctx.repos.approvalReceipts.getForRequest(authReqId);
+    const stored = await receipts.getForRequest(authReqId);
     expect(stored).toEqual(receipt);
+    // Both bars are kept, so a later policy change cannot re-characterise it.
     expect(stored?.requiredAssurance).toEqual(["user_verification"]);
     expect(stored?.achievedAssurance).toEqual(["user_verification"]);
 
     await expect(
-      ctx.repos.approvalReceipts.create(
-        makeApprovalReceipt(principalId, { authReqId }),
-      ),
+      receipts.create(makeApprovalReceipt(principalId, { authReqId })),
     ).rejects.toBeInstanceOf(ConflictError);
-    expect(
-      await ctx.repos.approvalReceipts.getForRequest(`areq_${randomUUID()}`),
-    ).toBeNull();
+    expect(await receipts.getForRequest(`areq_${randomUUID()}`)).toBeNull();
   });
 });
 
-describe("PostgresRepositories.callbackReplays", () => {
+describe.each(notificationStores)("%s.callbackReplays", (_name, open) => {
   it("adversarial: the second claim of one callback is refused", async () => {
+    const replays = open().callbackReplays;
     const record = makeCallbackReplay();
 
-    expect(await ctx.repos.callbackReplays.claim(record)).toBe(true);
-    expect(await ctx.repos.callbackReplays.claim(record)).toBe(false);
+    expect(await replays.claim(record)).toBe(true);
+    // The replayed callback — same provider, same digest, same id.
+    expect(await replays.claim(record)).toBe(false);
     expect(
-      await ctx.repos.callbackReplays.claim({
+      await replays.claim({
         ...record,
         id: `slack:${randomUUID()}`,
       }),
@@ -1154,15 +1132,17 @@ describe("PostgresRepositories.callbackReplays", () => {
   });
 
   it("adversarial: concurrent claims of one callback produce exactly one winner", async () => {
+    const replays = open().callbackReplays;
     const record = makeCallbackReplay();
     const results = await Promise.all([
-      ctx.repos.callbackReplays.claim(record),
-      ctx.repos.callbackReplays.claim(record),
+      replays.claim(record),
+      replays.claim(record),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
   });
 
   it("contract: purgeExpired drops lapsed rows and frees the id", async () => {
+    const replays = open().callbackReplays;
     const now = new Date();
     const expired = makeCallbackReplay({
       expiresAt: new Date(now.getTime() - 1_000),
@@ -1170,12 +1150,12 @@ describe("PostgresRepositories.callbackReplays", () => {
     const live = makeCallbackReplay({
       expiresAt: new Date(now.getTime() + 60_000),
     });
-    await ctx.repos.callbackReplays.claim(expired);
-    await ctx.repos.callbackReplays.claim(live);
+    await replays.claim(expired);
+    await replays.claim(live);
 
-    expect(await ctx.repos.callbackReplays.purgeExpired(now)).toBe(1);
-    expect(await ctx.repos.callbackReplays.claim(expired)).toBe(true);
-    expect(await ctx.repos.callbackReplays.claim(live)).toBe(false);
+    expect(await replays.purgeExpired(now)).toBe(1);
+    expect(await replays.claim(expired)).toBe(true);
+    expect(await replays.claim(live)).toBe(false);
   });
 });
 
