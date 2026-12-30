@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { overlapCast } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type ClientClaimChallengeStore,
   type ClientRecordStore,
@@ -11,22 +11,17 @@ import {
 } from "../src/index.js";
 import { oauthClients } from "../src/schema/index.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let ctx: PgTestContext;
 let clients: ClientRecordStore;
 let challenges: ClientClaimChallengeStore;
 
-beforeAll(async () => {
-  ctx = await pgOwner.acquire();
+usePgContext((context) => {
+  ctx = context;
   clients = createPostgresClientRecordStore(ctx.db);
   challenges = createPostgresClientClaimChallengeStore(ctx.db);
 }, 60_000);
-
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 function makeClient(
   overrides: Partial<OAuthClientRecord> = {},

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ConflictError,
   type OrganizationMembershipWithdrawal,
@@ -10,16 +10,12 @@ import {
   fixture,
   removal,
 } from "./organization-membership-withdrawal-support.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let pg: PgTestContext;
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 describe.each([
   { name: "memory", sql: false },

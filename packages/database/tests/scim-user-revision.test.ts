@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type Organization, overlapCast } from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConflictError } from "../src/repos/interfaces.js";
 import {
   MemoryRepositories,
@@ -15,16 +15,12 @@ import {
   createPostgresScimStores,
 } from "../src/scim-store.js";
 import { makePrincipal } from "./factories.js";
-import { type PgTestContext, createPgOwner } from "./pg-harness-full.js";
+import { type PgTestContext, usePgContext } from "./pg-harness.js";
 
-const pgOwner = createPgOwner();
 let pg: PgTestContext;
-beforeAll(async () => {
-  pg = await pgOwner.acquire();
+usePgContext((context) => {
+  pg = context;
 }, 60_000);
-afterAll(async () => {
-  await pgOwner.close();
-});
 
 async function memoryFixture() {
   const repos = new MemoryRepositories();
