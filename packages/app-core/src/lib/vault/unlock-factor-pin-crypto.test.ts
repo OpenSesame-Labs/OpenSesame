@@ -3,16 +3,19 @@ import {
   type PinUnlockRecord,
   VaultCorruptError,
   WrongPasswordError,
+  bytesToB64,
   importVaultKey,
   parseTotp,
   totpCode,
 } from "@opensesame/vault-core";
 import { beforeAll, expect, it, vi } from "vitest";
+import { PrfCeremonyError } from "./protection/adapters/webauthn-prf-output.js";
 import * as factor from "./unlock-factor-crypto.js";
 import * as legacy from "./unlock-methods.js";
 
 const PIN = "48291037";
-const raw = crypto.getRandomValues(new Uint8Array(32));
+const randomBytes = () => crypto.getRandomValues(new Uint8Array(32));
+const raw = randomBytes();
 let pinRecord: PinUnlockRecord;
 beforeAll(async () => {
   pinRecord = await factor.wrapVaultKeyWithPin(raw, PIN);
@@ -54,9 +57,7 @@ it("keeps TOTP AES authentication, enrollment defaults and all three skew window
     expect(gate.digits).toBe(6);
     expect(gate.period).toBe(30);
     expect(await legacy.openTotpSecret(key, gate)).toBe(secret);
-    const wrongKey = await importVaultKey(
-      crypto.getRandomValues(new Uint8Array(32)),
-    );
+    const wrongKey = await importVaultKey(randomBytes());
     await expect(legacy.openTotpSecret(wrongKey, gate)).rejects.toThrow();
     for (const offset of [-1, 0, 1]) {
       const code = await totpCode(parseTotp(secret), now + offset * 30_000);
@@ -78,8 +79,61 @@ it("preserves sealed text UTF-8 without adding TOTP-style normalization", async 
   const sealed = await legacy.sealText(key, text);
   await expect(factor.openText(key, sealed)).resolves.toBe(text);
   expect(legacy.openText).toBe(factor.openText);
-  const wrongKey = await importVaultKey(
-    crypto.getRandomValues(new Uint8Array(32)),
-  );
+  const wrongKey = await importVaultKey(randomBytes());
   await expect(factor.openText(wrongKey, sealed)).rejects.toThrow();
+});
+
+it("keeps PRF domain/salt wrapping and typed refusal through public wrappers", async () => {
+  const prf = randomBytes().buffer;
+  const salt = randomBytes();
+  const credentialId = new ArrayBuffer(16);
+  const userId = new ArrayBuffer(16);
+  const record = await legacy.wrapVaultKeyWithPrf(
+    raw,
+    prf,
+    salt,
+    credentialId,
+    userId,
+  );
+  expect(record.prfSaltB64).toBe(bytesToB64(salt));
+  expect(record.credentialIdB64).toBe(bytesToB64(new Uint8Array(credentialId)));
+  const opened = await factor.unwrapVaultKeyWithPrf(record, prf);
+  expect(opened).toEqual(raw);
+  opened.fill(0);
+  const wrong = prf.slice(0);
+  new Uint8Array(wrong)[0] ^= 1;
+  await expect(
+    factor.unwrapVaultKeyWithPrf(record, wrong),
+  ).rejects.toBeInstanceOf(WrongPasswordError);
+  await expect(
+    factor.wrapVaultKeyWithPrf(
+      raw,
+      new ArrayBuffer(31),
+      salt,
+      credentialId,
+      userId,
+    ),
+  ).rejects.toBeInstanceOf(PrfCeremonyError);
+  new Uint8Array(prf).fill(0);
+  new Uint8Array(wrong).fill(0);
+});
+
+it("retains exact passkey credential selection without a preference or ceremony", async () => {
+  const prf = randomBytes().buffer;
+  const record = await factor.wrapVaultKeyWithPrf(
+    raw,
+    prf,
+    new Uint8Array(32),
+    new ArrayBuffer(16),
+    new ArrayBuffer(16),
+  );
+  const peer = { ...record, credentialIdB64: btoa("second-test-credential") };
+  const unlocks = { passkey: record, passkeys: [peer] };
+  expect(factor.listPasskeyUnlockRecords(unlocks)).toEqual([record, peer]);
+  expect(factor.findPasskeyUnlockRecord(unlocks, peer.credentialIdB64)).toBe(
+    peer,
+  );
+  expect(factor.findPasskeyUnlockRecord(unlocks, btoa("absent"))).toBeNull();
+  expect(legacy.listPasskeyUnlockRecords).toBe(factor.listPasskeyUnlockRecords);
+  new Uint8Array(prf).fill(0);
 });
