@@ -146,3 +146,38 @@ it("starts just one approved capability and resumes once on the same lease", asy
     activate.mockRestore();
   }
 });
+
+it("overlaps approved page imports without letting activation overtake the first handle", async () => {
+  await bootWithPasskeys();
+  const held = gate();
+  const load = vi
+    .spyOn(changeSeams, "loadApprovedModule")
+    .mockResolvedValue(heldModule(() => null));
+  const activate = vi
+    .spyOn(changeSeams, "activateApprovedCapability")
+    .mockImplementation(async () => {
+      await held.wait;
+      return [];
+    });
+  const stop = activatePlan(compositionStore);
+  try {
+    await until(() => activate.mock.calls.length === 1);
+    const ids = load.mock.calls.map(([id]) => id);
+    expect(ids.length).toBeGreaterThan(1);
+    expect(ids).toContain(MODULE);
+    const approved = compositionStore.getSnapshot().plan?.approvedModules;
+    for (const id of ids) {
+      expect(approved).toContain(id);
+      expect(id.endsWith("/worker")).toBe(false);
+    }
+    compositionStore.invalidate("vault");
+    stop();
+    held.open();
+    await settle();
+    expect(activate).toHaveBeenCalledTimes(1);
+  } finally {
+    held.open();
+    load.mockRestore();
+    activate.mockRestore();
+  }
+});
