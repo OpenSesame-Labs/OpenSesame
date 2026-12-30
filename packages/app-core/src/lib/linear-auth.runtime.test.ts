@@ -236,55 +236,44 @@ describe("Linear consent actually creates provider grants", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("revokes a grant when Linear did not grant selected scopes", async () => {
-    const { id, transaction } = await pending();
-    const fetcher = linearAnswers(
-      { body: { ...linearToken, scope: "" } },
-      { body: null },
-      { body: null },
-    );
-    await expect(
-      finishLinearAuthorization(callback(transaction.state)),
-    ).rejects.toThrow("did not grant");
-    expect(linearGrant(id, "app")).toBeNull();
-    expect(
-      fetcher.mock.calls
-        .slice(1)
-        .every(
-          ([url]) => String(url) === "https://api.linear.app/oauth/revoke",
-        ),
-    ).toBe(true);
-    expect(fetcher.mock.calls.length).toBeGreaterThan(1);
-  });
-
-  it("revokes a valid grant if the provider workspace differs from the selected one", async () => {
-    const { id, transaction } = await pending();
-    const fetcher = linearAnswers(
-      { body: linearToken },
-      {
-        body: {
-          data: {
-            ...linearAccount,
-            organization: { id: "other", name: "Other", urlKey: "other" },
+  for (const { name, replies, error } of [
+    {
+      name: "revokes a grant when Linear did not grant selected scopes",
+      replies: [{ body: { ...linearToken, scope: "" } }],
+      error: "did not grant",
+    },
+    {
+      name: "revokes a valid grant if the provider workspace differs from the selected one",
+      replies: [
+        { body: linearToken },
+        {
+          body: {
+            data: {
+              ...linearAccount,
+              organization: { id: "other", name: "Other", urlKey: "other" },
+            },
           },
         },
-      },
-      { body: null },
-      { body: null },
-    );
-    await expect(
-      finishLinearAuthorization(callback(transaction.state)),
-    ).rejects.toThrow("does not match");
-    expect(linearGrant(id, "app")).toBeNull();
-    expect(
-      fetcher.mock.calls
-        .slice(2)
-        .every(
+      ],
+      error: "does not match",
+    },
+  ]) {
+    it(name, async () => {
+      const { id, transaction } = await pending();
+      const fetcher = linearAnswers(...replies, { body: null }, { body: null });
+      await expect(
+        finishLinearAuthorization(callback(transaction.state)),
+      ).rejects.toThrow(error);
+      expect(linearGrant(id, "app")).toBeNull();
+      const revocations = fetcher.mock.calls.slice(replies.length);
+      expect(
+        revocations.every(
           ([url]) => String(url) === "https://api.linear.app/oauth/revoke",
         ),
-    ).toBe(true);
-    expect(fetcher.mock.calls.length).toBeGreaterThan(2);
-  });
+      ).toBe(true);
+      expect(revocations.length).toBeGreaterThan(0);
+    });
+  }
 
   it("revokes a provider grant if encrypted grant storage fails", async () => {
     const { id, transaction } = await pending();
