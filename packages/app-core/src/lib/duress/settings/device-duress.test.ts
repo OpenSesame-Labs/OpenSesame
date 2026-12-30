@@ -32,6 +32,36 @@ import {
 
 const CODE = "739104628";
 
+function enroll(options: Partial<Parameters<typeof enableDuressCode>[0]>) {
+  return enableDuressCode({
+    code: CODE,
+    vaultRef: "personal",
+    requireDurable: false,
+    ...options,
+  });
+}
+
+function enrollDecoy(code = CODE) {
+  return enroll({ code, outcome: "decoy" });
+}
+
+function submit(code = CODE) {
+  return onCompleteUnlockCodeSubmission(code, { requireDurable: false });
+}
+
+async function expectPresentation(presentation: "decoy" | "locked") {
+  const result = await submit();
+  expect(result.kind).toBe("duress");
+  if (result.kind === "duress") {
+    const { plaintext } = result.match;
+    try {
+      expect(plaintext.presentation).toBe(presentation);
+    } finally {
+      plaintext.compartmentKey.fill(0);
+    }
+  }
+}
+
 function resetFence(): void {
   const ids = [...duressSessionFence.readFence().activeIncidentIds];
   if (ids.length > 0) duressSessionFence.resolve(ids, true);
@@ -50,53 +80,28 @@ describe("this device's duress code (ADR 0155)", () => {
   });
 
   it("arms a code bound to the vault it was set in, and stores no plaintext", async () => {
-    expect(
-      await enableDuressCode({
-        code: CODE,
-        outcome: "decoy",
-        vaultRef: "prj_a",
-        requireDurable: false,
-      }),
-    ).toEqual({ ok: true });
+    expect(await enroll({ outcome: "decoy", vaultRef: "prj_a" })).toEqual({
+      ok: true,
+    });
     expect(duressStatus().armed).toBe(true);
     const state = loadEnrollmentStateForUnlock();
     expect(state?.vaultRef).toBe("prj_a");
     expect(JSON.stringify(state)).not.toContain(CODE);
   });
 
-  it("opens a decoy when the outcome is decoy", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
+  for (const [title, outcome, presentation] of [
+    ["opens a decoy when the outcome is decoy", "decoy", "decoy"],
+    [
+      "reads as a wrong password when the outcome is refuse",
+      "refuse",
+      "locked",
+    ],
+  ] as const) {
+    it(title, async () => {
+      await enroll({ outcome });
+      await expectPresentation(presentation);
     });
-    const outcome = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
-    expect(outcome.kind).toBe("duress");
-    if (outcome.kind === "duress") {
-      expect(outcome.match.plaintext.presentation).toBe("decoy");
-      outcome.match.plaintext.compartmentKey.fill(0);
-    }
-  });
-
-  it("reads as a wrong password when the outcome is refuse", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "refuse",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    const outcome = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
-    expect(outcome.kind).toBe("duress");
-    if (outcome.kind === "duress") {
-      expect(outcome.match.plaintext.presentation).toBe("locked");
-      outcome.match.plaintext.compartmentKey.fill(0);
-    }
-  });
+  }
 
   it("takes the mode by id, and the legacy outcome name the same way", async () => {
     for (const [field, id, presentation] of [
@@ -106,62 +111,32 @@ describe("this device's duress code (ADR 0155)", () => {
     ] as const) {
       clearEnrollmentStateForUnlock();
       resetFence();
-      expect(
-        await enableDuressCode({
-          code: CODE,
-          [field]: id,
-          vaultRef: "personal",
-          requireDurable: false,
-        }),
-      ).toEqual({ ok: true });
-      const result = await onCompleteUnlockCodeSubmission(CODE, {
-        requireDurable: false,
-      });
-      expect(result.kind).toBe("duress");
-      if (result.kind === "duress") {
-        expect(result.match.plaintext.presentation).toBe(presentation);
-        result.match.plaintext.compartmentKey.fill(0);
-      }
+      expect(await enroll({ [field]: id })).toEqual({ ok: true });
+      await expectPresentation(presentation);
     }
   });
 
   it("refuses an unknown or missing mode, and leaves no code behind", async () => {
     for (const input of [{ mode: "wipe" }, { outcome: "wipe" }, {}]) {
-      expect(
-        await enableDuressCode({
-          code: CODE,
-          ...input,
-          vaultRef: "personal",
-          requireDurable: false,
-        }),
-      ).toEqual({ ok: false, code: "failed" });
+      expect(await enroll(input)).toEqual({ ok: false, code: "failed" });
     }
     expect(duressStatus().armed).toBe(false);
   });
 
   it("leaves every other code alone", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    const outcome = await onCompleteUnlockCodeSubmission("111122223", {
-      requireDurable: false,
-    });
-    expect(outcome.kind).toBe("normal");
+    await enrollDecoy();
+    // Exercise consecutive misses without relying on a prior test's submission.
+    const first = await submit("111122223");
+    const second = await submit("222233334");
+    expect([first.kind, second.kind]).toEqual(["normal", "normal"]);
   });
 
   it("refuses a code that is not eight to twelve digits", async () => {
     for (const code of ["123", "1234567890123", "12ab56", "", "abcd"]) {
-      expect(
-        await enableDuressCode({
-          code,
-          outcome: "decoy",
-          vaultRef: "personal",
-          requireDurable: false,
-        }),
-      ).toEqual({ ok: false, code: "code_format" });
+      expect(await enrollDecoy(code)).toEqual({
+        ok: false,
+        code: "code_format",
+      });
     }
     expect(duressStatus().armed).toBe(false);
   });
@@ -171,78 +146,40 @@ describe("this device's duress code (ADR 0155)", () => {
     await sealTestVault(store);
     await store.enrollPin("48291037");
     store.lock();
-    expect(
-      await enableDuressCode({
-        code: "48291037",
-        outcome: "decoy",
-        vaultRef: "personal",
-        requireDurable: false,
-      }),
-    ).toEqual({ ok: false, code: "collides" });
+    expect(await enrollDecoy("48291037")).toEqual({
+      ok: false,
+      code: "collides",
+    });
     expect(duressStatus().armed).toBe(false);
     await store.destroy();
   });
 
   it("replaces the code, so the old one stops matching", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    await enableDuressCode({
-      code: "556677889",
-      outcome: "refuse",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    expect(
-      (await onCompleteUnlockCodeSubmission(CODE, { requireDurable: false }))
-        .kind,
-    ).toBe("normal");
-    const now = await onCompleteUnlockCodeSubmission("556677889", {
-      requireDurable: false,
-    });
+    await enrollDecoy();
+    await enroll({ code: "556677889", outcome: "refuse" });
+    expect((await submit()).kind).toBe("normal");
+    const now = await submit("556677889");
     expect(now.kind).toBe("duress");
     if (now.kind === "duress") now.match.plaintext.compartmentKey.fill(0);
   });
 
   it("removes the code, and unlock is ordinary again", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
+    await enrollDecoy();
     expect(await removeDuressCode()).toEqual({ ok: true });
     expect(duressStatus().armed).toBe(false);
-    expect(
-      (await onCompleteUnlockCodeSubmission(CODE, { requireDurable: false }))
-        .kind,
-    ).toBe("inactive");
+    expect((await submit()).kind).toBe("inactive");
   });
 
   it("leaves the device fenced after the code is used, until the owner clears it", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    const outcome = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
+    await enrollDecoy();
+    const outcome = await submit();
     if (outcome.kind === "duress")
       outcome.match.plaintext.compartmentKey.fill(0);
     expect(duressStatus().incidents).toBe(1);
-    expect(
-      await enableDuressCode({
-        code: "556677889",
-        outcome: "decoy",
-        vaultRef: "personal",
-        requireDurable: false,
-      }),
-    ).toEqual({ ok: false, code: "incident_active" });
+    expect(await enrollDecoy("556677889")).toEqual({
+      ok: false,
+      code: "incident_active",
+    });
     expect(currentIncidentIntent()).not.toBeNull();
     expect(await clearDuressIncidents()).toEqual({
       ok: true,
@@ -251,14 +188,9 @@ describe("this device's duress code (ADR 0155)", () => {
     expect(currentIncidentIntent()).toBeNull();
     expect(recoverDuressIncidentAfterRestart().recovered).toBe(false);
     expect(duressStatus().incidents).toBe(0);
-    expect(
-      await enableDuressCode({
-        code: "556677889",
-        outcome: "decoy",
-        vaultRef: "personal",
-        requireDurable: false,
-      }),
-    ).toEqual({ ok: true });
+    expect(await enrollDecoy("556677889")).toEqual({
+      ok: true,
+    });
   });
 });
 
@@ -274,15 +206,8 @@ describe("what the owner is told matches what storage holds", () => {
   });
 
   async function armAndUse(): Promise<void> {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
-    const outcome = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
+    await enrollDecoy();
+    const outcome = await submit();
     if (outcome.kind === "duress")
       outcome.match.plaintext.compartmentKey.fill(0);
   }
@@ -298,22 +223,11 @@ describe("what the owner is told matches what storage holds", () => {
       capabilities: { durableLocalStorage: true, offlineReady: true },
     });
     await armPersistedUnlockEnrollment(legacy, { requireDurable: false });
-    expect(
-      await enableDuressCode({
-        code: CODE,
-        outcome: "decoy",
-        vaultRef: "personal",
-        requireDurable: false,
-      }),
-    ).toEqual({ ok: true });
+    expect(await enrollDecoy()).toEqual({ ok: true });
     expect(loadEnrollmentStateForUnlock()?.triggers).toHaveLength(1);
-    const old = await onCompleteUnlockCodeSubmission("111122223", {
-      requireDurable: false,
-    });
+    const old = await submit("111122223");
     expect(old.kind).toBe("normal");
-    const now = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
+    const now = await submit();
     expect(now.kind).toBe("duress");
     if (now.kind === "duress") now.match.plaintext.compartmentKey.fill(0);
   });
@@ -331,19 +245,12 @@ describe("what the owner is told matches what storage holds", () => {
       }),
     ).toEqual({ ok: false, code: "not_durable" });
     expect(duressStatus().armed).toBe(false);
-    const outcome = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
+    const outcome = await submit();
     expect(outcome.kind).toBe("inactive");
   });
 
   it("keeps the code it had when storage refuses a replacement", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
+    await enrollDecoy();
     journalSeams.durability = () => "persistent";
     journalSeams.setDurable = async () => {
       throw new Error("storage refused the write");
@@ -355,26 +262,17 @@ describe("what the owner is told matches what storage holds", () => {
         vaultRef: "personal",
       }),
     ).toEqual({ ok: false, code: "not_durable" });
-    const refused = await onCompleteUnlockCodeSubmission("556677889", {
-      requireDurable: false,
-    });
+    const refused = await submit("556677889");
     expect(refused.kind).toBe("normal");
     // Storage is back: using the code it kept writes an incident journal.
     Object.assign(journalSeams, seams);
-    const kept = await onCompleteUnlockCodeSubmission(CODE, {
-      requireDurable: false,
-    });
+    const kept = await submit();
     expect(kept.kind).toBe("duress");
     if (kept.kind === "duress") kept.match.plaintext.compartmentKey.fill(0);
   });
 
   it("does not say the code is removed while storage still holds it", async () => {
-    await enableDuressCode({
-      code: CODE,
-      outcome: "decoy",
-      vaultRef: "personal",
-      requireDurable: false,
-    });
+    await enrollDecoy();
     journalSeams.deleteDurable = async () => {
       throw new Error("storage refused the delete");
     };
