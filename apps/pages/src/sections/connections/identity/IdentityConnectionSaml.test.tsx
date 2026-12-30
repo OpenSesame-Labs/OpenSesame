@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { webcrypto } from "node:crypto";
 import * as popupPort from "@opensesame/app-core/browser/native-auth-session.js";
 import {
@@ -6,7 +7,6 @@ import {
   configuredSamlTls,
 } from "@opensesame/app-core/browser/saml/configured-runtime.test-support.js";
 import { configureHost } from "@opensesame/app-core/host.js";
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceSecrets,
@@ -36,6 +36,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { startConfiguredIdentity } from "../../../screens/unlock/ConfiguredIdentityStage.js";
 import { NativeInputFields } from "../connect/NativeConnectorFields.js";
+import { identityProvider } from "../section-fixtures.test-support.js";
 import { IdentityConnectionPanels } from "./IdentityConnectionPanels.js";
 
 const disk = new Map<string, string>();
@@ -87,27 +88,11 @@ afterEach(async () => {
   await vfsFlush();
   await kvFlush();
 });
-function provider(id: string): Provider {
-  return {
-    id,
-    displayName: id,
-    category: "identity",
-    authKind: "configuration",
-    configured: false,
-    docsUrl: "https://example.com/docs",
-    supportsRefresh: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
-  };
-}
+
 function draw(id = "byo-identity") {
   return render(
     <IdentityConnectionPanels
-      provider={provider(id)}
+      provider={identityProvider(id)}
       connection={null}
       online
       onFlash={vi.fn()}

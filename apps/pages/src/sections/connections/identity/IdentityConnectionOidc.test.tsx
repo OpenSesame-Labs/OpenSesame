@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 /** @vitest-environment-options {"url":"https://pwa.example.test/OpenSesame/"} */
+
 import { forgetAtRestKeyForTest } from "@opensesame/app-core/lib/at-rest/key.js";
 import { SETTINGS_PERSIST_KEY } from "@opensesame/app-core/lib/capability-connector-scope.js";
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { readNativeFederationSession } from "@opensesame/app-core/lib/federation-native-session.js";
 import { readFederationSessionJson } from "@opensesame/app-core/lib/federation-session-store.js";
 import {
@@ -31,25 +31,12 @@ import {
   NativeOidcPeeringWrapper,
 } from "../../../modules/networking.tailnet/NativeOidcPeering.js";
 import { startConfiguredIdentity } from "../../../screens/unlock/ConfiguredIdentityStage.js";
+import { identityProvider } from "../section-fixtures.test-support.js";
 import { native, popup } from "./IdentityConnectionOidc.test-support.js";
 import { IdentityConnectionPanels } from "./IdentityConnectionPanels.js";
 
 afterEach(cleanup);
-const provider: Provider = {
-  id: "byo-identity",
-  displayName: "Bring your own identity",
-  category: "identity",
-  authKind: "configuration",
-  configured: false,
-  docsUrl: "https://example.com/docs",
-  supportsRefresh: false,
-  autoConfigurable: false,
-  missingConfig: [],
-  callbackUrl: null,
-  scopes: [],
-  egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-  operations: [],
-};
+const provider = identityProvider("byo-identity", "Bring your own identity");
 function field(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
