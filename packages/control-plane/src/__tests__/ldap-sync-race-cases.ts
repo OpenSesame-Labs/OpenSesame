@@ -1,6 +1,6 @@
 import type { ReferenceLdapServer } from "@opensesame/mock-upstream-idp/ldap-server";
 import type { OrgLdapConfig } from "@opensesame/os-domain";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
 import { syncLdapDirectory } from "../interactions/ldap.js";
 import { mockHostWithdrawal } from "./host-withdrawal-test-helper.js";
@@ -13,16 +13,19 @@ export function registerLdapSyncRaceCases(
     config: () => OrgLdapConfig;
     carolUuid: string;
     danUuid: string;
+    linkDanBeforeDeparture(): Promise<void>;
+    linkCarol(): Promise<void>;
   },
 ): void {
   let host: ReturnType<typeof mockHostWithdrawal>;
-  beforeAll(() => {
+  beforeEach(() => {
     host = mockHostWithdrawal(fixtures().ctx);
   });
-  afterAll(() => {
+  afterEach(() => {
     host.restore();
   });
   it("does not remove a membership recreated after the LDAP scan began", async () => {
+    await fixtures().linkDanBeforeDeparture();
     const { ctx, directory, organizationId, config, danUuid } = fixtures();
     const identity = await ctx.repos.externalIdentities.findByTuple({
       kind: "ldap",
@@ -76,6 +79,7 @@ export function registerLdapSyncRaceCases(
   });
 
   it("does not rejoin an LDAP subject whose authoritative SCIM user is inactive", async () => {
+    await fixtures().linkCarol();
     const { ctx, directory, organizationId, config, carolUuid } = fixtures();
     const identity = await ctx.repos.externalIdentities.findByTuple({
       kind: "ldap",
