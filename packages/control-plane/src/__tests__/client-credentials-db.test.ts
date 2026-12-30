@@ -10,6 +10,7 @@ import {
   clientAssertion,
   postToken,
   rsaPair,
+  verified,
 } from "./cc-token-helpers.js";
 import { onFreePort } from "./free-port.js";
 
@@ -19,31 +20,6 @@ const MIGRATIONS = new URL(
   "../../../../packages/database/drizzle",
   import.meta.url,
 ).pathname;
-
-async function verified(app: Started["app"], subject: string) {
-  const minted = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  const body = overlapCast(await minted.json());
-  expect(
-    (
-      await app.request("/v1/principals/link-identities", {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${body.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          kind: "oidc",
-          issuer: "https://mock.example",
-          subject,
-          assurance: "verified",
-        }),
-      })
-    ).status,
-  ).toBe(201);
-  return body;
-}
 
 describe("Identity /token client_credentials on Postgres", () => {
   let pg: PGlite;
