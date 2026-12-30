@@ -4,13 +4,21 @@ import {
   IDBFactory as MemoryIDBFactory,
   IDBObjectStore as MemoryIDBObjectStore,
 } from "fake-indexeddb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
 import {
   putHistoryAccount,
   resetHistoryBackupMemory,
 } from "./history-backup-idb.js";
+import {
+  ACCOUNTS,
+  DB_VERSION,
+  ENTRIES,
+  idbReq,
+  legacyHistoryStore,
+  resetLegacyHistorySweep,
+} from "./history-backup-legacy.js";
 import {
   HISTORY_BACKUP_GROUPS,
   isHistorySelected,
@@ -20,9 +28,10 @@ import {
 import { loadSettings, saveSettings } from "./settings.js";
 import { HISTORY_BACKUP_DATABASE } from "./storage-ownership.js";
 
+beforeEach(resetHistoryBackupMemory);
+
 describe("history backups", () => {
   beforeEach(() => {
-    resetHistoryBackupMemory();
     const current = loadSettings();
     saveSettings({
       ...current,
@@ -86,7 +95,7 @@ describe("history backup IndexedDB failures", () => {
       ) {
         if (
           this.transaction.db.name !== HISTORY_BACKUP_DATABASE ||
-          this.name !== "accounts"
+          this.name !== ACCOUNTS
         )
           return originalPut.apply(this, args);
         const put: PutRequest = { error: new Error("quota exceeded") };
@@ -108,5 +117,53 @@ describe("history backup IndexedDB failures", () => {
       quota.mockRestore();
       configureHost(createTestHost());
     }
+  });
+});
+
+describe("legacy history plaintext sweep", () => {
+  beforeEach(resetLegacyHistorySweep);
+  afterEach(() => {
+    resetLegacyHistorySweep();
+    configureHost(createTestHost());
+  });
+
+  it("retries after a failed seal and latches only once the swap succeeded", async ({
+    onTestFinished,
+  }) => {
+    const indexedDB = new MemoryIDBFactory();
+    configureHost(createTestHost({ indexedDB }));
+    const open = indexedDB.open(HISTORY_BACKUP_DATABASE, DB_VERSION);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore(ACCOUNTS, { keyPath: "id" });
+      open.result.createObjectStore(ENTRIES, { keyPath: "id" });
+    };
+    const db = await idbReq(open);
+    onTestFinished(() => db.close());
+    const account = {
+      id: "acct_1",
+      providerId: "github",
+      anonToken: "token",
+      claimState: "provisional",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    await idbReq(
+      db.transaction(ACCOUNTS, "readwrite").objectStore(ACCOUNTS).add(account),
+    );
+    const stored = () =>
+      idbReq(db.transaction(ACCOUNTS).objectStore(ACCOUNTS).get(account.id));
+
+    // A duplicate insert makes IndexedDB reject the first replacement and abort its transaction.
+    const put = vi
+      .spyOn(MemoryIDBObjectStore.prototype, "put")
+      .mockImplementationOnce(MemoryIDBObjectStore.prototype.add);
+    onTestFinished(() => {
+      put.mockRestore();
+    });
+    await expect(legacyHistoryStore.listAccounts()).resolves.toBeUndefined();
+    expect(await stored()).toStrictEqual(account);
+
+    const accounts = await legacyHistoryStore.listAccounts();
+    expect(accounts?.map((row) => row.id)).toEqual(["acct_1"]);
+    expect(await stored()).toMatchObject({ sealed: expect.any(String) });
   });
 });
