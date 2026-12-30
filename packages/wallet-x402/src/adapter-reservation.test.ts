@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   X402AccountingUnavailableError,
   X402InsufficientAvailableError,
+  X402PreparedCapacityError,
   type X402SettlementOutcome,
   type X402SettlementPort,
+  X402_MAX_PREPARED_SLOTS,
   X402_PREPARED_TTL_MS,
   executeX402Payment,
   prepareX402Payment,
+  sweepExpiredX402Payments,
 } from "./adapter.js";
 import type { LocalExactRuntime } from "./exact-settle.js";
 
@@ -55,21 +58,22 @@ function reservation(reservedAmount = "100") {
   };
 }
 
+let settle = new FakeSettlement();
+const prepare = (handle: ReturnType<typeof reservation>["handle"]) =>
+  prepareX402Payment({ runtime, reservation: handle, settlement: settle });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-09-23T00:00:00.000Z"));
+  sweepExpiredX402Payments(Number.POSITIVE_INFINITY);
+  settle = new FakeSettlement();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("x402 adapter reservation and expiry", () => {
-  let settle = new FakeSettlement();
-  const prepare = (handle: ReturnType<typeof reservation>["handle"]) =>
-    prepareX402Payment({ runtime, reservation: handle, settlement: settle });
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-23T00:00:00.000Z"));
-    settle = new FakeSettlement();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("requires a reservation, and one that covers the amount", async () => {
     const missing: Parameters<typeof prepareX402Payment>[0] = JSON.parse(
       JSON.stringify({ runtime }),
@@ -139,5 +143,80 @@ describe("x402 adapter reservation and expiry", () => {
     expect([a.status, b.status].sort()).toEqual(["confirmed", "failed"]);
     expect(settle.calls).toBe(1);
     expect(held.events).toEqual(["commit"]);
+  });
+});
+
+/** Let the fire-and-forget releases a sweep schedules run. */
+async function drain(): Promise<void> {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+}
+
+describe("x402 prepared refs that are never executed", () => {
+  it("releases the hold once when the expiry timer fires", async () => {
+    const held = reservation();
+    await prepare(held.handle);
+    await vi.advanceTimersByTimeAsync(X402_PREPARED_TTL_MS - 1);
+    expect(held.events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.events).toEqual(["release"]);
+    // A later sweep, and a later prepare's sweep, find nothing left to release.
+    expect(sweepExpiredX402Payments()).toBe(0);
+    await prepare(reservation().handle);
+    await drain();
+    expect(held.events).toEqual(["release"]);
+  });
+
+  it("releases the hold once when a later prepare sweeps it", async () => {
+    const held = reservation();
+    const prepared = await prepare(held.handle);
+    // The clock moves without the timer firing (a suspended process).
+    vi.setSystemTime(Date.parse(prepared.expiresAt) + 1);
+    await prepare(reservation().handle);
+    await drain();
+    expect(held.events).toEqual(["release"]);
+    const late = await executeX402Payment({ preparedRef: prepared.ref });
+    expect(late.status).toBe("failed");
+    await vi.runAllTimersAsync();
+    expect(held.events).toEqual(["release"]);
+  });
+
+  it("never releases twice when execute races the sweep", async () => {
+    const held = reservation();
+    const prepared = await prepare(held.handle);
+    vi.setSystemTime(Date.parse(prepared.expiresAt));
+    const [executed] = await Promise.all([
+      executeX402Payment({ preparedRef: prepared.ref }),
+      Promise.resolve().then(() => sweepExpiredX402Payments()),
+    ]);
+    await vi.runAllTimersAsync();
+    await drain();
+    expect(executed).toEqual({
+      status: "failed",
+      detail: "PREPARED_REF_EXPIRED",
+    });
+    expect(held.events).toEqual(["release"]);
+  });
+
+  it("never releases a ref that executed before it expired", async () => {
+    const held = reservation();
+    const prepared = await prepare(held.handle);
+    await executeX402Payment({ preparedRef: prepared.ref });
+    await vi.advanceTimersByTimeAsync(X402_PREPARED_TTL_MS * 2);
+    expect(sweepExpiredX402Payments()).toBe(0);
+    expect(held.events).toEqual(["commit"]);
+  });
+
+  it("refuses new prepares past the cap until expired refs are swept", async () => {
+    for (let i = 0; i < X402_MAX_PREPARED_SLOTS; i += 1) {
+      await prepare(reservation().handle);
+    }
+    const refused = reservation();
+    await expect(prepare(refused.handle)).rejects.toBeInstanceOf(
+      X402PreparedCapacityError,
+    );
+    // Prepare threw, so the hold is still the caller's: untouched here.
+    expect(refused.events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(X402_PREPARED_TTL_MS);
+    await expect(prepare(reservation().handle)).resolves.toHaveProperty("ref");
   });
 });
