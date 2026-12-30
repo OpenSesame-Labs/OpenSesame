@@ -1,36 +1,19 @@
 /** @vitest-environment jsdom */
-import type {
-  Connection,
-  Provider,
-} from "@opensesame/app-core/lib/connections.js";
+
+import type { Connection } from "@opensesame/app-core/lib/connections.js";
 import { identityConnectionDraft } from "@opensesame/app-core/lib/identity-connections-presets.js";
 import type { IdentityConnectionDraft } from "@opensesame/app-core/lib/identity-connections-schema.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectionRecord } from "../section-fixtures.test-support.js";
+import {
+  connectionRecord,
+  identityProvider,
+} from "../section-fixtures.test-support.js";
 import {
   IdentityConnectionPanels,
   identityConnectionDependencies as dependencies,
 } from "./IdentityConnectionPanels.js";
-
-function provider(id = "better-auth"): Provider {
-  return {
-    id,
-    displayName: id,
-    category: "identity",
-    authKind: "configuration",
-    configured: false,
-    docsUrl: "https://example.com/docs",
-    supportsRefresh: false,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
-    egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-    operations: [],
-  };
-}
 
 function connection(id = "better-auth"): Connection {
   return connectionRecord({
@@ -98,7 +81,7 @@ function draw(id = "better-auth") {
   return render(
     <IdentityConnectionPanels
       key={id}
-      provider={provider(id)}
+      provider={identityProvider(id)}
       connection={null}
       online
       onFlash={vi.fn()}
@@ -261,7 +244,7 @@ describe("composed identity configuration", () => {
     view.rerender(
       <IdentityConnectionPanels
         key="supabase"
-        provider={provider("supabase")}
+        provider={identityProvider("supabase")}
         connection={null}
         online
         onFlash={vi.fn()}

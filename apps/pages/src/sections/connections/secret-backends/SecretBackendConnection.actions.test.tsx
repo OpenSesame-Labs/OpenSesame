@@ -1,28 +1,15 @@
 /** @vitest-environment jsdom */
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
+
 import type { SecretBackendHandle } from "@opensesame/app-core/lib/secret-backends/runtime-admission.js";
 import type { SecretBackend } from "@opensesame/app-core/lib/secret-backends/types.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { backendProvider } from "../section-fixtures.test-support.js";
 import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
 import { useSecretBackendConnection } from "./useSecretBackendConnection.js";
 
-const provider: Provider = {
-  id: "byo-secret-backend",
-  displayName: "BYO",
-  category: "developer",
-  authKind: "configuration",
-  configured: false,
-  docsUrl: "https://example.com",
-  supportsRefresh: false,
-  autoConfigurable: false,
-  missingConfig: [],
-  callbackUrl: null,
-  scopes: [],
-  egress: { scheme: "https", authorities: [], pathPrefixes: [] },
-  operations: [],
-};
+const provider = backendProvider("byo-secret-backend", "BYO");
 type Deferred<T> = {
   promise: Promise<T>;
   resolve(value: T): void;
