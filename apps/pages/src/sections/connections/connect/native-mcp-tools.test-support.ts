@@ -33,12 +33,16 @@ const Rpc = z.object({
   method: z.string(),
 });
 
-export async function nativeMcpToolsFixture() {
+export async function beginAdobeMcp(
+  displayName: string,
+  serverName: string,
+  respond: (method: string) => JsonObject,
+) {
   const fixture = connectorIntegration();
   const saved = await configureNativeMcpConnector({
     providerId: "adobe",
     method: "mcp",
-    displayName: "Adobe provider tools",
+    displayName,
     parameters: {},
     credentials: {},
     requestedScopes: { user: [] },
@@ -56,31 +60,41 @@ export async function nativeMcpToolsFixture() {
     methods.push(rpc.method);
     if (rpc.method.startsWith("notifications/"))
       return new Response(null, { status: 202 });
-    let result: JsonObject;
-    if (rpc.method === "initialize")
-      result = {
-        protocolVersion: "2025-11-25",
-        capabilities: { tools: {} },
-        serverInfo: { name: "Adobe advertised tools", version: "1.0" },
-      };
-    else if (rpc.method === "tools/list")
-      result = {
-        tools: [
-          {
-            name: "provider.search",
-            description: "Search published provider records",
-            inputSchema: advertisedArguments,
-          },
-        ],
-      };
-    else if (rpc.method === "tools/call")
-      result = {
-        content: [{ type: "text", text: "Actual provider tool result" }],
-      };
-    else throw new Error("Unexpected provider MCP method");
+    const result =
+      rpc.method === "initialize"
+        ? {
+            protocolVersion: "2025-11-25",
+            capabilities: { tools: {} },
+            serverInfo: { name: serverName, version: "1.0" },
+          }
+        : respond(rpc.method);
     return Response.json({ jsonrpc: "2.0", id: rpc.id, result });
   };
   await beginNativeMcpAuthorization(saved.connectionId);
+  return { fixture, methods, saved };
+}
+export async function nativeMcpToolsFixture() {
+  const { fixture, methods, saved } = await beginAdobeMcp(
+    "Adobe provider tools",
+    "Adobe advertised tools",
+    (method): JsonObject => {
+      if (method === "tools/list")
+        return {
+          tools: [
+            {
+              name: "provider.search",
+              description: "Search published provider records",
+              inputSchema: advertisedArguments,
+            },
+          ],
+        };
+      if (method === "tools/call")
+        return {
+          content: [{ type: "text", text: "Actual provider tool result" }],
+        };
+      throw new Error("Unexpected provider MCP method");
+    },
+  );
   const pending = requireNativeMcpRecord(saved.connectionId).privateState
     .pending.user;
   if (!pending) throw new Error("Missing actual MCP authorization");

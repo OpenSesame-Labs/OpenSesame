@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./testkit/holder": {
+      "types": "./src/__fixtures__/holder.ts",
+      "default": "./src/__fixtures__/holder.ts"
     }
   },
   "scripts": {
