@@ -39,6 +39,7 @@ import {
   useVault,
   useVaultStore,
 } from "../../../lib/vault/hooks.js";
+import { CeremonyEntry } from "./CeremonyEntry.js";
 import { KeyCeremony } from "./KeyCeremony.js";
 import type { Run } from "./run.js";
 import { useAbandonEnrollment } from "./useAbandonEnrollment.js";
@@ -491,7 +492,7 @@ export function AuthenticatorCeremony({
               onClick: () => {},
             }}
           >
-            <FieldShell
+            <CeremonyEntry
               label="Six digits"
               value={code}
               onValueChange={(next) => {
@@ -688,7 +689,8 @@ export function CodeCeremony({
               onClick: () => {},
             }}
           >
-            <FieldShell
+            <CeremonyEntry
+              key="address"
               label={words.fieldLabel}
               type={channel === "email" ? "email" : "text"}
               inputMode={channel === "email" ? "email" : "tel"}
@@ -807,7 +809,7 @@ export function CodeCeremony({
               onClick: () => {},
             }}
           >
-            <FieldShell
+            <CeremonyEntry
               label={`Code from the ${words.medium}`}
               value={code}
               onValueChange={(next) => {
