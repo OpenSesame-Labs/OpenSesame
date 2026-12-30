@@ -14,6 +14,24 @@ export async function interceptReports(page, origin, store) {
   });
 }
 
+export async function enterVault(page, name) {
+  await page.getByRole("button", { name, exact: true }).click();
+  await page.locator(".vault").waitFor();
+}
+
+/** Settings shows the opt-out, and turning reports back on keeps the type. */
+async function checkSettings(page, expect) {
+  await page.keyboard.press("g");
+  await page.keyboard.press("s");
+  await page.getByRole("link", { name: "Features", exact: true }).click();
+  const section = page.locator("#feature-telemetry");
+  const toggle = section.getByRole("switch");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await section.getByLabel("Report type").selectOption("Errors only");
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+}
+
 // The hosted build uses the production origins, but routes all traffic locally.
 export async function checkHostedReplay(dist) {
   const { createHarness } = await import(
@@ -39,8 +57,7 @@ export async function checkHostedReplay(dist) {
     );
     const open = async (tab, name) => {
       await tab.goto(origin + base, { waitUntil: "networkidle" });
-      await tab.getByRole("button", { name, exact: true }).click();
-      await tab.locator(".vault").waitFor();
+      await enterVault(tab, name);
     };
     await open(page, "Try it without saving");
     const control = page.locator("#reporting-notice input");
@@ -61,16 +78,8 @@ export async function checkHostedReplay(dist) {
     await other.close();
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page, "Unlock");
-    await page.keyboard.press("g");
-    await page.keyboard.press("s");
-    await page.getByRole("link", { name: "Features", exact: true }).click();
-    const section = page.locator("#feature-telemetry");
-    const toggle = section.getByRole("switch");
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await checkSettings(page, expect);
     assert.equal(reports.length, count);
-    await section.getByLabel("Report type").selectOption("Errors only");
-    await toggle.press("Enter");
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
     await open(page, "Unlock");
     await expect(page.locator("#reporting-notice")).toContainText(
       "Errors only",
