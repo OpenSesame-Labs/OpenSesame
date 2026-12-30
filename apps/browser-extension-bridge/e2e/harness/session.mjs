@@ -98,12 +98,27 @@ export async function startSession({
   standing = ["http://127.0.0.1/*", "https://api.plivo.com/*"],
 } = {}) {
   const workdir = mkdtempSync(path.join(tmpdir(), "opensesame-bridge-e2e-"));
-  const provider = await startProvider();
-  const page = await startPage();
-  const extension = stage(workdir, standing);
-  const profile = path.join(workdir, "profile");
+  let provider;
+  let page;
   let context;
+  let id;
+  const profile = path.join(workdir, "profile");
+  const worker = async () => {
+    const [known] = context.serviceWorkers();
+    return known ?? context.waitForEvent("serviceworker");
+  };
+  async function dispose() {
+    try {
+      await context?.close().catch(() => undefined);
+      await Promise.all([provider?.close(), page?.close()]);
+    } finally {
+      rmSync(workdir, { recursive: true, force: true });
+    }
+  }
   try {
+    provider = await startProvider();
+    page = await startPage();
+    const extension = stage(workdir, standing);
     context = await chromium.launchPersistentContext(profile, {
       ...browserChoice(),
       headless: true,
@@ -117,15 +132,11 @@ export async function startSession({
         "--remote-debugging-port=0",
       ],
     });
+    id = new URL((await worker()).url()).host;
   } catch (cause) {
-    await Promise.all([provider.close(), page.close()]);
+    await dispose();
     throw cause;
   }
-  const worker = async () => {
-    const [known] = context.serviceWorkers();
-    return known ?? context.waitForEvent("serviceworker");
-  };
-  const id = new URL((await worker()).url()).host;
   return {
     context,
     profile,
@@ -136,10 +147,11 @@ export async function startSession({
     popupUrl: `chrome-extension://${id}/popup.html`,
     cleanups: [],
     async close() {
-      for (const cleanup of this.cleanups) cleanup();
-      await context.close().catch(() => undefined);
-      await Promise.all([provider.close(), page.close()]);
-      rmSync(workdir, { recursive: true, force: true });
+      try {
+        for (const cleanup of this.cleanups) cleanup();
+      } finally {
+        await dispose();
+      }
     },
   };
 }
