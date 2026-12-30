@@ -11,13 +11,13 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 127,
-    "violations": 457,
+    "files": 126,
+    "violations": 456,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
       "anti-slop/no-known-value-widening": 147,
-      "anti-slop/no-object-parameters": 5,
+      "anti-slop/no-object-parameters": 4,
       "anti-slop/no-reflect-get": 6,
       "anti-slop/no-runtime-typeof": 148,
       "anti-slop/no-shape-in-symbol-names": 11,
@@ -443,9 +443,6 @@
     "packages/ingress-evidence/src/sha256.ts": {
       "anti-slop/no-chained-type-assertions": 1,
       "anti-slop/require-safety-comment-for-type-assertion": 11
-    },
-    "packages/oauth-provider/src/__tests__/mtls-pki.ts": {
-      "anti-slop/no-object-parameters": 1
     },
     "packages/oauth-provider/src/mtls/feature.ts": {
       "anti-slop/no-known-value-widening": 4,
