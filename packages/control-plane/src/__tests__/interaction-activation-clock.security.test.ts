@@ -114,7 +114,7 @@ describe("activation completion deadline admission", () => {
     expect(await peek(begun.challenge)).toBeDefined();
   });
 
-  it("does not charge a TOTP attempt after expiry during activation lookup", async () => {
+  async function beginTotp() {
     resetInteractionTotpBudget();
     const f = await fixture(600);
     const secret = await enrolTotp(f.cp, f.approver.accessToken);
@@ -134,7 +134,24 @@ describe("activation completion deadline admission", () => {
       },
     );
     expect(start.status).toBe(201);
-    const begun = overlapCast<{ activationId: string }>(await start.json());
+    const begun: { activationId: string } = overlapCast(await start.json());
+    const complete = () =>
+      f.cp.app.request(`/v1/interactions/${f.ref}/activation/totp`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${f.approver.accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          activationId: begun.activationId,
+          code: totpCode(secret),
+        }),
+      });
+    return { f, begun, complete };
+  }
+
+  it("does not charge a TOTP attempt after expiry during activation lookup", async () => {
+    const { f, begun, complete } = await beginTotp();
     const pause = gate();
     const repo = f.cp.ctx.repos.approvalActivations;
     const get = repo.getById.bind(repo);
@@ -146,20 +163,7 @@ describe("activation completion deadline admission", () => {
       }
       return result;
     });
-    const pending = f.cp.app.request(
-      `/v1/interactions/${f.ref}/activation/totp`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${f.approver.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          activationId: begun.activationId,
-          code: totpCode(secret),
-        }),
-      },
-    );
+    const pending = complete();
     try {
       await pause.arrived;
       f.advance(300);
@@ -179,53 +183,38 @@ describe("activation completion deadline admission", () => {
     ).toBeUndefined();
   });
 
-  it("does not spend a TOTP code when the deadline passes during the account budget check", async () => {
-    resetInteractionTotpBudget();
-    const f = await fixture(600);
-    const secret = await enrolTotp(f.cp, f.approver.accessToken);
-    const start = await f.cp.app.request(
-      `/v1/interactions/${f.ref}/activation`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${f.approver.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          method: "totp",
-          decision: "approved",
-          requestDigest: f.requestDigest,
-        }),
-      },
-    );
-    expect(start.status).toBe(201);
-    const begun = overlapCast<{ activationId: string }>(await start.json());
-    const failures = f.cp.ctx.stores.mfaFailures;
-    const get = failures.get.bind(failures);
+  it.each([
+    [
+      "does not spend a TOTP code when the deadline passes during the account budget check",
+      "mfaFailures",
+      false,
+    ],
+    [
+      "rejects completion after a TOTP code is spent across the deadline",
+      "totpSteps",
+      true,
+    ],
+  ] as const)("%s", async (_title, store, spent) => {
+    const { f, begun, complete } = await beginTotp();
+    const { principalId } = f.approver;
+    const target: {
+      get(key: string): number | undefined | Promise<number | undefined>;
+    } = f.cp.ctx.stores[store];
+    const watchedKey =
+      store === "mfaFailures" ? `totp:${principalId}` : principalId;
+    const get = target.get.bind(target);
     let advanced = false;
-    const spy = vi.spyOn(failures, "get").mockImplementation((key) => {
+    const spy = vi.spyOn(target, "get").mockImplementation((key) => {
       const value = get(key);
-      if (!advanced && key === `totp:${f.approver.principalId}`) {
+      if (!advanced && key === watchedKey) {
         advanced = true;
         f.advance(300);
       }
       return value;
     });
-    const response = await f.cp.app.request(
-      `/v1/interactions/${f.ref}/activation/totp`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${f.approver.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          activationId: begun.activationId,
-          code: totpCode(secret),
-        }),
-      },
+    const response = await Promise.resolve(complete()).finally(() =>
+      spy.mockRestore(),
     );
-    spy.mockRestore();
     expect(advanced).toBe(true);
     expect(response.status).toBe(410);
     expect(await response.json()).toEqual({ error: "activation_expired" });
@@ -233,66 +222,8 @@ describe("activation completion deadline admission", () => {
       (await f.cp.ctx.repos.approvalActivations.getById(begun.activationId))
         ?.state,
     ).toBe("pending");
-    expect(
-      await f.cp.ctx.stores.totpSteps.get(f.approver.principalId),
-    ).toBeUndefined();
-  });
-  it("rejects completion after a TOTP code is spent across the deadline", async () => {
-    resetInteractionTotpBudget();
-    const f = await fixture(600);
-    const secret = await enrolTotp(f.cp, f.approver.accessToken);
-    const start = await f.cp.app.request(
-      `/v1/interactions/${f.ref}/activation`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${f.approver.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          method: "totp",
-          decision: "approved",
-          requestDigest: f.requestDigest,
-        }),
-      },
-    );
-    expect(start.status).toBe(201);
-    const begun = overlapCast<{ activationId: string }>(await start.json());
-    const failures = f.cp.ctx.stores.totpSteps;
-    const get = failures.get.bind(failures);
-    let advanced = false;
-    const spy = vi.spyOn(failures, "get").mockImplementation((key) => {
-      const value = get(key);
-      if (!advanced && key === f.approver.principalId) {
-        advanced = true;
-        f.advance(300);
-      }
-      return value;
-    });
-    const response = await f.cp.app.request(
-      `/v1/interactions/${f.ref}/activation/totp`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${f.approver.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          activationId: begun.activationId,
-          code: totpCode(secret),
-        }),
-      },
-    );
-    spy.mockRestore();
-    expect(advanced).toBe(true);
-    expect(response.status).toBe(410);
-    expect(await response.json()).toEqual({ error: "activation_expired" });
-    expect(
-      (await f.cp.ctx.repos.approvalActivations.getById(begun.activationId))
-        ?.state,
-    ).toBe("pending");
-    expect(
-      await f.cp.ctx.stores.totpSteps.get(f.approver.principalId),
-    ).toBeDefined();
+    const step = await f.cp.ctx.stores.totpSteps.get(principalId);
+    if (spent) expect(step).toBeDefined();
+    else expect(step).toBeUndefined();
   });
 });
