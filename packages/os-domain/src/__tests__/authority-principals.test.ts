@@ -144,17 +144,33 @@ describe("ID-SPAWN workload identity", () => {
     realmId: "org:1",
   };
 
-  it("mints unique instance ids under one registration", () => {
-    const a = mintWorkloadInstanceId({
-      agentRegistrationId: "agent:orch",
+  function workload() {
+    return {
+      orchestrator,
       taskId: "task:1",
+      accessDomainId: "domain:1",
+      runtimeProfile: "wasmtime" as const,
+      authorityGeneration: 1,
+      publicKeyJkt: "jkt_spawned1",
       ordinal: 0,
-    });
-    const b = mintWorkloadInstanceId({
-      agentRegistrationId: "agent:orch",
+      boundAt: new Date("2026-09-15T00:00:00Z"),
+    };
+  }
+  function workcell() {
+    return {
+      ...workload(),
+      taskId: "task:42",
+      accessDomainId: "domain:workcell",
+    };
+  }
+
+  it("mints unique instance ids under one registration", () => {
+    const registration = {
+      agentRegistrationId: orchestrator.principalId,
       taskId: "task:1",
-      ordinal: 1,
-    });
+    };
+    const a = mintWorkloadInstanceId({ ...registration, ordinal: 0 });
+    const b = mintWorkloadInstanceId({ ...registration, ordinal: 1 });
     expect(a).not.toEqual(b);
     assertDistinctSpawnIdentity({
       agentRegistrationId: "agent:orch",
@@ -173,14 +189,8 @@ describe("ID-SPAWN workload identity", () => {
 
   it("binds task, access domain, runtime, and generation on spawn", () => {
     const spawned = spawnWorkloadIdentity({
-      orchestrator,
-      taskId: "task:42",
-      accessDomainId: "domain:workcell",
-      runtimeProfile: "wasmtime",
+      ...workcell(),
       authorityGeneration: 3,
-      publicKeyJkt: "jkt_spawned1",
-      ordinal: 0,
-      boundAt: new Date("2026-09-15T00:00:00Z"),
     });
     expect(spawned.kind).toBe("workload_instance");
     expect(spawned.binding.taskId).toBe("task:42");
@@ -196,47 +206,26 @@ describe("ID-SPAWN workload identity", () => {
       /unsupported workload runtime/,
     );
     expect(() =>
-      spawnWorkloadIdentity({
-        orchestrator,
-        taskId: "task:42",
-        accessDomainId: "domain:workcell",
-        runtimeProfile: "native_oci",
-        authorityGeneration: 1,
-        publicKeyJkt: "jkt_spawned1",
-        ordinal: 0,
-        boundAt: new Date("2026-09-15T00:00:00Z"),
-      }),
+      spawnWorkloadIdentity({ ...workcell(), runtimeProfile: "native_oci" }),
     ).toThrow(/unsupported workload runtime/);
   });
 
   it("refuses person orchestrators and restore without generation bump", () => {
     expect(() =>
       spawnWorkloadIdentity({
+        ...workload(),
         orchestrator: {
           kind: "person",
           principalId: "prn_human",
           realmId: "org:1",
         },
-        taskId: "task:1",
-        accessDomainId: "domain:1",
-        runtimeProfile: "wasmtime",
-        authorityGeneration: 1,
-        publicKeyJkt: "jkt_spawned1",
-        ordinal: 0,
-        boundAt: new Date("2026-09-15T00:00:00Z"),
       }),
     ).toThrow(/cannot spawn workloads/);
 
     expect(() =>
       spawnWorkloadIdentity({
-        orchestrator,
-        taskId: "task:1",
-        accessDomainId: "domain:1",
-        runtimeProfile: "wasmtime",
+        ...workload(),
         authorityGeneration: 2,
-        publicKeyJkt: "jkt_spawned1",
-        ordinal: 0,
-        boundAt: new Date("2026-09-15T00:00:00Z"),
         restoredFromGeneration: 2,
       }),
     ).toThrow(/newer authorityGeneration/);
