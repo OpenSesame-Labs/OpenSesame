@@ -68,7 +68,7 @@ function response(): NativeResponse {
   return {
     status: 200,
     statusText: "OK",
-    url: "http://100.64.0.1:8080/proof",
+    url: approved,
     headers: [],
     body: new Uint8Array([65]),
   };
@@ -92,7 +92,7 @@ async function load() {
   );
   await vi.waitFor(() => expect(client.run).toHaveBeenCalledTimes(1));
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
   held = new Map();
   sent = [];
@@ -100,6 +100,7 @@ beforeEach(() => {
   loader.mockReset().mockResolvedValue(client);
   vi.stubGlobal("addEventListener", vi.fn());
   vi.stubGlobal("postMessage", vi.fn());
+  await load();
 });
 afterEach(async () => {
   send({ kind: "closeHTTP" });
@@ -108,7 +109,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 it("refuses a peer GET posted on the Worker's own channel, which any holder of the Worker reaches", async () => {
-  await load();
   driver.receive(
     new MessageEvent("message", {
       data: { kind: "get", id: 9, url: approved },
@@ -128,7 +128,6 @@ it("refuses a peer GET posted on the Worker's own channel, which any holder of t
 });
 
 it("keeps the grant port the original start transferred", async () => {
-  await load();
   const forged = new MessageChannel();
   driver.receive(
     new MessageEvent("message", {
@@ -145,32 +144,26 @@ it("keeps the grant port the original start transferred", async () => {
   expect(client.nativePeerGET.nativeHTTP).toHaveBeenCalledTimes(1);
 });
 
-it("refuses a peer GET that redirects away from the approved URL", async () => {
-  await load();
-  grant(9, approved);
+it.each([
+  [
+    "that redirects away from the approved URL",
+    9,
+    "https://elsewhere.example/stolen",
+  ],
+  [
+    "whose final URL differs from the approved URL",
+    10,
+    "http://100.64.0.2:8080/proof",
+  ],
+] as const)("refuses a peer GET %s", async (_, id, url) => {
+  grant(id, approved);
   await vi.waitFor(() => expect(held.size).toBe(1));
-  [...held.values()][0].resolve({
-    ...response(),
-    url: "https://elsewhere.example/stolen",
-  });
-  await vi.waitFor(() => expect(sent).toContainEqual({ kind: "error" }));
-  expect(sent).not.toContainEqual(expect.objectContaining({ kind: "get" }));
-});
-
-it("refuses a peer GET whose final URL differs from the approved URL", async () => {
-  await load();
-  grant(10, approved);
-  await vi.waitFor(() => expect(held.size).toBe(1));
-  [...held.values()][0].resolve({
-    ...response(),
-    url: "http://100.64.0.2:8080/proof",
-  });
+  [...held.values()][0].resolve({ ...response(), url });
   await vi.waitFor(() => expect(sent).toContainEqual({ kind: "error" }));
   expect(sent).not.toContainEqual(expect.objectContaining({ kind: "get" }));
 });
 
 it("refuses a peer GET with credentials or a non-HTTP scheme before egress", async () => {
-  await load();
   grant(11, "http://user:secret@100.64.0.1:8080/");
   grant(12, "file:///etc/passwd");
   await vi.waitFor(() =>
