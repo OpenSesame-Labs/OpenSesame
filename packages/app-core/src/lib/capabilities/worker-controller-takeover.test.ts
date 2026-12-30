@@ -8,6 +8,7 @@
 
 import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 import {
   holdDirtyEdit,
   holdReload,
@@ -41,12 +42,7 @@ import {
 } from "./worker-controller.js";
 
 beforeEach(() => {
-  const values = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
-  });
+  vi.stubGlobal("sessionStorage", memoryStorage());
   installSeams();
 });
 afterEach(() => {
