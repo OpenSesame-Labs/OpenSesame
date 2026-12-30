@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,10 +13,12 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeAccount } from "./account.test-support.js";
-import { makeNote } from "./section-items.test-support.js";
+import {
+  makeAccount,
+  makeNote,
+  vaultTreeActions,
+} from "./section-items.test-support.js";
 import { VaultTree, vaultTreeSeams } from "./VaultTree.js";
-import type { VaultTreeActions } from "./vault-menu.js";
 
 Object.assign(vaultTreeSeams, {
   activeTomb: () => "personal",
@@ -34,22 +37,6 @@ const home: Folder = {
   createdAt: "2026-08-01T00:00:00Z",
 };
 
-function actions(): VaultTreeActions {
-  return {
-    open: vi.fn(),
-    preview: vi.fn(),
-    copySecret: vi.fn(),
-    copyCredential: vi.fn(),
-    copyUsername: vi.fn(),
-    edit: vi.fn(),
-    trash: vi.fn(),
-    favorite: vi.fn(),
-    share: vi.fn(),
-    shareGrant: vi.fn(),
-    create: vi.fn(),
-  };
-}
-
 function draw(items: VaultItem[], folders: Folder[]) {
   render(
     <MemoryRouter>
@@ -58,7 +45,7 @@ function draw(items: VaultItem[], folders: Folder[]) {
         folders={folders}
         title="All items"
         total={items.length}
-        actions={actions()}
+        actions={vaultTreeActions()}
         emptyMessage="Nothing here"
       />
     </MemoryRouter>,
