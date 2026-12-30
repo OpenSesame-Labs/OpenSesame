@@ -1,7 +1,6 @@
 import type { NativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
 import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
-  type TailscaleBrowserNode,
   TailscaleNativeHTTPConfiguration,
   bindTailscaleBrowserNode,
 } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
@@ -12,7 +11,9 @@ import {
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestContext } from "../test-context.js";
+import { connectedBrowserNode } from "./browser-node.test-support.js";
 import { captureBrowserNodeTransport } from "./browser-node-transport.js";
+
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 const releases: (() => void)[] = [];
 beforeEach(async () => {
@@ -73,26 +74,11 @@ function node() {
     assertCurrent: () => lifetime.signal.throwIfAborted(),
   };
   const capture = vi.fn(() => port);
-  const value: TailscaleBrowserNode = {
-    captureNativeHTTP: capture,
-    snapshot: () => ({
-      status: "connected",
-      hostname: config.hostname,
-      controlURL: config.controlURL,
-      authURL: "",
-      addresses: ["100.64.0.3"],
-      peerCount: 1,
-      failure: "",
-    }),
-    subscribe: () => () => {},
-    start: async () => {},
-    stop: () => lifetime.abort(),
-    forget: async () => {},
-    login() {},
-    get: async () => {
-      throw new Error("No peer GET fixture");
-    },
-  };
+  const value = connectedBrowserNode(capture, lifetime, {
+    hostname: config.hostname,
+    controlURL: config.controlURL,
+    peerError: "No peer GET fixture",
+  });
   releases.push(bindTailscaleBrowserNode(value));
   return { value, fetch, capture, lifetime };
 }
