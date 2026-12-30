@@ -27,17 +27,20 @@ async function captureError<T>(run: () => Promise<T>): Promise<Error> {
   throw new Error("expected the operation to reject");
 }
 
-function fakeClient(deleteStatus = 200) {
-  const calls: string[] = [];
-  const client = new CloudflareBrowserRunClient({
+const clientFor = (fetchImpl: typeof fetch) =>
+  new CloudflareBrowserRunClient({
     accountId: "acct-1",
     apiToken: "token-1",
-    fetchImpl: async (url, init) => {
-      calls.push(`${init?.method} ${url}`);
-      return new Response(JSON.stringify({ sessionId: "sess-9" }), {
-        status: init?.method === "DELETE" ? deleteStatus : 200,
-      });
-    },
+    fetchImpl,
+  });
+
+function fakeClient(deleteStatus = 200) {
+  const calls: string[] = [];
+  const client = clientFor(async (url, init) => {
+    calls.push(`${init?.method} ${url}`);
+    return new Response(JSON.stringify({ sessionId: "sess-9" }), {
+      status: init?.method === "DELETE" ? deleteStatus : 200,
+    });
   });
   return { client, calls };
 }
@@ -67,6 +70,43 @@ function fakeDriver(close: () => Promise<void>): BrowserDriver {
   };
 }
 
+const allocate = (provider: CloudflareSandboxProvider) =>
+  provider.allocate({ origin: "https://accounts.example.test" });
+
+function temporaryProvider() {
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
+  vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
+  vi.stubEnv("BROWSER_RUN_API_TOKEN", "");
+  const provision = vi.fn(async () => TEMPORARY_ACCOUNT);
+  const onTemporaryAccount = vi.fn();
+  const provider = new CloudflareSandboxProvider({
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          success: false,
+          errors: [{ code: 10000, message: "Authentication error" }],
+        }),
+        { status: 401 },
+      ),
+    provisionTemporaryAccount: provision,
+    onTemporaryAccount,
+  });
+  return { provider, provision, onTemporaryAccount };
+}
+
+function failingDriver(deleteStatus = 200) {
+  const { client, calls } = fakeClient(deleteStatus);
+  const { connection, close } = fakeConnection();
+  const provider = new CloudflareSandboxProvider({
+    client,
+    connectCdp: async () => connection,
+    connectDriver: async () => {
+      throw new Error("driver refused");
+    },
+  });
+  return { provider, calls, close };
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -74,18 +114,8 @@ afterEach(() => {
 
 describe("Cloudflare provider lifecycle", () => {
   it("closes an open socket and deletes the session when driver initialization fails", async () => {
-    const { client, calls } = fakeClient();
-    const { connection, close } = fakeConnection();
-    const provider = new CloudflareSandboxProvider({
-      client,
-      connectCdp: async () => connection,
-      connectDriver: async () => {
-        throw new Error("driver refused");
-      },
-    });
-    await expect(
-      provider.allocate({ origin: "https://accounts.example.test" }),
-    ).rejects.toThrow("driver refused");
+    const { provider, calls, close } = failingDriver();
+    await expect(allocate(provider)).rejects.toThrow("driver refused");
     expect(close).toHaveBeenCalledOnce();
     expect(calls[1]).toMatch(/^DELETE .*\/sess-9$/u);
   });
@@ -99,9 +129,7 @@ describe("Cloudflare provider lifecycle", () => {
       connectCdp: async () => connection,
       connectDriver: () => new Promise<BrowserDriver>(() => undefined),
     });
-    const pending = provider.allocate({
-      origin: "https://accounts.example.test",
-    });
+    const pending = allocate(provider);
     const rejected = expect(pending).rejects.toThrow(
       "initialization timed out",
     );
@@ -112,76 +140,27 @@ describe("Cloudflare provider lifecycle", () => {
   });
 
   it("returns the validated session ID when cleanup fails", async () => {
-    const { client } = fakeClient(500);
-    const { connection, close } = fakeConnection();
-    const provider = new CloudflareSandboxProvider({
-      client,
-      connectCdp: async () => connection,
-      connectDriver: async () => {
-        throw new Error("driver refused");
-      },
-    });
-    const failure = await captureError(() =>
-      provider.allocate({ origin: "https://accounts.example.test" }),
-    );
+    const { provider, close } = failingDriver(500);
+    const failure = await captureError(() => allocate(provider));
     expect(failure).toBeInstanceOf(CloudflareSessionCleanupError);
     expect(failure).toMatchObject({ sessionId: "sess-9" });
     expect(close).toHaveBeenCalledOnce();
   });
 
   it("provisions a temporary account and surfaces its claim URL on auth rejection", async () => {
-    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
-    vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
-    vi.stubEnv("BROWSER_RUN_API_TOKEN", "");
-    const persisted: CloudflareTemporaryAccount[] = [];
-    const provider = new CloudflareSandboxProvider({
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            success: false,
-            errors: [{ code: 10000, message: "Authentication error" }],
-          }),
-          { status: 401 },
-        ),
-      provisionTemporaryAccount: async () => TEMPORARY_ACCOUNT,
-      onTemporaryAccount: (account) => {
-        persisted.push(account);
-      },
-    });
-    const failure = await captureError(() =>
-      provider.allocate({ origin: "https://accounts.example.test" }),
-    );
+    const { provider, onTemporaryAccount } = temporaryProvider();
+    const failure = await captureError(() => allocate(provider));
     expect(failure).toBeInstanceOf(SandboxClaimRequiredError);
     // SAFETY: checked immediately above with toBeInstanceOf on the same value.
     const claim = failure as SandboxClaimRequiredError;
     expect(claim.verificationUri).toBe(TEMPORARY_ACCOUNT.claimUrl);
-    expect(persisted).toEqual([TEMPORARY_ACCOUNT]);
+    expect(onTemporaryAccount.mock.calls).toEqual([[TEMPORARY_ACCOUNT]]);
   });
 
   it("retains a freshly provisioned account across allocations", async () => {
-    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
-    vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
-    vi.stubEnv("BROWSER_RUN_API_TOKEN", "");
-    const provision = vi.fn(async () => TEMPORARY_ACCOUNT);
-    const onTemporaryAccount = vi.fn();
-    const provider = new CloudflareSandboxProvider({
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            success: false,
-            errors: [{ code: 10000, message: "Authentication error" }],
-          }),
-          { status: 401 },
-        ),
-      provisionTemporaryAccount: provision,
-      onTemporaryAccount,
-    });
-    await captureError(() =>
-      provider.allocate({ origin: "https://accounts.example.test" }),
-    );
-    await captureError(() =>
-      provider.allocate({ origin: "https://accounts.example.test" }),
-    );
+    const { provider, provision, onTemporaryAccount } = temporaryProvider();
+    await captureError(() => allocate(provider));
+    await captureError(() => allocate(provider));
     expect(provision).toHaveBeenCalledOnce();
     expect(onTemporaryAccount).toHaveBeenCalledOnce();
   });
@@ -197,10 +176,24 @@ describe("Cloudflare provider lifecycle", () => {
           throw new Error("close failed");
         }),
     });
-    const sandbox = await provider.allocate({
-      origin: "https://accounts.example.test",
-    });
+    const sandbox = await allocate(provider);
     await expect(sandbox.close()).rejects.toThrow("close failed");
     expect(calls[1]).toMatch(/^DELETE .*\/sess-9$/u);
+  });
+});
+
+describe("Cloudflare browser allocation", () => {
+  it("reaches the provider API instead of failing at a local suspension gate", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error("provider request reached");
+    });
+    const client = clientFor(fetchImpl);
+    const provider = new CloudflareSandboxProvider({ client });
+    await expect(
+      provider.allocate({
+        origin: "https://accounts.example.test/reset?token=canary",
+      }),
+    ).rejects.toThrow("session allocation request failed");
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });
