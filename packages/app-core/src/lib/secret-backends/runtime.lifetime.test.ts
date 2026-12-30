@@ -20,12 +20,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await fixture.close();
 });
-it("a saved edit invalidates the admitted handle and an older authentication cannot reactivate it", async () => {
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const first = await connectSecretBackend(saved.connectionId);
-  await expect(
-    first.backend.listItems({ ...first.session }),
-  ).rejects.toMatchObject({ code: "authentication" });
+function holdNextResponse() {
   const entered = deferred<void>();
   const resume = deferred<void>();
   fixture.fetcher.mockImplementationOnce(async () => {
@@ -33,19 +28,29 @@ it("a saved edit invalidates the admitted handle and an older authentication can
     await resume.promise;
     return Response.json({ id: "vault" });
   });
-  const pending = connectSecretBackend(saved.connectionId);
+  return { entered: entered.promise, resume: () => resume.resolve() };
+}
+
+it("a saved edit invalidates the admitted handle and an older authentication cannot reactivate it", async () => {
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const first = await connectSecretBackend(connectionId);
+  await expect(
+    first.backend.listItems({ ...first.session }),
+  ).rejects.toMatchObject({ code: "authentication" });
+  const { entered, resume } = holdNextResponse();
+  const pending = connectSecretBackend(connectionId);
   const stale = expect(pending).rejects.toMatchObject({ code: "stale" });
-  await entered.promise;
+  await entered;
   await saveSecretBackendConnection(
     { ...remoteDraft(), name: "Changed while signing in" },
-    saved.connectionId,
+    connectionId,
   );
-  resume.resolve();
+  resume();
   await stale;
   await expect(first.backend.listItems(first.session)).rejects.toMatchObject({
     code: "stale",
   });
-  expect(deviceConnection(saved.connectionId)?.status).toBe("pending");
+  expect(deviceConnection(connectionId)?.status).toBe("pending");
 });
 it("vault lock revokes a live opaque session and refuses all further provider I/O", async () => {
   const original = secretBackendRuntimeSeams.createBackend;
@@ -61,9 +66,9 @@ it("vault lock revokes a live opaque session and refuses all further provider I/
       return backend;
     },
   );
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const open = await connectSecretBackend(saved.connectionId);
-  expect(deviceConnection(saved.connectionId)?.status).toBe("active");
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const open = await connectSecretBackend(connectionId);
+  expect(deviceConnection(connectionId)?.status).toBe("active");
   vaultStore.lock();
   await Promise.resolve();
   fixture.fetcher.mockClear();
@@ -72,77 +77,59 @@ it("vault lock revokes a live opaque session and refuses all further provider I/
   });
   expect(fixture.fetcher).not.toHaveBeenCalled();
   expect(disconnect).toHaveBeenCalledOnce();
-  expect(deviceConnection(saved.connectionId)?.status).toBe("pending");
-  await expect(connectSecretBackend(saved.connectionId)).rejects.toMatchObject({
+  expect(deviceConnection(connectionId)?.status).toBe("pending");
+  await expect(connectSecretBackend(connectionId)).rejects.toMatchObject({
     code: "locked",
   });
 });
 it("a probe whose target changes while awaiting HTTP fails without promoting a connection", async () => {
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const entered = deferred<void>();
-  const resume = deferred<void>();
-  fixture.fetcher.mockImplementationOnce(async () => {
-    entered.resolve();
-    await resume.promise;
-    return Response.json({ id: "vault" });
-  });
-  const pending = probeSecretBackend(remoteDraft(), saved.connectionId);
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const { entered, resume } = holdNextResponse();
+  const pending = probeSecretBackend(remoteDraft(), connectionId);
   const failure = expect(pending).rejects.toMatchObject({ code: "stale" });
-  await entered.promise;
+  await entered;
   await saveSecretBackendConnection(
     { ...remoteDraft(), name: "Changed" },
-    saved.connectionId,
+    connectionId,
   );
-  resume.resolve();
+  resume();
   await failure;
-  expect(deviceConnection(saved.connectionId)?.status).toBe("pending");
+  expect(deviceConnection(connectionId)?.status).toBe("pending");
 });
 it("session delivery after a lock is rejected and no second request is issued", async () => {
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const entered = deferred<void>();
-  const resume = deferred<void>();
-  fixture.fetcher.mockImplementationOnce(async () => {
-    entered.resolve();
-    await resume.promise;
-    return Response.json({ id: "vault" });
-  });
-  const pending = connectSecretBackend(saved.connectionId);
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const { entered, resume } = holdNextResponse();
+  const pending = connectSecretBackend(connectionId);
   const failure = expect(pending).rejects.toMatchObject({ code: "stale" });
-  await entered.promise;
+  await entered;
   vaultStore.lock();
-  resume.resolve();
+  resume();
   await failure;
   expect(fixture.fetcher).toHaveBeenCalledTimes(1);
 });
 it("an older authentication cannot close or replace the later successfully admitted connection", async () => {
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const entered = deferred<void>();
-  const resume = deferred<void>();
-  fixture.fetcher.mockImplementationOnce(async () => {
-    entered.resolve();
-    await resume.promise;
-    return Response.json({ id: "vault" });
-  });
-  const older = connectSecretBackend(saved.connectionId);
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const { entered, resume } = holdNextResponse();
+  const older = connectSecretBackend(connectionId);
   const failure = expect(older).rejects.toMatchObject({ code: "stale" });
-  await entered.promise;
-  const newer = await connectSecretBackend(saved.connectionId);
-  resume.resolve();
+  await entered;
+  const newer = await connectSecretBackend(connectionId);
+  resume();
   await failure;
   expect(await newer.backend.listItems(newer.session)).toEqual([]);
-  expect(deviceConnection(saved.connectionId)?.status).toBe("active");
+  expect(deviceConnection(connectionId)?.status).toBe("active");
 });
 it("saving a live connection closes its SDK session without marking the new configuration authenticated", async () => {
-  const saved = await saveSecretBackendConnection(remoteDraft());
-  const open = await connectSecretBackend(saved.connectionId);
+  const { connectionId } = await saveSecretBackendConnection(remoteDraft());
+  const open = await connectSecretBackend(connectionId);
   await saveSecretBackendConnection(
     { ...remoteDraft(), name: "Edited live target" },
-    saved.connectionId,
+    connectionId,
   );
   fixture.fetcher.mockClear();
   await expect(open.backend.listItems(open.session)).rejects.toMatchObject({
     code: "stale",
   });
   expect(fixture.fetcher).not.toHaveBeenCalled();
-  expect(deviceConnection(saved.connectionId)?.status).toBe("pending");
+  expect(deviceConnection(connectionId)?.status).toBe("pending");
 });
