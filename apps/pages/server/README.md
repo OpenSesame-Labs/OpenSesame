@@ -189,9 +189,13 @@ The relay holds up to 200 timelines of 500 events each, expiring 30 minutes
 after first receipt. Restarting the process discards all timelines.
 
 Build Pages with `VITE_OPENSESAME_TELEMETRY_RELAY=https://relay.example.org`.
+Leave `VITE_OPENSESAME_TELEMETRY_STORES` unset for this in-memory server.
+The [hosted relay](../../../ops/vercel/telemetry/README.md) uses an explicit provider list.
 Use the canonical HTTPS origin allowed by policy and CSP. New personal-local
 installations offer an unchecked option after opening a vault. Only checking it
-and applying starts sharing. Escape declines. Each reload requires fresh opt-in. The usage report setting under **Settings → Features**
+and applying starts sharing. Errors only is preselected. Errors and performance
+also reports load and slow-task timing. Only Session replay links events.
+Turn sharing off before changing the report type or storage provider. Escape declines. Each reload requires fresh opt-in. The usage report setting under **Settings → Features**
 stops collection or starts a new timeline. Offline and excess events are dropped.
 
 To verify first-run choices and playback locally, build with `https://relay.example`
