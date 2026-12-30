@@ -13,17 +13,13 @@
  * keyboard get out.
  */
 
-import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
 import { screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   TOURING,
   disposeSupport,
-  mountSupport,
-  openPanel,
+  launchLockTutorial,
   tutorialCard,
-  walkthrough,
 } from "./harness.js";
 
 /** A `matchMedia` that answers the reduced-motion query and nothing else. */
@@ -41,23 +37,16 @@ afterEach(() => {
   disposeSupport();
 });
 
-async function startLockTutorial(user: ReturnType<typeof userEvent.setup>) {
-  const harness = mountSupport({
-    agent: fakeAgentAlwaysUnavailable("no_local_model"),
-    transport: "none",
-    targets: ["shell.lock"],
-  });
-  await openPanel(user);
-  await user.click(walkthrough("Lock the vault"));
+async function startLockTutorial() {
+  const session = await launchLockTutorial();
   await tutorialCard();
-  return harness;
+  return session;
 }
 
 describe("reduced motion, through the panel", () => {
   it("moves nothing between steps when the preference is set", async () => {
     stubMotion(true);
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    const { user } = await startLockTutorial();
 
     await user.click(screen.getByRole("button", { name: /^Next/ }));
     await waitFor(() =>
@@ -71,8 +60,7 @@ describe("reduced motion, through the panel", () => {
 
   it("glides the aperture between steps when the preference is not set", async () => {
     stubMotion(false);
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    const { user } = await startLockTutorial();
 
     await user.click(screen.getByRole("button", { name: /^Next/ }));
     await waitFor(() =>
@@ -85,8 +73,7 @@ describe("reduced motion, through the panel", () => {
 
 describe("who holds the caret once a tutorial is live", () => {
   it("moves the caret to the card's Next key when a tutorial starts", async () => {
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    await startLockTutorial();
 
     const next = screen.getByRole("button", { name: /^Next/ });
     await waitFor(() => expect(document.activeElement).toBe(next));
@@ -96,8 +83,7 @@ describe("who holds the caret once a tutorial is live", () => {
   });
 
   it("does not trap: the caret can leave the card again", async () => {
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    const { user } = await startLockTutorial();
     const card = await tutorialCard();
     await waitFor(() =>
       expect(card.contains(document.activeElement)).toBe(true),
@@ -113,8 +99,7 @@ describe("who holds the caret once a tutorial is live", () => {
   });
 
   it("steps with the arrow keys only while the caret is in the card", async () => {
-    const user = userEvent.setup();
-    const harness = await startLockTutorial(user);
+    const { user, harness } = await startLockTutorial();
     const counter = () =>
       document.querySelector(".coach__count")?.textContent ?? "";
     expect(counter()).toBe("Step 1 of 2");
@@ -135,8 +120,7 @@ describe("who holds the caret once a tutorial is live", () => {
 
 describe("leaving a tutorial", () => {
   it("leaves on Escape and hands the caret back to where it was", async () => {
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    const { user } = await startLockTutorial();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: /^Next/ }),
@@ -155,8 +139,7 @@ describe("leaving a tutorial", () => {
   });
 
   it("leaves Escape to a text field, which is its own way out", async () => {
-    const user = userEvent.setup();
-    await startLockTutorial(user);
+    const { user } = await startLockTutorial();
     const field = document.createElement("input");
     field.type = "text";
     document.body.appendChild(field);
