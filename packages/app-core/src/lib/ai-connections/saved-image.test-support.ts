@@ -1,5 +1,6 @@
 import { DEVICE_CONNECTOR_KEYS } from "../device-connector-records.js";
 import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
+import { readNativeConnector } from "../native-connector-store.js";
 import {
   runtimeFixture,
   sealRuntimeVault,
@@ -15,6 +16,7 @@ import {
   STABILITY_PROMPT,
   stabilityTlsFixture,
 } from "./stability-tls.test-support.js";
+import { readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 
 /** The same public preset, sealed Save, and owned TLS protocol used by the PWA. */
@@ -62,7 +64,7 @@ export async function savedImageFixture(
   };
 }
 
-export async function coldSavedImageVault() {
+export async function coldSavedImageVault(afterForget?: () => void) {
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   await kvFlush();
@@ -70,7 +72,23 @@ export async function coldSavedImageVault() {
   await vfsFlush();
   await kvFlush();
   kvForgetAll();
+  afterForget?.();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
+}
+
+export function savedModelConnection(id: string) {
+  const view = readNativeConnector(id);
+  const draft = readAiConnection(id);
+  return view && draft
+    ? {
+        connectionId: id,
+        providerId: view.providerId,
+        status: view.status,
+        method: view.configuration.method,
+        model: draft.model,
+        endpoint: draft.baseUrl,
+      }
+    : null;
 }

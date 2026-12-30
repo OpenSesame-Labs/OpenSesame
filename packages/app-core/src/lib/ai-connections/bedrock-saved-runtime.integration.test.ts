@@ -1,14 +1,11 @@
+import type { ServerResponse } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "../device-connector-records.js";
+import { deferred } from "../__tests__/deferred.js";
+import { readDeviceRows } from "../device-connector-records.js";
 import { performHostedInference } from "../hosted-inference.js";
 import { bindHostedModelAuthority } from "../hosted-model-authority.js";
-import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   loadNativeConnectorRecord,
-  readNativeConnector,
   updateNativeConnector,
 } from "../native-connector-store.js";
 import { nativeOAuthGuard } from "../native-oauth-session.js";
@@ -17,8 +14,6 @@ import {
   sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
-import { vfsFlush } from "../vfs.js";
 import {
   BEDROCK_CREDENTIAL,
   bedrockFixture,
@@ -35,6 +30,10 @@ import {
   saveAiConnection,
   testAiConnection,
 } from "./runtime.js";
+import {
+  coldSavedImageVault as coldReload,
+  savedModelConnection as selected,
+} from "./saved-image.test-support.js";
 import { AI_CONNECTION_CLASSIFICATION, readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 
@@ -42,20 +41,6 @@ const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
 });
-function selected(id: string) {
-  const view = readNativeConnector(id);
-  const draft = readAiConnection(id);
-  return view && draft
-    ? {
-        connectionId: id,
-        providerId: view.providerId,
-        status: view.status,
-        method: view.configuration.method,
-        model: draft.model,
-        endpoint: draft.baseUrl,
-      }
-    : null;
-}
 async function setup(withSession = true) {
   const vault = await runtimeFixture(sealRuntimeVault);
   const http = await bedrockFixture(withSession, true);
@@ -113,18 +98,6 @@ const input = {
   ],
   maxOutputTokens: 19,
 };
-async function coldReload() {
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
-}
 it.each([
   ["aws-bedrock", true],
   ["byo-ai", true],
@@ -244,18 +217,23 @@ it("rejects malformed public persisted Bedrock metadata before resolving any cre
 it("withdraws a held common inference after actual vault lock and never admits its late TLS answer", async () => {
   const f = await setup();
   const saved = await saveAiConnection(draft());
-  f.http.setMode("held");
+  const held = deferred<ServerResponse>();
+  const closed = deferred();
+  f.http.setMode("held", (response) => {
+    response.once("close", closed.resolve);
+    held.resolve(response);
+  });
   const answer = vi.fn();
   const count = f.http.records.length;
   const result = expect(
     performSavedAiInference(saved.connectionId, input, undefined, answer),
   ).rejects.toThrow();
-  await vi.waitFor(() => expect(f.http.records).toHaveLength(count + 1));
+  expect((await held.promise).headersSent).toBe(true);
+  expect(f.http.records).toHaveLength(count + 1);
   vaultStore.lock();
   await result;
-  await vi.waitFor(() =>
-    expect(f.http.records.at(-1)).toMatchObject({ closed: true, ended: false }),
-  );
+  await closed.promise;
+  expect(f.http.records.at(-1)).toMatchObject({ closed: true, ended: false });
   expect(answer).not.toHaveBeenCalled();
 });
 it.each(["aws-bedrock", "byo-ai"])(

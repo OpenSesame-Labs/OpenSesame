@@ -1,16 +1,13 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
-  DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
   readDeviceSecrets,
 } from "../device-connector-records.js";
 import { performHostedInference } from "../hosted-inference.js";
 import { bindHostedModelAuthority } from "../hosted-model-authority.js";
-import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   type NativeConnectorRecord,
   loadNativeConnectorRecord,
-  readNativeConnector,
   updateNativeConnector,
 } from "../native-connector-store.js";
 import { nativeOAuthGuard } from "../native-oauth-session.js";
@@ -19,8 +16,6 @@ import {
   sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
-import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
 import { aiHttpFixture } from "./protocol.test-support.js";
 import {
@@ -29,6 +24,10 @@ import {
   saveAiConnection,
   testAiConnection,
 } from "./runtime.js";
+import {
+  coldSavedImageVault,
+  savedModelConnection as modelConnection,
+} from "./saved-image.test-support.js";
 import { AI_CONNECTION_CLASSIFICATION, readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 import type { AiConnectionDraft } from "./types.js";
@@ -112,20 +111,6 @@ function record(id: string) {
   if (!value) throw new Error("The durable native record is missing.");
   return value;
 }
-function modelConnection(id: string) {
-  const view = readNativeConnector(id);
-  const value = readAiConnection(id);
-  return view && value
-    ? {
-        connectionId: id,
-        providerId: view.providerId,
-        status: view.status,
-        method: view.configuration.method,
-        model: value.model,
-        endpoint: value.baseUrl,
-      }
-    : null;
-}
 function input(id: string) {
   return {
     model: publicDraft(id).model,
@@ -155,18 +140,8 @@ async function edit(
     },
   );
 }
-async function restoreVaultAndLedger() {
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  expect(readDeviceRows()).toHaveLength(0);
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
+function restoreVaultAndLedger() {
+  return coldSavedImageVault(() => expect(readDeviceRows()).toHaveLength(0));
 }
 function checkWire(index: number, value: AiConnectionDraft, credential = key) {
   const request = http.requests[index];

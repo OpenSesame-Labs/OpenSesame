@@ -1,14 +1,9 @@
 import { afterEach, expect, it } from "vitest";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "../device-connector-records.js";
+import { readDeviceRows } from "../device-connector-records.js";
 import { performHostedInference } from "../hosted-inference.js";
 import { bindHostedModelAuthority } from "../hosted-model-authority.js";
-import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   loadNativeConnectorRecord,
-  readNativeConnector,
   updateNativeConnector,
 } from "../native-connector-store.js";
 import { gcpKeyFile, installGcpKey } from "../native-gcp.test-support.js";
@@ -18,14 +13,16 @@ import {
   sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
-import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
 import {
   performSavedAiInference,
   saveAiConnection,
   testAiConnection,
 } from "./runtime.js";
+import {
+  coldSavedImageVault as coldReload,
+  savedModelConnection as selectedConnection,
+} from "./saved-image.test-support.js";
 import { AI_CONNECTION_CLASSIFICATION, readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 import { TOKEN, vertexFixture } from "./vertex-http.test-support.js";
@@ -36,20 +33,6 @@ const releases: (() => void)[] = [];
 afterEach(() => {
   for (const release of releases.splice(0).reverse()) release();
 });
-function selectedConnection(id: string) {
-  const view = readNativeConnector(id);
-  const draft = readAiConnection(id);
-  return view && draft
-    ? {
-        connectionId: id,
-        providerId: view.providerId,
-        status: view.status,
-        method: view.configuration.method,
-        model: draft.model,
-        endpoint: draft.baseUrl,
-      }
-    : null;
-}
 async function prepare() {
   const vault = await runtimeFixture(sealRuntimeVault);
   const http = await vertexFixture();
@@ -106,18 +89,6 @@ function input(model = "gemini-2.5-flash") {
     messages: [{ role: "user" as const, content: "Selected actual question." }],
     maxOutputTokens: 19,
   };
-}
-async function coldReload() {
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
 }
 it.each([
   ["google-vertex", "service-account"],
