@@ -27,6 +27,7 @@ import { AscendProvider, usePaneTrail } from "../lib/pane-trail.js";
 import { useNarrow } from "../lib/use-narrow.js";
 import { useCopySecret, useVault, useVaultStore } from "../lib/vault/hooks.js";
 import {
+  type VaultPane,
   listContext,
   listCreatePath,
   vaultListPath,
@@ -59,6 +60,17 @@ function vaultListTitle(filter: string, folderId: string | null): string {
     ? "Folder"
     : ((filter === "all" ? undefined : vaultFilterLabel(filter)) ??
         "All items");
+}
+
+// The index is a desktop preview. A phone shows only the tree or list
+// until a detail route opens, so skip the hidden preview and its item scan.
+function detailOutlet(narrow: boolean, showing: VaultPane) {
+  if (narrow && showing !== "detail") return null;
+  return (
+    <Suspense fallback={<VaultContentSkeleton />}>
+      <Outlet />
+    </Suspense>
+  );
 }
 
 export function VaultSection() {
@@ -347,9 +359,7 @@ export function VaultSection() {
           platform's own back gesture, and the touch twin of the ← key. */}
         <div className="vault__detail" ref={detailRef} tabIndex={-1}>
           <VaultTipContext.Provider value={tip}>
-            <Suspense fallback={<VaultContentSkeleton />}>
-              <Outlet />
-            </Suspense>
+            {detailOutlet(narrow, showing)}
           </VaultTipContext.Provider>
         </div>
 

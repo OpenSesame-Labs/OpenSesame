@@ -355,6 +355,7 @@ describe("the vault on a desktop", () => {
     renderVault("/vault");
     expect(trees()).toHaveLength(1);
     expect(document.querySelector(".vault__tree [role='tree']")).toBeNull();
+    expect(screen.getByText("welcome pane")).toBeTruthy();
   });
 
   it("an item goes back to the vault itself", () => {
@@ -376,6 +377,7 @@ describe("an empty vault on a phone (ADR 0221)", () => {
         </Route>
       </Routes>,
     );
+    expect(screen.queryByText("welcome pane")).toBeNull();
     expect(screen.getAllByRole("link", newPassword)).toHaveLength(1);
     const road = screen.getByRole("link", newPassword);
     const section = road.closest(".vault__tree, .vault__list");
