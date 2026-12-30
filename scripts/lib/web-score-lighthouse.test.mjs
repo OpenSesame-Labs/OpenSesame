@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { checkAppReady } from "./web-score-app.mjs";
 import { originScoreTarget } from "./web-score-common.mjs";
 import { inspectReport, runLighthouse } from "./web-score-lighthouse.mjs";
 
@@ -118,135 +119,120 @@ describe("Lighthouse report evidence", () => {
   });
 });
 
-it.skipIf(process.platform === "win32")(
-  "invokes the pinned Lighthouse through npm exec for each form factor",
-  async () => {
-    const dir = mkdtempSync(join(tmpdir(), "score-wrapper-test-"));
-    const argsPath = join(dir, "args.json");
-    const originalPath = process.env.PATH;
-    const originalArgs = process.env.SCORE_TEST_ARGS;
-    writeFileSync(
-      join(dir, "npm"),
-      `#!/usr/bin/env node
+function fakeLighthouse({ onTestFinished }, sample = false) {
+  const dir = mkdtempSync(join(tmpdir(), "score-wrapper-test-"));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const argsPath = join(dir, "args.json");
+  const portsPath = join(dir, "ports");
+  vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+  vi.stubEnv("SCORE_TEST_ARGS", argsPath);
+  vi.stubEnv("SCORE_TEST_PORTS", portsPath);
+  vi.stubEnv("SCORE_TEST_COUNT", join(dir, "count"));
+  writeFileSync(
+    join(dir, "npm"),
+    `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.writeFileSync(process.env.SCORE_TEST_ARGS, JSON.stringify(args));
+fs.appendFileSync(process.env.SCORE_TEST_PORTS, args.find((arg) => arg.startsWith("--port=")) + "\\n");
+const n = fs.existsSync(process.env.SCORE_TEST_COUNT) ? Number(fs.readFileSync(process.env.SCORE_TEST_COUNT)) + 1 : 1;
+fs.writeFileSync(process.env.SCORE_TEST_COUNT, String(n));
 const output = args.find((arg) => arg.startsWith("--output-path=")).slice(14);
 const finalUrl = args.find((arg) => arg.startsWith("https://"));
 const formFactor = args.includes("--preset=desktop") ? "desktop" : "mobile";
 fs.writeFileSync(output, JSON.stringify({
   fetchTime: new Date().toISOString(), finalUrl, configSettings: { formFactor },
-  categories: Object.fromEntries(["performance", "accessibility", "best-practices", "seo"].map((id) => [id, { score: 1, auditRefs: [{ id, weight: 1 }] }])),
+  categories: Object.fromEntries(["performance", "accessibility", "best-practices", "seo"].map((id) => [id, { score: ${sample} && id === "performance" && n === 1 ? 0.9 : 1, auditRefs: [{ id, weight: 1 }] }])),
   audits: Object.fromEntries(["performance", "accessibility", "best-practices", "seo"].map((id) => [id, { scoreDisplayMode: "numeric" }])),
 }));
 `,
-      { mode: 0o755 },
-    );
-    process.env.PATH = `${dir}:${originalPath}`;
-    process.env.SCORE_TEST_ARGS = argsPath;
-    try {
-      for (const formFactor of ["desktop", "mobile"]) {
-        const result = await runLighthouse({
-          targetUrl,
-          withBrowser: (audit) => audit(1234),
-          reportPath: join(dir, "report.json"),
-          timeout: 10_000,
-          attempts: 1,
-          children: new Set(),
-          formFactor,
-        });
-        expect(result.passed).toBe(true);
-        const args = JSON.parse(readFileSync(argsPath, "utf8"));
-        expect(args.slice(0, 5)).toEqual([
-          "exec",
-          "--yes",
-          "--package=lighthouse@12.8.2",
-          "--",
-          "lighthouse",
-        ]);
-        expect(args.includes("--preset=desktop")).toBe(
-          formFactor === "desktop",
-        );
-      }
-    } finally {
-      if (originalPath === undefined)
-        Reflect.deleteProperty(process.env, "PATH");
-      else process.env.PATH = originalPath;
-      if (originalArgs === undefined)
-        Reflect.deleteProperty(process.env, "SCORE_TEST_ARGS");
-      else process.env.SCORE_TEST_ARGS = originalArgs;
-      rmSync(dir, { recursive: true, force: true });
+    { mode: 0o755 },
+  );
+
+  return {
+    argsPath,
+    portsPath,
+    run: (formFactor, withBrowser) =>
+      runLighthouse({
+        targetUrl,
+        withBrowser,
+        reportPath: join(dir, "report.json"),
+        timeout: 10000,
+        attempts: sample ? 2 : 1,
+        children: new Set(),
+        formFactor,
+      }),
+  };
+}
+
+it.skipIf(process.platform === "win32")(
+  "invokes the pinned Lighthouse through npm exec for each form factor",
+
+  async (context) => {
+    const { argsPath, run } = fakeLighthouse(context);
+    for (const formFactor of ["desktop", "mobile"]) {
+      const result = await run(formFactor, (audit) => audit(1234));
+      expect(result.passed).toBe(true);
+      const args = JSON.parse(readFileSync(argsPath, "utf8"));
+      expect(args.slice(0, 5)).toEqual([
+        "exec",
+        "--yes",
+        "--package=lighthouse@12.8.2",
+        "--",
+        "lighthouse",
+      ]);
+      expect(args.includes("--preset=desktop")).toBe(formFactor === "desktop");
     }
   },
 );
 
 it.skipIf(process.platform === "win32")(
   "retains every attempt and does not pass by picking a favorable run",
-  async () => {
-    const dir = mkdtempSync(join(tmpdir(), "score-samples-test-"));
-    const originalPath = process.env.PATH;
-    const originalCount = process.env.SCORE_TEST_COUNT;
-    const originalPorts = process.env.SCORE_TEST_PORTS;
-    const countPath = join(dir, "count");
-    const portsPath = join(dir, "ports");
-    writeFileSync(
-      join(dir, "npm"),
-      `#!/usr/bin/env node
-const fs = require("node:fs");
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.SCORE_TEST_PORTS, args.find((arg) => arg.startsWith("--port=")) + "\\n");
-const n = fs.existsSync(process.env.SCORE_TEST_COUNT) ? Number(fs.readFileSync(process.env.SCORE_TEST_COUNT)) + 1 : 1;
-fs.writeFileSync(process.env.SCORE_TEST_COUNT, String(n));
-const output = args.find((arg) => arg.startsWith("--output-path=")).slice(14);
-const finalUrl = args.find((arg) => arg.startsWith("https://"));
-fs.writeFileSync(output, JSON.stringify({
-  fetchTime: new Date().toISOString(), finalUrl, configSettings: { formFactor: "mobile" },
-  categories: Object.fromEntries(["performance", "accessibility", "best-practices", "seo"].map((id) => [id, { score: id === "performance" && n === 1 ? 0.9 : 1, auditRefs: [{ id, weight: 1 }] }])),
-  audits: Object.fromEntries(["performance", "accessibility", "best-practices", "seo"].map((id) => [id, { scoreDisplayMode: "numeric" }])),
-}));
-`,
-      { mode: 0o755 },
-    );
-    process.env.PATH = `${dir}:${originalPath}`;
-    process.env.SCORE_TEST_COUNT = countPath;
-    process.env.SCORE_TEST_PORTS = portsPath;
-    try {
-      let browsers = 0;
-      const result = await runLighthouse({
-        targetUrl,
-        withBrowser: (audit) => audit(1234 + browsers++),
-        reportPath: join(dir, "report.json"),
-        timeout: 10_000,
-        attempts: 2,
-        children: new Set(),
-        formFactor: "mobile",
-      });
-      expect(result.passed).toBe(false);
-      expect(browsers).toBe(2);
-      expect(readFileSync(portsPath, "utf8").trim().split("\n")).toEqual([
-        "--port=1234",
-        "--port=1235",
-      ]);
-      expect(result.samples).toHaveLength(2);
-      expect(
-        result.samples.map((sample) => sample.categories.performance),
-      ).toEqual([0.9, 1]);
-      for (const sample of result.samples) {
-        expect(
-          JSON.parse(readFileSync(sample.reportPath, "utf8")),
-        ).toBeTruthy();
-      }
-    } finally {
-      if (originalPath === undefined)
-        Reflect.deleteProperty(process.env, "PATH");
-      else process.env.PATH = originalPath;
-      if (originalCount === undefined)
-        Reflect.deleteProperty(process.env, "SCORE_TEST_COUNT");
-      else process.env.SCORE_TEST_COUNT = originalCount;
-      if (originalPorts === undefined)
-        Reflect.deleteProperty(process.env, "SCORE_TEST_PORTS");
-      else process.env.SCORE_TEST_PORTS = originalPorts;
-      rmSync(dir, { recursive: true, force: true });
+
+  async (context) => {
+    const { portsPath, run } = fakeLighthouse(context, true);
+    let browsers = 0;
+    const result = await run("mobile", (audit) => audit(1234 + browsers++));
+    expect(result.passed).toBe(false);
+    expect(browsers).toBe(2);
+    expect(readFileSync(portsPath, "utf8").trim().split("\n")).toEqual([
+      "--port=1234",
+      "--port=1235",
+    ]);
+    expect(result.samples).toHaveLength(2);
+    expect(
+      result.samples.map((sample) => sample.categories.performance),
+    ).toEqual([0.9, 1]);
+    for (const sample of result.samples) {
+      expect(JSON.parse(readFileSync(sample.reportPath, "utf8"))).toBeTruthy();
     }
   },
 );
+
+describe("the OpenSesame interaction browser", () => {
+  it.each([
+    { noSandbox: false, enabled: true },
+    { noSandbox: true, enabled: false },
+  ])(
+    "enforces the requested sandbox setting: $enabled",
+    async ({ noSandbox, enabled }) => {
+      const browserType = {
+        launch: vi.fn().mockRejectedValue(new Error("stop before navigation")),
+      };
+      await expect(
+        checkAppReady({
+          chrome: "/test/chromium",
+          targetUrl,
+          noSandbox,
+          browserType,
+        }),
+      ).rejects.toThrow("stop before navigation");
+      expect(browserType.launch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ chromiumSandbox: enabled }),
+      );
+    },
+  );
+});
