@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { toB64url } from "@opensesame/app-core/lib/quorum/bytes.js";
 import type { Armed } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import {
@@ -12,44 +12,22 @@ import {
   reissue,
 } from "@opensesame/app-core/lib/quorum/desk/index.js";
 import { PAYLOAD } from "@opensesame/app-core/lib/quorum/world.test-support.js";
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CirclesPanel } from "../CirclesPanel.js";
 import { declareTargets } from "../trusted-contacts.test-support.js";
 import {
-  openVaultWith,
-  recordCopies,
+  installSheetHarness,
   serveLiveDesk,
   sheetKey,
-  someItems,
 } from "./circles.test-support.js";
 
-let restores: (() => void)[] = [];
-let undeclare: () => void = () => undefined;
-
-beforeEach(() => {
-  undeclare = declareTargets();
-  restores = [recordCopies().restore, openVaultWith(someItems())];
-});
-
-afterEach(() => {
-  cleanup();
-  for (const restore of restores.reverse()) restore();
-  undeclare();
-  clearNotices();
-});
+const h = installSheetHarness(declareTargets);
 
 async function panel(armed: Armed) {
   const live = serveLiveDesk(armed.owner);
-  restores.push(live.restore);
+  h.restores.push(live.restore);
   await live.ready;
   const user = userEvent.setup();
   render(<CirclesPanel />);
