@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 /**
  * A device joins a hosted session over the owner's NATS relay, asks for
  * authority, and uses the connections the owner picked (ADR 0196) — the
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  */
 import { approveAs } from "./device-approval.test-support.js";
 import { DeviceError } from "./device-client.js";
-import { joinAsDevice } from "./device-session.js";
+import { DeviceJoinError, joinAsDevice } from "./device-session.js";
 import {
   VAULT_SECRET,
   bindPort,
@@ -21,9 +21,31 @@ import {
 import { settle } from "./live-clock.fixture.js";
 import { FakeBus, FakeNet } from "./live-fakes.js";
 import type { Carrier, CarrierFactory } from "./rendezvous.js";
-import { endHosting, startHosting } from "./session.js";
+import { endHosting, joinLive, startHosting } from "./session.js";
 
 useDeviceSession();
+
+async function inviteRoom() {
+  bindPort();
+  const bus = new FakeBus();
+  const owner = await host(bus, { admission: "invite" });
+  return { bus, owner };
+}
+
+async function approvedDevice() {
+  bindPort();
+  const bus = new FakeBus();
+  const owner = await host(bus);
+  const session = await joinDevice(owner, bus);
+  const authorized = session.client.authorize();
+  const pending = await pendingRequest(owner);
+  await approveAs(owner.devices, pending.id, {
+    connections: ["c-github"],
+    minutes: 5,
+  });
+  await authorized;
+  return { owner, session };
+}
 
 describe("a device in an open session", () => {
   it("asks, is allowed by the owner, lists and calls — and the relay sees none of it", async () => {
@@ -137,17 +159,7 @@ describe("a device in an open session", () => {
   });
 
   it("loses its grant when the owner revokes it", async () => {
-    bindPort();
-    const bus = new FakeBus();
-    const owner = await host(bus);
-    const session = await joinDevice(owner, bus);
-    const authorized = session.client.authorize();
-    const pending = await pendingRequest(owner);
-    await approveAs(owner.devices, pending.id, {
-      connections: ["c-github"],
-      minutes: 5,
-    });
-    await authorized;
+    const { owner, session } = await approvedDevice();
     const [grant] = owner.state.devices.grants;
     owner.devices?.revoke(grant?.id ?? "");
     await expect(
@@ -157,17 +169,7 @@ describe("a device in an open session", () => {
   });
 
   it("hears nothing more once the owner ends the session", async () => {
-    bindPort();
-    const bus = new FakeBus();
-    const owner = await host(bus);
-    const session = await joinDevice(owner, bus);
-    const authorized = session.client.authorize();
-    const pending = await pendingRequest(owner);
-    await approveAs(owner.devices, pending.id, {
-      connections: ["c-github"],
-      minutes: 5,
-    });
-    await authorized;
+    const { session } = await approvedDevice();
     endHosting();
     await settle();
     await expect(
@@ -177,17 +179,7 @@ describe("a device in an open session", () => {
   });
 
   it("drops the grant with the seat", async () => {
-    bindPort();
-    const bus = new FakeBus();
-    const owner = await host(bus);
-    const session = await joinDevice(owner, bus);
-    const authorized = session.client.authorize();
-    const pending = await pendingRequest(owner);
-    await approveAs(owner.devices, pending.id, {
-      connections: ["c-github"],
-      minutes: 5,
-    });
-    await authorized;
+    const { owner, session } = await approvedDevice();
     expect(owner.state.devices.grants).toHaveLength(1);
     await session.leave();
     await settle();
@@ -231,5 +223,158 @@ describe("a device in an open session", () => {
     const released = events.indexOf("close root");
     expect(goodbye).toBeGreaterThanOrEqual(0);
     expect(released).toBeGreaterThan(goodbye);
+  });
+});
+
+describe("a device in an invite session", () => {
+  it("waits for the owner to let it in, and for the code", async () => {
+    const { bus, owner } = await inviteRoom();
+    const session = await joinDevice(owner, bus);
+    expect(owner.state.guests[0]?.state).toBe("joined");
+    await session.leave();
+  });
+
+  it("reads the code however the person typed it", async () => {
+    const { bus, owner } = await inviteRoom();
+    if (owner.code === null) throw new Error("an invite session has a code");
+    const typed = owner.code.toLowerCase().replace("-", " ");
+    const joining = joinAsDevice({
+      link: owner.link,
+      code: typed,
+      name: "laptop",
+      carriers: bus.factory(),
+    });
+    for (let round = 0; round < 40; round += 1) {
+      const asking = owner.state.guests.find((g) => g.state === "asking");
+      if (asking) await owner.admit(asking.key);
+      await settle(5);
+    }
+    const session = await joining;
+    expect(owner.state.misses).toBe(0);
+    expect(owner.state.guests[0]?.state).toBe("joined");
+    await session.leave();
+  });
+
+  it("refuses a code that cannot be one before anything is contacted", async () => {
+    const { bus, owner } = await inviteRoom();
+    await expect(
+      joinAsDevice({
+        link: owner.link,
+        code: "hello",
+        name: "laptop",
+        carriers: bus.factory(),
+      }),
+    ).rejects.toMatchObject({ code: "bad_code" });
+    expect(bus.specs).toHaveLength(1);
+    expect(owner.state.misses).toBe(0);
+  });
+
+  it("is not seated without the right code", async () => {
+    const { bus, owner } = await inviteRoom();
+    const joining = joinAsDevice({
+      link: owner.link,
+      code: "BCDF-GHJK",
+      name: "stranger",
+      carriers: bus.factory(),
+      signal: AbortSignal.timeout(50),
+    });
+    const aborted = expect(joining).rejects.toMatchObject({ code: "aborted" });
+    await settle();
+    expect(owner.state.guests).toEqual([]);
+    expect(owner.state.misses).toBe(1);
+    await aborted;
+  });
+});
+
+describe("a session that does not offer it", () => {
+  it("never seats a device when the owner did not allow devices", async () => {
+    bindPort();
+    const bus = new FakeBus();
+    const owner = await host(bus, { devices: false });
+    const joining = joinAsDevice({
+      link: owner.link,
+      code: owner.code,
+      name: "laptop",
+      carriers: bus.factory(),
+      signal: AbortSignal.timeout(50),
+    });
+    const aborted = expect(joining).rejects.toMatchObject({ code: "aborted" });
+    await settle();
+    expect(owner.state.guests).toEqual([]);
+    await aborted;
+  });
+
+  it("refuses a link that names no relay before contacting anything", async () => {
+    bindPort();
+    const bus = new FakeBus();
+    const owner = await host(bus, { routes: profile("off") });
+    const asked = new FakeBus();
+    await expect(
+      joinAsDevice({
+        link: owner.link,
+        code: owner.code,
+        name: "laptop",
+        carriers: asked.factory(),
+      }),
+    ).rejects.toMatchObject({ code: "no_relay" });
+    expect(asked.specs).toEqual([]);
+    const direct = await host(new FakeBus(), {
+      routes: { addresses: [], ice: [], relay: false, carriers: [] },
+    });
+    const contacted = new FakeBus();
+    await expect(
+      joinAsDevice({
+        link: direct.link,
+        code: direct.code,
+        name: "laptop",
+        carriers: contacted.factory(),
+      }),
+    ).rejects.toBeInstanceOf(DeviceJoinError);
+    expect(contacted.specs).toEqual([]);
+  });
+
+  it("lets a browser join the same session as it always did", async () => {
+    bindPort();
+    const bus = new FakeBus();
+    const net = new FakeNet();
+    const owner = await startHosting({
+      title: "Team",
+      scope: { kind: "vault" },
+      policy: "read",
+      admission: "open",
+      minutes: 30,
+      transport: net.transports(),
+      routes: profile(),
+      carriers: bus.factory(),
+      devices: true,
+    });
+    await settle();
+    const guest = await joinLive({
+      link: owner.link,
+      code: owner.code,
+      name: "Ada",
+      note: "",
+      transport: net.transports(),
+      useRoutes: true,
+      carriers: bus.factory(),
+      unverifiedManual: true,
+    });
+    for (let i = 0; i < 40 && guest.status.at !== "joined"; i += 1)
+      await settle(5);
+    expect(guest.status.at).toBe("joined");
+    expect(owner.state.guests[0]?.kind).toBe("person");
+    // And it cannot make a device's asks.
+    const refused = vi.fn();
+    guest.onDevice(refused);
+    expect(guest.sendDevice({ t: "dev.begin", req: "b1", want: [] })).toBe(
+      true,
+    );
+    await settle();
+    expect(refused).toHaveBeenCalledWith({
+      t: "dev.error",
+      req: "b1",
+      error: "access_denied",
+    });
+    expect(owner.state.devices.pending).toEqual([]);
   });
 });
