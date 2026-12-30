@@ -1,12 +1,11 @@
 /**
- * The owner's side under a hostile or careless link holder (ADR 0150 §3):
+ * Host and guest lifecycles under a hostile or careless link holder (ADR 0150 §3):
  * an open session has no code to guess, a locked invite session keeps the
  * people already in, one admit is one peer whatever races it, and a seat that
  * never finishes does not sit there for ever.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveGuest } from "./guest.js";
-import { MAX_SEAT_IN_FLIGHT } from "./host-peer.js";
 import {
   type Admission,
   LiveHost,
@@ -14,6 +13,7 @@ import {
   MAX_MISSES,
   SEAT_GRACE_MS,
 } from "./host.js";
+import { MAX_SEAT_IN_FLIGHT } from "./host-peer.js";
 import { FAKE_CLOCK, deferred, settle } from "./live-clock.fixture.js";
 import { FakeNet } from "./live-fakes.js";
 import type { Catalog } from "./messages.js";
@@ -46,16 +46,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(
-  admission: Admission,
-  net = new FakeNet(),
-  readField: () => Promise<string | null> = async () => SECRET_VALUE,
-) {
+interface RoomOptions {
+  readField?: () => Promise<string | null>;
+  catalog?: Catalog;
+  lifetime?: number;
+}
+
+async function open(admission: Admission, options: RoomOptions = {}) {
+  const net = new FakeNet();
   const host = await LiveHost.start({
     admission,
-    expiresAt: Date.now() + 8 * 60 * 60_000,
-    catalog: () => catalog,
-    readField,
+    expiresAt: Date.now() + (options.lifetime ?? 8 * 60 * 60_000),
+    catalog: () => options.catalog ?? catalog,
+    readField: options.readField ?? (async () => SECRET_VALUE),
     transport: net.transport(),
   });
   hosts.push(host);
@@ -79,7 +82,7 @@ function joiner(
   return guest;
 }
 /** The joiner's request in, the owner's reply back: a guest in the session. */
-async function join(net: FakeNet, host: LiveHost, guest: LiveGuest) {
+async function join(host: LiveHost, guest: LiveGuest) {
   const received = await host.receive(await guest.start());
   if (received.kind !== "guest") throw new Error(received.kind);
   await host.admit(received.key);
@@ -103,7 +106,7 @@ describe("an open session has no code to guess", () => {
     });
     // A legitimate guest still gets in, and is not thrown out by the noise.
     const ada = joiner(net, host, null);
-    await join(net, host, ada);
+    await join(host, ada);
     expect(ada.status.at).toBe("joined");
     expect(host.state.status).toBe("live");
   });
@@ -113,7 +116,7 @@ describe("an invite session locks on the fifth miss", () => {
   async function locked() {
     const { net, host } = await open("invite");
     const ada = joiner(net, host, host.code, "Ada");
-    const inKey = await join(net, host, ada);
+    const inKey = await join(host, ada);
     // A second person asks, and waits for the owner.
     const waiting = joiner(net, host, host.code, "Waiting");
     const waitingRequest = await waiting.start();
@@ -269,7 +272,7 @@ describe("a seat does not wait for ever", () => {
     if (stuckKey.kind === "guest") await host.admit(stuckKey.key);
     expect(host.state.guests[0]?.state).toBe("replied");
     const ada = joiner(net, host, host.code, "Ada");
-    const inKey = await join(net, host, ada);
+    const inKey = await join(host, ada);
     await tick(PAIRING_MS + 1);
     const states = Object.fromEntries(
       host.state.guests.map((guest) => [guest.name, guest.state]),
@@ -281,7 +284,7 @@ describe("a seat does not wait for ever", () => {
   it("a guest who left and a person turned away are forgotten; a vanished seat is a no-op", async () => {
     const { net, host } = await timed();
     const ada = joiner(net, host, host.code, "Ada");
-    const adaKey = await join(net, host, ada);
+    const adaKey = await join(host, ada);
     const turned = await host.receive(
       await joiner(net, host, host.code, "Turned").start(),
     );
@@ -309,15 +312,17 @@ describe("a seat does not wait for ever", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { net, host } = await open("open", new FakeNet(), async () => {
-      active += 1;
-      peak = Math.max(peak, active);
-      await gate;
-      active -= 1;
-      return SECRET_VALUE;
+    const { net, host } = await open("open", {
+      readField: async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await gate;
+        active -= 1;
+        return SECRET_VALUE;
+      },
     });
     const ada = joiner(net, host, host.code);
-    await join(net, host, ada);
+    await join(host, ada);
     const asks = Array.from({ length: MAX_SEAT_IN_FLIGHT * 3 }, () =>
       ada.request("reveal", "item-1", "password"),
     );
@@ -338,5 +343,26 @@ describe("a seat does not wait for ever", () => {
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     host.end();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("leaving while the offer is being made", () => {
+  it("closes the connection the browser was still making, and makes no request", async () => {
+    const { net, host } = await open("open", {
+      readField: async () => null,
+      catalog: { title: "T", policy: "read", expiresAt: 1, items: [] },
+      lifetime: 60_000,
+    });
+    const hold = deferred();
+    net.holdOffer = hold.promise;
+    const guest = joiner(net, host, null);
+    const starting = guest.start();
+    // Left before the browser had an offer: nothing to close yet.
+    guest.leave();
+    hold.release();
+    expect(await starting).toBe("");
+    expect(guest.status).toEqual({ at: "ended" });
+    expect(net.peers).toHaveLength(1);
+    expect(net.peers[0]?.closed).toBe(true);
   });
 });
