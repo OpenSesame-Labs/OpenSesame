@@ -1,21 +1,12 @@
-import { asBufferSource } from "@opensesame/os-domain";
+import { crc32 } from "node:zlib";
+import { asBufferSource, overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ZipError,
   findSkippedAttachments,
   readZipEntryNames,
   readZipText,
 } from "./zip.js";
-
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
 
 async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([asBufferSource(bytes)])
@@ -56,8 +47,7 @@ async function makeArchive(
     const nameBytes = encoder.encode(entry.name);
     const raw = encoder.encode(entry.content);
     const method = entry.method ?? 8;
-    const payload =
-      method === 0 ? raw : method === 8 ? await deflateRaw(raw) : raw;
+    const payload = method === 8 ? await deflateRaw(raw) : raw;
     const crc = crc32(raw);
 
     const local = new Uint8Array(30 + nameBytes.length + payload.length);
@@ -107,116 +97,124 @@ async function makeArchive(
   eocdView.setUint16(8, entries.length, true);
   eocdView.setUint16(10, options.eocdCount ?? entries.length, true);
   eocdView.setUint32(12, centralSize, true);
-  eocdView.setUint32(
-    16,
-    options.eocdDirectoryOffset ?? locals.reduce((sum, l) => sum + l.length, 0),
-    true,
-  );
+  eocdView.setUint32(16, options.eocdDirectoryOffset ?? offset, true);
 
-  const total =
-    locals.reduce((sum, l) => sum + l.length, 0) + centralSize + eocd.length;
-  const out = new Uint8Array(total);
-  let cursor = 0;
-  for (const local of locals) {
-    out.set(local, cursor);
-    cursor += local.length;
-  }
-  for (const central of centrals) {
-    out.set(central.subarray(0, Math.max(0, centralSize)), cursor);
-    cursor += Math.min(central.length, Math.max(0, centralSize));
-  }
-  out.set(eocd, cursor);
-  return out.buffer;
+  const directory = Buffer.concat(centrals, centralSize);
+  return new Uint8Array(Buffer.concat([...locals, directory, eocd])).buffer;
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("readZipText", () => {
+  it("inflates a deflated entry", async () => {
+    const content = JSON.stringify({ accounts: [{ vaults: [] }] });
+    const zip = await makeArchive([{ name: "export.data", content }]);
+    await expect(readZipText(zip, (n) => n === "export.data")).resolves.toBe(
+      content,
+    );
+  });
+
+  it("reads an entry stored without compression", async () => {
+    const zip = await makeArchive([
+      { name: "export.data", content: "plain", method: 0 },
+    ]);
+    await expect(readZipText(zip, (n) => n === "export.data")).resolves.toBe(
+      "plain",
+    );
+  });
+
+  it("finds an entry nested in a directory, as 1Password writes it", async () => {
+    const zip = await makeArchive([
+      { name: "export.attributes/export.data", content: "nested" },
+    ]);
+    await expect(
+      readZipText(zip, (name) => name.endsWith("export.data")),
+    ).resolves.toBe("nested");
+  });
+
+  it("round-trips content large enough to actually compress", async () => {
+    const content = "x".repeat(200_000);
+    const zip = await makeArchive([{ name: "export.data", content }]);
+    const out = await readZipText(zip, (n) => n === "export.data");
+    expect(out).toHaveLength(200_000);
+  });
+
+  it("names what it did find when the entry is absent", async () => {
+    const zip = await makeArchive([{ name: "readme.txt", content: "hello" }]);
+    await expect(
+      readZipText(zip, (name) => name.endsWith("export.data")),
+    ).rejects.toThrow(/readme\.txt/u);
+  });
+
+  it("rejects something that is not a ZIP", async () => {
+    const notZip = new TextEncoder().encode(
+      "this is plain text, not an archive",
+    );
+    await expect(
+      readZipText(overlapCast(notZip.buffer), () => true),
+    ).rejects.toThrow(ZipError);
+  });
+});
+
 describe("readZipText corruption handling", () => {
+  const entry = { name: "export.data", content: "x" };
+  async function rejects(
+    message: RegExp,
+    options: ArchiveOptions,
+    overrides: Partial<EntrySpec> = {},
+  ) {
+    const zip = await makeArchive([{ ...entry, ...overrides }], options);
+    await expect(readZipText(zip, () => true)).rejects.toThrow(message);
+  }
+
   it("rejects ZIP64 archives with guidance", async () => {
-    const zip = await makeArchive([{ name: "export.data", content: "x" }], {
-      eocdCount: 0xffff,
-    });
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/ZIP64/);
-
-    const zip64Offset = await makeArchive(
-      [{ name: "export.data", content: "x" }],
-      { eocdDirectoryOffset: 0xffffffff },
-    );
-    await expect(readZipText(zip64Offset, () => true)).rejects.toThrow(/ZIP64/);
+    await rejects(/ZIP64/, { eocdCount: 0xffff });
+    await rejects(/ZIP64/, { eocdDirectoryOffset: 0xffffffff });
   });
 
-  it("rejects archives with an absurd entry count", async () => {
-    const zip = await makeArchive([{ name: "export.data", content: "x" }], {
-      eocdCount: 5000,
-    });
-    await expect(readZipText(zip, () => true)).rejects.toThrow(
+  it.each<[string, ArchiveOptions, RegExp]>([
+    [
+      "archives with an absurd entry count",
+      { eocdCount: 5000 },
       /too many entries/,
-    );
-  });
+    ],
+    ["a truncated central directory", { truncateCentral: 40 }, /truncated/],
+    [
+      "a malformed central directory",
+      { badCentralSignature: true },
+      /malformed/,
+    ],
+  ])("rejects %s", (_, options, message) => rejects(message, options));
 
-  it("rejects a truncated central directory", async () => {
-    const zip = await makeArchive([{ name: "export.data", content: "x" }], {
-      truncateCentral: 40,
-    });
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/truncated/);
-  });
-
-  it("rejects a malformed central directory", async () => {
-    const zip = await makeArchive([{ name: "export.data", content: "x" }], {
-      badCentralSignature: true,
-    });
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/malformed/);
-  });
-
-  it("rejects an entry whose local header is malformed", async () => {
-    const zip = await makeArchive([
-      { name: "export.data", content: "x", badLocalSignature: true },
-    ]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(
+  it.each<[string, Partial<EntrySpec>, RegExp]>([
+    [
+      "an entry whose local header is malformed",
+      { badLocalSignature: true },
       /entry header is malformed/,
-    );
-  });
-
-  it("rejects an entry whose payload runs past the archive", async () => {
-    const zip = await makeArchive([
-      { name: "export.data", content: "x", fakeCompressedSize: 1 << 20 },
-    ]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/truncated/);
-  });
-
-  it("rejects an entry that claims to expand beyond the cap", async () => {
-    const zip = await makeArchive([
-      {
-        name: "export.data",
-        content: "x",
-        fakeUncompressedSize: 65 * 1024 * 1024,
-      },
-    ]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/64 MB/);
-  });
-
-  it("rejects compression methods it cannot read", async () => {
-    const zip = await makeArchive([
-      { name: "export.data", content: "x", method: 9 },
-    ]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/method 9/);
-  });
-
-  it("rejects an entry whose expanded size disagrees with the directory", async () => {
-    const zip = await makeArchive([
-      { name: "export.data", content: "abc", fakeUncompressedSize: 999 },
-    ]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(/inconsistent/);
-  });
+    ],
+    [
+      "an entry whose payload runs past the archive",
+      { fakeCompressedSize: 1 << 20 },
+      /truncated/,
+    ],
+    [
+      "an entry that claims to expand beyond the cap",
+      { fakeUncompressedSize: 65 * 1024 * 1024 },
+      /64 MB/,
+    ],
+    ["compression methods it cannot read", { method: 9 }, /method 9/],
+    [
+      "an entry whose expanded size disagrees with the directory",
+      { content: "abc", fakeUncompressedSize: 999 },
+      /inconsistent/,
+    ],
+  ])("rejects %s", (_, overrides, message) => rejects(message, {}, overrides));
 
   it("says so when the platform cannot inflate", async () => {
     vi.stubGlobal("DecompressionStream", undefined);
-    const zip = await makeArchive([{ name: "export.data", content: "x" }]);
-    await expect(readZipText(zip, () => true)).rejects.toThrow(
-      /cannot decompress/,
-    );
+    await rejects(/cannot decompress/, {});
   });
 
   it("lists what an archive holds when the wanted entry is absent", async () => {
