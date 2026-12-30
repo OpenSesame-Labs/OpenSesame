@@ -20,14 +20,28 @@ const expectCtx = {
   keyEpoch: 1,
 } as const;
 
+const profile = {
+  code: "12345678",
+  slotId: "s1",
+  profileId: "p1",
+  ...expectCtx,
+};
+function decoy(compartmentKey: Uint8Array) {
+  return {
+    ...profile,
+    plaintext: {
+      compartmentKey,
+      actionCapability: null,
+      presentation: "decoy" as const,
+    },
+  };
+}
+
 describe("KEYS-B/E profile slots", () => {
   it("round-trips with domain binding", async () => {
     const key = createIndependentCompartmentKey();
     const slot = await sealProfileSlot({
-      code: "12345678",
-      slotId: "s1",
-      profileId: "p1",
-      ...expectCtx,
+      ...profile,
       plaintext: {
         compartmentKey: key,
         actionCapability: new Uint8Array([9, 8, 7]),
@@ -44,15 +58,7 @@ describe("KEYS-B/E profile slots", () => {
   it("rejects wrong code, context, and version (KEYS-E)", async () => {
     const key = createIndependentCompartmentKey();
     const slot = await sealProfileSlot({
-      code: "12345678",
-      slotId: "s1",
-      profileId: "p1",
-      ...expectCtx,
-      plaintext: {
-        compartmentKey: key,
-        actionCapability: null,
-        presentation: "decoy",
-      },
+      ...decoy(key),
     });
     expect(await openProfileSlot("87654321", slot, expectCtx)).toBeNull();
     expect(
@@ -77,10 +83,7 @@ describe("KEYS-B/E profile slots", () => {
       version: 1,
       slotId: "s1",
       profileId: "p1",
-      vaultRef: "v1",
-      deviceBindingRef: "d1",
-      policyRevision: 1,
-      keyEpoch: 1,
+      ...expectCtx,
       saltB64: btoa(
         String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
       ),
@@ -99,63 +102,45 @@ describe("KEYS-B/E profile slots", () => {
     const key = createIndependentCompartmentKey();
     await expect(
       sealProfileSlot({
-        code: "12345678",
-        slotId: "s1",
-        profileId: "p1",
-        ...expectCtx,
+        ...decoy(key),
         iterations: 600_000,
-        plaintext: {
-          compartmentKey: key,
-          actionCapability: null,
-          presentation: "decoy",
-        },
       }),
     ).rejects.toThrow(DuressKdfError);
   });
 });
 
+function inputs(compartmentKey: Uint8Array, prfOutput: Uint8Array) {
+  return {
+    compartmentKey,
+    prfOutput,
+    code: "87654321",
+    profileId: "p1",
+    vaultRef: "v1",
+    policyRevision: 1,
+    keyEpoch: 1,
+  };
+}
 describe("KEYS-C PRF-and-code envelopes", () => {
   it("requires both PRF and code; discloses alternate wrappers", async () => {
     const key = createIndependentCompartmentKey();
     const prf = crypto.getRandomValues(new Uint8Array(32));
     const sealed = await sealPrfAndCodeWithDisclosure({
-      prfOutput: prf,
-      code: "87654321",
-      compartmentKey: key,
-      profileId: "p1",
-      vaultRef: "v1",
-      policyRevision: 1,
-      keyEpoch: 1,
+      ...inputs(key, prf),
       enrolledWrappers: ["password", "age"],
     });
     expect(sealed.survivingAlternateWrappers.length).toBe(2);
 
     const env = sealed.envelope;
-    expect(
-      await openPrfAndCode({ prfOutput: prf, code: null, envelope: env }),
-    ).toBeNull();
-    expect(
-      await openPrfAndCode({
-        prfOutput: null,
-        code: "87654321",
-        envelope: env,
-      }),
-    ).toBeNull();
-    expect(
-      await openPrfAndCode({
-        prfOutput: crypto.getRandomValues(new Uint8Array(32)),
-        code: "87654321",
-        envelope: env,
-      }),
-    ).toBeNull();
-    expect(
-      await openPrfAndCode({
-        prfOutput: prf,
-        code: "12345678",
-        envelope: env,
-      }),
-    ).toBeNull();
-
+    for (const [prfOutput, code] of [
+      [prf, null],
+      [null, "87654321"],
+      [crypto.getRandomValues(new Uint8Array(32)), "87654321"],
+      [prf, "12345678"],
+    ] as const) {
+      expect(
+        await openPrfAndCode({ prfOutput, code, envelope: env }),
+      ).toBeNull();
+    }
     const both = await openPrfAndCode({
       prfOutput: prf,
       code: "87654321",
@@ -168,15 +153,7 @@ describe("KEYS-C PRF-and-code envelopes", () => {
   it("rejects an envelope with an unsupported version", async () => {
     const key = createIndependentCompartmentKey();
     const prf = crypto.getRandomValues(new Uint8Array(32));
-    const env = await sealPrfAndCode({
-      prfOutput: prf,
-      code: "87654321",
-      compartmentKey: key,
-      profileId: "p1",
-      vaultRef: "v1",
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const env = await sealPrfAndCode(inputs(key, prf));
     const mutated = { ...env, version: 2 };
     const badVersion = overlapCast<typeof mutated, PrfAndCodeEnvelope>(mutated);
     expect(
@@ -191,27 +168,11 @@ describe("KEYS-C PRF-and-code envelopes", () => {
   it("rejects malformed envelopes and short PRF", async () => {
     const key = createIndependentCompartmentKey();
     await expect(
-      sealPrfAndCode({
-        prfOutput: new Uint8Array(16),
-        code: "87654321",
-        compartmentKey: key,
-        profileId: "p1",
-        vaultRef: "v1",
-        policyRevision: 1,
-        keyEpoch: 1,
-      }),
+      sealPrfAndCode(inputs(key, new Uint8Array(16))),
     ).rejects.toThrow(/PRF output too short/);
 
     const prf = crypto.getRandomValues(new Uint8Array(32));
-    const env = await sealPrfAndCode({
-      prfOutput: prf,
-      code: "87654321",
-      compartmentKey: key,
-      profileId: "p1",
-      vaultRef: "v1",
-      policyRevision: 1,
-      keyEpoch: 1,
-    });
+    const env = await sealPrfAndCode(inputs(key, prf));
     const mangled = { ...env, outerCtB64: btoa("xxxx") };
     expect(
       await openPrfAndCode({

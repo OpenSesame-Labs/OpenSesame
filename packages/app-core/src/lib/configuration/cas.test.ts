@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PREFS } from "./adv-fixtures.js";
 import {
+  type CoupledChange,
   type CoupledRecord,
   beginCoupledChange,
   commitCoupledChange,
@@ -33,49 +34,52 @@ function draftFor(source: string) {
   });
 }
 
+function commit(
+  state: CoupledRecord,
+  generation: number,
+  changes: Partial<CoupledChange> = {},
+  failure?: string,
+) {
+  const semantic = { ...PREFS, theme: "dark" } as const;
+  return commitCoupledChange(
+    state,
+    {
+      resourceKey: state.resourceKey,
+      generation,
+      baseSemanticRevision: "r1",
+      semantic,
+      source: prefsToYaml(semantic),
+      presentationOnly: false,
+      actorKey: "actor-a",
+      scopeKey: "tomb:personal",
+      ...changes,
+    },
+    {
+      writeSource: async () => undefined,
+      writeSemantic: async () => {
+        if (failure) throw new Error(failure);
+      },
+    },
+    draftFor(state.source),
+  );
+}
+
 describe("coupled CAS commits", () => {
   it("conflicts when two tabs share a base revision (ADV-06)", async () => {
     const state = record();
     const gen1 = beginCoupledChange(state);
-    const first = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: gen1,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, theme: "dark" }),
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draftFor(state.source),
-    );
+    const first = await commit(state, gen1);
     expect(first.status).toBe("applied_durable");
     const gen2 = beginCoupledChange(state);
-    const second = await commitCoupledChange(
+    const second = await commit(
       state,
+      gen2,
       {
-        resourceKey: state.resourceKey,
-        generation: gen2,
-        baseSemanticRevision: "r1",
         source: `${state.source}# comment\n`,
         semantic: PREFS,
         presentationOnly: true,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
       },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => {
-          throw new Error("must not write semantic");
-        },
-      },
-      draftFor(state.source),
+      "must not write semantic",
     );
     expect(second.status).toBe("conflict");
     expect(state.semantic).toEqual({ ...PREFS, theme: "dark" });
@@ -85,25 +89,11 @@ describe("coupled CAS commits", () => {
     const state = record();
     const generation = beginCoupledChange(state);
     const nextSource = prefsToYaml({ ...PREFS, theme: "dark" });
-    const result = await commitCoupledChange(
+    const result = await commit(
       state,
-      {
-        resourceKey: state.resourceKey,
-        generation,
-        baseSemanticRevision: "r1",
-        source: nextSource,
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => {
-          throw new Error("disk full");
-        },
-      },
-      draftFor(state.source),
+      generation,
+      { source: nextSource },
+      "disk full",
     );
     expect(result.status).toBe("refused");
     expect(result.message).toContain("disk full");
@@ -116,44 +106,13 @@ describe("coupled CAS commits", () => {
     const state = record();
     const stale = beginCoupledChange(state);
     const fresh = beginCoupledChange(state);
-    const staleResult = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: stale,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, theme: "dark" }),
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draftFor(state.source),
-    );
+    const staleResult = await commit(state, stale);
     expect(staleResult.status).toBe("refused");
     expect(staleResult.message).toContain("Stale save");
-    const freshResult = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: fresh,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, autoLockMinutes: 7 }),
-        semantic: { ...PREFS, autoLockMinutes: 7 },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draftFor(state.source),
-    );
+    const freshResult = await commit(state, fresh, {
+      source: prefsToYaml({ ...PREFS, autoLockMinutes: 7 }),
+      semantic: { ...PREFS, autoLockMinutes: 7 },
+    });
     expect(freshResult.status).toBe("applied_durable");
     expect(freshResult.revisionToken).not.toBe("r1");
   });
@@ -161,24 +120,7 @@ describe("coupled CAS commits", () => {
   it("does not apply across tomb scope (ADV-07)", async () => {
     const state = record();
     const generation = beginCoupledChange(state);
-    const result = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, theme: "dark" }),
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:other",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draftFor(state.source),
-    );
+    const result = await commit(state, generation, { scopeKey: "tomb:other" });
     expect(result.status).toBe("refused");
     expect(state.semantic).toEqual(PREFS);
   });
@@ -188,25 +130,11 @@ describe("coupled CAS commits", () => {
     const commented = `${state.source}# keep\n`;
     expect(isPresentationOnlyChange(state.source, commented)).toBe(true);
     const generation = beginCoupledChange(state);
-    const result = await commitCoupledChange(
+    const result = await commit(
       state,
-      {
-        resourceKey: state.resourceKey,
-        generation,
-        baseSemanticRevision: "r1",
-        source: commented,
-        semantic: PREFS,
-        presentationOnly: true,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => {
-          throw new Error("semantic must not run");
-        },
-      },
-      draftFor(state.source),
+      generation,
+      { source: commented, semantic: PREFS, presentationOnly: true },
+      "semantic must not run",
     );
     expect(result.status).toBe("applied_durable");
     expect(result.revisionToken).toBe("r1");

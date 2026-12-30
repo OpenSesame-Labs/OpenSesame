@@ -74,16 +74,17 @@ export async function copyFrom(page, key) {
   await page.evaluate(COPY_WATCH);
   const before = await page.evaluate(() => window.__copies?.length ?? 0);
   await key.click();
-  const entry = await (
-    await page.waitForFunction(
-      (at) => {
-        const made = window.__copies?.[at];
-        return made && made.ok !== null ? made : null;
-      },
-      before,
-      { timeout: 10_000 },
-    )
-  ).jsonValue();
+  const answered = await page
+    .waitForFunction((at) => window.__copies?.[at]?.ok != null, before, {
+      timeout: 10_000,
+    })
+    .then(
+      () => true,
+      () => false,
+    );
+  const entry = await page.evaluate((at) => window.__copies?.[at], before);
+  if (!entry) throw new Error("the press copied nothing: it missed the key");
+  if (!answered) throw new Error("the browser never answered the copy");
   if (!entry.ok)
     throw new Error(`the browser refused the copy: ${entry.error}`);
   return entry.text;
@@ -220,6 +221,12 @@ export async function startSession(
     admission === "invite"
       ? (await session.locator(".live-code").innerText()).trim()
       : null;
+  // The field for a pasted request leaves once a carrier connects, which can
+  // move the copy key out from under a press.
+  await expect(session.getByRole("img", { name: /^Connecting: / })).toHaveCount(
+    0,
+    { timeout: 20_000 },
+  );
   const link = await copyFrom(
     page,
     session.getByRole("button", { name: "Copy the link" }),

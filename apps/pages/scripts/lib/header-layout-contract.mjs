@@ -161,17 +161,17 @@ function checkIdentity(geometry, check) {
   check(
     geometry.vault &&
       geometry.account &&
-      geometry.vault.right <= geometry.account.x + 1,
-    "vault name precedes account name",
+      geometry.account.right <= geometry.vault.x + 1,
+    "account name precedes vault name",
   );
   const at = geometry.punctuation.find((mark) => mark.text === "@");
   check(
     at &&
       geometry.vault &&
       geometry.account &&
-      at.x >= geometry.vault.right - 1 &&
-      at.right <= geometry.account.x + 1,
-    "@ is between vault and account, before the username",
+      at.x >= geometry.account.right - 1 &&
+      at.right <= geometry.vault.x + 1,
+    "@ is between account and vault, as user@vault",
   );
 }
 
