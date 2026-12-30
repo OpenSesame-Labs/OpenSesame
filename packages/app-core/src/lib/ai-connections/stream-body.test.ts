@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aiStreamBody } from "./stream-body.js";
 import { readAiTextStream } from "./stream.js";
+import { aiStreamBody } from "./stream-body.js";
 
 const text = (value: string) => new TextEncoder().encode(value);
 const delta = 'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n';
 const done = "data: [DONE]\n\n";
 afterEach(() => vi.restoreAllMocks());
 
-function heldSource(cancel = vi.fn()) {
+function heldSource(
+  cancel = vi.fn(),
+  pull?: UnderlyingDefaultSource<Uint8Array>["pull"],
+) {
   let control: ReadableStreamDefaultController<Uint8Array> | undefined;
   const response = new Response(
     new ReadableStream<Uint8Array>({
@@ -15,13 +18,33 @@ function heldSource(cancel = vi.fn()) {
         control = controller;
       },
       cancel,
+      pull,
     }),
     { headers: { "content-type": "text/event-stream" } },
   );
   const mirror = response.clone();
   const drain = vi.spyOn(mirror, "arrayBuffer");
   vi.spyOn(response, "clone").mockReturnValue(mirror);
+  const owner = new AbortController();
   return {
+    owner,
+    read(
+      partial: Parameters<typeof readAiTextStream>[2] = vi.fn(),
+      check: () => void = vi.fn(),
+    ) {
+      return readAiTextStream(
+        response,
+        "openai_chat",
+        partial,
+        check,
+        owner.signal,
+      );
+    },
+    expectCancelled() {
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(drain).not.toHaveBeenCalled();
+      expect(response.body?.locked).toBe(false);
+    },
     response,
     mirror,
     drain,
@@ -42,17 +65,11 @@ const invalid = () => new Error("Invalid stream body custody");
 describe("bounded streaming owns native completion and both response branches", () => {
   it("delivers partial output while DONE remains held, then drains only after true EOF", async () => {
     const source = heldSource();
-    const owner = new AbortController();
+    const { owner } = source;
     const remove = vi.spyOn(owner.signal, "removeEventListener");
     const partial = vi.fn();
     let settled = false;
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      partial,
-      vi.fn(),
-      owner.signal,
-    ).finally(() => {
+    const pending = source.read(partial).finally(() => {
       settled = true;
     });
     source.send(delta);
@@ -72,19 +89,11 @@ describe("bounded streaming owns native completion and both response branches", 
 
   it("cancels both native tee branches while a read is pending, without a sequential-cancel deadlock", async () => {
     const source = heldSource();
-    const owner = new AbortController();
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      vi.fn(),
-      vi.fn(),
-      owner.signal,
-    );
+    const { owner } = source;
+    const pending = source.read();
     owner.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-    expect(source.cancel).toHaveBeenCalledOnce();
-    expect(source.drain).not.toHaveBeenCalled();
-    expect(source.response.body?.locked).toBe(false);
+    source.expectCancelled();
   });
 
   it("preserves the initiating consumer error even when upstream cancellation rejects", async () => {
@@ -92,20 +101,12 @@ describe("bounded streaming owns native completion and both response branches", 
     const source = heldSource(
       vi.fn(() => Promise.reject(new Error("Native cancellation failed"))),
     );
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      () => {
-        throw initiating;
-      },
-      vi.fn(),
-      new AbortController().signal,
-    );
+    const pending = source.read(() => {
+      throw initiating;
+    });
     source.send(delta);
     await expect(pending).rejects.toBe(initiating);
-    expect(source.cancel).toHaveBeenCalledOnce();
-    expect(source.drain).not.toHaveBeenCalled();
-    expect(source.response.body?.locked).toBe(false);
+    source.expectCancelled();
   });
 
   it.each([
@@ -120,18 +121,10 @@ describe("bounded streaming owns native completion and both response branches", 
     "closes both still-open branches on %s without draining unvalidated bytes",
     async (_name, frame) => {
       const source = heldSource();
-      const pending = readAiTextStream(
-        source.response,
-        "openai_chat",
-        vi.fn(),
-        vi.fn(),
-        new AbortController().signal,
-      );
+      const pending = source.read();
       source.send(frame);
       await expect(pending).rejects.toMatchObject({ code: "response" });
-      expect(source.cancel).toHaveBeenCalledOnce();
-      expect(source.drain).not.toHaveBeenCalled();
-      expect(source.response.body?.locked).toBe(false);
+      source.expectCancelled();
     },
   );
 
@@ -139,37 +132,18 @@ describe("bounded streaming owns native completion and both response branches", 
     const cancel = vi.fn();
     let pulls = 0;
     const comment = `:${" ".repeat(64 * 1024 - 3)}\n\n`;
-    const response = new Response(
-      new ReadableStream<Uint8Array>({
-        pull(controller) {
-          pulls++;
-          if (pulls === 128) {
-            controller.error(new Error("The oversized producer was exhausted"));
-            return;
-          }
-          controller.enqueue(text(comment));
-        },
-        cancel,
-      }),
-      { headers: { "content-type": "text/event-stream" } },
-    );
-    const mirror = response.clone();
-    const drain = vi.spyOn(mirror, "arrayBuffer");
-    vi.spyOn(response, "clone").mockReturnValue(mirror);
-    await expect(
-      readAiTextStream(
-        response,
-        "openai_chat",
-        vi.fn(),
-        vi.fn(),
-        new AbortController().signal,
-      ),
-    ).rejects.toMatchObject({ code: "response" });
+    const source = heldSource(cancel, (controller) => {
+      pulls++;
+      if (pulls === 128) {
+        controller.error(new Error("The oversized producer was exhausted"));
+        return;
+      }
+      controller.enqueue(text(comment));
+    });
+    await expect(source.read()).rejects.toMatchObject({ code: "response" });
     expect(pulls).toBeGreaterThan(64);
     expect(pulls).toBeLessThan(128);
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(drain).not.toHaveBeenCalled();
-    expect(response.body?.locked).toBe(false);
+    source.expectCancelled();
   });
 
   it("retires both parked branches when the original owner check withdraws between chunks", async () => {
@@ -179,31 +153,17 @@ describe("bounded streaming owns native completion and both response branches", 
     const check = () => {
       if (!current) throw initiating;
     };
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      () => {
-        current = false;
-      },
-      check,
-      new AbortController().signal,
-    );
+    const pending = source.read(() => {
+      current = false;
+    }, check);
     source.send(delta);
     await expect(pending).rejects.toBe(initiating);
-    expect(source.cancel).toHaveBeenCalledOnce();
-    expect(source.drain).not.toHaveBeenCalled();
-    expect(source.response.body?.locked).toBe(false);
+    source.expectCancelled();
   });
 
   it("refuses incomplete protocol at actual EOF without starting the mirror drain", async () => {
     const source = heldSource();
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      vi.fn(),
-      vi.fn(),
-      new AbortController().signal,
-    );
+    const pending = source.read();
     source.send(delta);
     source.end();
     await expect(pending).rejects.toMatchObject({ code: "response" });
@@ -214,13 +174,7 @@ describe("bounded streaming owns native completion and both response branches", 
   it("rejects a completion body whose length disagrees with bounded streamed bytes", async () => {
     const source = heldSource();
     source.drain.mockResolvedValueOnce(new ArrayBuffer(1));
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      vi.fn(),
-      vi.fn(),
-      new AbortController().signal,
-    );
+    const pending = source.read();
     source.send(delta + done);
     source.end();
     await expect(pending).rejects.toMatchObject({ code: "response" });
@@ -229,19 +183,13 @@ describe("bounded streaming owns native completion and both response branches", 
 
   it("keeps original ownership through native drain reentry instead of publishing a stale answer", async () => {
     const source = heldSource();
-    const owner = new AbortController();
+    const { owner } = source;
     const nativeDrain = source.mirror.arrayBuffer.bind(source.mirror);
     source.drain.mockImplementationOnce(() => {
       owner.abort();
       return nativeDrain();
     });
-    const pending = readAiTextStream(
-      source.response,
-      "openai_chat",
-      vi.fn(),
-      vi.fn(),
-      owner.signal,
-    );
+    const pending = source.read();
     source.send(delta + done);
     source.end();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
