@@ -1,6 +1,9 @@
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
-import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
+import {
+  isKnownGuideTarget,
+  reportGuideActivation,
+} from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
 import { useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -15,6 +18,7 @@ import { StatusMark } from "../../components/StatusMark.js";
 import {
   useGuideTarget,
   useGuideTargetPair,
+  useOptionalGuideTarget,
 } from "../../tutorial/registry/react.jsx";
 import {
   hasNoGeneratedPassword,
@@ -66,6 +70,11 @@ export function PasswordControl({
     generator: PasswordMethod["generator"];
     message: string;
   } | null>(null);
+  const passwordRef = useOptionalGuideTarget<HTMLInputElement>(
+    isKnownGuideTarget("item.editor.password")
+      ? "item.editor.password"
+      : undefined,
+  );
   const generateRef = useGuideTarget<HTMLButtonElement>(
     "editor.generate-password",
     { activation: "manual" },
@@ -82,6 +91,7 @@ export function PasswordControl({
   return (
     <div className="editor__inline editor__inline--adorned">
       <input
+        ref={passwordRef}
         id={`${method.id}-password`}
         type={reveal ? "text" : "password"}
         autoComplete="new-password"

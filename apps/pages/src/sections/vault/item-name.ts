@@ -18,7 +18,8 @@ function hostname(site: string): string {
   if (!site.trim()) return "";
   try {
     const host = draftWebsite(site.trim().replace(/[?#].*$/, "")).hostname;
-    return host.includes("*") ? "" : host.replace(/^www\./, "");
+    // Chromium serializes wildcard hosts with an escaped asterisk.
+    return /\*|%2a/i.test(host) ? "" : host.replace(/^www\./, "");
   } catch {
     return "";
   }

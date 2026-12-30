@@ -15,6 +15,8 @@ it("uses the username alone or alongside the first usable hostname", () => {
   expect(descriptiveName(draft)).toBe("");
   draft.username = "  team/ada  ";
   expect(descriptiveName(draft)).toBe("team／ada");
+  draft.uris = [newUri("*", "wildcard")];
+  expect(descriptiveName(draft)).toBe("team／ada");
   draft.uris = [
     newUri("*", "wildcard"),
     newUri("www.example.org/sign-in?next=private#section"),
