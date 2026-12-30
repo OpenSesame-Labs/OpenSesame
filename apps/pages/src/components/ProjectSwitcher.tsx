@@ -18,6 +18,7 @@ import { IconSettings } from "./Icons.js";
 import { settingsPath } from "@opensesame/app-core/lib/crumbs.js";
 import { isGuestVaultId } from "@opensesame/app-core/lib/guest-vault-id.js";
 import {
+  type PagesProject,
   createProject,
   projectsState,
   setActiveProject,
@@ -50,6 +51,23 @@ export type ProjectSwitcherProps = {
   accountLabel?: string;
   glyphHost?: HTMLElement | null;
 };
+
+/** The open vault's own label, else what its project is called. */
+function projectLabel(
+  active: PagesProject | undefined,
+  vaults: readonly DeviceVault[],
+): string {
+  if (!active) return "personal";
+  const row = vaults.find((v) => v.id === active.id && v.state === "open");
+  return row?.label ?? vaultLabel(active);
+}
+
+/** A vault named like the account beside it would read as the account twice. */
+function segmentName(label: string, accountLabel: string | undefined): string {
+  const account = accountLabel?.trim().toLowerCase();
+  if (label.trim().toLowerCase() !== account) return label;
+  return account === "vault" ? "current vault" : "vault";
+}
 
 function ProjectSwitcherDefault({
   glyphHost,
@@ -95,14 +113,8 @@ function ProjectSwitcherDefault({
   const label = guestShown
     ? (vaults.find((vault) => vault.id === snapshot.tomb)?.label ??
       guestVaultLabel())
-    : active
-      ? (vaults.find((v) => v.id === active.id && v.state === "open")?.label ??
-        vaultLabel(active))
-      : "personal";
-
-  const account = accountLabel?.trim().toLowerCase();
-  const fallback = account === "vault" ? "current vault" : "vault";
-  const name = label.trim().toLowerCase() === account ? fallback : label;
+    : projectLabel(active, vaults);
+  const name = segmentName(label, accountLabel);
 
   async function swap(vault: DeviceVault): Promise<void> {
     if (vault.state === "open") {

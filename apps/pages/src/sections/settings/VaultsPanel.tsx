@@ -20,7 +20,7 @@ import {
   sealNewVault,
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useDeviceVaults } from "../../bindings/vaults.js";
 import { DeleteVaultSheet } from "../../components/DeleteVaultSheet.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -32,6 +32,40 @@ import { useVault } from "../../lib/vault/hooks.js";
 import { GuideTarget } from "../../tutorial/registry/react.jsx";
 import { LocalVaultNameSheet } from "./LocalVaultNameSheet.js";
 import { NewVaultSheet } from "./NewVaultSheet.js";
+
+/** The open vault can be renamed; a closed project can be deleted. */
+function vaultRowKey(
+  vault: DeviceVault,
+  busy: boolean,
+  onRename: (id: string) => void,
+  onDelete: (id: string) => void,
+): ReactNode {
+  if (vault.state === "open")
+    return (
+      <IconKey
+        small
+        label={`Rename ${vault.label} for me`}
+        disabled={busy}
+        aria-haspopup="dialog"
+        onClick={() => onRename(vault.id)}
+      >
+        <IconEdit size={16} />
+      </IconKey>
+    );
+  if (vault.kind !== "project") return null;
+  return (
+    <button
+      type="button"
+      className="icon-btn vault-row__delete"
+      aria-label={`Delete vault ${vault.label}`}
+      title="Delete this vault from this device"
+      disabled={busy}
+      onClick={() => onDelete(vault.id)}
+    >
+      <IconTrash size={16} />
+    </button>
+  );
+}
 
 export function VaultsPanel() {
   const { status, guest, header } = useVault();
@@ -57,9 +91,6 @@ export function VaultsPanel() {
       })
       .finally(() => setBusy(false));
   }
-
-  const deletable = (vault: DeviceVault) =>
-    vault.kind === "project" && vault.state !== "open";
 
   return (
     <section className="panel" id="vaults">
@@ -88,28 +119,7 @@ export function VaultsPanel() {
             disabled={busy}
             onPick={(vault) => run(() => switchVault(vault.id))}
             trailing={(vault) =>
-              vault.state === "open" ? (
-                <IconKey
-                  small
-                  label={`Rename ${vault.label} for me`}
-                  disabled={busy}
-                  aria-haspopup="dialog"
-                  onClick={() => setEditing(vault.id)}
-                >
-                  <IconEdit size={16} />
-                </IconKey>
-              ) : deletable(vault) ? (
-                <button
-                  type="button"
-                  className="icon-btn vault-row__delete"
-                  aria-label={`Delete vault ${vault.label}`}
-                  title="Delete this vault from this device"
-                  disabled={busy}
-                  onClick={() => setArming(vault.id)}
-                >
-                  <IconTrash size={16} />
-                </button>
-              ) : null
+              vaultRowKey(vault, busy, setEditing, setArming)
             }
           />
         </GuideTarget>

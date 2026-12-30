@@ -41,6 +41,7 @@ import {
 } from "../../../lib/vault/hooks.js";
 import { CeremonyEntry } from "./CeremonyEntry.js";
 import { KeyCeremony } from "./KeyCeremony.js";
+import { Rail } from "./Rail.js";
 import type { Run } from "./run.js";
 import { useAbandonEnrollment } from "./useAbandonEnrollment.js";
 
@@ -229,30 +230,6 @@ export function RecoveryCeremony({ busy, run }: { busy: boolean; run: Run }) {
 
 /** Authenticator app enrollment. */
 type TotpStage = "key" | "scan" | "confirm" | "done";
-
-export function Rail({ steps, now }: { steps: string[]; now: number }) {
-  return (
-    <ol className="steps" aria-label="Enrollment steps">
-      {steps.map((label, i) => (
-        <li
-          key={label}
-          className={
-            i < now
-              ? "steps__seg is-done"
-              : i === now
-                ? "steps__seg is-now"
-                : "steps__seg"
-          }
-        >
-          <span className="steps__bar" />
-          <span className="steps__label">
-            {i + 1} · {label}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 export function AuthenticatorCeremony({
   view,
