@@ -17,6 +17,7 @@ import {
   setupHolder,
   submitButton,
   v,
+  vaultState,
 } from "./unlock-screen-harness.js";
 
 const wrap = { ivB64: "aXY=", ctB64: "Y3Q=" };
@@ -76,8 +77,7 @@ const RECORDS = {
 } satisfies Record<string, JsonObject>;
 
 function lockedWith(...names: (keyof typeof RECORDS)[]): void {
-  v.state = {
-    status: "locked",
+  v.state = vaultState("locked", {
     header: {
       protection: {
         schemaVersion: 1,
@@ -89,11 +89,7 @@ function lockedWith(...names: (keyof typeof RECORDS)[]): void {
         records: names.map((name) => RECORDS[name] ?? {}),
       },
     },
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    durable: true,
-    awaitingSecondStep: false,
-  };
+  });
 }
 
 const tabNames = () =>
@@ -341,7 +337,7 @@ describe("UnlockScreen — age key and age passkey", () => {
     ).toBeTruthy();
   });
 
-  it("answers a forgotten password with the recovery key, before deleting", () => {
+  it("answers a forgotten password with the recovery key, before deleting", async () => {
     lockedWith("recovery");
     render(<UnlockScreen />);
     fireEvent.click(
@@ -359,6 +355,8 @@ describe("UnlockScreen — age key and age passkey", () => {
         .getByRole("tab", { name: "Recovery key" })
         .getAttribute("aria-selected"),
     ).toBe("true");
+    expect(document.activeElement).toBe(field("Recovery key"));
+    await new Promise((done) => requestAnimationFrame(done));
     expect(document.activeElement).toBe(field("Recovery key"));
     expect(
       screen.queryByRole("button", { name: "Delete this vault" }),

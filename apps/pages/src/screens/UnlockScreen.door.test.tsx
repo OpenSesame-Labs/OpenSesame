@@ -23,6 +23,7 @@ import {
   submitButton,
   userMenuTrigger,
   v,
+  vaultState,
   waysInHolder,
 } from "./unlock-screen-harness.js";
 
@@ -36,14 +37,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   afterEach(cleanup);
 
   function fresh() {
-    v.state = {
-      status: "empty",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("empty");
   }
 
   it("opens on the create page on a fresh device, with guest one press away and no sign-in", () => {
@@ -123,13 +117,13 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     );
   });
 
-  it("backs out of setup without recording anything", () => {
+  it("backs out of setup without recording anything", async () => {
     fresh();
     render(<UnlockScreen />);
     fireEvent.click(
       screen.getByRole("button", { name: "Choose features first" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
     expect(
       screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
@@ -173,14 +167,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   });
 
   it("names who locked the vault in a dropdown, with no Sign in tab", () => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     render(<UnlockScreen />);
     expect(userMenuTrigger()).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();
@@ -189,14 +176,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   });
 
   it("withholds deployment setup until the vault is unlocked", () => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     render(<UnlockScreen />);
     expect(
       screen.queryByRole("button", { name: "Deployment setup" }),
@@ -258,14 +238,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
   });
 
   function fresh() {
-    v.state = {
-      status: "empty",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("empty");
   }
 
   it("offers the join road beside setup on every deployment, opening the live join's consent", async () => {
@@ -293,14 +266,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
   it("opens the join ceremony by itself when an invite link arrived", async () => {
     // Locked, with a vault: an invite still opens join, because the link is
     // the request (ADR 0090 §2) — not a front-door road only.
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     const captured: CapturedInvite = {
       kind: "invite",
       invite: { token: `osc_dlg_x.${"a".repeat(43)}`, endpoint: null },
@@ -321,14 +287,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
   });
 
   it("keeps join after a vault exists, even when setup is answered", async () => {
-    v.state = {
-      status: "locked",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked");
     setupHolder.current = ANSWERED;
     const deps = { ...unlockScreenDependencies };
     unlockScreenDependencies.deviceHasSeveralVaults = () => false;
