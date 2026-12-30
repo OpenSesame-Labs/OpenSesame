@@ -100,7 +100,13 @@ const GIT_FILES = [
   "embedded-git",
 ];
 const AGE_FILES = ["age-keys", "age-lib"];
-const CLOUD_FILES = [...AGE_FILES, "aws-kms-config", "gcp-kms-config", "sops/"];
+const CLOUD_FILES = [
+  ...AGE_FILES,
+  "aws-kms-config",
+  "gcp-kms-config",
+  "cloud-kms-config.test",
+  "sops/",
+];
 const ACCESS_FILES = [
   "access-book",
   "local-access-requests",
