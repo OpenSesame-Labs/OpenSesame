@@ -5,6 +5,7 @@ import {
   interactionMachine,
   overlapCast,
   resolveInteractionRef,
+  sealApprovalProof,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
@@ -107,12 +108,12 @@ async function stageApproval(
     interactionMachine.awaitApproval(row, row.approverPrincipalId, now),
     {
       approverPrincipalId: row.approverPrincipalId,
-      proof: {
+      proof: sealApprovalProof({
         mechanism: "session_reauth",
         boundDigest: requestDigest,
         assurance: "provisional",
         verifiedAt: now,
-      },
+      }),
       now,
     },
   );
