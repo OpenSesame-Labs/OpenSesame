@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../../test-host.js";
 import { canAccess } from "../../local-rbac.js";
 import { overlapCast } from "../json-boundary.js";
 import { DuressSessionFence } from "../session/fence.js";
@@ -219,20 +220,8 @@ describe("protected operations (AUTH-D/F)", () => {
 });
 
 describe("guest onboarding preserved (AUTH-B)", () => {
-  let store: Map<string, string>;
-
   beforeEach(() => {
-    store = new Map();
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-      removeItem: (k: string) => {
-        store.delete(k);
-      },
-      clear: () => store.clear(),
-    });
+    vi.stubGlobal("localStorage", memoryStorage());
   });
 
   afterEach(() => {
