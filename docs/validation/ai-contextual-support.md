@@ -248,9 +248,9 @@ The rest of that directory covers the journeys either side of the happy one.
 `health-and-lock.test.tsx` walks the two-part health answer — the planes on the
 statusline, then the report on the items — and highlights the lock while
 leaving it alone, which is the guidance-not-actuation rule seen from the
-person's side. `no-model.test.tsx` and `phone.test.tsx` run the same ground
-with no model available and on a narrow viewport where a target resolves to its
-other candidate. `refused-walkthrough.test.tsx` is the failure a person meets:
+person's side. `no-model.test.tsx` covers help without a model. The phone case in
+`connections.test.tsx` checks that a narrow viewport resolves the target to the
+drawer row. `refused-walkthrough.test.tsx` is the failure a person meets:
 the answer is kept, the walkthrough is said not to have run, and nothing is
 drawn. `vault-locks.test.tsx` locks while support is busy and asserts the
 conversation, the walkthrough and the overlays go together.
