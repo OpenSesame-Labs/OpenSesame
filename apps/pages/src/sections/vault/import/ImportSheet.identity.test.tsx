@@ -10,8 +10,9 @@ import {
 } from "@opensesame/vault-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-/** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** @vitest-environment jsdom */
+import { makeFile } from "./import-file.test-support.js";
 
 type VaultFixture = {
   current: {
@@ -26,6 +27,7 @@ const vault: VaultFixture = { current: empty };
 const importSealed = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
   useVaultStore: () => ({ applyImport: vi.fn(), importSealed }),
@@ -42,19 +44,10 @@ const BACKUP = JSON.stringify({
 });
 const CHOICE = "Also take its device identity";
 
-function makeFile(name: string, contents: string): File {
-  const file = new File([contents], name, { type: "application/json" });
-  // jsdom's File does not implement Blob#text; the pipeline awaits it.
-  Object.defineProperty(file, "text", {
-    value: () => Promise.resolve(contents),
-  });
-  return file;
-}
-
 async function openCard() {
   render(<ImportKey />);
   fireEvent.change(screen.getByLabelText("Choose a file to import"), {
-    target: { files: [makeFile("vault.json", BACKUP)] },
+    target: { files: [makeFile("vault.json", BACKUP, "application/json")] },
   });
   return screen.findByLabelText<HTMLInputElement>("Master password");
 }
