@@ -19,6 +19,25 @@ import {
   POLL_SECONDS,
 } from "./device-types.js";
 
+function seated() {
+  const { broker } = setup();
+  return { broker, device: seatOf(broker) };
+}
+async function requested(want?: Parameters<typeof begin>[2]) {
+  const { broker, device } = seated();
+  const { code, pending } = await begin(broker, device, want);
+  const poll = (req: string) =>
+    device.seat.handle({ t: "dev.poll", req, deviceCode: code.deviceCode });
+  return { broker, device, code, pending, poll };
+}
+function approveGithub(
+  broker: Parameters<typeof approveAs>[0],
+  id: string,
+  minutes: number,
+) {
+  return approveAs(broker, id, { connections: ["c-github"], minutes });
+}
+
 beforeEach(useBrokerClock);
 afterEach(() => {
   vi.useRealTimers();
@@ -26,9 +45,7 @@ afterEach(() => {
 
 describe("asking for authority", () => {
   it("hands the device two codes and shows the owner one of them", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code, pending } = await begin(broker, device, ["c-github"]);
+    const { broker, code, pending } = await requested(["c-github"]);
     expect(code.userCode).toMatch(
       /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/,
     );
@@ -88,8 +105,7 @@ describe("asking for authority", () => {
   });
 
   it("does not let a seat ask again in a flood", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
+    const { broker, device } = seated();
     const first = await begin(broker, device);
     for (const req of ["b2", "b3"])
       await device.seat.handle({ t: "dev.begin", req, want: [] });
@@ -105,8 +121,7 @@ describe("asking for authority", () => {
   });
 
   it("lets a seat hold one question: a new one replaces the old", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
+    const { broker, device } = seated();
     const first = await begin(broker, device);
     await vi.advanceTimersByTimeAsync(BEGIN_GAP_MS);
     await device.seat.handle({ t: "dev.begin", req: "b2", want: [] });
@@ -129,11 +144,7 @@ describe("asking for authority", () => {
 
 describe("polling (RFC 8628 §3.5)", () => {
   it("answers pending, and slow_down with a longer wait when asked too soon", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code } = await begin(broker, device);
-    const poll = (req: string) =>
-      device.seat.handle({ t: "dev.poll", req, deviceCode: code.deviceCode });
+    const { device, poll } = await requested();
     await poll("p1");
     expect(device.last()).toEqual({
       t: "dev.auth",
@@ -153,22 +164,13 @@ describe("polling (RFC 8628 §3.5)", () => {
   });
 
   it("caps the longer wait", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code } = await begin(broker, device);
-    for (let i = 0; i < 20; i += 1)
-      await device.seat.handle({
-        t: "dev.poll",
-        req: `p${i}`,
-        deviceCode: code.deviceCode,
-      });
+    const { device, poll } = await requested();
+    for (let i = 0; i < 20; i += 1) await poll(`p${i}`);
     expect(device.last()).toMatchObject({ state: "slow_down", interval: 60 });
   });
 
   it("does not answer a poll that holds the wrong code", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    await begin(broker, device);
+    const { device } = await requested();
     await device.seat.handle({
       t: "dev.poll",
       req: "p1",
@@ -182,32 +184,20 @@ describe("polling (RFC 8628 §3.5)", () => {
   });
 
   it("expires a request the owner never answered", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code } = await begin(broker, device);
+    const { broker, device, poll } = await requested();
     await vi.advanceTimersByTimeAsync(DEVICE_CODE_TTL_MS);
     expect(broker.state.pending).toEqual([]);
-    await device.seat.handle({
-      t: "dev.poll",
-      req: "p1",
-      deviceCode: code.deviceCode,
-    });
+    await poll("p1");
     expect(device.last()).toEqual({
       t: "dev.auth",
       req: "p1",
       state: "expired_token",
     });
-    expect(
-      await approveAs(broker, "nope", {
-        connections: ["c-github"],
-        minutes: 5,
-      }),
-    ).toBe("unknown");
+    expect(await approveGithub(broker, "nope", 5)).toBe("unknown");
   });
 
   it("never lets a request outlive the session", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
+    const { broker, device } = seated();
     await vi.advanceTimersByTimeAsync(SESSION_MS - 60_000);
     const { code } = await begin(broker, device);
     expect(code.expiresIn).toBe(60);
@@ -216,13 +206,8 @@ describe("polling (RFC 8628 §3.5)", () => {
 
 describe("the owner's answer", () => {
   it("grants the connections the owner picked, and tells the device at once", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { pending } = await begin(broker, device, ["c-vault"]);
-    const result = await approveAs(broker, pending.id, {
-      connections: ["c-github"],
-      minutes: 30,
-    });
+    const { broker, device, pending } = await requested(["c-vault"]);
+    const result = await approveGithub(broker, pending.id, 30);
     expect(result).toBe("approved");
     const granted = device.last();
     expect(granted).toMatchObject({
@@ -248,46 +233,26 @@ describe("the owner's answer", () => {
   });
 
   it("answers a later poll with the same grant, and a spent code once it ends", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code, pending } = await begin(broker, device);
-    await approveAs(broker, pending.id, {
-      connections: ["c-github"],
-      minutes: 30,
-    });
+    const { broker, device, pending, poll } = await requested();
+    await approveGithub(broker, pending.id, 30);
     await vi.advanceTimersByTimeAsync(POLL_SECONDS * 1000);
-    await device.seat.handle({
-      t: "dev.poll",
-      req: "p1",
-      deviceCode: code.deviceCode,
-    });
+    await poll("p1");
     expect(device.last()).toMatchObject({ req: "p1", state: "granted" });
     const [grant] = broker.state.grants;
     broker.revoke(grant?.id ?? "");
     await vi.advanceTimersByTimeAsync(POLL_SECONDS * 1000);
-    await device.seat.handle({
-      t: "dev.poll",
-      req: "p2",
-      deviceCode: code.deviceCode,
-    });
+    await poll("p2");
     expect(device.last()).toMatchObject({ req: "p2", state: "expired_token" });
   });
 
   it("clamps a grant to the session and to eight hours", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { pending } = await begin(broker, device);
-    await approveAs(broker, pending.id, {
-      connections: ["c-github"],
-      minutes: 100_000,
-    });
+    const { broker, pending } = await requested();
+    await approveGithub(broker, pending.id, 100_000);
     expect(broker.state.grants[0]?.expiresAt).toBe(START + SESSION_MS);
   });
 
   it("refuses an approval with nothing to grant, a stale one and an unknown one", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { pending } = await begin(broker, device);
+    const { broker, pending } = await requested();
     expect(
       await approveAs(broker, pending.id, { connections: [], minutes: 5 }),
     ).toBe("nothing_chosen");
@@ -297,21 +262,11 @@ describe("the owner's answer", () => {
         minutes: 5,
       }),
     ).toBe("nothing_chosen");
-    expect(
-      await approveAs(broker, "unknown", {
-        connections: ["c-github"],
-        minutes: 5,
-      }),
-    ).toBe("unknown");
+    expect(await approveGithub(broker, "unknown", 5)).toBe("unknown");
     expect(broker.state.pending).toHaveLength(1);
     expect(broker.state.grants).toEqual([]);
     await vi.advanceTimersByTimeAsync(DEVICE_CODE_TTL_MS);
-    expect(
-      await approveAs(broker, pending.id, {
-        connections: ["c-github"],
-        minutes: 5,
-      }),
-    ).toBe("lapsed");
+    expect(await approveGithub(broker, pending.id, 5)).toBe("lapsed");
   });
 
   it("will not grant once the connections went away", async () => {
@@ -319,18 +274,11 @@ describe("the owner's answer", () => {
     const device = seatOf(broker);
     const { pending } = await begin(broker, device);
     held.port = null;
-    expect(
-      await approveAs(broker, pending.id, {
-        connections: ["c-github"],
-        minutes: 5,
-      }),
-    ).toBe("unavailable");
+    expect(await approveGithub(broker, pending.id, 5)).toBe("unavailable");
   });
 
   it("tells the device no when the owner does", async () => {
-    const { broker } = setup();
-    const device = seatOf(broker);
-    const { code, pending } = await begin(broker, device);
+    const { broker, device, pending, poll } = await requested();
     expect(broker.deny(pending.id)).toBe(true);
     expect(device.last()).toEqual({
       t: "dev.auth",
@@ -339,18 +287,9 @@ describe("the owner's answer", () => {
     });
     expect(broker.deny(pending.id)).toBe(false);
     await vi.advanceTimersByTimeAsync(POLL_SECONDS * 1000);
-    await device.seat.handle({
-      t: "dev.poll",
-      req: "p1",
-      deviceCode: code.deviceCode,
-    });
+    await poll("p1");
     expect(device.last()).toMatchObject({ req: "p1", state: "access_denied" });
     expect(broker.state.pending).toEqual([]);
-    expect(
-      await approveAs(broker, pending.id, {
-        connections: ["c-github"],
-        minutes: 5,
-      }),
-    ).toBe("lapsed");
+    expect(await approveGithub(broker, pending.id, 5)).toBe("lapsed");
   });
 });
