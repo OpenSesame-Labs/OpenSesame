@@ -16,6 +16,7 @@ import type {
   ContributionKind,
   RegistrationHandle,
 } from "@opensesame/capability-composition";
+import { isString } from "@opensesame/os-domain";
 import { leaseIsCurrent } from "./lease.js";
 import {
   CapabilityDenied,
@@ -23,13 +24,15 @@ import {
 } from "./runtime-contract.js";
 import { compositionStore } from "./store.js";
 
+type Entry = ContributionEntry<ContributionKind>;
+
 type Registration = Readonly<{
   token: number;
   kind: ContributionKind;
   capability: CapabilityId;
   generation: number;
   lease: ActivationLease;
-  entry: unknown;
+  entry: Entry;
 }>;
 
 const registrations = new Map<number, Registration>();
@@ -37,20 +40,26 @@ const leaseCapability = new WeakMap<ActivationLease, CapabilityId>();
 const listeners = new Set<() => void>();
 const cache = new Map<
   ContributionKind,
-  { version: number; entries: readonly unknown[] }
+  { generation: number; entries: readonly Entry[] }
 >();
-let version = 0;
+let generation = compositionStore.getSnapshot().generation;
 let nextToken = 1;
-const EMPTY: readonly unknown[] = Object.freeze([]);
+const EMPTY: readonly Entry[] = Object.freeze([]);
 
-function notify(): void {
-  version += 1;
+function notify(kind?: ContributionKind): void {
+  if (kind) cache.delete(kind);
+  else cache.clear();
   for (const listener of listeners) listener();
 }
 
 // A generation bump changes what `contributions()` answers even when no
 // registration moved, so readers follow the store as well as the registry.
-compositionStore.subscribe(notify);
+compositionStore.subscribe(() => {
+  const current = compositionStore.getSnapshot().generation;
+  if (generation === current) return;
+  generation = current;
+  notify();
+});
 
 /** Loader-only: name the capability a (child) lease acts for. */
 export function bindLeaseToCapability(
@@ -65,23 +74,20 @@ export function leaseCapabilityOf(lease: ActivationLease): CapabilityId | null {
   return leaseCapability.get(lease) ?? null;
 }
 
-function entryKey(entry: unknown): string {
-  if (typeof entry !== "object" || entry === null) return "";
-  const record = entry as Record<string, unknown>;
-  for (const field of ["id", "path", "key", "name", "kind"]) {
-    const value = record[field];
-    if (typeof value === "string") return value;
-  }
-  return "";
+function entryKey(entry: Entry): string {
+  if ("id" in entry && isString(entry.id)) return entry.id;
+  if ("path" in entry && isString(entry.path)) return entry.path;
+  if ("key" in entry && isString(entry.key)) return entry.key;
+  if ("name" in entry && isString(entry.name)) return entry.name;
+  return "kind" in entry && isString(entry.kind) ? entry.kind : "";
 }
 
-function entryOrder(entry: unknown): number {
-  if (typeof entry !== "object" || entry === null) return 0;
-  const order = (entry as Record<string, unknown>).order;
-  return typeof order === "number" && Number.isFinite(order) ? order : 0;
+function entryOrder(entry: Entry): number {
+  const order = "order" in entry ? entry.order : 0;
+  return order !== undefined && Number.isFinite(order) ? order : 0;
 }
 
-function compareEntries(a: unknown, b: unknown): number {
+function compareEntries(a: Entry, b: Entry): number {
   const byOrder = entryOrder(a) - entryOrder(b);
   if (byOrder !== 0) return byOrder;
   const ka = entryKey(a);
@@ -112,9 +118,9 @@ export function registerContribution<K extends ContributionKind>(
     lease,
     entry,
   });
-  notify();
+  notify(kind);
   const revoke = () => {
-    if (registrations.delete(token)) notify();
+    if (registrations.delete(token)) notify(kind);
   };
   lease.signal.addEventListener("abort", revoke, { once: true });
   return { kind, capability, generation: lease.generation, revoke };
@@ -132,21 +138,23 @@ export function revokeGeneration(generation: number): void {
   if (changed) notify();
 }
 
-/** Current-generation entries of one kind, sorted; referentially stable per version. */
+/** Current-generation entries of one kind, sorted; referentially stable until that kind changes. */
 export function contributions<K extends ContributionKind>(
   kind: K,
 ): readonly ContributionEntry<K>[] {
+  const current = compositionStore.getSnapshot().generation;
   const cached = cache.get(kind);
-  if (cached && cached.version === version) {
+  if (cached?.generation === current) {
+    // SAFETY: the cache key matches the kind checked by the filter below.
     return cached.entries as readonly ContributionEntry<K>[];
   }
-  const current = compositionStore.getSnapshot().generation;
   const entries = [...registrations.values()]
     .filter((r) => r.kind === kind && r.generation === current)
     .map((r) => r.entry)
     .sort(compareEntries);
   const stable = entries.length === 0 ? EMPTY : Object.freeze(entries);
-  cache.set(kind, { version, entries: stable });
+  cache.set(kind, { generation: current, entries: stable });
+  // SAFETY: the registration contract pairs each kind with its entry type.
   return stable as readonly ContributionEntry<K>[];
 }
 
@@ -190,6 +198,5 @@ export function subscribeRegistry(listener: () => void): () => void {
 /** Test-only: forget every registration. */
 export function resetRegistryForTest(): void {
   registrations.clear();
-  cache.clear();
   notify();
 }

@@ -141,3 +141,27 @@ describe("registerContribution", () => {
     expect(contributions("command-path")).toEqual([]);
   });
 });
+
+it("keeps unrelated snapshots stable without retaining stale routes", async () => {
+  await bootPersonalLocal();
+  const { draft, receipt } = draftFor(compositionStore, [PASSKEYS], "r1");
+  await compositionStore.commit(draft, receipt);
+  const { lease } = deriveLease(compositionStore.currentLease());
+  bindLeaseToCapability(lease, PASSKEYS);
+  registerContribution("route", route("a", 1), lease);
+  const before = contributions("route");
+  compositionStore.setActivity(PASSKEYS, "loading");
+  expect(contributions("route")).toBe(before);
+  const handle = registerContribution(
+    "keymap-jump",
+    { key: "a", path: "/a" },
+    lease,
+  );
+  expect(contributions("route")).toBe(before);
+  handle.revoke();
+  expect(contributions("route")).toBe(before);
+  registerContribution("route", route("b", 2), lease);
+  expect(contributions("route")).toHaveLength(2);
+  compositionStore.invalidate("vault");
+  expect(contributions("route")).toHaveLength(0);
+});
