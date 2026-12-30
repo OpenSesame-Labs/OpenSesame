@@ -1,3 +1,4 @@
+import { catalogField } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   configureNativeCatalogConfiguration,
   nativeCatalogConfiguration,
@@ -52,7 +53,11 @@ export function bindNativeCatalogConfigurationRuntime(
   const authority = captureNativeProviderAuthority();
   const driver = bindNativeConnectorDriver(
     {
-      supports: (providerId) => nativeCatalogConfiguration(providerId) !== null,
+      // Discovery checks every provider at unlock. Avoid cloning unrelated
+      // rows, and still require the full contract for configuration providers.
+      supports: (providerId) =>
+        catalogField(providerId, "authKind") === "configuration" &&
+        nativeCatalogConfiguration(providerId) !== null,
       configure: (input) => {
         const { owner, ...draft } = input;
         const original = authority.capture();

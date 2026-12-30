@@ -50,17 +50,26 @@ export function buildTutorialGateOptions(
       (feature) => `feature.${feature.id}`,
     ),
   );
-  const candidates = integrationCandidates();
-  for (const integration of INTEGRATIONS) {
-    if (
-      integration.id === "ai" ||
-      integrationDraws(integration, tileRoad, candidates)
-    ) {
-      drawn.add(`integration.${integration.id}`);
-    }
-  }
+  // Contribution changes refresh the tray throughout unlock. Most refreshes
+  // have no integration walkthrough to check. Share one provider grouping
+  // across the questions actually asked of this gate, never across gates.
+  let candidates: ReturnType<typeof integrationCandidates> | undefined;
+  const visibility = new Map<string, boolean>();
   return {
-    sectionDrawn: (id: string) => drawn.has(id),
+    sectionDrawn(id) {
+      if (!id.startsWith("integration.")) return drawn.has(id);
+      if (id === "integration.ai") return true;
+      const known = visibility.get(id);
+      if (known !== undefined) return known;
+      const integration = INTEGRATIONS.find(
+        (row) => `integration.${row.id}` === id,
+      );
+      if (!integration) return false;
+      candidates ??= integrationCandidates();
+      const visible = integrationDraws(integration, tileRoad, candidates);
+      visibility.set(id, visible);
+      return visible;
+    },
     holds: readGuidePredicate,
     installed: (id: string) => plan?.capabilities[id]?.approved === true,
   };
