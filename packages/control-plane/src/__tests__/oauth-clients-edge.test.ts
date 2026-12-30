@@ -4,34 +4,14 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 import {
-  type App,
-  createTestControlPlane,
+  auth,
+  identified,
   provisional,
-} from "./control-plane-fixture.js";
-
-async function verified(app: App, subject: string) {
-  const created = await provisional(app);
-  const linked = await app.request("/v1/principals/link-identities", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${created.accessToken}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      kind: "oidc",
-      issuer: "https://mock.example",
-      subject,
-      assurance: "verified",
-    }),
-  });
-  expect(linked.status).toBe(201);
-  return created;
-}
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
+  verified,
+} from "./organization-tenant-fixture.js";
 
 function clientBody(overrides: JsonObject = {}) {
   return {
@@ -131,7 +111,7 @@ describe("oauth clients routes edge cases", () => {
     const other = await verified(app, "oauth-patch-other");
 
     const created = await createClient(app, owner.accessToken, clientBody());
-    const client = overlapCast(await created.json());
+    const client = identified.parse(await created.json());
 
     const patch = (token: string, id: string, body: BoundaryValue) =>
       app.request(`/v1/oauth/clients/${id}`, {
@@ -198,6 +178,7 @@ describe("oauth clients routes edge cases", () => {
 
     expect((await patch({ displayName: "Renamed origin" })).status).toBe(200);
     const stored = await ctx.oauth.clientStore.findById(`origin:${origin}`);
+    if (!stored) throw new Error("Missing origin client");
     expect(stored).toMatchObject({
       displayName: "Renamed origin",
       origin,
@@ -228,7 +209,7 @@ describe("oauth clients routes edge cases", () => {
     ).toBe(404);
 
     const created = await createClient(app, owner.accessToken, clientBody());
-    const client = overlapCast(await created.json());
+    const client = identified.parse(await created.json());
 
     const rotated = await app.request(`/v1/oauth/clients/${client.id}/rotate`, {
       method: "POST",
@@ -255,7 +236,10 @@ describe("oauth clients routes edge cases", () => {
     const list = await app.request("/v1/oauth/clients", {
       headers: auth(owner.accessToken),
     });
-    const ids = overlapCast(await list.json()).clients.map((c) => c.id);
+    const ids = z
+      .object({ clients: z.array(identified) })
+      .parse(await list.json())
+      .clients.map((c) => c.id);
     expect(ids).toEqual([next.id]);
   });
 
@@ -273,7 +257,7 @@ describe("oauth clients routes edge cases", () => {
     ).toBe(404);
 
     const created = await createClient(app, owner.accessToken, clientBody());
-    const client = overlapCast(await created.json());
+    const client = identified.parse(await created.json());
 
     const revoked = await app.request(`/v1/oauth/clients/${client.id}/revoke`, {
       method: "POST",
@@ -301,7 +285,7 @@ describe("oauth clients routes edge cases", () => {
     const bob = await verified(app, "oauth-sector-bob");
     // Both redirect to the same host; each declares its own sector.
     const shared = { redirectUris: ["http://localhost:3000/callback"] };
-    const a = overlapCast(
+    const a = identified.parse(
       await (
         await createClient(
           app,
@@ -310,7 +294,7 @@ describe("oauth clients routes edge cases", () => {
         )
       ).json(),
     );
-    const b = overlapCast(
+    const b = identified.parse(
       await (
         await createClient(
           app,

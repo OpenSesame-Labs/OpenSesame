@@ -4,34 +4,19 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { type App, createTestControlPlane } from "./control-plane-fixture.js";
 import {
-  type App,
-  createTestControlPlane,
+  activeProject,
+  auth,
+  identified,
   provisional,
-} from "./control-plane-fixture.js";
+  verified,
+} from "./organization-tenant-fixture.js";
 
-async function verified(app: App, subject: string) {
-  const created = await provisional(app);
-  const linked = await app.request("/v1/principals/link-identities", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${created.accessToken}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      kind: "oidc",
-      issuer: "https://mock.example",
-      subject,
-      assurance: "verified",
-    }),
-  });
-  expect(linked.status).toBe(201);
-  return created;
-}
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
+const projectList = z.object({
+  projects: z.array(identified.extend({ slug: z.string() })),
+});
 
 async function createProject(app: App, token: string, body: JsonObject) {
   return app.request("/v1/projects", {
@@ -41,17 +26,19 @@ async function createProject(app: App, token: string, body: JsonObject) {
   });
 }
 
-async function addMember(
+type Principal = Awaited<ReturnType<typeof provisional>>;
+
+function addMember(
   app: App,
-  token: string,
-  projectId: string,
-  principalId: string,
-  role: string,
+  actor: Principal,
+  project: z.infer<typeof identified>,
+  target: Pick<Principal, "principalId">,
+  role: "member" | "admin" | "owner",
 ) {
-  return app.request(`/v1/projects/${projectId}/members`, {
+  return app.request(`/v1/projects/${project.id}/members`, {
     method: "POST",
-    headers: { ...auth(token), "content-type": "application/json" },
-    body: JSON.stringify({ principalId, role }),
+    headers: { ...auth(actor.accessToken), "content-type": "application/json" },
+    body: JSON.stringify({ principalId: target.principalId, role }),
   });
 }
 
@@ -80,7 +67,7 @@ describe("projects routes edge cases", () => {
     const list = await app.request("/v1/projects", {
       headers: auth(owner.accessToken),
     });
-    const projects = overlapCast(await list.json()).projects;
+    const projects = projectList.parse(await list.json()).projects;
     expect(projects.map((p) => p.slug)).toEqual(["personal", "beta", "alpha"]);
 
     // The reserved slug and collisions are refused.
@@ -160,7 +147,7 @@ describe("projects routes edge cases", () => {
       headers: auth(owner.accessToken),
     });
     expect(initial.status).toBe(200);
-    const initialBody = overlapCast(await initial.json());
+    const initialBody = activeProject.parse(await initial.json());
     expect(initialBody.project.kind).toBe("personal");
     expect(initialBody.isFallback).toBe(true);
 
@@ -193,7 +180,7 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Swap Target",
     });
-    const project = overlapCast(await created.json());
+    const project = identified.parse(await created.json());
     const swapped = await app.request("/v1/projects/active", {
       method: "PUT",
       headers: {
@@ -210,7 +197,7 @@ describe("projects routes edge cases", () => {
     const fallback = await app.request("/v1/projects/active", {
       headers: auth(owner.accessToken),
     });
-    const fallbackBody = overlapCast(await fallback.json());
+    const fallbackBody = activeProject.parse(await fallback.json());
     expect(fallbackBody.project.kind).toBe("personal");
     expect(fallbackBody.isFallback).toBe(true);
     expect(ctx.stores.activeProjects.has(owner.principalId)).toBe(false);
@@ -252,7 +239,9 @@ describe("projects routes edge cases", () => {
     const list = await app.request("/v1/projects", {
       headers: auth(owner.accessToken),
     });
-    const slugs = overlapCast(await list.json()).projects.map((p) => p.id);
+    const slugs = projectList
+      .parse(await list.json())
+      .projects.map((p) => p.id);
     expect(slugs).not.toContain(project.projectId);
   });
 
@@ -264,7 +253,7 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Private",
     });
-    const project = overlapCast(await created.json());
+    const project = identified.parse(await created.json());
 
     expect(
       (
@@ -290,7 +279,7 @@ describe("projects routes edge cases", () => {
       sealedStoreTombName: "tomb-1",
       pagesVaultFolderId: "folder-1",
     });
-    const project = overlapCast(await created.json());
+    const project = identified.parse(await created.json());
     const patch = (body: JsonObject) =>
       app.request(`/v1/projects/${project.id}`, {
         method: "PATCH",
@@ -361,17 +350,9 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Guarded",
     });
-    const project = overlapCast(await created.json());
+    const project = identified.parse(await created.json());
     expect(
-      (
-        await addMember(
-          app,
-          owner.accessToken,
-          project.id,
-          member.principalId,
-          "member",
-        )
-      ).status,
+      (await addMember(app, owner, project, member, "member")).status,
     ).toBe(201);
 
     const memberPatch = await app.request(`/v1/projects/${project.id}`, {
@@ -396,7 +377,7 @@ describe("projects routes edge cases", () => {
     const active = await app.request("/v1/projects/active", {
       headers: auth(owner.accessToken),
     });
-    const personal = overlapCast(await active.json()).project;
+    const personal = activeProject.parse(await active.json()).project;
     const personalDelete = await app.request(`/v1/projects/${personal.id}`, {
       method: "DELETE",
       headers: auth(owner.accessToken),
@@ -438,31 +419,24 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Team",
     });
-    const project = overlapCast(await created.json());
+    const project = identified.parse(await created.json());
 
     // Unknown project.
     expect(
-      (
-        await addMember(
-          app,
-          owner.accessToken,
-          "prj_missing",
-          member.principalId,
-          "member",
-        )
-      ).status,
+      (await addMember(app, owner, { id: "prj_missing" }, member, "member"))
+        .status,
     ).toBe(404);
 
     // The personal project is not shareable.
     const active = await app.request("/v1/projects/active", {
       headers: auth(owner.accessToken),
     });
-    const personal = overlapCast(await active.json()).project;
+    const personal = activeProject.parse(await active.json()).project;
     const sharePersonal = await addMember(
       app,
-      owner.accessToken,
-      personal.id,
-      member.principalId,
+      owner,
+      personal,
+      member,
       "member",
     );
     expect(sharePersonal.status).toBe(409);
@@ -487,9 +461,9 @@ describe("projects routes edge cases", () => {
       (
         await addMember(
           app,
-          owner.accessToken,
-          project.id,
-          "prn_missing",
+          owner,
+          project,
+          { principalId: "prn_missing" },
           "member",
         )
       ).status,
@@ -504,55 +478,27 @@ describe("projects routes edge cases", () => {
       { state: "suspended" },
       suspendedRecord.version,
     );
-    const inactive = await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      suspended.principalId,
-      "member",
-    );
+    const inactive = await addMember(app, owner, project, suspended, "member");
     expect(inactive.status).toBe(409);
     expect(overlapCast(await inactive.json()).error).toBe("principal_inactive");
 
     // Members and an admin.
     expect(
-      (
-        await addMember(
-          app,
-          owner.accessToken,
-          project.id,
-          member.principalId,
-          "member",
-        )
-      ).status,
+      (await addMember(app, owner, project, member, "member")).status,
     ).toBe(201);
-    expect(
-      (
-        await addMember(
-          app,
-          owner.accessToken,
-          project.id,
-          admin.principalId,
-          "admin",
-        )
-      ).status,
-    ).toBe(201);
-    const dupe = await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      member.principalId,
-      "member",
+    expect((await addMember(app, owner, project, admin, "admin")).status).toBe(
+      201,
     );
+    const dupe = await addMember(app, owner, project, member, "member");
     expect(dupe.status).toBe(409);
     expect(overlapCast(await dupe.json()).error).toBe("membership_exists");
 
     // Only an owner mints another owner.
     const ownerByAdmin = await addMember(
       app,
-      admin.accessToken,
-      project.id,
-      suspended.principalId,
+      admin,
+      project,
+      suspended,
       "owner",
     );
     expect(ownerByAdmin.status).toBe(403);
@@ -561,9 +507,9 @@ describe("projects routes edge cases", () => {
     // Members cannot add anyone.
     const memberAdds = await addMember(
       app,
-      member.accessToken,
-      project.id,
-      suspended.principalId,
+      member,
+      project,
+      suspended,
       "member",
     );
     expect(memberAdds.status).toBe(403);
@@ -592,21 +538,9 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Roles",
     });
-    const project = overlapCast(await created.json());
-    await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      admin.principalId,
-      "admin",
-    );
-    await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      member.principalId,
-      "member",
-    );
+    const project = identified.parse(await created.json());
+    await addMember(app, owner, project, admin, "admin");
+    await addMember(app, owner, project, member, "member");
 
     const changeRole = (token: string, target: string, body: BoundaryValue) =>
       app.request(`/v1/projects/${project.id}/members/${target}`, {
@@ -698,28 +632,10 @@ describe("projects routes edge cases", () => {
     const created = await createProject(app, owner.accessToken, {
       displayName: "Remove",
     });
-    const project = overlapCast(await created.json());
-    await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      admin.principalId,
-      "admin",
-    );
-    await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      member.principalId,
-      "member",
-    );
-    await addMember(
-      app,
-      owner.accessToken,
-      project.id,
-      leaver.principalId,
-      "member",
-    );
+    const project = identified.parse(await created.json());
+    await addMember(app, owner, project, admin, "admin");
+    await addMember(app, owner, project, member, "member");
+    await addMember(app, owner, project, leaver, "member");
 
     const remove = (token: string, target: string, projectId = project.id) =>
       app.request(`/v1/projects/${projectId}/members/${target}`, {
@@ -776,12 +692,12 @@ describe("projects routes edge cases", () => {
     const active = await app.request("/v1/projects/active", {
       headers: auth(owner.accessToken),
     });
-    const personal = overlapCast(await active.json()).project;
+    const personal = activeProject.parse(await active.json()).project;
 
     // Personal projects refuse sharing through the API, so seed a second owner
     // directly to get past the last-owner fence.
     const now = ctx.clock();
-    ctx.stores.projectMemberships.set(`${personal.id}:${second.principalId}`, {
+    await ctx.stores.projectMemberships.upsert({
       projectId: personal.id,
       principalId: second.principalId,
       role: "owner",

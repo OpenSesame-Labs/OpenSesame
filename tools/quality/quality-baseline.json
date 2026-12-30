@@ -803,7 +803,7 @@
       "max-lines": 692
     },
     "packages/control-plane/src/__tests__/oauth-clients-edge.test.ts": {
-      "max-lines": 468
+      "max-lines": 452
     },
     "packages/control-plane/src/__tests__/oauth2-leg.test.ts": {
       "max-lines": 489
@@ -836,7 +836,7 @@
       "max-lines": 474
     },
     "packages/control-plane/src/__tests__/projects-edge.test.ts": {
-      "max-lines": 801
+      "max-lines": 717
     },
     "packages/control-plane/src/__tests__/registry.units.test.ts": {
       "max-lines": 1162
