@@ -1,13 +1,9 @@
-/**
- * The wipe primitive over an in-memory origin: what goes, what stays, the
- * order, and a page that dies between the phases.
- */
-
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { headerOf } from "../../travel/storage.js";
-import { WIPE_INTENT_KEY } from "../store/boot-keys.js";
-import { clearJournal } from "../store/journal.js";
+import { DURESS_BOOT_KEYS, WIPE_INTENT_KEY } from "../store/boot-keys.js";
+import { clearJournal, journalSeams } from "../store/journal.js";
 import {
+  clearWipeIntent,
   readWipeIntent,
   wipeIntentPending,
   writeWipeIntent,
@@ -22,9 +18,20 @@ import {
   vaultFiles,
 } from "./wipe.test-support.js";
 
+/**
+ * The wipe primitive over an in-memory origin: what goes, what stays, the
+ * order, and a page that dies between the phases.
+ */
+
 beforeEach(() => {
   clearJournal(WIPE_INTENT_KEY);
 });
+
+async function wipedDevice() {
+  const device = deviceWithVaults();
+  await wipeDevice(device.wipeDeps);
+  return device;
+}
 
 describe("wipe: what goes and what stays", () => {
   it("removes every vault's files, and only those", async () => {
@@ -49,8 +56,7 @@ describe("wipe: what goes and what stays", () => {
   });
 
   it("never names a guest tomb, the duress journals or the settings", async () => {
-    const device = deviceWithVaults();
-    await wipeDevice(device.wipeDeps);
+    const device = await wipedDevice();
     for (const file of KEPT_FILES) expect(device.removals).not.toContain(file);
     expect(device.tombs.has("guest")).toBe(true);
     expect(device.tombs.has("guest-scratch")).toBe(true);
@@ -65,8 +71,7 @@ describe("wipe: what goes and what stays", () => {
   });
 
   it("removes every header before any other file", async () => {
-    const device = deviceWithVaults();
-    await wipeDevice(device.wipeDeps);
+    const device = await wipedDevice();
     const headers = new Set(
       ["personal", PRJ_WORK, PRJ_TRIP].map((id) => headerOf(id)),
     );
@@ -79,15 +84,13 @@ describe("wipe: what goes and what stays", () => {
   });
 
   it("forgets the vaults it removed and says which", async () => {
-    const device = deviceWithVaults();
-    await wipeDevice(device.wipeDeps);
+    const device = await wipedDevice();
     expect(device.gone).toEqual([["personal", PRJ_TRIP, PRJ_WORK].sort()]);
     expect(device.forgotten.flat().length).toBeGreaterThan(0);
   });
 
   it("clears its intent once removal is confirmed", async () => {
-    const device = deviceWithVaults();
-    await wipeDevice(device.wipeDeps);
+    await wipedDevice();
     expect(wipeIntentPending()).toBe(false);
   });
 
@@ -193,5 +196,32 @@ describe("wipe: a page that dies between the phases", () => {
     expect(await resumeWipe(device.wipeDeps)).toBeNull();
     expect(device.removals).toEqual([]);
     expect(wipeIntentPending()).toBe(true);
+  });
+});
+
+describe("the wipe intent and the boot hydrate", () => {
+  it("is hydrated by the core boot, every key it is read from", async () => {
+    const real = { ...journalSeams };
+    const written = new Set<string>();
+    onTestFinished(() => {
+      Object.assign(journalSeams, real);
+    });
+    // Journal reads are synchronous: a key the boot does not hydrate reads as
+    // absent after a reload, and an interrupted wipe would never resume. The
+    // journal's seams see every key it writes, volatile or durable; the real
+    // write still runs behind them.
+    journalSeams.set = (key, value) => {
+      written.add(key);
+      real.set(key, value);
+    };
+    journalSeams.setDurable = async (key, value) => {
+      written.add(key);
+      await real.setDurable(key, value);
+    };
+    expect(await writeWipeIntent(["personal"], new Date())).toBe(true);
+    expect(written.size).toBeGreaterThan(0);
+    for (const stored of written) expect(DURESS_BOOT_KEYS).toContain(stored);
+    expect(DURESS_BOOT_KEYS).toContain(WIPE_INTENT_KEY);
+    await clearWipeIntent();
   });
 });
