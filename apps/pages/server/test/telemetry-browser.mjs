@@ -13,3 +13,70 @@ export async function interceptReports(page, origin, store) {
     });
   });
 }
+
+// The hosted build uses the production origins, but routes all traffic locally.
+export async function checkHostedReplay(dist) {
+  const { createHarness } = await import(
+    "../../scripts/lib/static-origin-harness.mjs"
+  );
+  const { expect } = await import("../../scripts/lib/patient-expect.mjs");
+  const origin = "https://opensesame-labs.github.io";
+  const base = "/OpenSesame/";
+  const harness = createHarness({ origin, base, dist });
+  const browser = await harness.launch();
+  try {
+    const { page, context } = await harness.newPage(browser);
+    const reports = [];
+    await context.route(
+      "https://opensesame-telemetry-eight.vercel.app/events",
+      (route) => {
+        reports.push(route.request().postDataJSON());
+        return route.fulfill({
+          status: 204,
+          headers: { "Access-Control-Allow-Origin": origin },
+        });
+      },
+    );
+    const open = async (tab, name) => {
+      await tab.goto(origin + base, { waitUntil: "networkidle" });
+      await tab.getByRole("button", { name, exact: true }).click();
+      await tab.locator(".vault").waitFor();
+    };
+    await open(page, "Try it without saving");
+    const control = page.locator("#reporting-notice input");
+    await expect(control).toBeChecked();
+    await expect.poll(() => reports.length).toBeGreaterThan(0);
+    assert.equal(reports[0].store, "supabase");
+    assert.equal(reports[0].event.action, "start");
+    const other = await context.newPage();
+    await open(other, "Unlock");
+    await expect(other.locator("#reporting-notice input")).toBeChecked();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await control.uncheck();
+    await expect(other.locator("#reporting-notice")).toBeHidden();
+    await page.waitForLoadState("networkidle");
+    const count = reports.length;
+    for (const tab of [page, other])
+      await tab.evaluate(() => window.dispatchEvent(new Event("error")));
+    await other.close();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, "Unlock");
+    await page.keyboard.press("g");
+    await page.keyboard.press("s");
+    await page.getByRole("link", { name: "Features", exact: true }).click();
+    const section = page.locator("#feature-telemetry");
+    const toggle = section.getByRole("switch");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    assert.equal(reports.length, count);
+    await section.getByLabel("Report type").selectOption("Errors only");
+    await toggle.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await open(page, "Unlock");
+    await expect(page.locator("#reporting-notice")).toContainText(
+      "Errors only",
+    );
+    assert.equal(reports.length, count);
+  } finally {
+    await browser.close();
+  }
+}
