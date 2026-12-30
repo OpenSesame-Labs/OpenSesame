@@ -13,6 +13,7 @@ import {
   resetUnlockHarness,
   setupHolder,
   v,
+  vaultState,
 } from "./unlock-screen-harness.js";
 
 // A vault that begins from a file (ADR 0188): a backup or a .env chosen where
@@ -20,14 +21,7 @@ import {
 
 beforeEach(() => {
   resetUnlockHarness();
-  v.state = {
-    status: "empty",
-    header: null,
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    durable: true,
-    awaitingSecondStep: false,
-  };
+  v.state = vaultState("empty");
 });
 
 afterEach(() => {
@@ -116,14 +110,7 @@ describe("a file held for a vault", () => {
 
   it("is not offered beside a sealed vault, where there is already one to import into", () => {
     setupHolder.current = ANSWERED;
-    v.state = {
-      status: "locked",
-      header: { unlocks: {} },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked", { header: { unlocks: {} } });
     render(<UnlockScreen />);
     expect(
       screen.queryByRole("button", { name: "Import passwords from a file" }),
@@ -133,14 +120,7 @@ describe("a file held for a vault", () => {
   it("lets a held file go when the vault it was for is found sealed and locked", () => {
     setupHolder.current = ANSWERED;
     holdPendingImport(env());
-    v.state = {
-      status: "locked",
-      header: { unlocks: {} },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("locked", { header: { unlocks: {} } });
     render(<UnlockScreen />);
     expect(peekPendingImport()).toBeNull();
   });
@@ -149,14 +129,7 @@ describe("a file held for a vault", () => {
     setupHolder.current = ANSWERED;
     const file = env();
     holdPendingImport(file);
-    v.state = {
-      status: "unlocked",
-      header: { unlocks: {} },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    v.state = vaultState("unlocked", { header: { unlocks: {} } });
     render(<UnlockScreen />);
     expect(peekPendingImport()).toBe(file);
   });
@@ -165,14 +138,7 @@ describe("a file held for a vault", () => {
     // A hook called only on first run changes the hook order here, and React
     // unmounts the whole tree: a blank page after the wipe code.
     setupHolder.current = ANSWERED;
-    const sealed = {
-      status: "locked" as const,
-      header: { unlocks: {} },
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
+    const sealed = vaultState("locked", { header: { unlocks: {} } });
     v.state = sealed;
     const { rerender } = render(<UnlockScreen />);
     expect(screen.getByText("Forgotten how to unlock?")).toBeTruthy();
