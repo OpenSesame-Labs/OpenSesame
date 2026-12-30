@@ -26,6 +26,13 @@ function signalOf(session: SecretBackendSession): AbortSignal {
   return session.signal;
 }
 
+function nativeLifetime() {
+  return {
+    sessions: createSecretBackendSessions<object>("fixture"),
+    native: new AbortController(),
+  };
+}
+
 describe("opaque secret backend sessions", () => {
   it("rejects copied, revoked and foreign handles without exposing credentials", () => {
     const sessions = createSecretBackendSessions<{ token: string }>("fixture");
@@ -107,8 +114,7 @@ describe("opaque secret backend sessions", () => {
   });
 
   it("local removal is idempotent and never relays later native reasons", () => {
-    const sessions = createSecretBackendSessions<object>("fixture");
-    const native = new AbortController();
+    const { sessions, native } = nativeLifetime();
     const detach = vi.spyOn(native.signal, "removeEventListener");
     const session = sessions.create({}, native.signal);
     const notify = vi.fn(() => {
@@ -129,8 +135,7 @@ describe("opaque secret backend sessions", () => {
   });
 
   it("cannot read authority from an earlier native abort listener", () => {
-    const sessions = createSecretBackendSessions<object>("fixture");
-    const native = new AbortController();
+    const { sessions, native } = nativeLifetime();
     const earlier = vi.fn(() => {
       expect(secretBackendSessionClosure(session)).toBeNull();
       expect(signalOf(session).aborted).toBe(false);
@@ -154,8 +159,7 @@ describe("opaque secret backend sessions", () => {
   });
 
   it("rejects an already-ended native lifetime without attaching any listener", () => {
-    const sessions = createSecretBackendSessions<object>("fixture");
-    const native = new AbortController();
+    const { sessions, native } = nativeLifetime();
     native.abort("private-ended-reason");
     const add = vi.spyOn(native.signal, "addEventListener");
     expect(() => sessions.create({}, native.signal)).toThrow(
@@ -164,17 +168,21 @@ describe("opaque secret backend sessions", () => {
     expect(add).not.toHaveBeenCalled();
   });
 
-  it.each(["before", "after"])(
-    "refuses native abort %s listener installation and cleans it up",
-    (timing) => {
-      const sessions = createSecretBackendSessions<object>("fixture");
-      const native = new AbortController();
+  for (const timing of ["before", "after", "throw"] as const) {
+    const title =
+      timing === "throw"
+        ? "cleans a listener installed by a throwing subscription without exposing its error"
+        : `refuses native abort ${timing} listener installation and cleans it up`;
+    it(title, () => {
+      const { sessions, native } = nativeLifetime();
       const original = native.signal.addEventListener.bind(native.signal);
       const detach = vi.spyOn(native.signal, "removeEventListener");
       vi.spyOn(native.signal, "addEventListener").mockImplementation(
         (type, listener, options) => {
           if (timing === "before") native.abort("private-subscribe-reason");
           original(type, listener, options);
+          if (timing === "throw")
+            throw new Error("private-subscription-credential");
           if (timing === "after") native.abort("private-subscribe-reason");
         },
       );
@@ -187,32 +195,12 @@ describe("opaque secret backend sessions", () => {
       expect(secretBackendSessionClosure(session)).toBe("provider-ended");
       expect(signalOf(session).reason.name).toBe("AbortError");
       expect(detach).toHaveBeenCalledOnce();
-    },
-  );
-
-  it("cleans a listener installed by a throwing subscription without exposing its error", () => {
-    const sessions = createSecretBackendSessions<object>("fixture");
-    const native = new AbortController();
-    const original = native.signal.addEventListener.bind(native.signal);
-    const detach = vi.spyOn(native.signal, "removeEventListener");
-    vi.spyOn(native.signal, "addEventListener").mockImplementation(
-      (type, listener, options) => {
-        original(type, listener, options);
-        throw new Error("private-subscription-credential");
-      },
-    );
-    const allocated = vi.spyOn(Object, "freeze");
-    expect(() => sessions.create({}, native.signal)).toThrow(
-      "Connect this secret backend again.",
-    );
-    const session = originalSession.parse(allocated.mock.calls[0]?.[0]);
-    allocated.mockRestore();
-    expect(secretBackendSessionClosure(session)).toBe("provider-ended");
-    expect(signalOf(session).reason.name).toBe("AbortError");
-    expect(detach).toHaveBeenCalledOnce();
-    native.abort();
-    expect(detach).toHaveBeenCalledOnce();
-  });
+      if (timing === "throw") {
+        native.abort();
+        expect(detach).toHaveBeenCalledOnce();
+      }
+    });
+  }
 
   it("does not authorize or revoke copied IDs, attached signals or another registry", () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(
@@ -268,8 +256,7 @@ describe("opaque secret backend sessions", () => {
   });
 
   it("classifies an earlier native listener's remove as provider loss before public notification", () => {
-    const sessions = createSecretBackendSessions<object>("fixture");
-    const native = new AbortController();
+    const { sessions, native } = nativeLifetime();
     const earlier = vi.fn(() => sessions.remove(session));
     native.signal.addEventListener("abort", earlier);
     const session = sessions.create({}, native.signal);
