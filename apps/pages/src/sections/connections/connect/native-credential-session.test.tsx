@@ -1,17 +1,25 @@
 /** @vitest-environment jsdom */
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
+import { modelMemoryBackend } from "@opensesame/app-core/lib/hosted-model.test-support.js";
 import { kvForgetAll } from "@opensesame/app-core/lib/kv.js";
-import { resetNativeConnectorDrivers } from "@opensesame/app-core/lib/native-connector-drivers.js";
+import {
+  hasNativeConnectorDriver,
+  resetNativeConnectorDrivers,
+} from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { mergeVercelCatalog } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { expect, it, vi } from "vitest";
+import { type TestContext, expect, it, vi } from "vitest";
+import { createActivation } from "../../../modules/activation.js";
 import {
   closeGenuineRuntimeFixture,
   genuineRuntimeFixture,
 } from "../../../modules/connectors.external/genuine-runtime.test-support.js";
+import { bindNativeCatalogConfigurationRuntime } from "../../../modules/connectors.external/native-catalog-configuration-runtime.js";
+import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
+import { createTestContext } from "../../../modules/test-context.js";
 import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import { nativeSettingsDescriptor } from "./NativeConnectorPanels.js";
 import { nativeUiController } from "./native-connector-ui.test-support.js";
@@ -96,4 +104,44 @@ it("requires a genuine session for credentials before drivers register and after
     kvForgetAll();
     resetNativeConnectorDrivers();
   }
+});
+
+async function activate({ onTestFinished }: TestContext) {
+  await genuineRuntimeFixture();
+  onTestFinished(async () => {
+    await closeGenuineRuntimeFixture();
+    vi.restoreAllMocks();
+  });
+  modelMemoryBackend();
+  const { ctx } = createTestContext();
+  const sandbox = {
+    ...ctx,
+    egress: { ...ctx.egress, fetch: vi.fn<typeof ctx.egress.fetch>() },
+  };
+  const activation = createActivation(sandbox, "connectors.external");
+  onTestFinished(activation.dispose);
+  bindNativeRuntime(sandbox, activation);
+  bindNativeCatalogConfigurationRuntime(activation);
+}
+it("offers local catalog configuration through the production descriptor", async (context) => {
+  await activate(context);
+  for (const id of ["vercel-sandbox", "e2b", "browserbase-cdp"]) {
+    const provider = catalogProvider(id);
+    if (!provider) throw new Error(`Actual ${id} catalog entry required`);
+    expect(hasNativeConnectorDriver("native-local", id), id).toBe(true);
+    const method = nativeSettingsDescriptor(provider)?.methods[0];
+    expect(method, id).toMatchObject({
+      id: "native-local",
+      label: "Local configuration",
+      available: true,
+    });
+  }
+});
+
+it("withholds local catalog configuration without a genuine vault session", async (context) => {
+  await activate(context);
+  const provider = catalogProvider("e2b");
+  if (!provider) throw new Error("Actual e2b catalog entry required");
+  vi.spyOn(vaultStore, "isGenuineSession").mockReturnValue(false);
+  expect(nativeSettingsDescriptor(provider)?.methods[0]?.available).toBe(false);
 });
