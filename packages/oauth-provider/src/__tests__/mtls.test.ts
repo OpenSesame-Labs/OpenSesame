@@ -4,14 +4,14 @@ import https from "node:https";
 import type { AddressInfo, Server } from "node:net";
 import type { TLSSocket } from "node:tls";
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createOpenSesameProvider } from "../create-provider.js";
-import type { MtlsPeer, MtlsTransport } from "../mtls/feature.js";
 import {
   type DisposablePki,
   type Issued,
   createDisposablePki,
-} from "./mtls-pki.js";
+} from "@opensesame/testing/pki";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createOpenSesameProvider } from "../create-provider.js";
+import type { MtlsPeer, MtlsTransport } from "../mtls/feature.js";
 
 const API = "https://api.example.test";
 
