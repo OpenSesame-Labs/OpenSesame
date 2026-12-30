@@ -19,6 +19,31 @@ function windowFor({ minutes = "30", limit = "200" } = {}) {
   };
 }
 
+async function listSessions(store, selection) {
+  const { cutoff, limit } = selection;
+  if (store === "supabase")
+    return rpc("list", {
+      window_minutes: selection.minutes,
+      max_rows: limit,
+    });
+  const rows = (
+    await command(
+      "ZREVRANGEBYSCORE",
+      "timelines",
+      "+inf",
+      `(${cutoff}`,
+      "WITHSCORES",
+      "LIMIT",
+      0,
+      limit,
+    )
+  ).flat();
+  const result = [];
+  for (let i = 0; i < rows.length; i += 2)
+    result.push({ id: rows[i], start: Number(rows[i + 1]) });
+  return result;
+}
+
 // Deploy only to the separate Vercel Authentication project (protection: all).
 export default async function replays(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -36,31 +61,7 @@ export default async function replays(req, res) {
     if (req.method === "GET") {
       const selection = windowFor(req.query);
       if (!selection) return reply(400, []);
-      const { cutoff, limit } = selection;
-      if (store === "supabase")
-        return reply(
-          200,
-          await rpc("list", {
-            window_minutes: selection.minutes,
-            max_rows: limit,
-          }),
-        );
-      const rows = (
-        await command(
-          "ZREVRANGEBYSCORE",
-          "timelines",
-          "+inf",
-          `(${cutoff}`,
-          "WITHSCORES",
-          "LIMIT",
-          0,
-          limit,
-        )
-      ).flat();
-      const result = [];
-      for (let i = 0; i < rows.length; i += 2)
-        result.push({ id: rows[i], start: Number(rows[i + 1]) });
-      return reply(200, result);
+      return reply(200, await listSessions(store, selection));
     }
     if (
       req.method !== "POST" ||
