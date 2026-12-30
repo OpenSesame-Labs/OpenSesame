@@ -1,5 +1,6 @@
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { vi } from "vitest";
+import type { VaultState } from "../vault/store-state.js";
 
 export const HOST = "http://127.0.0.1:18787";
 export const IDENTITY = "http://127.0.0.1:18788";
@@ -45,4 +46,26 @@ export function stubBasic(
     }
     return jsonResponse({ error: "unexpected" }, 500);
   });
+}
+
+export function unlockedSnapshot(
+  session: Pick<VaultState, "tomb" | "guest" | "durable">,
+): VaultState {
+  return {
+    status: "unlocked",
+    ...session,
+    header: null,
+    items: [],
+    folders: [],
+    prefs: {
+      autoLockMinutes: 0,
+      lockOnHide: false,
+      signOutOnLock: false,
+      clipboardClearSeconds: 30,
+      theme: "system",
+    },
+    lockedOutUntil: null,
+    failedAttempts: 0,
+    awaitingSecondStep: false,
+  };
 }

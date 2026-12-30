@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { unlockedSnapshot } from "./__tests__/identity-session-support.js";
 import {
   ensureGithubAccessGrant,
   loadGithubInstallationSnapshot,
@@ -12,34 +13,14 @@ import {
 import { vaultStore } from "./vault/store.js";
 import { GUEST_TOMB } from "./vfs.js";
 
-function guestSnapshot() {
-  return {
-    status: "unlocked" as const,
-    tomb: GUEST_TOMB,
-    guest: true,
-    header: null,
-    items: [],
-    folders: [],
-    prefs: {
-      autoLockMinutes: 0,
-      lockOnHide: false,
-      signOutOnLock: false,
-      clipboardClearSeconds: 30,
-      theme: "system" as const,
-    },
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    awaitingSecondStep: false,
-    durable: false,
-  };
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 beforeEach(() => {
-  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue(guestSnapshot());
+  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue(
+    unlockedSnapshot({ tomb: GUEST_TOMB, guest: true, durable: false }),
+  );
 });
 
 it("treats an ephemeral guest session as blocked from member surfaces", () => {
