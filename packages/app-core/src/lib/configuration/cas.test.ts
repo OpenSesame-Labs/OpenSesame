@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PREFS } from "./adv-fixtures.js";
 import {
   type CoupledRecord,
   beginCoupledChange,
@@ -8,14 +9,6 @@ import {
 import { createDraft } from "./draft.js";
 import { prefsToYaml } from "./prefs-document.js";
 import { isPresentationOnlyChange } from "./yaml-patch.js";
-
-const PREFS = {
-  theme: "system" as const,
-  autoLockMinutes: 0,
-  lockOnHide: false,
-  signOutOnLock: false,
-  clipboardClearSeconds: 30,
-};
 
 function record(): CoupledRecord {
   const source = prefsToYaml(PREFS);
