@@ -10,128 +10,106 @@ afterEach(() => {
   vi.resetModules();
 });
 
-function boot(activeId: string): string {
-  return JSON.stringify({ v: 1, activeId });
+async function seedSettings(perVault = false) {
+  const kv = await import("./kv.js");
+  const settings = await import("./settings.js");
+  kv.kvSet(
+    "settings.v1",
+    JSON.stringify({
+      hostApi: "",
+      identityApi: "",
+      daemonApi: "",
+      capabilityConnectors: {
+        encryption: { providerId: "aws-kms" },
+        ...(!perVault && { history: { providerId: "github" } }),
+      },
+      ...(perVault && { capabilityConnectorsByVault: {} }),
+    }),
+  );
+  const current = () => settings.loadSettings().capabilityConnectors;
+  return {
+    kv,
+    save: (
+      overrides: Partial<ReturnType<typeof defaultCapabilityConnectors>>,
+    ) =>
+      settings.saveSettings({
+        ...settings.loadSettings(),
+        capabilityConnectors: {
+          ...defaultCapabilityConnectors(),
+          ...overrides,
+        },
+      }),
+    select: (activeId: string) =>
+      kv.kvSet(PROJECTS_KEY, JSON.stringify({ v: 1, activeId })),
+    checkProvider: (id: string) =>
+      expect(current().encryption.providerId).toBe(id),
+    historyRemote: () => current().history.remote,
+  };
 }
 
 describe("capability bindings per vault", () => {
   it("keeps a legacy map on personal and defaults everywhere else", async () => {
-    const { kvGet, kvSet, kvDelete } = await import("./kv.js");
-    const { loadSettings, saveSettings } = await import("./settings.js");
-    kvSet(
-      "settings.v1",
-      JSON.stringify({
-        hostApi: "",
-        identityApi: "",
-        daemonApi: "",
-        capabilityConnectors: {
-          encryption: { providerId: "aws-kms" },
-          history: { providerId: "github" },
-        },
-      }),
-    );
+    const { kv, save, select, checkProvider, historyRemote } =
+      await seedSettings();
+    checkProvider("aws-kms");
 
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "aws-kms",
-    );
+    select("prj_other");
+    checkProvider("webcrypto");
+    expect(historyRemote()).toBeUndefined();
 
-    kvSet(PROJECTS_KEY, boot("prj_other"));
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "webcrypto",
-    );
-    expect(loadSettings().capabilityConnectors.history.remote).toBeUndefined();
-
-    saveSettings({
-      ...loadSettings(),
-      capabilityConnectors: {
-        ...defaultCapabilityConnectors(),
-        history: {
-          providerId: "github",
-          remote: "https://github.com/other/store.git",
-        },
+    save({
+      history: {
+        providerId: "github",
+        remote: "https://github.com/other/store.git",
       },
     });
 
-    kvSet(PROJECTS_KEY, boot("personal"));
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "aws-kms",
-    );
-    expect(loadSettings().capabilityConnectors.history.remote).toBeUndefined();
+    select("personal");
+    checkProvider("aws-kms");
+    expect(historyRemote()).toBeUndefined();
 
-    kvSet(PROJECTS_KEY, boot("prj_other"));
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "webcrypto",
-    );
-    expect(loadSettings().capabilityConnectors.history.remote).toBe(
-      "https://github.com/other/store.git",
-    );
+    select("prj_other");
+    checkProvider("webcrypto");
+    expect(historyRemote()).toBe("https://github.com/other/store.git");
 
-    kvSet(LAST_VAULT_KEY, "guest");
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "webcrypto",
-    );
-    expect(loadSettings().capabilityConnectors.history.remote).toBeUndefined();
+    kv.kvSet(LAST_VAULT_KEY, "guest");
+    checkProvider("webcrypto");
+    expect(historyRemote()).toBeUndefined();
 
-    saveSettings({
-      ...loadSettings(),
-      capabilityConnectors: {
-        ...defaultCapabilityConnectors(),
-        encryption: { providerId: "gcp-kms" },
-      },
-    });
+    save({ encryption: { providerId: "gcp-kms" } });
 
-    kvDelete(LAST_VAULT_KEY);
-    kvSet(PROJECTS_KEY, boot("personal"));
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "aws-kms",
-    );
+    kv.kvDelete(LAST_VAULT_KEY);
+    select("personal");
+    checkProvider("aws-kms");
 
-    kvSet(LAST_VAULT_KEY, "guest");
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "gcp-kms",
-    );
+    kv.kvSet(LAST_VAULT_KEY, "guest");
+    checkProvider("gcp-kms");
 
-    kvDelete(LAST_VAULT_KEY);
-    kvSet(PROJECTS_KEY, boot("prj_other"));
-    expect(loadSettings().capabilityConnectors.history.remote).toBe(
-      "https://github.com/other/store.git",
-    );
+    kv.kvDelete(LAST_VAULT_KEY);
+    select("prj_other");
+    expect(historyRemote()).toBe("https://github.com/other/store.git");
 
     // SAFETY: the settings json this test wrote keeps the vault connector map.
-    const stored = JSON.parse(kvGet("settings.v1") ?? "{}") as {
+    const stored = JSON.parse(kv.kvGet("settings.v1") ?? "{}") as {
       capabilityConnectorsByVault: Record<
         string,
         { encryption: { providerId: string } }
       >;
     };
-    expect(
-      stored.capabilityConnectorsByVault.personal?.encryption.providerId,
-    ).toBe("aws-kms");
-    expect(
-      stored.capabilityConnectorsByVault.guest?.encryption.providerId,
-    ).toBe("gcp-kms");
-    expect(
-      stored.capabilityConnectorsByVault.prj_other?.encryption.providerId,
-    ).toBe("webcrypto");
+    for (const [vault, id] of Object.entries({
+      personal: "aws-kms",
+      guest: "gcp-kms",
+      prj_other: "webcrypto",
+    })) {
+      expect(
+        stored.capabilityConnectorsByVault[vault]?.encryption.providerId,
+        vault,
+      ).toBe(id);
+    }
   });
 
   it("does not treat a legacy map as another tomb when per-vault storage exists", async () => {
-    const { kvSet } = await import("./kv.js");
-    const { loadSettings } = await import("./settings.js");
-    kvSet(
-      "settings.v1",
-      JSON.stringify({
-        hostApi: "",
-        identityApi: "",
-        daemonApi: "",
-        capabilityConnectors: {
-          encryption: { providerId: "aws-kms" },
-        },
-        capabilityConnectorsByVault: {},
-      }),
-    );
-    expect(loadSettings().capabilityConnectors.encryption.providerId).toBe(
-      "webcrypto",
-    );
+    const { checkProvider } = await seedSettings(true);
+    checkProvider("webcrypto");
   });
 });
