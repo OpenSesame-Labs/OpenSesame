@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 425,
-    "violations": 678,
-    "oversizedLines": 202495
+    "files": 424,
+    "violations": 677,
+    "oversizedLines": 201979
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1111,14 +1111,11 @@
     "packages/database/tests/interactions-repos.test.ts": {
       "max-lines": 529
     },
-    "packages/database/tests/notification-repos.test.ts": {
-      "max-lines": 496
-    },
     "packages/database/tests/pact.test.ts": {
       "max-nested-callbacks": 1
     },
     "packages/database/tests/postgres-repos.test.ts": {
-      "max-lines": 1274
+      "max-lines": 1254
     },
     "packages/env-spec-bridge/bin/opensesame-env-parse.mjs": {
       "complexity": 1
