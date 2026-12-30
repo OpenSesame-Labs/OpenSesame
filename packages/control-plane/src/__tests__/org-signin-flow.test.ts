@@ -20,6 +20,11 @@ import {
   seedApprovedOrganization,
 } from "./approved-organization-fixture.js";
 import { provisional } from "./control-plane-fixture.js";
+import {
+  Jar,
+  extractCsrf,
+  req as requestWithCookies,
+} from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
 
 /**
@@ -382,35 +387,6 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 });
 
-function extractCsrf(html: string): string {
-  const match = html.match(/name="_csrf" value="([^"]+)"/);
-  if (!match?.[1]) throw new Error("no csrf token in page");
-  return match[1];
-}
-
-class Jar {
-  private cookies = new Map<string, string>();
-
-  absorb(res: Response): void {
-    for (const sc of res.headers.getSetCookie()) {
-      const pair = sc.split(";")[0] ?? "";
-      const idx = pair.indexOf("=");
-      if (idx <= 0) continue;
-      const name = pair.slice(0, idx).trim();
-      const value = pair.slice(idx + 1).trim();
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-  }
-
-  header() {
-    if (this.cookies.size === 0) return {};
-    return {
-      cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-    };
-  }
-}
-
 describe("organization sign-in from the hosted login page", () => {
   const RP_ORIGIN = "http://127.0.0.1:4321";
   let idp: ReferenceIdp;
@@ -454,14 +430,8 @@ describe("organization sign-in from the hosted login page", () => {
     await idp.close();
   });
 
-  async function req(jar: Jar, path: string, init: RequestInit = {}) {
-    const res = await fetch(path.startsWith("http") ? path : `${base}${path}`, {
-      redirect: "manual",
-      ...init,
-      headers: { ...jar.header(), ...overlapCast(init.headers) },
-    });
-    jar.absorb(res);
-    return res;
+  function req(jar: Jar, path: string, init: RequestInit = {}) {
+    return requestWithCookies(base, jar, path, init);
   }
 
   async function loginPage() {
