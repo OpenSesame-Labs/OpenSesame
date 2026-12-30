@@ -1,18 +1,18 @@
-/**
- * Writes that meet (ADR 0160 §5a): an edit from a tab that is behind never
- * drops the identity key another tab published, and deleting a vault never
- * waits on a key being published into it.
- */
-
+/** @vitest-environment jsdom */
 import {
+  DEVICE_KEY_CLOCK_MARGIN_MS,
   createItem,
   deviceKeyField,
+  deviceKeyTimeBounds,
   readDeviceIdentityKeyRecord,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { genuineRecord } from "../__tests__/device-identity-records.js";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
-import { forgetDeviceIdentityKeyInFlightForTests } from "../device-identity-key.js";
+import {
+  forgetDeviceIdentityKeyInFlightForTests,
+  writeStoredDeviceIdentityKey,
+} from "../device-identity-key.js";
 import { kvDelete } from "../kv.js";
 import {
   BODY_PATH,
@@ -21,11 +21,16 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-/** @vitest-environment jsdom */
 import { sealTestVault } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
 import { bodyPortOf } from "./store-device-key.js";
 import { clearVault } from "./store-ops.fixture.js";
+
+/**
+ * Writes that meet (ADR 0160 §5a): an edit from a tab that is behind never
+ * drops the identity key another tab published, and deleting a vault never
+ * waits on a key being published into it.
+ */
 
 /**
  * The tabs a case opened. Each holds the vault's open lease for as long as it
@@ -154,5 +159,85 @@ describe("deleting a vault while a key is being published into it", () => {
       deadline(3000),
     ]);
     expect(outcome).not.toBe("hung");
+  });
+});
+
+/**
+ * A key's date and a vault that unlocks again and again (ADR 0160 §5a). The
+ * tomb's file is this device's own and is read with no upper bound on its date,
+ * so what goes into the body is brought inside the window the body's readers
+ * accept (never later than now, never long before the vault existed), and an
+ * unlock that finds the body already carrying the key writes nothing.
+ */
+
+const DAY = DEVICE_KEY_CLOCK_MARGIN_MS;
+
+/** A vault whose tomb holds a key dated `createdAt`, locked and ready to unlock. */
+async function vaultWithTombKeyDated(createdAt: number) {
+  vi.stubGlobal("navigator", { locks: webLocksDouble() });
+  const store = new VaultStore();
+  openTabs.push(store);
+  await sealTestVault(store);
+  const record = { ...(await genuineRecord(Date.now())), createdAt };
+  await writeStoredDeviceIdentityKey(PERSONAL_TOMB, record);
+  await settled(store);
+  store.lock();
+  return { store, record };
+}
+
+async function unlockAndSettle(store: VaultStore) {
+  await store.unlockWithPasskey();
+  await settled(store);
+  const port = bodyPortOf(store);
+  return { rev: port.body().rev, field: port.body().deviceIdentityKey };
+}
+
+describe("a tomb key dated outside the window", () => {
+  it("is published with a date the body's readers accept, and later unlocks write nothing", async () => {
+    const { store, record } = await vaultWithTombKeyDated(Date.now() + 3 * DAY);
+    const first = await unlockAndSettle(store);
+    const carried = readDeviceIdentityKeyRecord(first.field);
+    expect(carried?.keyId).toBe(record.keyId);
+    expect(carried?.createdAt).toBeLessThanOrEqual(Date.now());
+
+    store.lock();
+    const second = await unlockAndSettle(store);
+    store.lock();
+    const third = await unlockAndSettle(store);
+    expect(second.rev).toBe(first.rev);
+    expect(third.rev).toBe(first.rev);
+    expect(third.field).toEqual(first.field);
+  });
+
+  it("is published no earlier than the window opens when it is dated before the vault", async () => {
+    const { store, record } = await vaultWithTombKeyDated(5);
+    const first = await unlockAndSettle(store);
+    const { notBefore } = deviceKeyTimeBounds(
+      bodyPortOf(store).header()?.createdAt,
+    );
+    const carried = readDeviceIdentityKeyRecord(
+      first.field,
+      Date.now(),
+      notBefore,
+    );
+    expect(carried?.keyId).toBe(record.keyId);
+    expect(carried?.createdAt).toBeGreaterThanOrEqual(notBefore);
+
+    store.lock();
+    const second = await unlockAndSettle(store);
+    expect(second.rev).toBe(first.rev);
+  });
+});
+
+describe("a tomb key in order", () => {
+  it("is published once, and a second and third unlock write nothing", async () => {
+    const { store } = await vaultWithTombKeyDated(Date.now() - 1000);
+    const first = await unlockAndSettle(store);
+    store.lock();
+    const second = await unlockAndSettle(store);
+    store.lock();
+    const third = await unlockAndSettle(store);
+    expect(second.rev).toBe(first.rev);
+    expect(third.rev).toBe(first.rev);
   });
 });

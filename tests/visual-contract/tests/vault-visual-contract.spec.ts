@@ -143,7 +143,7 @@ async function completeFirstRunSeal(
   await page.getByRole("button", { name: "Remind me later" }).click();
   await page
     .getByRole("dialog", { name: "Back up your vault" })
-    .locator("button.unlock__switch")
+    .getByRole("button", { name: "Skip external backup", exact: true })
     .click();
   await expect(
     page.getByRole("dialog", { name: "Back up your vault" }),
