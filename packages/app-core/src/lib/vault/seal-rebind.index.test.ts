@@ -1,51 +1,60 @@
 import { overlapCast } from "@opensesame/os-domain";
-import { mintVaultKey } from "@opensesame/vault-core";
+import {
+  mintVaultKey,
+  openJson,
+  sealJson,
+  vaultSealBinding,
+} from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { makeOpfs } from "../duress/wipe/fake-opfs.test-support.js";
-import { kvFileName, kvForgetAll } from "../kv.js";
+import { kvDelete, kvFileName, kvForgetAll, kvGet } from "../kv.js";
 import {
   readVercelConnectAuth,
   writeVercelConnectAuth,
 } from "../vercel-connect-session.js";
 import {
+  BODY_PATH,
   INDEX_PATH,
   PERSONAL_TOMB,
   SEAL_BOUND_MARKER_PATH,
   listDir,
   lockAllTombs,
+  lockTomb,
   readFile,
   readPlaintextFile,
   tombFileKey,
   unlockTomb,
   vfsFlush,
+  vfsSeams,
   writeFile,
+  writePlaintextFile,
 } from "../vfs.js";
 import { rebindTombSeals, rekeyTomb } from "./seal-rebind.js";
 
-let root: ReturnType<typeof makeOpfs>;
-beforeEach(() => {
-  root = makeOpfs();
-  configureHost(
-    createTestHost({
-      locks: webLocksDouble(),
-      originFiles: async () => overlapCast(root),
-    }),
-  );
-  kvForgetAll();
-  lockAllTombs();
-});
-afterEach(async () => {
-  await vfsFlush();
-  lockAllTombs();
-  kvForgetAll();
-  vi.restoreAllMocks();
-  configureHost(createTestHost());
-});
-
 describe("seal rebind keeps the sealed index across a reload", () => {
+  let root: ReturnType<typeof makeOpfs>;
+  beforeEach(() => {
+    root = makeOpfs();
+    configureHost(
+      createTestHost({
+        locks: webLocksDouble(),
+        originFiles: async () => overlapCast(root),
+      }),
+    );
+    kvForgetAll();
+    lockAllTombs();
+  });
+  afterEach(async () => {
+    await vfsFlush();
+    lockAllTombs();
+    kvForgetAll();
+    vi.restoreAllMocks();
+    configureHost(createTestHost());
+  });
+
   it("loads a file written before the first unlock after sealing", async () => {
     const { vaultKey } = await mintVaultKey();
     unlockTomb(PERSONAL_TOMB, vaultKey);
@@ -188,5 +197,136 @@ describe("seal rebind keeps the sealed index across a reload", () => {
     expect(
       new TextDecoder().decode(await readFile(PERSONAL_TOMB, "config/bad")),
     ).toBe("broken");
+  });
+});
+
+const sealPaths = [BODY_PATH, INDEX_PATH, SEAL_BOUND_MARKER_PATH];
+
+describe("seal rebind", () => {
+  const tomb = PERSONAL_TOMB;
+  const bodyKey = tombFileKey(tomb, BODY_PATH);
+  beforeEach(async () => {
+    await vfsFlush();
+    lockAllTombs();
+    for (const path of sealPaths) {
+      kvDelete(tombFileKey(tomb, path));
+    }
+  });
+
+  it("rewrites unbound seals and then requires the path binding", async () => {
+    const { vaultKey } = await mintVaultKey();
+    unlockTomb(tomb, vaultKey);
+    const body = { v: 1, items: [], folders: [], rev: 1 };
+    const unbound = await sealJson(vaultKey, body);
+    await vfsSeams.writeRaw(bodyKey, JSON.stringify(unbound));
+    await rebindTombSeals(tomb, vaultKey);
+    expect(readPlaintextFile(tomb, SEAL_BOUND_MARKER_PATH)).toBe("1");
+    const raw = kvGet(bodyKey);
+    if (!raw) throw new Error("missing body");
+    const blob = JSON.parse(raw);
+    const binding = vaultSealBinding(tomb, BODY_PATH);
+    await expect(openJson(vaultKey, unbound, binding)).rejects.toThrow(
+      /authentication tag/,
+    );
+    await expect(openJson(vaultKey, blob, binding)).resolves.toEqual(body);
+  });
+});
+
+describe("rekeying a tomb for a vault-key rotation", () => {
+  const tomb = "rekeytest";
+  const A = "settings/a";
+  const B = "settings/b";
+
+  const stored = (path: string) => kvGet(tombFileKey(tomb, path));
+  const snapshot = () => ({
+    a: stored(A),
+    b: stored(B),
+    index: stored(INDEX_PATH),
+  });
+  const write = (path: string, ...bytes: number[]) =>
+    writeFile(tomb, path, new Uint8Array(bytes));
+
+  const expectFile = (path: string, ...bytes: number[]) =>
+    expect(readFile(tomb, path)).resolves.toEqual(new Uint8Array(bytes));
+
+  async function rotation(binding: "pending" | "complete" = "complete") {
+    // A first unlock creates an index. Exercise that migration only when requested.
+    if (binding === "complete")
+      await writePlaintextFile(tomb, SEAL_BOUND_MARKER_PATH, "1");
+    const { vaultKey: old } = await mintVaultKey();
+    const { rawVaultKey: next } = await mintVaultKey();
+    unlockTomb(tomb, old);
+    return { old, rotate: () => rekeyTomb(tomb, old, next) };
+  }
+
+  beforeEach(async () => {
+    await vfsFlush();
+    lockTomb(tomb);
+    for (const path of [A, B, ...sealPaths]) {
+      await vfsSeams.deleteRaw(tombFileKey(tomb, path));
+    }
+  });
+
+  it("re-seals every file and the index, then answers to the new key alone", async () => {
+    const { old, rotate } = await rotation("pending");
+    await write(A, 1, 2, 3);
+    await write(B, 4, 5, 6);
+    const before = snapshot();
+
+    const key = await rotate();
+
+    expect(stored(A)).not.toBe(before.a);
+    expect(stored(B)).not.toBe(before.b);
+    expect(stored(INDEX_PATH)).not.toBe(before.index);
+    // The tomb now answers to the new key: reads and listings open.
+    await expectFile(A, 1, 2, 3);
+    await expectFile(B, 4, 5, 6);
+    // And a key that only knew the old seals opens nothing.
+    lockTomb(tomb);
+    unlockTomb(tomb, old);
+    await expect(readFile(tomb, A)).rejects.toThrow();
+    unlockTomb(tomb, key);
+    await expectFile(A, 1, 2, 3);
+  });
+
+  it("leaves the body to the store and touches no file that is not indexed", async () => {
+    const { rotate } = await rotation();
+    await write(A, 9);
+    await vfsSeams.writeRaw(
+      tombFileKey(tomb, BODY_PATH),
+      JSON.stringify({ ivB64: "aXY=", ctB64: "Ym9keQ==" }),
+    );
+    const body = stored(BODY_PATH);
+    await rotate();
+    expect(stored(BODY_PATH)).toBe(body);
+  });
+
+  it("changes nothing when one file cannot be read, and keeps the old key", async () => {
+    const { rotate } = await rotation();
+    await write(A, 1);
+    await write(B, 2);
+    // B is still a sealed blob in shape, but not one the old key can open.
+    await vfsSeams.writeRaw(
+      tombFileKey(tomb, B),
+      JSON.stringify({ ivB64: "aXZpdml2aXZpdml2", ctB64: "bm90LXRoZS1rZXk=" }),
+    );
+    const before = snapshot();
+
+    await expect(rotate()).rejects.toThrow();
+
+    expect(snapshot()).toEqual(before);
+    // The session still answers to the key it had.
+    await expectFile(A, 1);
+  });
+
+  it("has nothing to re-seal in a tomb with no index, and still takes the new key", async () => {
+    const { rotate } = await rotation();
+    const key = await rotate();
+    expect(stored(INDEX_PATH)).toBeNull();
+    await write(A, 7);
+    await expectFile(A, 7);
+    lockTomb(tomb);
+    unlockTomb(tomb, key);
+    await expectFile(A, 7);
   });
 });
