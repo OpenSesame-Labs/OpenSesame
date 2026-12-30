@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import type { AccountItem } from "@opensesame/vault-core";
 import {
   act,
@@ -9,33 +10,16 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeContextMenu } from "../../components/context-menu/menu-model.js";
+import { makeAccount, vaultTreeActions } from "./section-items.test-support.js";
 import { VaultTree, vaultTreeSeams } from "./VaultTree.js";
-import { makeAccount } from "./account.test-support.js";
-import type { VaultTreeActions } from "./vault-menu.js";
 
 Object.assign(vaultTreeSeams, {
   activeTomb: () => "personal",
   loadCollapsed: async (): Promise<string[]> => [],
   saveCollapsed: async () => undefined,
 });
-
-function spies(): VaultTreeActions {
-  return {
-    open: vi.fn(),
-    preview: vi.fn(),
-    copySecret: vi.fn(),
-    copyCredential: vi.fn(),
-    copyUsername: vi.fn(),
-    edit: vi.fn(),
-    trash: vi.fn(),
-    favorite: vi.fn(),
-    share: vi.fn(),
-    shareGrant: vi.fn(),
-    create: vi.fn(),
-  };
-}
 
 function holdsSeveral(): AccountItem {
   const base = makeAccount({ id: "itm_many", name: "Billing" });
@@ -49,7 +33,7 @@ function holdsSeveral(): AccountItem {
   };
 }
 
-let actions = spies();
+let actions = vaultTreeActions();
 const original = window.matchMedia;
 
 /** A screen that is, or is not, a phone: coarse pointer or narrow. */
@@ -71,7 +55,7 @@ function phone(on: boolean) {
 }
 
 beforeEach(() => {
-  actions = spies();
+  actions = vaultTreeActions();
 });
 afterEach(() => {
   act(() => closeContextMenu());
