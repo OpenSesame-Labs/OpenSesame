@@ -172,3 +172,14 @@ describe("the written help for a gate", () => {
     }
   });
 });
+
+it.each([
+  ["gate.features", "unlock.setup"],
+  ["gate.setup.connectors", "setup.connectors"],
+  ["gate.setup.keep", "setup.keep"],
+  ["gate.setup.ways", "setup.ways"],
+])("lets people skip the optional step in %s", (id, target) => {
+  const guide = guideGoal(id)?.guide ?? "";
+  expect(guide).toContain(`focus "${target}"`);
+  expect(guide).not.toContain(`wait target "${target}"`);
+});
