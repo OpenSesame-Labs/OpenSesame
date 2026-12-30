@@ -29,6 +29,20 @@ function callback(id: string): string {
   if (!pending) throw new Error("Expected sealed pending consent");
   return `?native_state=${pending.state}&native_code=actual-provider-code`;
 }
+type IssuedFields = { scope?: string; refresh_token?: string };
+function issued(fields: IssuedFields) {
+  return { access_token: "issued-access", token_type: "Bearer", ...fields };
+}
+function rotated(scope?: string) {
+  const token = issued({ refresh_token: "rotated-refresh" });
+  return scope === undefined ? token : { ...token, scope };
+}
+async function refused(id: string, code: "permission" | "authorization") {
+  await beginNativeMcpAuthorization(id);
+  await expect(
+    finishNativeMcpAuthorization(callback(id)),
+  ).rejects.toMatchObject({ code });
+}
 async function authorized(
   options: Parameters<typeof mcpConnectorFixture>[0] = {},
 ) {
@@ -82,10 +96,7 @@ describe("native MCP scope and partial authorization recovery", () => {
         scope: "openid",
       },
     });
-    await beginNativeMcpAuthorization(context.id);
-    await expect(
-      finishNativeMcpAuthorization(callback(context.id)),
-    ).rejects.toMatchObject({ code: "permission" });
+    await refused(context.id, "permission");
     const record = requireNativeMcpRecord(context.id);
     expect(record.privateState.grants).toEqual({});
     expect(record.privateState.recovery[0]?.grant).toMatchObject({
@@ -100,12 +111,7 @@ describe("native MCP scope and partial authorization recovery", () => {
   it("rejects a previously saved under-scoped grant before MCP verification or use", async () => {
     const context = await authorized({
       requestedScopes: ["openid", "AdobeID"],
-      token: {
-        access_token: "issued-access",
-        refresh_token: "rotated-refresh",
-        token_type: "Bearer",
-        scope: "openid AdobeID",
-      },
+      token: rotated("openid AdobeID"),
     });
     const record = requireNativeMcpRecord(context.id);
     await updateNativeConnector(
@@ -147,11 +153,7 @@ describe("native MCP scope and partial authorization recovery", () => {
   it("accepts provider-managed unknown scopes without inventing granted scopes", async () => {
     const context = await authorized({
       requestedScopes: ["openid", "AdobeID"],
-      token: {
-        access_token: "issued-access",
-        refresh_token: "rotated-refresh",
-        token_type: "Bearer",
-      },
+      token: rotated(),
     });
     const record = requireNativeMcpRecord(context.id);
     expect(record.privateState.grants.user.scopes).toBeNull();
@@ -171,10 +173,7 @@ describe("native MCP scope and partial authorization recovery", () => {
         scope: "",
       },
     });
-    await beginNativeMcpAuthorization(context.id);
-    await expect(
-      finishNativeMcpAuthorization(callback(context.id)),
-    ).rejects.toMatchObject({ code: "permission" });
+    await refused(context.id, "permission");
     expect(context.methods).toEqual([]);
     expect(
       requireNativeMcpRecord(context.id).privateState.recovery[0]?.grant
@@ -191,18 +190,13 @@ describe("native MCP scope and partial authorization recovery", () => {
       ).join(" ");
       const context = await mcpConnectorFixture({
         requestedScopes: ["openid"],
-        token: {
-          access_token: "issued-access",
+        token: issued({
           refresh_token:
             malformed === "invalid refresh token" ? "" : "issued-refresh",
-          token_type: "Bearer",
           scope: malformed === "excess scopes" ? excessive : "openid",
-        },
+        }),
       });
-      await beginNativeMcpAuthorization(context.id);
-      await expect(
-        finishNativeMcpAuthorization(callback(context.id)),
-      ).rejects.toMatchObject({ code: "authorization" });
+      await refused(context.id, "authorization");
       const record = requireNativeMcpRecord(context.id);
       expect(record.privateState.grants).toEqual({});
       expect(record.privateState.recovery[0]?.grant).toMatchObject({
@@ -218,12 +212,7 @@ describe("native MCP scope and partial authorization recovery", () => {
     const context = await authorized({
       providerId: "amplitude",
       requestedScopes: ["mcp:read", "offline_access"],
-      token: {
-        access_token: "issued-access",
-        refresh_token: "rotated-refresh",
-        token_type: "Bearer",
-        scope: "mcp:read",
-      },
+      token: rotated("mcp:read"),
     });
     expect(readNativeConnector(context.id)?.status).toBe("connected");
     expect(context.methods).toContain("initialize");
@@ -233,16 +222,9 @@ describe("native MCP scope and partial authorization recovery", () => {
     const context = await mcpConnectorFixture({
       providerId: "amplitude",
       requestedScopes: ["mcp:read", "offline_access"],
-      token: {
-        access_token: "issued-access",
-        token_type: "Bearer",
-        scope: "mcp:read",
-      },
+      token: issued({ scope: "mcp:read" }),
     });
-    await beginNativeMcpAuthorization(context.id);
-    await expect(
-      finishNativeMcpAuthorization(callback(context.id)),
-    ).rejects.toMatchObject({ code: "permission" });
+    await refused(context.id, "permission");
     expect(context.methods).toEqual([]);
     expect(
       requireNativeMcpRecord(context.id).privateState.recovery[0]?.grant
@@ -260,10 +242,7 @@ describe("native MCP scope and partial authorization recovery", () => {
         token_type: "Bearer",
       },
     });
-    await beginNativeMcpAuthorization(context.id);
-    await expect(
-      finishNativeMcpAuthorization(callback(context.id)),
-    ).rejects.toMatchObject({ code: "authorization" });
+    await refused(context.id, "authorization");
     const record = requireNativeMcpRecord(context.id);
     expect(record.privateState.grants).toEqual({});
     expect(record.privateState.recovery[0]).toMatchObject({
