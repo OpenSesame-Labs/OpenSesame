@@ -22,24 +22,30 @@ const refreshed = {
   scope: "read",
 };
 
+function rotateThen(...responses: Parameters<typeof linearAnswers>) {
+  return linearAnswers(
+    { body: {}, status: 400 },
+    { body: refreshed },
+    ...responses,
+  );
+}
+async function failedJournal() {
+  throw new Error("Rotation write failed");
+}
+function revoke(onRotated: Parameters<typeof revokeLinearGrant>[2]) {
+  return revokeLinearGrant(
+    { ...grant, scopes: [...grant.scopes] },
+    "client-1",
+    onRotated,
+  );
+}
+
 describe("Linear cleanup reconciliation after refresh rotation", () => {
   it("immediately revokes both rotated tokens if their durable journal fails without minting another grant", async () => {
-    const fetcher = linearAnswers(
-      { body: {}, status: 400 },
-      { body: refreshed },
-      { body: null },
-      { body: null },
+    const fetcher = rotateThen({ body: null }, { body: null });
+    await expect(revoke(failedJournal)).rejects.toThrow(
+      "Rotation write failed",
     );
-    const failedJournal = vi.fn(async () => {
-      throw new Error("Rotation write failed");
-    });
-    await expect(
-      revokeLinearGrant(
-        { ...grant, scopes: [...grant.scopes] },
-        "client-1",
-        failedJournal,
-      ),
-    ).rejects.toThrow("Rotation write failed");
     const bodies = fetcher.mock.calls.map(
       ([, init]) => new URLSearchParams(String(init?.body)),
     );
@@ -59,21 +65,8 @@ describe("Linear cleanup reconciliation after refresh rotation", () => {
   });
 
   it("still attempts rotated access revocation if refresh cleanup and journaling both fail and reports provider action required", async () => {
-    const fetcher = linearAnswers(
-      { body: {}, status: 400 },
-      { body: refreshed },
-      { body: {}, status: 503 },
-      { body: null },
-    );
-    await expect(
-      revokeLinearGrant(
-        { ...grant, scopes: [...grant.scopes] },
-        "client-1",
-        async () => {
-          throw new Error("Rotation write failed");
-        },
-      ),
-    ).rejects.toThrow(
+    const fetcher = rotateThen({ body: {}, status: 503 }, { body: null });
+    await expect(revoke(failedJournal)).rejects.toThrow(
       "could not be saved or revoked; revoke this application in Linear Settings",
     );
     expect(
@@ -85,9 +78,7 @@ describe("Linear cleanup reconciliation after refresh rotation", () => {
   });
 
   it("proves already revoked access tokens invalid for both old and fresh grants", async () => {
-    const fetcher = linearAnswers(
-      { body: {}, status: 400 },
-      { body: refreshed },
+    const fetcher = rotateThen(
       { body: {}, status: 400 },
       { body: {}, status: 401 },
       { body: null },
@@ -95,11 +86,7 @@ describe("Linear cleanup reconciliation after refresh rotation", () => {
       { body: {}, status: 401 },
     );
     const rotated = vi.fn();
-    await revokeLinearGrant(
-      { ...grant, scopes: [...grant.scopes] },
-      "client-1",
-      rotated,
-    );
+    await revoke(rotated);
     expect(rotated).toHaveBeenCalledWith(
       expect.objectContaining({
         accessToken: "fresh-access",
@@ -113,20 +100,9 @@ describe("Linear cleanup reconciliation after refresh rotation", () => {
   });
 
   it("hands the rotated pair to its owner before a later cleanup failure", async () => {
-    linearAnswers(
-      { body: {}, status: 400 },
-      { body: refreshed },
-      { body: null },
-      { body: {}, status: 503 },
-    );
+    rotateThen({ body: null }, { body: {}, status: 503 });
     const rotated = vi.fn();
-    await expect(
-      revokeLinearGrant(
-        { ...grant, scopes: [...grant.scopes] },
-        "client-1",
-        rotated,
-      ),
-    ).rejects.toMatchObject({ status: 503 });
+    await expect(revoke(rotated)).rejects.toMatchObject({ status: 503 });
     expect(rotated).toHaveBeenCalledTimes(1);
     expect(rotated.mock.calls[0]?.[0]).toMatchObject({
       accessToken: "fresh-access",
@@ -135,20 +111,9 @@ describe("Linear cleanup reconciliation after refresh rotation", () => {
   });
 
   it("refuses to treat an access revocation error as success while that token still authenticates", async () => {
-    linearAnswers(
-      { body: {}, status: 400 },
-      { body: refreshed },
-      { body: {}, status: 400 },
-      { body: { data: linearAccount } },
-    );
+    rotateThen({ body: {}, status: 400 }, { body: { data: linearAccount } });
     const rotated = vi.fn();
-    await expect(
-      revokeLinearGrant(
-        { ...grant, scopes: [...grant.scopes] },
-        "client-1",
-        rotated,
-      ),
-    ).rejects.toMatchObject({ status: 400 });
+    await expect(revoke(rotated)).rejects.toMatchObject({ status: 400 });
     expect(rotated).toHaveBeenCalledWith(
       expect.objectContaining({ accessToken: "fresh-access" }),
     );
