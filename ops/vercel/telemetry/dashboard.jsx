@@ -50,14 +50,15 @@ async function readSettings() {
   } catch {
     /* A blocked or invalid store leaves the dashboard usable. */
   }
-  return defaults;
+  return null;
 }
 
-function Choice({ label, name, draft, change }) {
+function Choice({ label, name, draft, change, busy, watching, providers }) {
   return (
     <label>
       {label}
       <select
+        disabled={busy || watching || !providers.includes(draft.provider)}
         value={draft[name]}
         onChange={(e) => change({ ...draft, [name]: e.target.value })}
       >
@@ -88,36 +89,49 @@ function Command({ label, path, ...props }) {
 }
 
 function Storage(props) {
+  const { providers } = props;
   return (
     <>
-      <p>
-        Pause reads on this browser or choose which sessions to list. Events
-        expire after 30 minutes.
-      </p>
-      <Choice label="Storage provider" name="provider" {...props} />
-      <Choice label="Replay access" name="access" {...props} />
-      <Choice label="Time range (minutes)" name="minutes" {...props} />
-      <Choice label="Maximum sessions" name="limit" {...props} />
-      <Command
-        label="Test connection"
-        path="M2 12h5l3-8 4 16 3-8h5"
-        disabled={props.busy || props.paused || props.dirty}
-        onClick={props.refresh}
-      />
+      <p>Encrypted events expire after 30 minutes.</p>
+      {providers.map((provider) => {
+        const active = !props.paused && props.draft.provider === provider;
+        const label = active ? "Pause reads" : `Connect ${provider}`;
+        return (
+          <label key={provider} htmlFor={provider.replace(" ", "-")}>
+            <span>
+              <strong>{provider}</strong> · {active ? "Pause reads" : "Connect"}
+            </span>
+            <Command
+              label={label}
+              id={provider.replace(" ", "-")}
+              path={active ? "M8 4v16M16 4v16" : "M4 12h16M12 4v16"}
+              disabled={props.busy || (props.watching && !active)}
+              onClick={() =>
+                props.change({
+                  ...props.draft,
+                  provider,
+                  access: active ? "Paused" : "Read sessions",
+                })
+              }
+            />
+          </label>
+        );
+      })}
+      {!providers.length && (
+        <label htmlFor="check">
+          Check for storage again
+          <Command
+            id="check"
+            label="Check for storage"
+            path="M20 4v6h-6M20 10a8 8 0 1 0 0 5"
+            onClick={() => location.reload()}
+          />
+        </label>
+      )}
       <details>
-        <summary>Connect storage</summary>
-        <p>
-          {props.draft.provider === "Supabase" ? (
-            "Install supabase.sql with Cron in US East. Set RELAY_SUPABASE_URL, RELAY_PUBLISHABLE_KEY and EVENT_KEY on both Vercel projects. Use separate RELAY_TOKEN values for intake (write) and this dashboard (read). Redeploy both."
-          ) : (
-            <>
-              In Vercel, set STORE_URL, STORE_TOKEN and EVENT_KEY for
-              opensesame-telemetry and opensesame-replays. Use the same HTTPS
-              endpoint and encryption key, with a read-only token for this
-              dashboard and a write token for intake. Redeploy both projects.
-            </>
-          )}
-        </p>
+        <summary>Session filters</summary>
+        <Choice label="Time range (minutes)" name="minutes" {...props} />
+        <Choice label="Maximum sessions" name="limit" {...props} />
       </details>
     </>
   );
@@ -130,17 +144,29 @@ function Alerts({ watching, watch, ...props }) {
         Check every 1–5 minutes for 30 minutes in this tab. Alerts omit session
         details.
       </p>
-      <Choice label="Notify me about" name="alerts" {...props} />
-      <Command
-        label={watching ? "Stop notifications" : "Start notifications"}
-        path={
-          watching
-            ? "M3 3l18 18M6 6v7l-2 4h13M9 4q9-3 9 6v3M10 20h4"
-            : "M6 10a6 6 0 0 1 12 0v3l2 4H4l2-4zM10 20h4M12 2v2"
-        }
-        disabled={!watching && (props.dirty || props.busy || props.paused)}
-        onClick={watch}
-      />
+      <label htmlFor="alerts-toggle">
+        {watching ? "Stop notifications" : "Start notifications"}
+        <Command
+          id="alerts-toggle"
+          label={watching ? "Stop notifications" : "Start notifications"}
+          path={
+            watching
+              ? "M3 3l18 18M6 6v7l-2 4h13M9 4q9-3 9 6v3M10 20h4"
+              : "M6 10a6 6 0 0 1 12 0v3l2 4H4l2-4zM10 20h4M12 2v2"
+          }
+          disabled={!watching && (props.busy || props.paused)}
+          onClick={watch}
+        />
+      </label>
+      <details>
+        <summary>Notification preferences</summary>
+        <Choice
+          label="Notify me about"
+          name="alerts"
+          watching={watching}
+          {...props}
+        />
+      </details>
       <p>
         {watching
           ? "Monitoring this tab. Closing it stops checks."
@@ -172,22 +198,32 @@ function Integrations(props) {
 }
 
 const refreshButton = document.getElementById("refresh");
-function Dashboard({ initial }) {
+function Dashboard({ initial, providers }) {
   const [settings, setSettings] = useState(initial);
-  const [draft, change] = useState(initial);
   const [message, say] = useState("");
   const [health, report] = useState("Checking storage…");
   const [busy, setBusy] = useState(true);
   const [watching, setWatching] = useState(false);
   const monitor = useRef(null);
-  const dirty = Object.keys(options).some((k) => draft[k] !== settings[k]);
-  const paused = settings.access === "Paused";
-  const refresh = () => monitor.current.refresh();
+
+  const paused =
+    settings.access === "Paused" || !providers.includes(settings.provider);
+
   useEffect(() => {
     refreshButton.disabled = busy || paused;
   }, [busy, paused]);
   useEffect(() => {
     showSessions(null);
+    if (!providers.includes(settings.provider)) {
+      setBusy(false);
+      report(
+        providers.length
+          ? "Choose storage to read sessions."
+          : "No storage available.",
+      );
+
+      return;
+    }
     const current = monitorStorage(settings, {
       report,
       busy: setBusy,
@@ -200,10 +236,13 @@ function Dashboard({ initial }) {
       current.stop();
       refreshButton.onclick = null;
     };
-  }, [settings]);
-  async function save() {
+  }, [settings, providers]);
+  async function change(next) {
+    monitor.current?.stop();
+    monitor.current = null;
+    showSessions(null);
     setBusy(true);
-    const next = draft;
+
     let stored = false;
     try {
       stored = (await store?.set(key, JSON.stringify(next))) === "stored";
@@ -247,31 +286,53 @@ function Dashboard({ initial }) {
       </div>
       <div className="preferences">
         <Integrations
-          {...{ watching, watch, draft, change, refresh, busy, dirty, paused }}
-        />
-        <Command
-          label="Save settings"
-          path="M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8"
-          className="primary"
-          disabled={!dirty || busy || watching}
-          onClick={save}
+          {...{
+            watching,
+            watch,
+            draft: settings,
+            change,
+            providers,
+            busy,
+            paused,
+          }}
         />
         <output>
-          {dirty
-            ? watching
-              ? "Stop notifications before saving."
-              : "Save to apply your changes."
-            : message}
+          {watching ? "Stop notifications to change preferences." : message}
         </output>
       </div>
     </>
   );
 }
 
+async function availableProviders() {
+  try {
+    const res = await fetch("/api/replays?providers=1", {
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    const ids = res.ok && (await res.json());
+    if (Array.isArray(ids))
+      return options.provider.filter((name) =>
+        ids.includes(name === "Supabase" ? "supabase" : "upstash"),
+      );
+  } catch {
+    // No provider is safe to select until the private API confirms it.
+  }
+  return [];
+}
+
 async function start() {
-  const initial = await readSettings();
+  const [saved, providers] = await Promise.all([
+    readSettings(),
+    availableProviders(),
+  ]);
+  const initial = saved ?? {
+    ...defaults,
+    provider: providers.length === 1 ? providers[0] : "",
+  };
   createRoot(document.getElementById("dashboard")).render(
-    <Dashboard initial={initial} />,
+    <Dashboard initial={initial} providers={providers} />,
   );
 }
 void start();

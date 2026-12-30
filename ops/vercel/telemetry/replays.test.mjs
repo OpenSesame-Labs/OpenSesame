@@ -70,3 +70,17 @@ test("the dashboard can narrow the window but never extend retention", async (t)
     ],
   ]);
 });
+
+test("provider discovery lists only ready stores without reading sessions", async (t) => {
+  t.mock.method(globalThis, "fetch", () => assert.fail("unexpected read"));
+  t.mock.property(process, "env", {
+    RELAY_SUPABASE_URL: "https://example.supabase.co",
+    RELAY_PUBLISHABLE_KEY: "sb_publishable_test",
+    RELAY_TOKEN: "2".repeat(64),
+    EVENT_KEY: "1".repeat(64),
+  });
+  const list = () => get({ providers: "1" });
+  assert.deepEqual((await list()).body, ["supabase"]);
+  delete process.env.RELAY_TOKEN;
+  assert.deepEqual((await list()).body, []);
+});

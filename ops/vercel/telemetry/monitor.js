@@ -8,7 +8,7 @@ async function read({ minutes, limit, provider }, signal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
   });
   if (res.headers.get("X-Relay-Storage") === "unconfigured")
-    return "Storage needs setup. See Connect storage under Relay storage.";
+    return "Storage unavailable. Refresh to check again.";
   if (res.status === 429) return "Storage is busy. Try again later.";
   if (!res.ok) throw Error();
   const list = await res.json();

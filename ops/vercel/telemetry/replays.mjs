@@ -24,6 +24,8 @@ export default async function replays(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   const reply = (status, value) => res.status(status).json(value);
+  if (req.method === "GET" && req.query?.providers === "1")
+    return reply(200, ["supabase", "upstash"].filter(configured));
   const store = storeFor(req.query);
   if (!["supabase", "upstash"].includes(store)) return reply(400, []);
   if (!configured(store)) {

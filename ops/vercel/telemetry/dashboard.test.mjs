@@ -44,8 +44,7 @@ test("operator controls and replay work in the protected release bundle", async 
   await p.evaluate(() => (window.permission = "granted"));
   for (const name of [
     "Refresh",
-    "Save settings",
-    "Test connection",
+    "Pause reads",
     "Start notifications",
     "Play",
     "Restart",
@@ -56,6 +55,9 @@ test("operator controls and replay work in the protected release bundle", async 
   await assertIcon(p, "Stop notifications");
   await p.getByText(/Monitoring this tab/).waitFor();
   await p.waitForFunction(() => !document.querySelector("#refresh").disabled);
+  await p.waitForFunction(() => !document.querySelector("#refresh").disabled);
+  assert.ok(await p.getByLabel("Notify me about").isDisabled());
+  assert.ok(await p.getByLabel("Time range").isDisabled());
   const now = await p.evaluate(() => Date.now());
   rows = [{ id: "00000000-0000-4000-8000-000000000001", start: now }];
   await p.clock.fastForward(121000);
@@ -97,8 +99,7 @@ test("operator controls and replay work in the protected release bundle", async 
   await p.clock.fastForward(1801000);
   await p.getByRole("button", { name: "Start notifications" }).waitFor();
   assert.equal(requests.length, last);
-  await p.getByLabel("Replay access").selectOption("Paused");
-  await click("Save settings");
+  await click("Pause reads");
   await p.getByText(/Replay access paused/).waitFor();
   await p.reload();
   await p.getByText(/Replay access paused/).waitFor();
@@ -106,15 +107,14 @@ test("operator controls and replay work in the protected release bundle", async 
   assert.ok(
     await p.getByRole("button", { name: "Start notifications" }).isDisabled(),
   );
-  await p.getByLabel("Storage provider").selectOption("Supabase");
-  await p.getByLabel("Replay access").selectOption("Read sessions");
+
   rows = [
     {
       id: "00000000-0000-4000-8000-000000000002",
       start: await p.evaluate(() => Date.now()),
     },
   ];
-  await click("Save settings");
+  await click("Connect Supabase");
   await p.getByText(/Connected · 1/).waitFor();
   assert.equal(requests.at(-1), "?minutes=5&limit=25&store=supabase");
   await p.locator("#sessions button").click();
@@ -147,6 +147,10 @@ async function routeDashboard(p, at, requests, other, status, rows) {
       return route.abort();
     }
     if (url.pathname === "/api/replays") {
+      if (url.search === "?providers=1")
+        return route.fulfill({
+          json: status() === "missing" ? ["upstash"] : ["upstash", "supabase"],
+        });
       requests.push(url.search);
       if (status() === "missing")
         return route.fulfill({
@@ -174,7 +178,12 @@ async function routeDashboard(p, at, requests, other, status, rows) {
 }
 async function setupPreferences(p, at, requests, click) {
   await p.goto(at);
-  await p.getByText(/Storage needs setup/).waitFor();
+  await p.getByText(/Storage unavailable/).waitFor();
+  assert.equal(
+    await p.getByRole("button", { name: "Connect Supabase" }).count(),
+    0,
+  );
+  assert.equal(await p.getByText(/RELAY_TOKEN|supabase.sql/).count(), 0);
   assert.equal(
     await p.evaluate(() => document.documentElement.scrollWidth),
     390,
@@ -184,9 +193,10 @@ async function setupPreferences(p, at, requests, click) {
   assert.equal(requests.length, 1);
   await click("Start notifications");
   await p.getByText(/Allow notifications/).waitFor();
+  await p.getByText("Session filters").click();
   await p.getByLabel("Time range").selectOption("5");
   await p.getByLabel("Maximum sessions").selectOption("25");
-  await click("Save settings");
+  await p.waitForFunction(() => !document.querySelector("#refresh").disabled);
   await p.getByText("Saved in this browser.").waitFor();
   assert.ok(
     (
