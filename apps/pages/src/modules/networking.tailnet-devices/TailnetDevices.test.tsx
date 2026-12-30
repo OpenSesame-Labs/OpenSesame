@@ -18,6 +18,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubPointer } from "../../lib/use-narrow.test-support.js";
 import {
   fakeDaemon,
   originalSeams,
@@ -37,34 +38,43 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   Object.assign(tailnetAdminSeams, originalSeams);
   for (const revoke of undeclare) revoke();
 });
 
 describe("Tailnet devices", () => {
-  it("offers pairing and nothing else with no daemon paired", async () => {
-    tailnetAdminSeams.pairing = () => null;
-    tailnetAdminSeams.subscribe = () => () => undefined;
-    tailnetAdminSeams.vaultReady = () => true;
-    tailnetAdminSeams.eligible = () => true;
-    const admin = pairedClient(fakeDaemon([]));
-    tailnetAdminSeams.pairing = () => null;
-    render(<TailnetDevices admin={admin} />);
-    expect(
-      screen.getByRole("img", {
-        name: "Connect a device manager first.",
-      }),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Connect a device manager" }),
-    );
-    expect(
-      screen.getByRole("dialog", { name: "Connect a device manager" }),
-    ).toBeTruthy();
-    expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy();
-  });
+  it.each([false, true])(
+    "offers pairing alone without a daemon (touch %s)",
+    async (touch) => {
+      stubPointer(touch);
+      tailnetAdminSeams.pairing = () => null;
+      tailnetAdminSeams.subscribe = () => () => undefined;
+      tailnetAdminSeams.vaultReady = () => true;
+      tailnetAdminSeams.eligible = () => true;
+      const admin = pairedClient(fakeDaemon([]));
+      tailnetAdminSeams.pairing = () => null;
+      render(<TailnetDevices admin={admin} />);
+      expect(
+        screen.getByRole("img", {
+          name: "Connect a device manager first.",
+        }),
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Connect a device manager" }),
+      );
+      expect(
+        screen.getByRole("dialog", { name: "Connect a device manager" }),
+      ).toBeTruthy();
+      expect(document.activeElement).toBe(
+        touch
+          ? within(screen.getByRole("dialog")).getByTitle("Close")
+          : screen.getByLabelText("Pairing code"),
+      );
+    },
+  );
 
   it("refreshes external changes only while the paired view is visible", async () => {
     const daemon = fakeDaemon([router()]);

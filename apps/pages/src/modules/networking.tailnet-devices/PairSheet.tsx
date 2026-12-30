@@ -14,11 +14,12 @@ import {
   tailnetErrorText,
 } from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { parseTailnetPairingCode } from "@opensesame/app-core/lib/tailnet-admin/pairing.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CeremonySheet } from "../../components/CeremonySheet.js";
 import { CeremonyShell } from "../../components/CeremonyShell.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import { IconConnection } from "../../components/Icons.js";
+import { isTouchPointer } from "../../lib/gestures.js";
 import { ErrorMark } from "./SwitchRow.js";
 
 /** What the pasted code says, before it is spent: where, as what, replacing what. */
@@ -54,6 +55,7 @@ export function PairSheet({
   onPair: (code: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const codeField = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -79,6 +81,7 @@ export function PairSheet({
 
   return (
     <CeremonySheet
+      {...(canPair && !isTouchPointer() ? { initialFocus: codeField } : {})}
       title="Connect a device manager"
       mark={<IconConnection size={20} />}
       onClose={onClose}
@@ -111,6 +114,7 @@ export function PairSheet({
           }}
         >
           <FieldShell
+            inputRef={codeField}
             id="tailnet-admin-code"
             label="Pairing code"
             mono
