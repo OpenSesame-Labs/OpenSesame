@@ -1,17 +1,16 @@
-/** Cancellation cannot activate observed grants, including the final durable close boundary. */
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { requestNativeGoogleToken } from "../browser/native-google-oauth.js";
 import { kvSeams } from "./kv.js";
 import {
   beginNativeBrowserAuthorization,
   configureNativeBrowserOAuthConnector,
   finishNativeBrowserAuthorization,
 } from "./native-browser-oauth-connectors.js";
+import type { IssuedNativeOAuthToken } from "./native-browser-oauth-token.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
-import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
-import { NativeOAuthError } from "./native-oauth-errors.js";
 import {
   gitlabAccount,
   installNativeOAuthTests,
@@ -20,7 +19,18 @@ import {
   oauthDraft,
   oauthToken,
 } from "./native-oauth.test-support.js";
+import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
+import { NativeOAuthError } from "./native-oauth-errors.js";
+
+import * as session from "./native-oauth-session.js";
+
+/** Cancellation cannot activate observed grants, including the final durable close boundary. */
 installNativeOAuthTests();
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 function latch() {
   let release: () => void = () => undefined;
   const wait = new Promise<void>((resolve) => {
@@ -142,3 +152,78 @@ it("aborts final activation before the guarded durable close and preserves the p
     s.dispose();
   }
 });
+
+for (const mode of ["cancel", "lock"] as const) {
+  it(`retains Google's issued credential without activation when ${mode} occurs during durable journaling`, async () => {
+    vi.stubGlobal("__NATIVE_GOOGLE_HEADER_SECURITY__", false);
+    vi.stubGlobal("crossOriginIsolated", false);
+    const provider = oauthAuthority("google");
+    let cancelled = false;
+    const release = bindNativeOAuthBrowserPort({
+      redirectUri: "https://selfhost.example/auth/native-connector.html",
+      navigate: provider.navigate,
+      scrubCallback: provider.scrubCallback,
+      googleToken: requestNativeGoogleToken,
+      captureAuthorizationGuard: () => () => {
+        if (cancelled) throw new NativeOAuthError("denied");
+      },
+      prepareImplicitAuthorization: async () => ({
+        state: "encrypted-google-public-state",
+        redirectUri: "https://selfhost.example/auth/native-google.html",
+        close: vi.fn(),
+        authorize: async (_url, options) => {
+          const token: IssuedNativeOAuthToken = {
+            accessToken: "known-issued-google-token",
+            expiresAt: Date.now() + 3600_000,
+            scopes: [
+              "openid",
+              "https://www.googleapis.com/auth/userinfo.email",
+            ],
+            protocolValid: true,
+          };
+          await options.retain(token);
+          if (cancelled) throw new NativeOAuthError("denied");
+          return token;
+        },
+      }),
+    });
+    const blocked = latch();
+    const reached = latch();
+    const journal = session.journalNativeOAuthGrant;
+    vi.spyOn(session, "journalNativeOAuthGrant").mockImplementation(
+      async (...args) => {
+        reached.release();
+        await blocked.wait;
+        return journal(...args);
+      },
+    );
+    try {
+      const draft = await configureNativeBrowserOAuthConnector(
+        oauthDraft("google"),
+      );
+      const attempt = beginNativeBrowserAuthorization(draft.connectionId);
+      const rejected = expect(attempt).rejects.toThrow(
+        mode === "cancel" ? "declined" : "Disposed lease",
+      );
+      await reached.wait;
+      if (mode === "cancel") cancelled = true;
+      else
+        provider.assertCurrent.mockImplementation(() => {
+          throw new Error("Disposed lease");
+        });
+      blocked.release();
+      await rejected;
+      const record = loadNativeConnectorRecord(draft.connectionId);
+      expect(record?.privateState.recovery[0]?.grant?.accessToken).toBe(
+        "known-issued-google-token",
+      );
+      expect(record?.runtime.grants).toEqual([]);
+      expect(record?.privateState.verification).toBeNull();
+      expect(readNativeConnector(draft.connectionId)?.status).toBe("cleanup");
+      expect(provider.fetch).not.toHaveBeenCalled();
+    } finally {
+      blocked.release();
+      release();
+    }
+  });
+}
