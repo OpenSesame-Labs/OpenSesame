@@ -48,7 +48,7 @@ test("every glob and minimatch range resolves to a published release", () => {
   // range that admits the published fixed release.
   assert.equal(
     manifest.overrides["@stryker-mutator/core"].minimatch,
-    "11.0.13",
+    "11.0.25",
   );
   for (const range of [
     "glob@^10.0.0",
@@ -81,14 +81,14 @@ test("every glob and minimatch range resolves to a published release", () => {
     );
     assert.equal(
       packageAt(`node_modules/${owner}/node_modules/minimatch`)?.version ??
-        "11.0.13",
-      "11.0.13",
+        "11.0.25",
+      "11.0.25",
       owner,
     );
   }
 });
 
-test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv or GHSA-3924 ranges", () => {
+test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv, GHSA-3924 or GHSA-p9q2 ranges", () => {
   const globs = lockEntries("glob");
   const minimatches = lockEntries("minimatch");
   assert.ok(globs.length > 0 && minimatches.length > 0);
@@ -97,6 +97,7 @@ test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv or GHSA-3924 
   for (const [path, entry] of minimatches) {
     assert.equal(within(entry.version, "7.0.0", "11.0.0"), false, path);
     assert.equal(within(entry.version, "11.0.6", "11.0.9"), false, path);
+    assert.equal(within(entry.version, "11.0.0", "11.0.24"), false, path);
   }
 });
 
@@ -129,9 +130,9 @@ test("the glob and minimatch backport aliases are gone", () => {
   ])
     assert.equal(manifest.patchedDependencies[tuple], undefined, tuple);
   const published = packageAt("node_modules/minimatch");
-  assert.equal(published.version, "11.0.13");
+  assert.equal(published.version, "11.0.25");
   assert.equal(
     published.resolved,
-    "https://registry.npmjs.org/minimatch/-/minimatch-11.0.13.tgz",
+    "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz",
   );
 });

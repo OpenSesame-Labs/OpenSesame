@@ -203,7 +203,7 @@
     "react-dom": "19.3.1",
     "react-router": "8.5.5",
     "turbo": "2.11.17",
-    "tar": "8.1.9",
+    "tar": "8.2.2",
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2",
@@ -319,7 +319,7 @@
     "glob@^13.0.1": "14.0.7",
     "glob@^13.0.6": "14.0.7",
     "@stryker-mutator/core": {
-      "minimatch": "11.0.13"
+      "minimatch": "11.0.25"
     },
     "@peculiar/asn1-schema": "3.1.1",
     "@peculiar/asn1-x509": "3.1.0",
@@ -337,7 +337,7 @@
     "@peculiar/x509": "3.1.0",
     "asn1js": "4.1.0",
     "@peculiar/utils": "4.1.1",
-    "tar": "8.1.9"
+    "tar": "8.2.2"
   },
   "patchedDependencies": {
     "js-yaml@3.15.2": "patches/js-yaml@3.15.2.patch",

@@ -359,7 +359,7 @@ test3(
       assert3.equal(
         JSON.parse(readFileSync2(join2(matcherRoot, "package.json"), "utf8"))
           .version,
-        "11.0.13",
+        "11.0.25",
       );
       const esm = pathToFileURL2(join2(matcherRoot, "dist/esm/index.js")).href;
       for (const { Minimatch, minimatch } of [
