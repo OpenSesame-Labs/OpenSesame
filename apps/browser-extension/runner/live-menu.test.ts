@@ -20,6 +20,15 @@ it.each([
   pfFormReader();
   expect(pfStandard(location.href, "login")).toBe("stop");
   expect(pfHandoff(location.origin)).toBe("verification");
+
+  // The submitted form can stay visible underneath a new challenge.
+  const submitter = document.createElement("button");
+  document.querySelector("form")!.append(submitter);
+  Object.defineProperty(submitter, Symbol.for("opensesame.pendingLogin"), {
+    value: true,
+  });
+  submitter.checkVisibility = () => true;
+  expect(pfHandoff(location.origin)).toBe("verification");
 });
 
 it("stops for a code prompt without treating it as a confirmed second factor", () => {

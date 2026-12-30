@@ -10,10 +10,20 @@ export function pfHandoff(origin: string) {
     /two[ -]factor|second factor|two[ -]step verification|approve (?:this |the )?sign.in.{0,80}check your (?:phone|authenticator)/is.test(
       text,
     );
+  function hasChallenge() {
+    return (
+      document.querySelector("[data-sitekey],iframe[title*='captcha' i]") ||
+      /captcha|verify (?:that )?you|human verification|robot check|security check/i.test(
+        text,
+      )
+    );
+  }
+  const challenge = hasChallenge();
   // A provider link on the submitted form is not a new prompt. Wait
   // without offering a handoff while that exact submitter remains visible.
   if (
     !secondFactor &&
+    !challenge &&
     !document.querySelector(
       'input[autocomplete~="one-time-code"],input[autocomplete~="webauthn"],[role="alert"]:not(:empty)',
     ) &&
@@ -51,13 +61,7 @@ export function pfHandoff(origin: string) {
     /verification code|código de verificación|code de vérification/i.test(text)
   )
     return "provider";
-  if (
-    document.querySelector("[data-sitekey],iframe[title*='captcha' i]") ||
-    /captcha|verify (?:that )?you|human verification|robot check|security check/i.test(
-      text,
-    )
-  )
-    return "verification";
+  if (challenge) return "verification";
   // A password field alone can still belong to the submitted document.
   // Keep polling without focusing the tab or repeating the submission.
   return null;
