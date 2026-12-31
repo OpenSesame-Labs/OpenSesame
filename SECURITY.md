@@ -6,9 +6,11 @@ Security fixes target the default branch (`main`). The released Pages deploy tra
 
 ## Reporting
 
-Report vulnerabilities through GitHub private vulnerability reporting. On this repository, open **Report a vulnerability** under Security Advisories. Do not file public issues that include exploit details, tokens, or claim secrets.
+Report vulnerabilities through GitHub private vulnerability reporting. On this repository, open **Report a vulnerability** under Security Advisories, or use the direct link: [github.com/Tyler-R-Kendrick/OpenSesame/security/advisories/new](https://github.com/Tyler-R-Kendrick/OpenSesame/security/advisories/new). Do not file public issues that include exploit details, tokens, or claim secrets.
 
-We acknowledge a report within 3 business days and aim for an initial assessment within 10 business days.
+If private reporting is unavailable, contact the maintainer through the GitHub profile [@Tyler-R-Kendrick](https://github.com/Tyler-R-Kendrick).
+
+We acknowledge a report within 3 business days, aim for an initial assessment within 10 business days, and respond to every report within 14 days or less.
 
 ## Scope
 
