@@ -829,3 +829,24 @@ ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/
 ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/ip-tls.conf:generic-password:15
 # generic-api-key (same commit): the SHA-256 checksum of the nkeys crate archive in the vendoring verifier. A digest, not a key.
 ab972df1009944e2d52dfdd59a3fac43be313ac2:scripts/security/verify-vendored-async-nats.py:generic-api-key:17
+# generic-api-key: the browser extension's manifest `key`. It parses as a 2048-bit RSA public key and not as a private key; Chrome derives
+# the unpacked extension's ID from it, and it ships in every build.
+2b7129794adab94b27397b36be724badbe1648ea:apps/browser-extension/wxt.config.ts:generic-api-key:13
+b1d53bcdf6753ab7a00bb845ad77db43d308349e:apps/browser-extension/wxt.config.ts:generic-api-key:23
+# generic-api-key: a 20-character "access token" in the wallet pass tests, alternating digits and letters. The test proves such a row is refused.
+aa455a0882cde81520e63b7bf96de7e0d06baa2f:packages/wallet/src/google.test.ts:generic-api-key:316
+# The same async-nats 0.52.0 fixtures and archive checksum on a salvaged branch. Each file has the same git blob as in ab972df1 above.
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/TestUser.creds:jwt:2
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/certs/client-all.pem:private-key:1
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/certs/client-key.pem:private-key:1
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/certs/ip-key.pem:private-key:1
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/certs/rootCA-key.pem:private-key:1
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/certs/server-key.pem:private-key:1
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:10
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:13
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:2
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:patches/vendor/async-nats-0.52.0/tests/configs/nkey.conf:generic-api-key:3
+b7a94b275463fb0fd51a4fd2060d15a2e229509a:scripts/security/verify-vendored-async-nats.py:generic-api-key:17
+# SHA-256 source digests in tools/security/exposure-matrix.json on two more branches, `"<repo path>": "<64 lowercase hex>"` as noted above.
+4b48f952b45d810adfd784fa69ee6c9785ae1899:tools/security/exposure-matrix.json:generic-api-key:1243
+a54f94fa8651d31d5231a46283390f057e0b3bd2:tools/security/exposure-matrix.json:generic-api-key:1243

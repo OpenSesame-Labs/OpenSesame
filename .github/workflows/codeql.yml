@@ -348,7 +348,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$GITHUB_WORKSPACE/.codeql-native"
-          tags="$(node --input-type=module -e 'import {readFile} from "node:fs/promises"; import {decodeNativeProductionTags} from "./tools/pwa-tailscale-native-http/native-audit.mjs"; console.log(await decodeNativeProductionTags(JSON.parse(await readFile(".codeql-native/audit-tags.json", "utf8"))))')"
+          tags="$(node --input-type=module -e 'import {readFile} from "node:fs/promises"; import {decodeNativeProductionTags} from "./tools/pwa-tailscale-native-http/native-audit.mjs"; const read = (name) => readFile(`.codeql-native/${name}`, "utf8"); console.log(await decodeNativeProductionTags(JSON.parse(await read("audit-tags.json")), (await read("audit-compiler-tags.txt")).trim().split("\n")))')"
           compiler_version="$(node -p 'require("./tools/pwa-tailscale-native-http/source.json").compiler.version')"
           cd "$out/source"
           export GOMAXPROCS=2 GOMEMLIMIT=2GiB GOTOOLCHAIN=local GOENV=off GOWORK=off GOTELEMETRY=off

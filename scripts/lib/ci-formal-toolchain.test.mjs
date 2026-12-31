@@ -72,3 +72,53 @@ describe("formal proof toolchain installation", () => {
     }
   });
 });
+
+describe("nightly Rust checks", () => {
+  // Miri and cargo-fuzz start `cargo` again. A mise shim found first would hand
+  // them the pinned stable Rust, which has neither tool.
+  it.each(["miri", "fuzz-rust"])(
+    "finds rustup's cargo before a mise shim for %s",
+    (check) => {
+      const f = fixture();
+      try {
+        const rustup = join(f.directory, "cargo-home/bin");
+        mkdirSync(rustup, { recursive: true });
+        const cargo = (directory, name) =>
+          writeFileSync(
+            join(directory, "cargo"),
+            `#!/usr/bin/env bash\necho ${name} >> "$COMMAND_LOG"\n`,
+            { mode: 0o755 },
+          );
+        cargo(join(f.directory, "bin"), "shim");
+        cargo(rustup, "rustup");
+        const pathFile = join(f.directory, "github-path");
+        const result = spawnSync(
+          "bash",
+          [join(root, "scripts/release/deep-tools.sh"), check],
+          {
+            cwd: f.directory,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              CARGO_HOME: join(f.directory, "cargo-home"),
+              PATH: `${join(f.directory, "bin")}:${process.env.PATH}`,
+              RUNNER_TEMP: join(f.directory, "runner"),
+              COMMAND_LOG: f.log,
+              GITHUB_ENV: join(f.directory, "github-env"),
+              GITHUB_PATH: pathFile,
+            },
+          },
+        );
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+        const callers = readFileSync(f.log, "utf8").trim().split("\n");
+        expect(new Set(callers)).toEqual(new Set(["rustup"]));
+        // Later steps read this file; its last line comes first on their PATH.
+        const added = readFileSync(pathFile, "utf8").trim().split("\n");
+        expect(added.at(-1)).toBe(rustup);
+      } finally {
+        rmSync(f.directory, { recursive: true, force: true });
+      }
+    },
+  );
+});

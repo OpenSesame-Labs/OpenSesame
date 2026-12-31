@@ -6,6 +6,28 @@ import tls from "node:tls";
 import { serialize } from "node:v8";
 import { PGlite } from "@electric-sql/pglite";
 import {
+  type AttestedPeer,
+  DurableMap,
+  EMPTY_BINDINGS,
+  type ListenerProvenance,
+  type RecordEvidenceInput,
+  type Variables,
+  attestPeer,
+  authMiddleware,
+  bindingPeerOf,
+  createTransportListener,
+  decodeRecord,
+  encodeRecord,
+  legacyPrehashedRowId,
+  loadTransportMaterial,
+  mappingBindings,
+  parseServiceBindings,
+  peerOf,
+  recordRequestEvidence,
+  rekeyKeys,
+  requestEvidenceOf,
+} from "@opensesame/control-plane/session-proof";
+import {
   type Database,
   createEventSealer,
   oidcLookup,
@@ -13,48 +35,13 @@ import {
   sealOidcRow,
 } from "@opensesame/database";
 import * as schema from "@opensesame/database/schema";
+import { overlapCast } from "@opensesame/os-domain";
+import { type Issued, createDisposablePki } from "@opensesame/testing/pki";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { authMiddleware } from "../../../packages/control-plane/src/middleware/auth.js";
-import type { Variables } from "../../../packages/control-plane/src/middleware/context.js";
-import { DurableMap } from "../../../packages/control-plane/src/repos/durable-map.js";
-import {
-  legacyPrehashedRowId,
-  rekeyKeys,
-} from "../../../packages/control-plane/src/repos/durable-map-legacy.js";
-import {
-  decodeRecord,
-  encodeRecord,
-} from "../../../packages/control-plane/src/repos/durable-record.js";
-import {
-  type Issued,
-  createDisposablePki,
-} from "../../../packages/control-plane/src/transport/__tests__/pki.js";
-import { mappingBindings } from "../../../packages/control-plane/src/transport/__tests__/server-helpers.js";
-import { loadTransportMaterial } from "../../../packages/control-plane/src/transport/config.js";
-import {
-  createTransportListener,
-  peerOf,
-} from "../../../packages/control-plane/src/transport/listener.js";
-import {
-  type AttestedPeer,
-  attestPeer,
-} from "../../../packages/control-plane/src/transport/peer-evidence.js";
-import {
-  type ListenerProvenance,
-  type RecordEvidenceInput,
-  bindingPeerOf,
-  recordRequestEvidence,
-  requestEvidenceOf,
-} from "../../../packages/control-plane/src/transport/request-evidence.js";
-import {
-  EMPTY_BINDINGS,
-  parseServiceBindings,
-} from "../../../packages/control-plane/src/transport/service-admission.js";
-import { overlapCast } from "../../../packages/os-domain/src/json.js";
 
 const path = process.env.OPENSESAME_AUTH_FORMAL_VECTORS;
 if (!path) throw new Error("Run scripts/test/auth-formal.sh for Lean vectors");
@@ -336,8 +323,11 @@ describe("Lean transport evidence correspondence", () => {
     // reload rewrites the same one.
     const peer = { dns_name: "other.example" };
     const other = { ...allowed.bindings[0], id: "other", peer };
-    const documents = [JSON.stringify(allowed)];
-    documents.push(JSON.stringify(mappingBindings("client.example", [other])));
+    const documents = [
+      JSON.stringify(allowed),
+      JSON.stringify({ ...allowed, bindings: [...allowed.bindings, other] }),
+    ];
+    expect(documents[0]).not.toBe(documents[1]);
     let version = 0;
     writeFileSync(bindingsFile, documents[version] ?? "");
     const config = {
