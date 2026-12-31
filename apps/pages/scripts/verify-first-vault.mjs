@@ -154,8 +154,35 @@ async function keepTheRecoveryKey(page, walk) {
   await onPaper(page, key);
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
+  await keysStayPut(page.getByRole("dialog", { name: "Back up your vault" }));
   await page.getByRole("button", { name: "Skip external backup" }).click();
   return key;
+}
+
+/** The status changes while someone may be pressing a key; no key may move. */
+async function keysStayPut(sheet) {
+  await sheet
+    .getByText("Encrypted copy saved in this browser")
+    .waitFor(PATIENCE);
+  const { shorter, longer } = await sheet.evaluate((node) => {
+    const places = () =>
+      [...node.querySelectorAll("button")].map((key) =>
+        Math.round(key.getBoundingClientRect().top),
+      );
+    const words = document
+      .createTreeWalker(
+        node.querySelector("p[aria-live]"),
+        NodeFilter.SHOW_TEXT,
+      )
+      .nextNode();
+    const said = words.data;
+    const longer = places();
+    words.data = "Saving…";
+    const shorter = places();
+    words.data = said;
+    return { shorter, longer };
+  });
+  assert.deepEqual(shorter, longer, "the backup keys stay where drawn");
 }
 
 const vaultOpen = (page) =>

@@ -87,6 +87,19 @@
   border-inline-start: 4px solid var(--ink);
 }
 
+/* Room for the longest status, whichever one is showing. */
+.backup-local {
+  display: grid;
+}
+.backup-local > span,
+.backup-local::after {
+  grid-area: 1 / 1;
+}
+.backup-local::after {
+  content: attr(data-longest);
+  visibility: hidden;
+}
+
 .note.vault-reminder > span {
   flex: 1 1 15rem;
   overflow-wrap: anywhere;
