@@ -219,6 +219,18 @@ describe("fresh guest admission", () => {
     expect(createGuest).toHaveBeenCalledWith({ resume: true });
   });
 
+  it("gives a new guest its own person while an earlier guest is still known", async () => {
+    await continueAsGuest();
+    await continueAsGuest();
+
+    const people = createGuest.mock.calls.map(([opened]) => opened.guestPerson);
+    expect(people).toHaveLength(2);
+    expect(people[0]?.name).toMatch(/^guest-\d+$/);
+    expect(people[1]?.name).toMatch(/^guest-\d+$/);
+    expect(people[1]?.name).not.toBe(people[0]?.name);
+    expect(people[1]?.id).not.toBe(people[0]?.id);
+  });
+
   it("treats resume without a surviving guest person as a fresh guest", async () => {
     clearGuestSessionPerson();
     currentSession.mockReturnValue({
