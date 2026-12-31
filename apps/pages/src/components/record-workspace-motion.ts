@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { searchInCommandBar } from "../lib/command-bar/focus.js";
 import { landFocus } from "../lib/focus.js";
@@ -134,7 +134,8 @@ export function useRecordMotion({
   });
   state.current = { rows, selectedId, setCursor, preview, closeSearch, parent };
 
-  useEffect(
+  // Registered with the paint: a list on screen already answers its keys.
+  useLayoutEffect(
     () =>
       registerVaultKeymap(recordTarget(state, navigate, tree, list, detail)),
     [navigate, tree, list, detail],

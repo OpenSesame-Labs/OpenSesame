@@ -11,7 +11,8 @@ import {
   type VaultItem,
   tombPath,
 } from "@opensesame/vault-core";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openContextMenu } from "../../components/context-menu/menu-model.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { IconChevronRight } from "../../components/Icons.js";
@@ -155,7 +156,8 @@ export function VaultTree({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [cursor]);
 
-  useEffect(() => {
+  // Registered with the paint: a list on screen already answers its keys.
+  useLayoutEffect(() => {
     const rowAt = (key: string | null) =>
       rowsRef.current.find((row) => row.key === key) ?? null;
     const move = (delta: number) => {
