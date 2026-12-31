@@ -3,6 +3,7 @@ import { overlapCast } from "@opensesame/os-domain";
 import { expect, it, vi } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { boundCookiePath } from "../middleware/bound-cookie-name.js";
+import { mintBound } from "./control-plane-fixture.js";
 
 it("dispatches only a cookie bound to the initiating tab's proof and session", async () => {
   const { app } = createControlPlane({
@@ -164,40 +165,10 @@ it("scopes a slot to the public Identity path behind a reverse proxy", () => {
 });
 
 it("revokes the exact proof-bound session after its cookie is no longer present", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
   const proof = "a".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { app, ctx, exit, minted } = await mintBound(proof);
   const cookie = minted.headers.get("set-cookie")?.split(";")[0] ?? "";
   const audit = vi.spyOn(ctx.repos.auditEvents, "append");
-  const exit = (secret: string, origin = "http://localhost") =>
-    app.request("/v1/bound/proof-sign-out", {
-      method: "POST",
-      headers: {
-        origin,
-        "x-opensesame-revoke-session": sessionId,
-        "x-opensesame-revoke-secret": secret,
-        "x-opensesame-revoke-principal": principalId,
-      },
-    });
   expect((await exit("b".repeat(64))).status).toBe(401);
   expect((await exit(proof, "https://attacker.example")).status).toBe(403);
   const exits = await Promise.all([exit(proof), exit(proof), exit(proof)]);
@@ -216,82 +187,24 @@ it("revokes the exact proof-bound session after its cookie is no longer present"
 });
 
 it("accepts only the retained proof after the live session row expires", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
   const proof = "2".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { ctx, sessionId, exit } = await mintBound(proof);
   const sessions = ctx.stores.provisionalSessions;
   if (!(sessions instanceof Map)) throw new Error("Expected memory store");
   sessions.delete(sessionId);
-  const exit = (secret: string) =>
-    app.request("/v1/bound/proof-sign-out", {
-      method: "POST",
-      headers: {
-        origin: "http://localhost",
-        "x-opensesame-revoke-session": sessionId,
-        "x-opensesame-revoke-secret": secret,
-        "x-opensesame-revoke-principal": principalId,
-      },
-    });
   expect((await exit("3".repeat(64))).status).toBe(401);
   expect((await exit(proof)).status).toBe(204);
 });
 
 it("treats a retry as complete after both the session and proof retention expire", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
   const proof = "4".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { ctx, sessionId, exit } = await mintBound(proof);
   const sessions = ctx.stores.provisionalSessions;
   const proofs = ctx.stores.provisionalProofs;
   if (!(sessions instanceof Map) || !(proofs instanceof Map))
     throw new Error("Expected memory stores");
   sessions.delete(sessionId);
   proofs.delete(sessionId);
-  const response = await app.request("/v1/bound/proof-sign-out", {
-    method: "POST",
-    headers: {
-      origin: "http://localhost",
-      "x-opensesame-revoke-session": sessionId,
-      "x-opensesame-revoke-secret": proof,
-      "x-opensesame-revoke-principal": principalId,
-    },
-  });
+  const response = await exit();
   expect(response.status).toBe(204);
 });
