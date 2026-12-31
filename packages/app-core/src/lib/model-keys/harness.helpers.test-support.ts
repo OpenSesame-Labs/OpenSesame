@@ -147,7 +147,7 @@ export function baseDraft(
 /** Hold the nth hash until `hold` settles: a way to stop an exchange in the middle. */
 export type Gate = {
   holdOn: number;
-  hold: Promise<void> | null;
+  hold: (() => Promise<void>) | null;
   calls: number;
 };
 
@@ -208,7 +208,7 @@ export function brokerRig(policy: Partial<BrokerPolicy> = {}) {
       random: randomString,
       sha256: async (text) => {
         gate.calls += 1;
-        if (gate.holdOn === gate.calls && gate.hold) await gate.hold;
+        if (gate.holdOn === gate.calls && gate.hold) await gate.hold();
         return sha256Base64Url(text);
       },
       providerForResource: (resource) =>

@@ -5,6 +5,7 @@ import {
   retireDeviceBinding,
 } from "./device-retirement.js";
 import {
+  type InventoryEntry,
   MemoryStorageInventory,
   assertOwnedPath,
   buildRemovalManifest,
@@ -25,38 +26,48 @@ import {
   revokeProviders,
 } from "./provider-revocation.js";
 
+const resources = {
+  compartment: {
+    ref: "c1",
+    kind: "compartment_tomb",
+    storagePath: "vaults/v1/compartments/c1",
+    designatedRecovery: false,
+    sealedOutbox: false,
+  },
+  wrapper: {
+    ref: "c2",
+    kind: "wrapper_record",
+    storagePath: "vaults/v1/wrappers/c2",
+    designatedRecovery: false,
+    sealedOutbox: false,
+  },
+  outbox: {
+    ref: "out1",
+    kind: "sealed_outbox",
+    storagePath: "vaults/v1/grants/out1",
+    designatedRecovery: false,
+    sealedOutbox: true,
+  },
+  recovery: {
+    ref: "rec1",
+    kind: "recovery_copy",
+    storagePath: "vaults/v1/compartments/rec1",
+    designatedRecovery: true,
+    sealedOutbox: false,
+  },
+} satisfies Record<string, InventoryEntry>;
+function inventory(...entries: InventoryEntry[]) {
+  return new MemoryStorageInventory(entries.map((entry) => ({ ...entry })));
+}
+
 describe("BACKUP-A inventory manifests", () => {
   it("intersects approved refs with live inventory only", async () => {
-    const inv = new MemoryStorageInventory([
-      {
-        ref: "c1",
-        kind: "compartment_tomb",
-        storagePath: "vaults/v1/compartments/c1",
-        designatedRecovery: false,
-        sealedOutbox: false,
-      },
-      {
-        ref: "c2",
-        kind: "wrapper_record",
-        storagePath: "vaults/v1/wrappers/c2",
-        designatedRecovery: false,
-        sealedOutbox: false,
-      },
-      {
-        ref: "out1",
-        kind: "sealed_outbox",
-        storagePath: "vaults/v1/grants/out1",
-        designatedRecovery: false,
-        sealedOutbox: true,
-      },
-      {
-        ref: "rec1",
-        kind: "recovery_copy",
-        storagePath: "vaults/v1/compartments/rec1",
-        designatedRecovery: true,
-        sealedOutbox: false,
-      },
-    ]);
+    const inv = inventory(
+      resources.compartment,
+      resources.wrapper,
+      resources.outbox,
+      resources.recovery,
+    );
     const listed = await inv.list("v1");
     const { manifest, skippedOutsideInventory, preservedRecovery } =
       buildRemovalManifest({
@@ -99,22 +110,7 @@ describe("BACKUP-B device retirement vs content deletion", () => {
   });
 
   it("preserves designated recovery copies during removal", async () => {
-    const inv = new MemoryStorageInventory([
-      {
-        ref: "c1",
-        kind: "compartment_tomb",
-        storagePath: "vaults/v1/compartments/c1",
-        designatedRecovery: false,
-        sealedOutbox: false,
-      },
-      {
-        ref: "rec1",
-        kind: "recovery_copy",
-        storagePath: "vaults/v1/compartments/rec1",
-        designatedRecovery: true,
-        sealedOutbox: false,
-      },
-    ]);
+    const inv = inventory(resources.compartment, resources.recovery);
     const listed = await inv.list("v1");
     const { manifest, preservedRecovery } = buildRemovalManifest({
       incidentId: "i1",
@@ -240,29 +236,10 @@ describe("BACKUP-E provider revocation honesty", () => {
 
 describe("BACKUP-F cleanup resume, outbox, partial deletion", () => {
   it("retains sealed outbox and resumes after partial failure", async () => {
-    const inv = new MemoryStorageInventory([
-      {
-        ref: "c1",
-        kind: "compartment_tomb",
-        storagePath: "vaults/v1/compartments/c1",
-        designatedRecovery: false,
-        sealedOutbox: false,
-      },
-      {
-        ref: "c2",
-        kind: "wrapper_record",
-        storagePath: "vaults/v1/wrappers/c2",
-        designatedRecovery: false,
-        sealedOutbox: false,
-      },
-      {
-        ref: "out1",
-        kind: "grant_handle",
-        storagePath: "vaults/v1/grants/out1",
-        designatedRecovery: false,
-        sealedOutbox: true,
-      },
-    ]);
+    const inv = inventory(resources.compartment, resources.wrapper, {
+      ...resources.outbox,
+      kind: "grant_handle",
+    });
     const listed = await inv.list("v1");
     const { manifest } = buildRemovalManifest({
       incidentId: "i1",
