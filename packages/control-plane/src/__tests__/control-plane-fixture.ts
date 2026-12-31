@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { overlapCast } from "@opensesame/os-domain";
 import { expect } from "vitest";
 import type { ControlPlaneConfig } from "../config.js";
@@ -103,4 +104,43 @@ export function prodBase(): ControlPlaneConfig {
       trustedProviders: [],
     },
   };
+}
+
+export async function mintBound(
+  proof: string,
+  options: Pick<CreateControlPlaneOptions, "repos"> = {},
+) {
+  const { app, ctx } = createControlPlane({
+    ...options,
+    config: {
+      port: 0,
+      publicUrl: "http://localhost",
+      issuer: "http://localhost",
+    },
+  });
+  const minted = await app.request("/v1/bound/session-mint", {
+    method: "POST",
+    headers: { origin: "http://localhost", "content-type": "application/json" },
+    body: JSON.stringify({
+      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
+    }),
+  });
+  const {
+    sessionId,
+    principalId,
+  }: {
+    sessionId: string;
+    principalId: string;
+  } = overlapCast(await minted.json());
+  const exit = (secret = proof, origin = "http://localhost") =>
+    app.request("/v1/bound/proof-sign-out", {
+      method: "POST",
+      headers: {
+        origin,
+        "x-opensesame-revoke-session": sessionId,
+        "x-opensesame-revoke-secret": secret,
+        "x-opensesame-revoke-principal": principalId,
+      },
+    });
+  return { app, ctx, sessionId, principalId, exit, minted };
 }
