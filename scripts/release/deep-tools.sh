@@ -20,6 +20,19 @@ fetch_verified() {
   printf '%s  %s\n' "$digest" "$destination" | sha256sum --check --status
 }
 
+# `cargo +nightly` starts `cargo` again for Miri and cargo-fuzz. Through the mise
+# shim that second one is the pinned stable Rust, which has neither. Put rustup's
+# own proxies first, so the nightly it selected is the one the child gets. The
+# shim also restores CARGO_TARGET_DIR, which the mutation scripts unset so that
+# their two workers do not share, and overwrite, one build directory.
+case "$check" in
+  miri|fuzz-rust|mutation-rust|mutation-rust-storage|mutation-rust-gateway)
+    rustup_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
+    export PATH="$rustup_bin:$PATH"
+    printf '%s\n' "$rustup_bin" >> "$GITHUB_PATH"
+    ;;
+esac
+
 case "$check" in
   formal-proofs)
     fetch_verified \
