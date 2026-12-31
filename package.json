@@ -254,6 +254,7 @@
     },
     "promptfoo": {
       "ai": "6.0.333",
+      "glob": "15.0.14",
       "@huggingface/transformers": "-",
       "jks-js": "-"
     },
@@ -279,7 +280,7 @@
     "domutils": "4.1.2",
     "@noble/post-quantum@^0.5": "$noble-post-quantum-patched",
     "follow-redirects": "1.16.3",
-    "glob@^10.0.0": "14.0.7",
+    "glob@^10.0.0": "15.0.14",
     "filelist": {
       "minimatch": "5.1.9"
     },
@@ -316,11 +317,13 @@
     "nunjucks": "$nunjucks",
     "@aws-sdk/xml-builder": "$@aws-sdk/xml-builder",
     "brace-expansion@^2.0.1": "2.1.8",
-    "glob@^11.0.1": "14.0.7",
-    "glob@^13.0.1": "14.0.7",
-    "glob@^13.0.6": "14.0.7",
+    "glob@^11.0.1": "15.0.14",
+    "glob@^13.0.1": "15.0.14",
+    "glob@^13.0.6": "15.0.14",
+    "viem@^2.48.11": "2.58.14",
+    "ws@8.23.1": "8.23.4",
     "@stryker-mutator/core": {
-      "minimatch": "11.0.25"
+      "minimatch": "11.0.26"
     },
     "@peculiar/asn1-schema": "3.1.1",
     "@peculiar/asn1-x509": "3.1.0",

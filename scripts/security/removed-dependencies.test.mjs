@@ -87,7 +87,7 @@ async function fill(root3, depth) {
     await fill(child, depth - 1);
   }
 }
-async function abortWalk(glob, directory, stream) {
+async function abortWalk(glob, directory, iterate) {
   const controller = new AbortController();
   let reads = 0;
   let afterAbort = 0;
@@ -102,15 +102,11 @@ async function abortWalk(glob, directory, stream) {
     },
   };
   const options = { cwd: directory, signal: controller.signal, fs };
-  if (stream) {
-    await new Promise((done, reject) => {
-      const walk = glob.globStream("**/*", options);
-      walk.on("error", (error) =>
-        error.message === "probe abort" ? done() : reject(error),
-      );
-      walk.on("end", () => reject(new Error("walk did not reject")));
-      walk.resume();
-    });
+  if (iterate) {
+    await assert2.rejects(
+      Array.fromAsync(glob.globIterate("**/*", options)),
+      /probe abort/,
+    );
   } else {
     await assert2.rejects(glob.glob("**/*", options), /probe abort/);
   }
@@ -119,7 +115,7 @@ async function abortWalk(glob, directory, stream) {
   assert2.equal(afterAbort, 0);
 }
 test2(
-  "glob 14 consumers stop both promise and stream traversal after abort",
+  "glob 15 consumers stop both promise and iterator traversal after abort",
   {
     timeout: 3e4,
   },
@@ -341,7 +337,7 @@ test3(
   },
 );
 test3(
-  "Workbox uses published glob 14 with the bounded minimatch 11",
+  "Workbox uses published glob 15 with the bounded minimatch 11",
   {
     timeout: 3e4,
   },
@@ -352,14 +348,14 @@ test3(
       assert3.equal(
         JSON.parse(readFileSync2(join2(globRoot, "package.json"), "utf8"))
           .version,
-        "14.0.7",
+        "15.0.14",
       );
       const matcher = createRequire2(glob).resolve("minimatch");
       const matcherRoot = dirname2(dirname2(dirname2(matcher)));
       assert3.equal(
         JSON.parse(readFileSync2(join2(matcherRoot, "package.json"), "utf8"))
           .version,
-        "11.0.25",
+        "11.0.26",
       );
       const esm = pathToFileURL2(join2(matcherRoot, "dist/esm/index.js")).href;
       for (const { Minimatch, minimatch } of [
