@@ -6,7 +6,7 @@
  * mounted, `/` writes the verb into the prompt, and Escape empties it.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   clearCommandBarSearch,
   searchInCommandBar,
@@ -23,7 +23,8 @@ export function useListingSearch(focusFirst?: () => boolean) {
   // Where Enter lands the keyboard: the listing's first row, if it has one.
   const landing = useRef(focusFirst);
   landing.current = focusFirst;
-  useEffect(
+  // Registered with the paint: a list on screen already answers its keys.
+  useLayoutEffect(
     () =>
       registerSearchKeymap({
         search: searchInCommandBar,

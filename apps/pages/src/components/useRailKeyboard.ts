@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useLayoutEffect } from "react";
 import type { NavigateFunction } from "react-router";
 import { focusVaultListing, registerRailKeymap } from "../lib/keymap.js";
 import { hrefContainsCurrent } from "../lib/page-to-tree.js";
@@ -49,7 +49,8 @@ export function useRailKeyboard(
   navigateRef: RefObject<NavigateFunction>,
   currentToRef: RefObject<string>,
 ) {
-  useEffect(() => {
+  // Registered with the paint: a list on screen already answers its keys.
+  useLayoutEffect(() => {
     const tree = treeRef.current;
     if (!tree) return;
     const phoneRecordTree = tree.closest(".record-workspace") !== null;
