@@ -1,51 +1,8 @@
 import { createHash } from "node:crypto";
 import { auditEventDigest, verifyAuditChain } from "@opensesame/audit";
 import { MemoryRepositories } from "@opensesame/database";
-import { overlapCast } from "@opensesame/os-domain";
 import { expect, it, vi } from "vitest";
-import {
-  type CreateControlPlaneOptions,
-  createControlPlane,
-} from "../create-app.js";
-
-async function mintBound(
-  proof: string,
-  options: Pick<CreateControlPlaneOptions, "repos"> = {},
-) {
-  const { app, ctx } = createControlPlane({
-    ...options,
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
-  const exit = () =>
-    app.request("/v1/bound/proof-sign-out", {
-      method: "POST",
-      headers: {
-        origin: "http://localhost",
-        "x-opensesame-revoke-session": sessionId,
-        "x-opensesame-revoke-secret": proof,
-        "x-opensesame-revoke-principal": principalId,
-      },
-    });
-  return { app, ctx, sessionId, principalId, exit, status: minted.status };
-}
+import { mintBound } from "./control-plane-fixture.js";
 
 it("retries proof-based cleanup after an audit write fails", async () => {
   const { ctx, sessionId, exit } = await mintBound("c".repeat(64));
@@ -125,8 +82,8 @@ it("does not treat a bare revoked marker as completed proof cleanup", async () =
 });
 
 it("does not duplicate the audit event when cleanup fails after the audit commits", async () => {
-  const { status, ctx, sessionId, exit } = await mintBound("e".repeat(64));
-  expect(status).toBe(201);
+  const { minted, ctx, sessionId, exit } = await mintBound("e".repeat(64));
+  expect(minted.status).toBe(201);
   const store = ctx.stores.provisionalSessions;
   if (!(store instanceof Map)) throw new Error("Expected memory session store");
   const set = store.set.bind(store);

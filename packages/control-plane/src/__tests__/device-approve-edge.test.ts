@@ -12,6 +12,21 @@ import {
   verified,
 } from "./organization-tenant-fixture.js";
 
+function approvalBody(organization_id?: string) {
+  return JSON.stringify({ user_code: "ABCD-EFGH", organization_id });
+}
+function submit(
+  app: ReturnType<typeof createControlPlane>["app"],
+  token: string,
+  body = approvalBody(),
+) {
+  return app.request("/v1/device/approve", {
+    method: "POST",
+    headers: { ...auth(token), "content-type": "application/json" },
+    body,
+  });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -22,14 +37,7 @@ describe("device approve edge cases", () => {
       config: { ...testConfig(), operatorToken: "" },
     });
     const created = await provisional(app);
-    const res = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(created.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ user_code: "ABCD-EFGH" }),
-    });
+    const res = await submit(app, created.accessToken);
     expect(res.status).toBe(503);
     expect(overlapCast(await res.json()).error).toBe(
       "operator_token_unconfigured",
@@ -40,24 +48,14 @@ describe("device approve edge cases", () => {
     const { app } = createControlPlane({ config: testConfig() });
     const created = await provisional(app);
 
-    const notJson = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(created.accessToken),
-        "content-type": "application/json",
-      },
-      body: "not json at all{",
-    });
+    const notJson = await submit(app, created.accessToken, "not json at all{");
     expect(notJson.status).toBe(400);
 
-    const missing = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(created.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ user_code: "   " }),
-    });
+    const missing = await submit(
+      app,
+      created.accessToken,
+      JSON.stringify({ user_code: "   " }),
+    );
     expect(missing.status).toBe(400);
     expect(overlapCast(await missing.json()).error).toBe("invalid_request");
   });
@@ -70,14 +68,7 @@ describe("device approve edge cases", () => {
     expect(created.status).toBe(201);
     const organization = await readOrg(created);
 
-    const res = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ user_code: "ABCD-EFGH" }),
-    });
+    const res = await submit(app, owner.accessToken);
     expect(res.status).toBe(400);
     expect(overlapCast(await res.json()).error).toBe(
       "organization_id_required",
@@ -85,17 +76,11 @@ describe("device approve edge cases", () => {
     const host = mockHostFetch(() =>
       Promise.resolve(Response.json({ ok: true })),
     );
-    const selected = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        user_code: "ABCD-EFGH",
-        organization_id: organization.id,
-      }),
-    });
+    const selected = await submit(
+      app,
+      owner.accessToken,
+      approvalBody(organization.id),
+    );
     expect(selected.status).toBe(200);
     const forwarded = JSON.parse(String(host.mock.calls[0]?.[1]?.body));
     expect(forwarded).toMatchObject({
@@ -113,14 +98,7 @@ describe("device approve edge cases", () => {
       config: { ...testConfig(), bootstrapPersonalOrganization: false },
     });
     const created = await provisional(app);
-    const res = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(created.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ user_code: "ABCD-EFGH" }),
-    });
+    const res = await submit(app, created.accessToken);
     expect(res.status).toBe(403);
     expect(overlapCast(await res.json()).error).toBe(
       "organization_membership_required",
@@ -136,17 +114,11 @@ describe("device approve edge cases", () => {
     );
 
     // Not a member.
-    const notMember = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        user_code: "ABCD-EFGH",
-        organization_id: foreignOrg.id,
-      }),
-    });
+    const notMember = await submit(
+      app,
+      owner.accessToken,
+      approvalBody(foreignOrg.id),
+    );
     expect(notMember.status).toBe(403);
     expect(overlapCast(await notMember.json()).error).toBe(
       "organization_access_denied",
@@ -159,17 +131,11 @@ describe("device approve edge cases", () => {
       ...stored,
       state: "suspended",
     });
-    const suspendedOrg = await app.request("/v1/device/approve", {
-      method: "POST",
-      headers: {
-        ...auth(other.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        user_code: "ABCD-EFGH",
-        organization_id: foreignOrg.id,
-      }),
-    });
+    const suspendedOrg = await submit(
+      app,
+      other.accessToken,
+      approvalBody(foreignOrg.id),
+    );
     expect(suspendedOrg.status).toBe(403);
   });
 
@@ -179,14 +145,7 @@ describe("device approve edge cases", () => {
     // deliberately lower than the Host's deployment-global failure fence.
     const approve = async () => {
       const owner = await provisional(app);
-      return app.request("/v1/device/approve", {
-        method: "POST",
-        headers: {
-          ...auth(owner.accessToken),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ user_code: "ABCD-EFGH" }),
-      });
+      return submit(app, owner.accessToken);
     };
 
     const fetchSpy = mockHostFetch(() =>
