@@ -20,7 +20,7 @@ export default defineConfig({
         }
       : {
           // Stable unpacked ID for the presence check. Public key only.
-          key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvwnFzzgKOihpdmWAcrUQq5hpnRa0e/HK+VS+1xGHVIAweDIP81AGFiAoIyfL62Clw1ATUsuFWe2m8C3ONjdVjJaM6DA269wHasDPwC/iEeOxf9HriJprebolHMtzyOJw3i5Ild8HCrwr0cv1fIsdpSZmczOL0qNOlKN1VT/g63NhAYvA1eQtaNc0K3afNG/HAYAXqOl/eoEqEBSUQUsbiDsr+4Y/EjHhNrpHXEwfmfkbeR4LaMkclbynlCMEv3cXVPWPWlmJ3Yk/94dmaA0mqrxuujkR2pW0l8ZM8IIQe7eeQ4Fl1/QSaF+OmN1CWOc1QLPOLq5wJcsZiWvY9hed0wIDAQAB",
+          key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvwnFzzgKOihpdmWAcrUQq5hpnRa0e/HK+VS+1xGHVIAweDIP81AGFiAoIyfL62Clw1ATUsuFWe2m8C3ONjdVjJaM6DA269wHasDPwC/iEeOxf9HriJprebolHMtzyOJw3i5Ild8HCrwr0cv1fIsdpSZmczOL0qNOlKN1VT/g63NhAYvA1eQtaNc0K3afNG/HAYAXqOl/eoEqEBSUQUsbiDsr+4Y/EjHhNrpHXEwfmfkbeR4LaMkclbynlCMEv3cXVPWPWlmJ3Yk/94dmaA0mqrxuujkR2pW0l8ZM8IIQe7eeQ4Fl1/QSaF+OmN1CWOc1QLPOLq5wJcsZiWvY9hed0wIDAQAB", // gitleaks:allow -- RSA public key
           externally_connectable: {
             matches: [
               "https://opensesame-labs.github.io/*",
