@@ -6,33 +6,48 @@ import {
 } from "./control-plane-fixture.js";
 
 function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
+  return {
+    "content-type": "application/json",
+    authorization: `Bearer ${token}`,
+  };
+}
+
+async function spawn(
+  runtimeProfile: "native" | "wasmtime",
+  publicKeyJkt: string,
+  orchestrator?: string,
+) {
+  const { app, ctx } = createTestControlPlane();
+  const owner: { principalId: string; accessToken: string } = overlapCast(
+    await provisional(app),
+  );
+  const res = await app.request("/v1/authority/workloads/spawn", {
+    method: "POST",
+    headers: auth(owner.accessToken),
+    body: JSON.stringify({
+      orchestratorKind: "agent_registration",
+      orchestratorPrincipalId: orchestrator ?? owner.principalId,
+      realmId: "realm:acme",
+      taskId: "task:1",
+      accessDomainId: "domain:prod",
+      runtimeProfile,
+      authorityGeneration: 1,
+      publicKeyJkt,
+      ordinal: 0,
+    } satisfies JsonObject),
+  });
+  return { ctx, res };
 }
 
 describe("GA-I authority routes", () => {
   it("spawns a wasmtime workload identity and audits it", async () => {
-    const { app, ctx } = createTestControlPlane();
-    const owner = await provisional(app);
-    const res = await app.request("/v1/authority/workloads/spawn", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        orchestratorKind: "agent_registration",
-        orchestratorPrincipalId: owner.principalId,
-        realmId: "realm:acme",
-        taskId: "task:1",
-        accessDomainId: "domain:prod",
-        runtimeProfile: "wasmtime",
-        authorityGeneration: 1,
-        publicKeyJkt: "jkt-workload-aaaaaaaa",
-        ordinal: 0,
-      } satisfies JsonObject),
-    });
+    const { ctx, res } = await spawn("wasmtime", "jkt-workload-aaaaaaaa");
     expect(res.status).toBe(201);
-    const body = overlapCast(await res.json());
+    const body: {
+      kind: string;
+      principalId: string;
+      binding: { runtimeProfile: string };
+    } = overlapCast(await res.json());
     expect(body.kind).toBe("workload_instance");
     expect(body.principalId).toContain("workload:task:1:");
     expect(body.binding.runtimeProfile).toBe("wasmtime");
@@ -44,57 +59,25 @@ describe("GA-I authority routes", () => {
   });
 
   it("refuses unsupported native runtime without inventing a grant", async () => {
-    const { app } = createTestControlPlane();
-    const owner = await provisional(app);
-    const res = await app.request("/v1/authority/workloads/spawn", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        orchestratorKind: "agent_registration",
-        orchestratorPrincipalId: owner.principalId,
-        realmId: "realm:acme",
-        taskId: "task:1",
-        accessDomainId: "domain:prod",
-        runtimeProfile: "native",
-        authorityGeneration: 1,
-        publicKeyJkt: "jkt-workload-bbbbbbbb",
-        ordinal: 0,
-      }),
-    });
+    const { res } = await spawn("native", "jkt-workload-bbbbbbbb");
     expect(res.status).toBe(400);
     expect(overlapCast(await res.json()).error).toBe("invariant_violation");
   });
 
   it("refuses spawn when orchestratorPrincipalId is not the caller", async () => {
-    const { app } = createTestControlPlane();
-    const owner = await provisional(app);
-    const res = await app.request("/v1/authority/workloads/spawn", {
-      method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        orchestratorKind: "agent_registration",
-        orchestratorPrincipalId: "agent:someone-else",
-        realmId: "realm:acme",
-        taskId: "task:1",
-        accessDomainId: "domain:prod",
-        runtimeProfile: "wasmtime",
-        authorityGeneration: 1,
-        publicKeyJkt: "jkt-workload-cccccccc",
-        ordinal: 0,
-      }),
-    });
+    const { res } = await spawn(
+      "wasmtime",
+      "jkt-workload-cccccccc",
+      "agent:someone-else",
+    );
     expect(res.status).toBe(403);
   });
 
   it("binds PoP enrollment when the caller is a realm admin", async () => {
     const { app, ctx } = createTestControlPlane();
-    const owner = await provisional(app);
+    const owner: { principalId: string; accessToken: string } = overlapCast(
+      await provisional(app),
+    );
     const realmId = "org_pop_realm";
     const now = ctx.clock();
     await ctx.stores.organizations.set(realmId, {
@@ -115,10 +98,7 @@ describe("GA-I authority routes", () => {
     });
     const res = await app.request("/v1/authority/enrollment/pop", {
       method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
+      headers: auth(owner.accessToken),
       body: JSON.stringify({
         subjectKind: "device",
         principalId: "device:phone-1",
@@ -139,13 +119,12 @@ describe("GA-I authority routes", () => {
 
   it("refuses PoP enrollment without realm admin membership", async () => {
     const { app } = createTestControlPlane();
-    const owner = await provisional(app);
+    const owner: { principalId: string; accessToken: string } = overlapCast(
+      await provisional(app),
+    );
     const res = await app.request("/v1/authority/enrollment/pop", {
       method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
+      headers: auth(owner.accessToken),
       body: JSON.stringify({
         subjectKind: "device",
         principalId: "device:phone-2",
