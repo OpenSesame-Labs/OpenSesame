@@ -1,0 +1,6 @@
+diff --git a/examples/agent/src/main.ts b/examples/agent/src/main.ts
+old mode 100644
+new mode 100755
+diff --git a/examples/headless/src/main.ts b/examples/headless/src/main.ts
+old mode 100644
+new mode 100755
