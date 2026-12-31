@@ -135,6 +135,37 @@ async function stressLabels(page, label) {
   }
 }
 
+/**
+ * Record the tallest title bar drawn while the shell crosses its breakpoint.
+ * A bar that grows for one frame and shrinks again throws the page about, and
+ * a single measurement only meets it by luck.
+ */
+async function resizeSteadily(page, label, size) {
+  await page.evaluate(() => {
+    window.tallestHeader = 0;
+    let frames = 0;
+    const record = () => {
+      const header = document.querySelector(".app-header");
+      const height = header?.getBoundingClientRect().height ?? 0;
+      if (innerWidth > 900) {
+        window.tallestHeader = Math.max(window.tallestHeader, height);
+        frames += 1;
+      }
+      if (frames < 20) requestAnimationFrame(record);
+      else window.headerRecorded = true;
+    };
+    requestAnimationFrame(record);
+  });
+  await page.setViewportSize(size);
+  if (size.width <= 900) return;
+  await page.waitForFunction(() => window.headerRecorded);
+  const tallest = await page.evaluate(() => window.tallestHeader);
+  harness.check(
+    tallest > 0 && tallest <= 72,
+    `${label}: the title bar stays one row in every frame (${tallest}px)`,
+  );
+}
+
 /** Exercise the actual browser offline event while install is also offered. */
 async function offlineStatus(page, context) {
   await context.setOffline(true);
@@ -195,7 +226,7 @@ try {
     if (size.width === 320) await offlineStatus(page, context);
     // Resize a live shell across its navigation breakpoint. Fresh loads alone
     // miss duplicated controls and stale menus left behind by a layout swap.
-    await page.setViewportSize({
+    await resizeSteadily(page, `${size.width}-resized`, {
       width: size.width <= 900 ? 1280 : 390,
       height: 844,
     });
