@@ -761,7 +761,7 @@
   "codeqlWasmSecurity": {
     "patch": {
       "path": "codeql-wasm-security.patch",
-      "sha256": "475a702c940bb6aff9b8e030c88be49b5635bda51c8ec46e9a5049ec6308ec8f",
+      "sha256": "5314055b07c11b33da6fa7c944df3518893fe0325be9f150c1191b80697dd92e",
       "beforeSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7",
       "afterSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7"
     },
@@ -769,7 +769,7 @@
       {
         "path": "ipn/ipnlocal/c2n.go",
         "beforeSha256": "27856304c7d16781783dadb2147bc27dff146555d1919e86ca6ad2b2cecd3477",
-        "afterSha256": "56bf95db6759b18a7d4fdc33f44f7eaf80416fb2f9038447f3c9305a53c8395d"
+        "afterSha256": "c9dbc317fbf62ed2ae3d11642c367a2697cfd07d8f1affd13cd9a674ebec05e8"
       },
       {
         "path": "ipn/ipnlocal/peerapi.go",

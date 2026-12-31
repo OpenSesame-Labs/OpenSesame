@@ -8,7 +8,15 @@
  	"net/http"
  	"path"
  	"reflect"
-@@ -161,9 +160,8 @@
+@@ -15,7 +14,6 @@
+ 	"strings"
+ 	"time"
+ 
+-	"tailscale.com/control/controlclient"
+ 	"tailscale.com/feature"
+ 	"tailscale.com/feature/buildfeatures"
+ 	"tailscale.com/health"
+@@ -161,9 +159,8 @@
  }
  
  func handleC2NEcho(b *LocalBackend, w http.ResponseWriter, r *http.Request) {
@@ -20,6 +28,53 @@
  }
  
  func handleC2NLogtailFlush(b *LocalBackend, w http.ResponseWriter, r *http.Request) {
+@@ -187,8 +184,7 @@
+ 		http.Error(w, feature.ErrUnavailable.Error(), http.StatusNotImplemented)
+ 		return
+ 	}
+-	ctx := r.Context()
+-	if r.Method != httpm.POST && r.Method != httpm.GET {
++	if r.Method != httpm.GET {
+ 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+ 		return
+ 	}
+@@ -209,34 +205,10 @@
+ 		return json.Marshal(nm)
+ 	}
+ 
+-	var omitFields []string
++	// The posted candidate netmap and field list are not accepted.
+ 	resp := &tailcfg.C2NDebugNetmapResponse{}
+-
+-	if r.Method == httpm.POST {
+-		var req tailcfg.C2NDebugNetmapRequest
+-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+-			http.Error(w, fmt.Sprintf("failed to decode request body: %v", err), http.StatusBadRequest)
+-			return
+-		}
+-		omitFields = req.OmitFields
+-
+-		if req.Candidate != nil {
+-			cand, err := controlclient.NetmapFromMapResponseForDebug(ctx, b.unsanitizedPersist(), req.Candidate)
+-			if err != nil {
+-				http.Error(w, fmt.Sprintf("failed to convert candidate MapResponse: %v", err), http.StatusBadRequest)
+-				return
+-			}
+-			candJSON, err := redactAndMarshal(cand, omitFields)
+-			if err != nil {
+-				http.Error(w, fmt.Sprintf("failed to marshal candidate netmap: %v", err), http.StatusInternalServerError)
+-				return
+-			}
+-			resp.Candidate = candJSON
+-		}
+-	}
+-
+ 	var err error
+-	resp.Current, err = redactAndMarshal(b.currentNode().netMapWithPeers(), omitFields)
++	resp.Current, err = redactAndMarshal(b.currentNode().netMapWithPeers(), nil)
+ 	if err != nil {
+ 		http.Error(w, fmt.Sprintf("failed to marshal current netmap: %v", err), http.StatusInternalServerError)
+ 		return
 --- a/ipn/ipnlocal/peerapi.go
 +++ b/ipn/ipnlocal/peerapi.go
 @@ -906,7 +906,7 @@
