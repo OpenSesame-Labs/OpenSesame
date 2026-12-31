@@ -10,21 +10,26 @@ import {
   verifiedWithEmail,
 } from "./agent-auth-kit.js";
 
+function register(
+  hono: Awaited<ReturnType<typeof providerApp>>["hono"],
+  assertion: string,
+) {
+  return hono.request("/agent/identity", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      type: "identity_assertion",
+      assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
+      assertion,
+    }),
+  });
+}
+
 describe("AgentAuth provider ID-JAG", () => {
   it("registers from a trusted ID-JAG and exchanges a service assertion", async () => {
     const { hono, privateKey } = await providerApp();
     const assertion = await idJag(privateKey);
-    const registered = await json(
-      await hono.request("/agent/identity", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "identity_assertion",
-          assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-          assertion,
-        }),
-      }),
-    );
+    const registered = await json(await register(hono, assertion));
     expect(registered.registration_type).toBe("identity_assertion");
     expect(registered.identity_assertion).toBeTruthy();
     const token = await json(
@@ -62,18 +67,13 @@ describe("AgentAuth provider ID-JAG", () => {
     // assertion — and loadPrincipal let it exchange for access tokens.
     const { hono, ctx, privateKey } = await providerApp();
     const first = await json(
-      await hono.request("/agent/identity", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "identity_assertion",
-          assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-          assertion: await idJag(privateKey, {
-            sub: "user_suspended_1",
-            email: "suspended@example.com",
-          }),
+      await register(
+        hono,
+        await idJag(privateKey, {
+          sub: "user_suspended_1",
+          email: "suspended@example.com",
         }),
-      }),
+      ),
     );
     expect(first.identity_assertion).toBeTruthy();
     const identity = await ctx.repos.externalIdentities.findByTuple({
@@ -90,18 +90,13 @@ describe("AgentAuth provider ID-JAG", () => {
       owner.version,
     );
 
-    const again = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion: await idJag(privateKey, {
-          sub: "user_suspended_1",
-          email: "suspended@example.com",
-        }),
+    const again = await register(
+      hono,
+      await idJag(privateKey, {
+        sub: "user_suspended_1",
+        email: "suspended@example.com",
       }),
-    });
+    );
     expect(again.status).not.toBe(200);
     expect((await json(again)).identity_assertion).toBeUndefined();
 
@@ -120,40 +115,16 @@ describe("AgentAuth provider ID-JAG", () => {
   it("rejects an untrusted issuer and a replayed jti", async () => {
     const { hono, privateKey } = await providerApp();
     const foreign = await idJag(privateKey, { iss: "https://evil.example" });
-    const untrusted = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion: foreign,
-      }),
-    });
+    const untrusted = await register(hono, foreign);
     expect(untrusted.status).toBe(400);
     expect(await json(untrusted)).toMatchObject({
       error: "issuer_not_enabled",
     });
 
     const assertion = await idJag(privateKey, { jti: "replay-1" });
-    const first = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion,
-      }),
-    });
+    const first = await register(hono, assertion);
     expect(first.status).toBe(200);
-    const second = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion,
-      }),
-    });
+    const second = await register(hono, assertion);
     expect(second.status).toBe(400);
   });
 
@@ -178,15 +149,7 @@ describe("AgentAuth provider ID-JAG", () => {
       .setIssuedAt(now)
       .setExpirationTime(now + 300)
       .sign(privateKey);
-    const res = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion,
-      }),
-    });
+    const res = await register(hono, assertion);
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toMatch(/interaction_required/);
     const body = await json(res);
@@ -234,30 +197,14 @@ describe("AgentAuth provider ID-JAG", () => {
       .setIssuedAt(now)
       .setExpirationTime(now + 300)
       .sign(privateKey);
-    const res = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion,
-      }),
-    });
+    const res = await register(hono, assertion);
     expect(res.status).toBe(400);
   });
 
   it("rejects a stale auth_time with login_required", async () => {
     const { hono, privateKey } = await providerApp();
     const assertion = await idJag(privateKey, { authTimeOffset: -10_000 });
-    const res = await hono.request("/agent/identity", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "identity_assertion",
-        assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-        assertion,
-      }),
-    });
+    const res = await register(hono, assertion);
     expect(res.status).toBe(401);
     expect(await json(res)).toMatchObject({ error: "login_required" });
     expect(res.headers.get("www-authenticate")).toMatch(/login_required/);
@@ -292,19 +239,14 @@ describe("AgentAuth provider ID-JAG", () => {
     const { hono, privateKey } = await providerApp();
     const human = await verifiedWithEmail(hono, "owner@example.com");
     const first = await json(
-      await hono.request("/agent/identity", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "identity_assertion",
-          assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-          assertion: await idJag(privateKey, {
-            sub: "link-sub",
-            email: "owner@example.com",
-            jti: "jti-first-link",
-          }),
+      await register(
+        hono,
+        await idJag(privateKey, {
+          sub: "link-sub",
+          email: "owner@example.com",
+          jti: "jti-first-link",
         }),
-      }),
+      ),
     );
     expect(first.error).toBe("interaction_required");
     // SAFETY: fixture constructed in this test matches the declared contract.
@@ -331,19 +273,14 @@ describe("AgentAuth provider ID-JAG", () => {
     expect(completed.status).toBe(200);
 
     const registered = await json(
-      await hono.request("/agent/identity", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "identity_assertion",
-          assertion_type: "urn:ietf:params:oauth:token-type:id-jag",
-          assertion: await idJag(privateKey, {
-            sub: "link-sub",
-            email: "owner@example.com",
-            jti: "jti-after-link",
-          }),
+      await register(
+        hono,
+        await idJag(privateKey, {
+          sub: "link-sub",
+          email: "owner@example.com",
+          jti: "jti-after-link",
         }),
-      }),
+      ),
     );
     expect(registered.registration_type).toBe("identity_assertion");
     expect(registered.identity_assertion).toBeTruthy();
