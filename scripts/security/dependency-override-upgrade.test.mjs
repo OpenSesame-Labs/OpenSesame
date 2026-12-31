@@ -120,7 +120,7 @@ test2(
     assert2.equal(turn.resolved, "file:patches/vendor/node-turn-0.0.6.tgz");
     assert2.deepEqual(turn.dependencies, {
       crc: "~3.8.0",
-      "js-yaml": "3.15.2",
+      "js-yaml": "3.15.3",
       log4js: "6.9.1",
     });
     const turnRequire = createRequire2(require2.resolve("node-turn"));
