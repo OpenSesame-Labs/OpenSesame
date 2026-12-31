@@ -49,6 +49,14 @@ export function FileStatus({
   );
 }
 
+const KEPT = "Encrypted copy saved in this browser. Edits sync automatically.";
+const LOW_STORAGE = "Low storage may erase it.";
+
+/**
+ * The words change by themselves a moment after they are drawn. The room for
+ * the longest of them is kept from the start, so no key below moves while
+ * someone is pressing it.
+ */
 export function LocalStatus({ scope }: { scope: string }) {
   const status = useSyncExternalStore(backupFile.subscribe, () =>
     backupFile.local(scope),
@@ -57,22 +65,25 @@ export function LocalStatus({ scope }: { scope: string }) {
     subscribeInstall,
     installPersisted,
   );
-  if (status === "session")
-    return (
-      <p>
-        This vault may only last until you close this tab. Download a copy now.
-      </p>
-    );
-  if (status === "unavailable")
-    return (
-      <p>Couldn’t sync a local copy. Download a copy to keep your changes.</p>
-    );
-  if (status === "saving")
-    return <p>Saving an encrypted copy in this browser…</p>;
   return (
-    <p aria-live="polite">
-      Encrypted copy saved in this browser. Edits sync automatically.{" "}
-      {!protectedFiles && "Low storage may erase it."}
+    <p
+      className="backup-local"
+      data-longest={`${KEPT} ${LOW_STORAGE}`}
+      aria-live="polite"
+    >
+      <span>{localWords(status, protectedFiles)}</span>
     </p>
   );
+}
+
+function localWords(
+  status: ReturnType<typeof backupFile.local>,
+  protectedFiles: boolean,
+): string {
+  if (status === "session")
+    return "This vault may only last until you close this tab. Download a copy now.";
+  if (status === "unavailable")
+    return "Couldn’t sync a local copy. Download a copy to keep your changes.";
+  if (status === "saving") return "Saving an encrypted copy in this browser…";
+  return protectedFiles ? KEPT : `${KEPT} ${LOW_STORAGE}`;
 }
