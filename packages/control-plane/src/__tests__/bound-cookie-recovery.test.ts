@@ -3,17 +3,23 @@ import { auditEventDigest, verifyAuditChain } from "@opensesame/audit";
 import { MemoryRepositories } from "@opensesame/database";
 import { overlapCast } from "@opensesame/os-domain";
 import { expect, it, vi } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import {
+  type CreateControlPlaneOptions,
+  createControlPlane,
+} from "../create-app.js";
 
-it("retries proof-based cleanup after an audit write fails", async () => {
+async function mintBound(
+  proof: string,
+  options: Pick<CreateControlPlaneOptions, "repos"> = {},
+) {
   const { app, ctx } = createControlPlane({
+    ...options,
     config: {
       port: 0,
       publicUrl: "http://localhost",
       issuer: "http://localhost",
     },
   });
-  const proof = "c".repeat(64);
   const minted = await app.request("/v1/bound/session-mint", {
     method: "POST",
     headers: { origin: "http://localhost", "content-type": "application/json" },
@@ -28,9 +34,6 @@ it("retries proof-based cleanup after an audit write fails", async () => {
     sessionId: string;
     principalId: string;
   } = overlapCast(await minted.json());
-  const audit = vi
-    .spyOn(ctx.repos.auditEvents, "append")
-    .mockRejectedValueOnce(new Error("audit unavailable"));
   const exit = () =>
     app.request("/v1/bound/proof-sign-out", {
       method: "POST",
@@ -41,6 +44,14 @@ it("retries proof-based cleanup after an audit write fails", async () => {
         "x-opensesame-revoke-principal": principalId,
       },
     });
+  return { app, ctx, sessionId, principalId, exit, status: minted.status };
+}
+
+it("retries proof-based cleanup after an audit write fails", async () => {
+  const { ctx, sessionId, exit } = await mintBound("c".repeat(64));
+  const audit = vi
+    .spyOn(ctx.repos.auditEvents, "append")
+    .mockRejectedValueOnce(new Error("audit unavailable"));
   expect((await exit()).status).toBe(500);
   expect(
     (await ctx.stores.provisionalSessions.get(sessionId))
@@ -56,40 +67,11 @@ it("retries proof-based cleanup after an audit write fails", async () => {
 });
 
 it("resumes pending proof cleanup during a later mint after the original tab is gone", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
-  const proof = "7".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { app, ctx, sessionId, exit } = await mintBound("7".repeat(64));
   vi.spyOn(ctx.repos.auditEvents, "append").mockRejectedValueOnce(
     new Error("audit unavailable"),
   );
-  const failed = await app.request("/v1/bound/proof-sign-out", {
-    method: "POST",
-    headers: {
-      origin: "http://localhost",
-      "x-opensesame-revoke-session": sessionId,
-      "x-opensesame-revoke-secret": proof,
-      "x-opensesame-revoke-principal": principalId,
-    },
-  });
+  const failed = await exit();
   expect(failed.status).toBe(500);
   expect(
     (await ctx.stores.provisionalSessions.get(sessionId))
@@ -119,43 +101,14 @@ it("resumes pending proof cleanup during a later mint after the original tab is 
 });
 
 it("does not treat a bare revoked marker as completed proof cleanup", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
-  const proof = "9".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { ctx, sessionId, exit } = await mintBound("9".repeat(64));
   const session = await ctx.stores.provisionalSessions.get(sessionId);
   if (!session) throw new Error("Missing session");
   await ctx.stores.provisionalSessions.set(sessionId, {
     ...session,
     revokedAt: new Date(),
   });
-  const exited = await app.request("/v1/bound/proof-sign-out", {
-    method: "POST",
-    headers: {
-      origin: "http://localhost",
-      "x-opensesame-revoke-session": sessionId,
-      "x-opensesame-revoke-secret": proof,
-      "x-opensesame-revoke-principal": principalId,
-    },
-  });
+  const exited = await exit();
   expect(exited.status).toBe(204);
   expect(
     (await ctx.repos.auditEvents.list({ limit: 100 })).filter(
@@ -172,29 +125,8 @@ it("does not treat a bare revoked marker as completed proof cleanup", async () =
 });
 
 it("does not duplicate the audit event when cleanup fails after the audit commits", async () => {
-  const { app, ctx } = createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
-  const proof = "e".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  expect(minted.status).toBe(201);
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { status, ctx, sessionId, exit } = await mintBound("e".repeat(64));
+  expect(status).toBe(201);
   const store = ctx.stores.provisionalSessions;
   if (!(store instanceof Map)) throw new Error("Expected memory session store");
   const set = store.set.bind(store);
@@ -211,16 +143,6 @@ it("does not duplicate the audit event when cleanup fails after the audit commit
     }
     return set(id, session);
   });
-  const exit = () =>
-    app.request("/v1/bound/proof-sign-out", {
-      method: "POST",
-      headers: {
-        origin: "http://localhost",
-        "x-opensesame-revoke-session": sessionId,
-        "x-opensesame-revoke-secret": proof,
-        "x-opensesame-revoke-principal": principalId,
-      },
-    });
   expect((await exit()).status).toBe(500);
   expect(store.get(sessionId)?.revocationCleanupPending).toBe(true);
   expect((await exit()).status).toBe(204);
@@ -237,42 +159,13 @@ it("does not duplicate the audit event when cleanup fails after the audit commit
 
 it("does not accept a detached audit row as completed revocation", async () => {
   const repos = new MemoryRepositories();
-  const { app, ctx } = createControlPlane({
-    repos,
-    config: {
-      port: 0,
-      publicUrl: "http://localhost",
-      issuer: "http://localhost",
-    },
-  });
-  const proof = "6".repeat(64);
-  const minted = await app.request("/v1/bound/session-mint", {
-    method: "POST",
-    headers: { origin: "http://localhost", "content-type": "application/json" },
-    body: JSON.stringify({
-      restoreProofHash: createHash("sha256").update(proof).digest("hex"),
-    }),
-  });
-  const {
-    sessionId,
-    principalId,
-  }: {
-    sessionId: string;
-    principalId: string;
-  } = overlapCast(await minted.json());
+  const { principalId, ctx, sessionId, exit } = await mintBound(
+    "6".repeat(64),
+    { repos },
+  );
   vi.spyOn(ctx.repos.auditEvents, "append").mockRejectedValueOnce(
     new Error("audit unavailable"),
   );
-  const exit = () =>
-    app.request("/v1/bound/proof-sign-out", {
-      method: "POST",
-      headers: {
-        origin: "http://localhost",
-        "x-opensesame-revoke-session": sessionId,
-        "x-opensesame-revoke-secret": proof,
-        "x-opensesame-revoke-principal": principalId,
-      },
-    });
   expect((await exit()).status).toBe(500);
   const session = await ctx.stores.provisionalSessions.get(sessionId);
   if (!session?.revocationCleanup) throw new Error("Missing cleanup journal");

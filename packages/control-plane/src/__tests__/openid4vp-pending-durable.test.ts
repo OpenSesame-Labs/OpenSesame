@@ -74,14 +74,14 @@ async function withReplicaDb(
   }
 }
 
-async function mint(app: Plane["app"]) {
+async function mint(
+  app: Plane["app"],
+): Promise<{ accessToken: string; principalId: string }> {
   const res = await app.request("/v1/principals/provisional", {
     method: "POST",
   });
   expect(res.status).toBe(201);
-  return overlapCast<{ accessToken: string; principalId: string }>(
-    await res.json(),
-  );
+  return overlapCast(await res.json());
 }
 
 function bearer(token: string) {
@@ -97,14 +97,14 @@ async function raiseOn(cp: Plane, subjectId: string, idempotencyKey: string) {
     subjectId,
     requester.principalId,
   );
-  const inbox = overlapCast<{ approverRef: string }>(
+  const inbox: { approverRef: string } = overlapCast(
     await (
       await cp.app.request("/v1/authorization-requests/inbox-ref", {
         headers: bearer(approver.accessToken),
       })
     ).json(),
-  ).approverRef;
-  const created = overlapCast<{ ref: string; requestDigest: string }>(
+  );
+  const created: { ref: string; requestDigest: string } = overlapCast(
     await (
       await cp.app.request("/v1/interactions", {
         method: "POST",
@@ -116,7 +116,7 @@ async function raiseOn(cp: Plane, subjectId: string, idempotencyKey: string) {
         body: JSON.stringify({
           kind: "device_authorization",
           subject: { kind: "device_authorization", subjectId },
-          approverRef: inbox,
+          approverRef: inbox.approverRef,
           authorizationDetails: [
             {
               type: "connection_delegation",
@@ -129,7 +129,7 @@ async function raiseOn(cp: Plane, subjectId: string, idempotencyKey: string) {
       })
     ).json(),
   );
-  const opened = overlapCast<{ id: string }>(
+  const opened: { id: string } = overlapCast(
     await (
       await cp.app.request(`/v1/interactions/${created.ref}`, {
         headers: bearer(approver.accessToken),
@@ -139,34 +139,49 @@ async function raiseOn(cp: Plane, subjectId: string, idempotencyKey: string) {
   return { approver, requester, created, opened };
 }
 
+async function beginOn(
+  first: Plane,
+  second: Plane,
+  subjectId: string,
+  idempotencyKey: string,
+) {
+  const { approver, requester, created, opened } = await raiseOn(
+    first,
+    subjectId,
+    idempotencyKey,
+  );
+  seedOwnedCeremony(
+    second,
+    "device_authorization",
+    subjectId,
+    requester.principalId,
+  );
+  const begun = await first.app.request("/v1/openid4vp/presentations", {
+    method: "POST",
+    headers: {
+      ...bearer(approver.accessToken),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      interactionId: opened.id,
+      requestDigest: created.requestDigest,
+    }),
+  });
+  expect(begun.status).toBe(200);
+  return { approver, begun };
+}
+
 describe("durable OpenID4VP pending bindings", () => {
   it("admits a direct_post callback on a second replica after begin", async () => {
     await withReplicaDb(
       async (first, second) => {
-        const { approver, requester, created, opened } = await raiseOn(
+        const { begun } = await beginOn(
           first,
+          second,
           "dev-oid4vp-pending-replica",
           "oid4vp-pending-replica-1",
         );
-        seedOwnedCeremony(
-          second,
-          "device_authorization",
-          "dev-oid4vp-pending-replica",
-          requester.principalId,
-        );
-        const begun = await first.app.request("/v1/openid4vp/presentations", {
-          method: "POST",
-          headers: {
-            ...bearer(approver.accessToken),
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            interactionId: opened.id,
-            requestDigest: created.requestDigest,
-          }),
-        });
-        expect(begun.status).toBe(200);
-        const session = overlapCast<{ state: string }>(await begun.json());
+        const session: { state: string } = overlapCast(await begun.json());
         const onOtherReplica = await second.app.request(
           "/v1/openid4vp/response",
           {
@@ -176,9 +191,9 @@ describe("durable OpenID4VP pending bindings", () => {
           },
         );
         expect(onOtherReplica.status).toBe(200);
-        expect(
-          overlapCast<{ status: string }>(await onOtherReplica.json()).status,
-        ).toBe("received");
+        expect(overlapCast(await onOtherReplica.json()).status).toBe(
+          "received",
+        );
       },
       { claimPepper: "openid4vp-replica-pending-pepper-32b!" },
     );
@@ -189,37 +204,20 @@ describe("durable OpenID4VP pending bindings", () => {
     const holderKey = await createTestKeyPair("ES256");
     await withReplicaDb(
       async (first, second) => {
-        const { approver, requester, created, opened } = await raiseOn(
+        const { approver, begun } = await beginOn(
           first,
+          second,
           "dev-oid4vp-pending-complete",
           "oid4vp-pending-complete-1",
         );
-        seedOwnedCeremony(
-          second,
-          "device_authorization",
-          "dev-oid4vp-pending-complete",
-          requester.principalId,
-        );
-        const begun = await first.app.request("/v1/openid4vp/presentations", {
-          method: "POST",
-          headers: {
-            ...bearer(approver.accessToken),
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            interactionId: opened.id,
-            requestDigest: created.requestDigest,
-          }),
-        });
-        expect(begun.status).toBe(200);
-        const session = overlapCast<{
+        const session: {
           state: string;
           parameters: {
             nonce: string;
             client_id: string;
             transaction_data?: string[];
           } | null;
-        }>(await begun.json());
+        } = overlapCast(await begun.json());
         if (!session.parameters) throw new Error("expected direct_post params");
         const transactionData = session.parameters.transaction_data ?? [];
         expect(transactionData.length).toBeGreaterThan(0);
@@ -250,9 +248,8 @@ describe("durable OpenID4VP pending bindings", () => {
           transactionDataHashes,
           transactionDataHashesAlg: "sha-256",
         });
-        const complete = await second.app.request(
-          "/v1/openid4vp/presentations/complete",
-          {
+        const submit = (replica: Plane) =>
+          replica.app.request("/v1/openid4vp/presentations/complete", {
             method: "POST",
             headers: {
               ...bearer(approver.accessToken),
@@ -266,34 +263,17 @@ describe("durable OpenID4VP pending bindings", () => {
                 state: session.state,
               },
             }),
-          },
-        );
+          });
+        const complete = await submit(second);
         expect(complete.status).toBe(200);
-        const body = overlapCast<{ activationId: string; mechanism: string }>(
+        const body: { activationId: string; mechanism: string } = overlapCast(
           await complete.json(),
         );
         expect(body.mechanism).toBe("openid4vp");
         expect(body.activationId).toMatch(/^act_/);
-        const replay = await first.app.request(
-          "/v1/openid4vp/presentations/complete",
-          {
-            method: "POST",
-            headers: {
-              ...bearer(approver.accessToken),
-              "content-type": "application/json",
-            },
-            body: JSON.stringify({
-              state: session.state,
-              responseMode: "direct_post",
-              body: {
-                vp_token: { opensesame: [vp] },
-                state: session.state,
-              },
-            }),
-          },
-        );
+        const replay = await submit(first);
         expect(replay.status).toBe(404);
-        expect(overlapCast<{ error: string }>(await replay.json()).error).toBe(
+        expect(overlapCast(await replay.json()).error).toBe(
           "presentation_unknown",
         );
       },
@@ -331,7 +311,7 @@ describe("durable OpenID4VP pending bindings", () => {
           }),
         });
         expect(begun.status).toBe(200);
-        const session = overlapCast<{ state: string }>(await begun.json());
+        const session: { state: string } = overlapCast(await begun.json());
         now += 3_600_000;
         const expired = await first.app.request("/v1/openid4vp/response", {
           method: "POST",
@@ -339,7 +319,7 @@ describe("durable OpenID4VP pending bindings", () => {
           body: `state=${encodeURIComponent(session.state)}&vp_token=%7B%7D`,
         });
         expect(expired.status).toBe(409);
-        expect(overlapCast<{ error: string }>(await expired.json()).error).toBe(
+        expect(overlapCast(await expired.json()).error).toBe(
           "presentation_expired",
         );
       },
