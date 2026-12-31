@@ -1,10 +1,10 @@
 {
   "$comment": "Patched dependency tarballs. Each tarball is exactly the published package with its patch applied; scripts/security/patched-dependencies.mjs builds and verifies them. upstreamIntegrity is the registry tarball's integrity, as the lockfile recorded it before the patch was applied. See patches/README.md.",
   "vendored": {
-    "js-yaml@3.15.2": {
-      "patch": "patches/js-yaml@3.15.2.patch",
-      "tarball": "patches/vendor/js-yaml-3.15.2.tgz",
-      "upstreamIntegrity": "sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w=="
+    "js-yaml@3.15.3": {
+      "patch": "patches/js-yaml@3.15.3.patch",
+      "tarball": "patches/vendor/js-yaml-3.15.3.tgz",
+      "upstreamIntegrity": "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ=="
     },
     "@simple-git/argv-parser@2.0.1": {
       "patch": "patches/@simple-git__argv-parser@2.0.1.patch",

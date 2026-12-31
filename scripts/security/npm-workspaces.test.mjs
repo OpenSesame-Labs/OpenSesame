@@ -39,7 +39,7 @@ test("deepmerge rejects prototype keys while retaining ordinary nested data", ()
   assert.equal(Object.hasOwn(result, "constructor"), false);
 });
 var patches = {
-  "js-yaml@3.15.2": "patches/js-yaml@3.15.2.patch",
+  "js-yaml@3.15.3": "patches/js-yaml@3.15.3.patch",
   "@simple-git/argv-parser@2.0.1":
     "patches/@simple-git__argv-parser@2.0.1.patch",
   "@devicefarmer/adbkit@3.3.8": "patches/@devicefarmer__adbkit@3.3.8.patch",
