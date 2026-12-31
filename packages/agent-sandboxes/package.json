@@ -24,13 +24,13 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@opensesame/os-domain": "*",
+    "@opensesame/vault-core": "*",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
     "typescript": "7.1.2",
-    "vitest": "5.1.2",
-    "@opensesame/os-domain": "*",
-    "@opensesame/vault-core": "*"
+    "vitest": "5.1.2"
   },
   "license": "MIT",
   "repository": {
