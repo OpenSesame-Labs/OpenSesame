@@ -19,6 +19,23 @@ async function mintKeys() {
   return { privateKey, jwks: { keys: [jwk] } };
 }
 
+async function mockIssuer() {
+  const { privateKey, jwks } = await mintKeys();
+  orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(Response.json(jwks))),
+  );
+  return privateKey;
+}
+
+function assertion(issuer = ISSUER, claims = {}) {
+  return new SignJWT(claims)
+    .setProtectedHeader({ alg: "RS256", kid: "org-1" })
+    .setIssuer(issuer)
+    .setSubject("dir-user-1");
+}
+
 describe("verifyOrgIdToken", () => {
   const originalDiscover = orgAssertionSeams.discoverJwksUri;
 
@@ -30,17 +47,9 @@ describe("verifyOrgIdToken", () => {
   });
 
   it("accepts a signed org assertion with sub", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
+    const privateKey = await mockIssuer();
 
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer(ISSUER)
-      .setSubject("dir-user-1")
+    const token = await assertion()
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
@@ -51,17 +60,9 @@ describe("verifyOrgIdToken", () => {
   });
 
   it("prefers pairwise_sub when both are present", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
+    const privateKey = await mockIssuer();
 
-    const token = await new SignJWT({ pairwise_sub: "pair-1" })
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer(ISSUER)
-      .setSubject("dir-user-1")
+    const token = await assertion(ISSUER, { pairwise_sub: "pair-1" })
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
@@ -80,16 +81,8 @@ describe("verifyOrgIdToken", () => {
   });
 
   it("checks the audience only when the caller names one", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer(ISSUER)
-      .setSubject("dir-user-1")
+    const privateKey = await mockIssuer();
+    const token = await assertion()
       .setAudience("origin:http://localhost:5180")
       .setIssuedAt()
       .setExpirationTime("5m")
@@ -116,17 +109,9 @@ describe("verifyOrgIdToken", () => {
   });
 
   it("bounds token age from iat when the caller sets a window", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
+    const privateKey = await mockIssuer();
     const issuedAt = Math.floor(Date.now() / 1000) - 700;
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer(ISSUER)
-      .setSubject("dir-user-1")
+    const token = await assertion()
       .setIssuedAt(issuedAt)
       .setExpirationTime(issuedAt + 3600)
       .sign(privateKey);
@@ -153,10 +138,7 @@ describe("verifyOrgIdToken", () => {
     const fetchSpy = vi.fn(() => Promise.resolve(Response.json({})));
     vi.stubGlobal("fetch", fetchSpy);
     const { privateKey } = await mintKeys();
-    const signed = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer("http://169.254.169.254")
-      .setSubject("dir-user-1")
+    const signed = await assertion("http://169.254.169.254")
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
@@ -186,10 +168,7 @@ describe("verifyOrgIdToken", () => {
       throw new OrgAssertionError("upstream_unavailable", "down");
     };
     const { privateKey } = await mintKeys();
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "org-1" })
-      .setIssuer(ISSUER)
-      .setSubject("dir-user-1")
+    const token = await assertion()
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
