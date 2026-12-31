@@ -43,12 +43,12 @@ function within(value, lowest, highest) {
 }
 
 test("every glob and minimatch range resolves to a published release", () => {
-  // Stryker's ~10.2.4 and Workbox's ^11.0.1 are lines with no fixed release;
-  // cve-lite-reviewed-edges.json records both. Every other consumer declares a
-  // range that admits the published fixed release.
+  // Stryker's ~10.2.4, Workbox's ^11.0.1 and Promptfoo's exact 14.0.7 admit no
+  // fixed release; cve-lite-reviewed-edges.json records all three. Every other
+  // consumer declares a range that admits the published fixed release.
   assert.equal(
     manifest.overrides["@stryker-mutator/core"].minimatch,
-    "11.0.25",
+    "11.0.26",
   );
   for (const range of [
     "glob@^10.0.0",
@@ -56,17 +56,17 @@ test("every glob and minimatch range resolves to a published release", () => {
     "glob@^13.0.1",
     "glob@^13.0.6",
   ])
-    assert.equal(manifest.overrides[range], "14.0.7", range);
-  assert.equal(packageAt("node_modules/promptfoo").dependencies.glob, "14.0.7");
+    assert.equal(manifest.overrides[range], "15.0.14", range);
+  assert.equal(manifest.overrides.promptfoo.glob, "15.0.14");
   const published = packageAt("node_modules/glob");
-  assert.equal(published.version, "14.0.7");
+  assert.equal(published.version, "15.0.14");
   assert.equal(
     published.resolved,
-    "https://registry.npmjs.org/glob/-/glob-14.0.7.tgz",
+    "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
   );
   assert.equal(
     published.integrity,
-    "sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==",
+    "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
   );
   for (const owner of [
     "workbox-build",
@@ -81,19 +81,21 @@ test("every glob and minimatch range resolves to a published release", () => {
     );
     assert.equal(
       packageAt(`node_modules/${owner}/node_modules/minimatch`)?.version ??
-        "11.0.25",
-      "11.0.25",
+        "11.0.26",
+      "11.0.26",
       owner,
     );
   }
 });
 
-test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv, GHSA-3924 or GHSA-p9q2 ranges", () => {
+test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-w4g8, GHSA-g3hv, GHSA-3924 or GHSA-p9q2 ranges", () => {
   const globs = lockEntries("glob");
   const minimatches = lockEntries("minimatch");
   assert.ok(globs.length > 0 && minimatches.length > 0);
-  for (const [path, entry] of globs)
-    assert.equal(within(entry.version, "9.0.0", "14.0.1"), false, path);
+  for (const [path, entry] of globs) {
+    // GHSA-w4g8 covers every range GHSA-c2rc, GHSA-hp5p and GHSA-ph72 name.
+    assert.equal(within(entry.version, "9.0.0", "15.0.13"), false, path);
+  }
   for (const [path, entry] of minimatches) {
     assert.equal(within(entry.version, "7.0.0", "11.0.0"), false, path);
     assert.equal(within(entry.version, "11.0.6", "11.0.9"), false, path);
@@ -130,9 +132,9 @@ test("the glob and minimatch backport aliases are gone", () => {
   ])
     assert.equal(manifest.patchedDependencies[tuple], undefined, tuple);
   const published = packageAt("node_modules/minimatch");
-  assert.equal(published.version, "11.0.25");
+  assert.equal(published.version, "11.0.26");
   assert.equal(
     published.resolved,
-    "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz",
+    "https://registry.npmjs.org/minimatch/-/minimatch-11.0.26.tgz",
   );
 });

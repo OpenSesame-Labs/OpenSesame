@@ -93,18 +93,22 @@ A patch does not travel with a package published from this repository. A consume
 
 ## Glob and minimatch compatibility
 
-Every `glob` copy is the published `glob` 14.0.7, outside GHSA-3g3m-2fjr-6pw4
-(`>=9.0.0 <=14.0.1`). The `glob@^10.0.0`, `glob@^11.0.1`, `glob@^13.0.1` and
-`glob@^13.0.6` overrides select it, and Promptfoo
-declares it exactly. Workbox (`workbox-build`, through
-`vite-plugin-pwa`) calls `globSync` with `cwd`, `follow` and `ignore`; glob 14
-keeps those exports and options in both its CommonJS and ESM builds.
+Every `glob` copy is the published `glob` 15.0.14, the first release outside
+GHSA-w4g8-mp59-hhc3 (`>=9.2.0 <15.0.14`), GHSA-ph72-6qx5-m2gq
+(`>=10.4.0 <15.0.5`), GHSA-c2rc-mfgr-7g6v and GHSA-hp5p-9wvv-f553. The
+`glob@^10.0.0`, `glob@^11.0.1`, `glob@^13.0.1` and `glob@^13.0.6` overrides
+select it. Promptfoo declares 14.0.7 exactly, so its own override moves it.
+Workbox (`workbox-build`, through `vite-plugin-pwa`) calls `globSync` with
+`cwd`, `follow` and `ignore`, and Promptfoo calls `globSync` with
+`windowsPathsNoEscape`; glob 15 keeps both in its CommonJS and ESM builds. It
+removes `globStream`, which neither calls.
 
-Glob 14, Promptfoo and the filesystem server depend on `minimatch` 11 and
-resolve to the published 11.0.25. Stryker declares `~10.2.4`, a line with no
-fixed release, so one override moves it to the same version. 11.0.25 is outside
+Glob 15, Promptfoo and the filesystem server depend on `minimatch` 11 and
+resolve to the published 11.0.26. Stryker declares `~10.2.4`, a line with no
+fixed release, so one override moves it to the same version. 11.0.26 is outside
 GHSA-g3hv-75wg-m249 (`>=7.0.0 <=11.0.0`), GHSA-3924-r96c-gp9w
-(`>=11.0.6 <=11.0.9`) and GHSA-p9q2-3w37-w9wr (`>=11.0.0 <11.0.25`). It throws a `RangeError` instead of building an
+(`>=11.0.6 <=11.0.9`) and GHSA-p9q2-3w37-w9wr (`>=11.0.0 <11.0.25`). It throws a
+`RangeError` instead of building an
 unbounded glob-part set. It used to carry a local patch that kept a bounded
 100,000-alternative brace-expansion default when `braceExpandMax` is unset or
 invalid. Since 11.0.12 the published package treats a non-finite
