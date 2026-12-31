@@ -1,9 +1,26 @@
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
-import { provisional as principal } from "./control-plane-fixture.js";
+import { provisional } from "./control-plane-fixture.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
+
+type RequestBody = {
+  authReqId: string;
+  requestDigest: string;
+  bindingMessage: string;
+  status: string;
+  approval: { riskClass: string };
+};
+type Inbox = { requests: Pick<RequestBody, "authReqId">[] };
+async function principal(
+  app: App,
+): Promise<{ accessToken: string; principalId: string }> {
+  return overlapCast(await provisional(app));
+}
+async function requestBody(response: Response): Promise<RequestBody> {
+  return overlapCast(await response.json());
+}
 
 function plane(clock?: () => Date): App {
   return createControlPlane({
@@ -30,7 +47,8 @@ async function inboxRefOf(
     headers: { authorization: `Bearer ${who.accessToken}` },
   });
   expect(res.status).toBe(200);
-  return overlapCast(await res.json()).approverRef;
+  const inbox: { approverRef: string } = overlapCast(await res.json());
+  return inbox.approverRef;
 }
 
 let seq = 0;
@@ -63,6 +81,18 @@ async function ask(
   return res;
 }
 
+async function pendingRequest() {
+  const app = plane();
+  const approver = await principal(app);
+  const requester = await principal(app);
+  const body: RequestBody = overlapCast(
+    await (
+      await ask(app, requester.accessToken, await inboxRefOf(app, approver))
+    ).json(),
+  );
+  return { app, approver, requester, body };
+}
+
 const decide = (
   app: App,
   token: string,
@@ -91,7 +121,7 @@ describe("authorization request inbox", () => {
       await inboxRefOf(app, approver),
     );
     expect(created.status).toBe(201);
-    const body = overlapCast(await created.json());
+    const body = await requestBody(created);
     expect(body.status).toBe("pending");
     expect(body.bindingMessage).toBe("Read acme/catalog issues");
 
@@ -99,7 +129,7 @@ describe("authorization request inbox", () => {
       "/v1/authorization-requests?status=pending",
       { headers: { authorization: `Bearer ${approver.accessToken}` } },
     );
-    const listed = overlapCast(await inbox.json());
+    const listed: Inbox = overlapCast(await inbox.json());
     expect(listed.requests.map((r) => r.authReqId)).toContain(body.authReqId);
 
     const approved = await decide(
@@ -118,14 +148,7 @@ describe("authorization request inbox", () => {
   it("adversarial: approving with a digest other than the one shown is refused", async () => {
     // The whole point of an approval. Without this, consent to one request
     // would authorize whatever the row happened to say later.
-    const app = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const body = overlapCast(
-      await (
-        await ask(app, requester.accessToken, await inboxRefOf(app, approver))
-      ).json(),
-    );
+    const { app, approver, body } = await pendingRequest();
 
     const res = await decide(
       app,
@@ -139,14 +162,7 @@ describe("authorization request inbox", () => {
   });
 
   it("adversarial: the requester cannot settle their own request", async () => {
-    const app = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const body = overlapCast(
-      await (
-        await ask(app, requester.accessToken, await inboxRefOf(app, approver))
-      ).json(),
-    );
+    const { app, requester, body } = await pendingRequest();
 
     const res = await decide(
       app,
@@ -164,7 +180,7 @@ describe("authorization request inbox", () => {
     const approver = await principal(app);
     const requester = await principal(app);
     const stranger = await principal(app);
-    const body = overlapCast(
+    const body: RequestBody = overlapCast(
       await (
         await ask(app, requester.accessToken, await inboxRefOf(app, approver))
       ).json(),
@@ -185,14 +201,7 @@ describe("authorization request inbox", () => {
   });
 
   it("contract: the requester may poll for an answer", async () => {
-    const app = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const body = overlapCast(
-      await (
-        await ask(app, requester.accessToken, await inboxRefOf(app, approver))
-      ).json(),
-    );
+    const { app, requester, body } = await pendingRequest();
 
     const poll = await app.request(
       `/v1/authorization-requests/${body.authReqId}/poll`,
@@ -203,14 +212,7 @@ describe("authorization request inbox", () => {
   });
 
   it("chaos: polling faster than the interval is slowed down, not served", async () => {
-    const app = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const body = overlapCast(
-      await (
-        await ask(app, requester.accessToken, await inboxRefOf(app, approver))
-      ).json(),
-    );
+    const { app, requester, body } = await pendingRequest();
     const url = `/v1/authorization-requests/${body.authReqId}/poll`;
     const auth = { authorization: `Bearer ${requester.accessToken}` };
 
@@ -224,14 +226,7 @@ describe("authorization request inbox", () => {
   });
 
   it("adversarial: a decided request cannot be decided a second time", async () => {
-    const app = plane();
-    const approver = await principal(app);
-    const requester = await principal(app);
-    const body = overlapCast(
-      await (
-        await ask(app, requester.accessToken, await inboxRefOf(app, approver))
-      ).json(),
-    );
+    const { app, approver, body } = await pendingRequest();
 
     expect(
       (
@@ -267,7 +262,7 @@ describe("authorization request inbox", () => {
     expect(created.status).toBe(201);
     // The details still say "read", but delegated authority cannot be made
     // read-only by the party asking to use it.
-    expect(overlapCast(await created.json()).approval.riskClass).toBe("high");
+    expect((await requestBody(created)).approval.riskClass).toBe("high");
   });
 
   it("contract: asking an unknown principal answers 404 rather than confirming it", async () => {
@@ -325,7 +320,7 @@ describe("authorization request inbox", () => {
       await inboxRefOf(app, approver),
       { ttlSeconds: 30 },
     );
-    const { authReqId } = overlapCast(await created.json());
+    const { authReqId } = await requestBody(created);
 
     now = new Date(now.getTime() + 60_000);
     const read = await app.request(`/v1/authorization-requests/${authReqId}`, {
@@ -339,7 +334,7 @@ describe("authorization request inbox", () => {
       "/v1/authorization-requests?status=pending",
       { headers: { authorization: `Bearer ${approver.accessToken}` } },
     );
-    const { requests } = overlapCast(await pending.json());
+    const { requests }: Inbox = overlapCast(await pending.json());
     expect(requests.map((r) => r.authReqId)).not.toContain(authReqId);
   });
 
@@ -355,7 +350,7 @@ describe("authorization request inbox", () => {
       requester.accessToken,
       await inboxRefOf(app, approver),
     );
-    const { authReqId, requestDigest } = overlapCast(await created.json());
+    const { authReqId, requestDigest } = await requestBody(created);
 
     const [first, second] = await Promise.all([
       decide(app, approver.accessToken, authReqId, "approve", requestDigest),
