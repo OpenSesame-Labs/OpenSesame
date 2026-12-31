@@ -10,8 +10,8 @@
       "default": "./src/index.ts"
     },
     "./session-proof": {
-      "types": "./src/session-proof.test-support.ts",
-      "default": "./src/session-proof.test-support.ts"
+      "types": "./src/transport/session-proof.test-support.ts",
+      "default": "./src/transport/session-proof.test-support.ts"
     }
   },
   "scripts": {
