@@ -1946,6 +1946,21 @@
         "spec/formal/check-axioms.test.mjs"
       ],
       "command": ["npm", "run", "verify:host-cli-formal"]
+    },
+    {
+      "id": "relay-storage",
+      "implementation": ["ops/vercel/telemetry/supabase.sql"],
+      "proofs": [
+        "spec/formal/relay-storage/RelayStorage.lean",
+        "spec/formal/relay-storage/required-theorems.lean",
+        "spec/formal/relay-storage/replay.mjs",
+        "spec/formal/relay-storage/verify.sh",
+        "spec/formal/relay-storage/README.md",
+        "spec/formal/required-theorem-command.lean",
+        "spec/formal/check-axioms.sh",
+        "spec/formal/check-axioms.test.mjs"
+      ],
+      "command": ["npm", "run", "verify:relay-storage-formal"]
     }
   ]
 }

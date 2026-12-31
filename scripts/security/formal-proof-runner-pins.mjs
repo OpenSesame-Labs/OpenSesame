@@ -90,6 +90,7 @@ const suiteMinimums = {
     "spec/formal/interaction-clock/negative-controls.py",
   ],
   guest: ["spec/formal/guest/verify.sh"],
+  "relay-storage": ["spec/formal/relay-storage/verify.sh"],
   authority: [
     "spec/formal/authority/check.sh",
     "spec/formal/authority/check-drift.py",

@@ -1,4 +1,8 @@
-import { HOST_CLI_SUITE, INVOCATION_SUITE } from "./formal-proof-host-cli.mjs";
+import {
+  HOST_CLI_SUITE,
+  INVOCATION_SUITE,
+  RELAY_STORAGE_SUITE,
+} from "./formal-proof-host-cli.mjs";
 import { SOURCE_HISTORY_SUITE } from "./formal-proof-source-history.mjs";
 import {
   NATS_TRUST_ROTATION_SUITE,
@@ -387,4 +391,5 @@ export const PINNED_FORMAL_SUITES = [
     command: ["npm", "run", "verify:guest-formal"],
   },
   HOST_CLI_SUITE,
+  RELAY_STORAGE_SUITE,
 ];

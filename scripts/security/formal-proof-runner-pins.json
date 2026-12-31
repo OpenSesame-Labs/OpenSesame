@@ -322,5 +322,16 @@
     ],
     [".cargo"],
     []
+  ],
+  [
+    "suite",
+    "relay-storage",
+    "verify:relay-storage-formal",
+    [
+      "spec/formal/relay-storage/verify.sh",
+      "spec/formal/relay-storage/required-theorems.lean"
+    ],
+    [],
+    []
   ]
 ]
