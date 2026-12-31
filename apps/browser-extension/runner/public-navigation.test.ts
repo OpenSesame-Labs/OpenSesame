@@ -57,6 +57,12 @@ it("recognizes a username whose type defaults to text", () => {
     expect(readPublicLinks(implicit, start, mode)).toEqual([]);
 });
 
+it("offers no link from a page whose body is hidden", () => {
+  expect(() =>
+    readPublicLinks(`<body hidden>${menu}</body>`, start, false),
+  ).toThrow("handoff");
+});
+
 it("does not mistake registration or a foreign POST for a sign-in", () => {
   for (const html of [
     form.replace("password", 'password" autocomplete="new-password'),
