@@ -29,9 +29,10 @@ const PAST_THE_GUARD_MS = 1000;
 /** Hold the broker's next key at its hash, until the returned release is called. */
 export function holdMint(h: KeyHarness): () => void {
   let release = () => {};
-  h.gate.hold = new Promise<void>((resolve) => {
+  const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  h.gate.hold = () => held;
   h.gate.holdOn = h.gate.calls + 1;
   return () => release();
 }
