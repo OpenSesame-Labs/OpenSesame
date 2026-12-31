@@ -313,7 +313,7 @@ function displayRow(label: string, value: string) {
   return { displayRows: [{ label, value }] };
 }
 
-const tokenRow = () => displayRow("Access token", "9f2c1a4e8b7d3f6a2c5e");
+const tokenRow = () => displayRow("Access token", "9f2c1a4e8b7d3f6a2c5e"); // gitleaks:allow -- synthetic, proves such a row is refused
 const jwt =
   "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln";
 
