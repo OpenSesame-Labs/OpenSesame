@@ -8,7 +8,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -82,7 +81,10 @@ export function useAscend(): Ascend | null {
 export function AscendProvider({
   value,
   children,
-}: { value: Ascend | null; children: ReactNode }) {
+}: {
+  value: Ascend | null;
+  children: ReactNode;
+}) {
   return (
     <AscendContext.Provider value={value}>{children}</AscendContext.Provider>
   );
@@ -144,7 +146,9 @@ export function usePaneTrail(pane: VaultPane): Ascend {
     };
   }, []);
 
-  useEffect(() => {
+  // In a layout effect, so a Back key works as soon as its pane is drawn. A
+  // passive effect runs a frame later, and a press in that frame was lost.
+  useLayoutEffect(() => {
     const entries = trail.current;
     const here = entries.findIndex(
       (entry) => entry.key === key && entry.route === route,
