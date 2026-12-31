@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, render } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CipherWordmark, type CipherWordmarkHandle } from "./CipherWordmark.js";
 import {
@@ -135,4 +135,18 @@ it("uses the vector mark without a canvas for the lightweight hero", () => {
   const { container } = render(<CipherWordmark lightweight size={32} />);
   expect(container.querySelector("svg")).toBeTruthy();
   expect(container.querySelector("canvas")).toBeNull();
+});
+
+it("has its size as soon as it is drawn, not the 300 by 150 default", () => {
+  let width = "";
+  // Runs after every layout effect below it and before any passive effect:
+  // what it reads is what the first paint shows.
+  function AtPaint() {
+    useLayoutEffect(() => {
+      width = document.querySelector("canvas")?.style.width ?? "";
+    }, []);
+    return <CipherWordmark size={16} static />;
+  }
+  render(<AtPaint />);
+  expect(Number.parseFloat(width)).toBeGreaterThan(0);
 });

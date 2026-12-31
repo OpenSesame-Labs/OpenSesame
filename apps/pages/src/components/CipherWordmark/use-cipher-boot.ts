@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { nowMs } from "./use-cipher-paint.js";
 
 type BootArgs = {
@@ -23,23 +23,23 @@ export function useCipherBoot({
   paint,
   scheduleFrame,
 }: BootArgs): void {
+  // Size it before the first paint. A canvas nothing has sized is 300 by 150,
+  // and a passive effect runs a frame later: the header grew and shrank again.
+  useLayoutEffect(resize, [resize]);
   useEffect(() => {
     if (motionOff) {
       settleRun();
-      resize();
       paint(nowMs());
       return;
     }
     if (animateOnMount || replayProp) startRun();
     else settleRun();
-    resize();
     scheduleFrame();
   }, [
     animateOnMount,
     motionOff,
     paint,
     replayProp,
-    resize,
     scheduleFrame,
     startRun,
     settleRun,
