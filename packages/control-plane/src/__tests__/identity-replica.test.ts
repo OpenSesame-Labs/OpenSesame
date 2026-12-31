@@ -4,12 +4,20 @@ import * as schema from "@opensesame/database/schema";
 import { overlapCast } from "@opensesame/os-domain";
 import { drizzle } from "drizzle-orm/pglite";
 import { beforeAll, expect, it, vi } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import {
+  type CreateControlPlaneOptions,
+  createControlPlane,
+} from "../create-app.js";
 import { resumePendingUpstreamLogouts } from "../interactions/upstream-logout.js";
 import { DurableMap } from "../repos/durable-map.js";
 import { beginProvisionalRevocation } from "../repos/provisional-revocation.js";
 import { saveProvisional } from "../repos/session-storage.js";
-import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
+import { consumeScimMutation } from "../routes/scim-rate-limit.js";
+import {
+  type SuiteDatabase,
+  migratedPGlite,
+  warmMigratedPGlite,
+} from "./migrated-pglite.js";
 
 // Each PGlite test here starts its own database. They used to boot one and
 // apply every migration inside the test, which on a loaded CI runner took most
@@ -19,25 +27,34 @@ import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(warmMigratedPGlite, 60_000);
 
+function replicaOptions(db: SuiteDatabase): CreateControlPlaneOptions {
+  return {
+    database: overlapCast(db),
+    config: {
+      port: 0,
+      publicUrl: "http://localhost",
+      issuer: "http://localhost",
+      claimPepper: "replica-test-only-claim-pepper-32chars",
+    },
+  };
+}
+
+async function startPair(options: CreateControlPlaneOptions) {
+  const first = createControlPlane(options);
+  const second = createControlPlane(options);
+  await Promise.all([
+    first.ctx.systemPrincipalReady,
+    second.ctx.systemPrincipalReady,
+  ]);
+  return { first, second };
+}
+
 it("records proof sign-out once when two database-backed replicas race", async () => {
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const options = {
-      database: overlapCast(db),
-      config: {
-        port: 0,
-        publicUrl: "http://localhost",
-        issuer: "http://localhost",
-        claimPepper: "replica-test-only-claim-pepper-32chars",
-      },
-    };
-    const first = createControlPlane(options);
-    const second = createControlPlane(options);
-    await Promise.all([
-      first.ctx.systemPrincipalReady,
-      second.ctx.systemPrincipalReady,
-    ]);
+    const options = replicaOptions(db);
+    const { first, second } = await startPair(options);
     const proof = "e".repeat(64);
     const minted = await first.app.request("/v1/bound/session-mint", {
       method: "POST",
@@ -113,15 +130,7 @@ it("resumes a durable pending revocation by the session's unhashed id on another
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const options = {
-      database: overlapCast(db),
-      config: {
-        port: 0,
-        publicUrl: "http://localhost",
-        issuer: "http://localhost",
-        claimPepper: "replica-test-only-claim-pepper-32chars",
-      },
-    };
+    const options = replicaOptions(db);
     const first = createControlPlane(options);
     await first.ctx.systemPrincipalReady;
     const minted = await first.app.request("/v1/principals/provisional", {
@@ -181,15 +190,7 @@ it("resumes a durable upstream logout by its logical key and records the aggrega
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const options = {
-      database: overlapCast(db),
-      config: {
-        port: 0,
-        publicUrl: "http://localhost",
-        issuer: "http://localhost",
-        claimPepper: "replica-test-only-claim-pepper-32chars",
-      },
-    };
+    const options = replicaOptions(db);
     const first = createControlPlane(options);
     await first.ctx.securityRecoveryReady;
     const minted = await first.app.request("/v1/principals/provisional", {
@@ -252,15 +253,7 @@ it("rolls back durable session publication when writing the bearer fails", async
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const control = createControlPlane({
-      database: overlapCast(db),
-      config: {
-        port: 0,
-        publicUrl: "http://localhost",
-        issuer: "http://localhost",
-        claimPepper: "replica-test-only-claim-pepper-32chars",
-      },
-    });
+    const control = createControlPlane(replicaOptions(db));
     await control.ctx.securityRecoveryReady;
     const minted = await control.app.request("/v1/principals/provisional", {
       method: "POST",
@@ -303,6 +296,37 @@ it("rolls back durable session publication when writing the bearer fails", async
         })
       ).status,
     ).toBe(401);
+  } finally {
+    await client.close();
+  }
+});
+
+it("shares atomic mutation windows between Identity replicas", async () => {
+  const client = await migratedPGlite();
+  try {
+    let now = Date.now();
+    const options: CreateControlPlaneOptions = {
+      database: overlapCast(drizzle(client, { schema })),
+      clock: () => new Date(now),
+      processEnv: {
+        ...process.env,
+        OPENSESAME_EVENT_KEY: "scim-rate-shared-database-sealing-root",
+        OPENSESAME_CLAIM_PEPPER: "scim-rate-shared-database-claim-pepper",
+      },
+    };
+    const { first, second } = await startPair(options);
+    const limits = { tenant: 2, deployment: 3, windowMs: 60_000 };
+    const attempts = await Promise.all([
+      consumeScimMutation(first.ctx, "one", limits),
+      consumeScimMutation(second.ctx, "one", limits),
+      consumeScimMutation(first.ctx, "one", limits),
+      consumeScimMutation(second.ctx, "one", limits),
+    ]);
+    expect(attempts.filter(Boolean)).toHaveLength(2);
+    expect(await consumeScimMutation(second.ctx, "two", limits)).toBe(true);
+    expect(await consumeScimMutation(first.ctx, "two", limits)).toBe(false);
+    now += 60_001;
+    expect(await consumeScimMutation(second.ctx, "one", limits)).toBe(true);
   } finally {
     await client.close();
   }
