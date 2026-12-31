@@ -230,7 +230,10 @@ function DirectorySetup() {
   if (hosted || !state?.forContacts || !views.includes("people")) return null;
   return (
     <p className="setup-tip">
-      <Link to="/identity?view=people&action=new" state={{ forContacts: true }}>
+      <Link
+        to="/identity?view=people&amp;action=new"
+        state={{ forContacts: true }}
+      >
         Add a person for your circle
         <IconArrowRight size={14} />
       </Link>
