@@ -33,16 +33,15 @@ export function publicPage(value: string, origin: string) {
   }
 }
 
-// Detached template contents stay inert. Never attach provider markup to the
-// options document. No script execution, cookies, form data or redirects.
+// A parsed document has no browsing context, so provider markup stays inert.
+// Never attach it to the options document. No script execution, cookies, form
+// data or redirects.
 export function readPublicLinks(
   html: string,
   page: string,
   terminal: boolean | "discover",
 ) {
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  const doc = template.content;
+  const doc = new DOMParser().parseFromString(html, "text/html");
   if (
     doc.querySelector(
       'iframe,object,embed,base,meta[http-equiv="refresh" i],input[autocomplete~="one-time-code"],[data-sitekey]',
@@ -80,7 +79,7 @@ export function readPublicLinks(
   return checkedLinks(doc, page);
 }
 
-function checkedLinks(doc: DocumentFragment, page: string) {
+function checkedLinks(doc: Document, page: string) {
   const links: Choice[] = [];
   for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (
