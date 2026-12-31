@@ -16,6 +16,37 @@ import {
   baseTestConfig as testConfig,
 } from "./organization-tenant-fixture.js";
 
+async function expectNoLiveSessions(
+  ctx: ReturnType<typeof createControlPlane>["ctx"],
+  principalId: string,
+) {
+  const live = [...(await ctx.stores.provisionalSessions.entries())]
+    .map(([, session]) => session)
+    .filter(
+      (session) => session.principalId === principalId && !session.revokedAt,
+    );
+  expect(live).toEqual([]);
+}
+
+function pausePublication() {
+  let reached!: () => void;
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    paused,
+    release,
+    wait() {
+      reached();
+      return gate;
+    },
+  };
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -163,22 +194,14 @@ describe("organization helpers", () => {
     const sessions = ctx.stores.provisionalSessions;
     if (!(sessions instanceof Map)) throw new Error("Expected memory store");
     const set = sessions.set.bind(sessions);
-    let release = () => {};
-    let reached = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const paused = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
+    const { paused, release, wait } = pausePublication();
     vi.spyOn(sessions, "set").mockImplementationOnce(
       overlapCast(
         async (
           id: string,
           session: typeof sessions extends Map<string, infer S> ? S : never,
         ) => {
-          reached();
-          await gate;
+          await wait();
           return set(id, session);
         },
       ),
@@ -205,13 +228,7 @@ describe("organization helpers", () => {
         })
       ).status,
     ).toBe(401);
-    const live = [...(await sessions.entries())]
-      .map(([, session]) => session)
-      .filter(
-        (session) =>
-          session.principalId === member.principalId && !session.revokedAt,
-      );
-    expect(live).toEqual([]);
+    await expectNoLiveSessions(ctx, member.principalId);
   });
 
   it("refuses a publication started after the deprovision snapshot", async () => {
@@ -224,18 +241,10 @@ describe("organization helpers", () => {
     const sessions = ctx.stores.provisionalSessions;
     if (!(sessions instanceof Map)) throw new Error("Expected memory store");
     const values = sessions.values.bind(sessions);
-    let release = () => {};
-    let reached = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const paused = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
+    const { paused, release, wait } = pausePublication();
     vi.spyOn(sessions, "values").mockImplementationOnce(
       overlapCast(async () => {
-        reached();
-        await gate;
+        await wait();
         return values();
       }),
     );
@@ -258,13 +267,7 @@ describe("organization helpers", () => {
     release();
     await deprovision;
 
-    const live = [...(await sessions.entries())]
-      .map(([, session]) => session)
-      .filter(
-        (session) =>
-          session.principalId === member.principalId && !session.revokedAt,
-      );
-    expect(live).toEqual([]);
+    await expectNoLiveSessions(ctx, member.principalId);
   });
 
   it("does not reopen a completed human revocation during deprovisioning", async () => {
@@ -298,4 +301,67 @@ describe("organization helpers", () => {
     ).toBeUndefined();
     expect((await provisional(app)).accessToken).toBeTypeOf("string");
   });
+});
+
+it("keeps session publication fenced while two replicas deprovision the same member", async () => {
+  const { app, ctx } = createControlPlane({
+    config: {
+      port: 0,
+      publicUrl: "http://localhost",
+      issuer: "http://localhost",
+    },
+  });
+  const minted = await app.request("/v1/principals/provisional", {
+    method: "POST",
+  });
+  const { principalId }: { principalId: string } = overlapCast(
+    await minted.json(),
+  );
+  const membership = await ensurePersonalOrganization(ctx, principalId);
+  // Replicas share durable stores, but each has its own in-process mutex.
+  const other = {
+    ...ctx,
+    stores: { ...ctx.stores, organizationMembershipMutations: new Map() },
+  };
+  const sessions = ctx.stores.provisionalSessions;
+  if (!(sessions instanceof Map)) throw new Error("Expected memory store");
+  const values = sessions.values.bind(sessions);
+  const { paused, release, wait } = pausePublication();
+  vi.spyOn(sessions, "values").mockImplementationOnce(
+    overlapCast(async () => {
+      const snapshot = [...values()];
+      await wait();
+      return snapshot;
+    }),
+  );
+  const input = {
+    organizationId: membership.organizationId,
+    principalId,
+    correlationId: "concurrent-deprovision",
+    reason: "deprovisioned" as const,
+  };
+  const first = revokeOrganizationMembership(ctx, input);
+  await paused;
+  const second = revokeOrganizationMembership(other, input);
+  try {
+    const blocked = await adoptSessionWithinCapacity(
+      other,
+      principalId,
+      "overlapping-adoption",
+    ).then(
+      () => false,
+      (error) => {
+        expect(error).toBeInstanceOf(Error);
+        expect(String(error)).toMatch(/epoch/i);
+        return true;
+      },
+    );
+    expect(blocked).toBe(true);
+  } finally {
+    release();
+    const [one, two] = await Promise.all([first, second]);
+    expect(one.membershipRemoved).toBe(true);
+    expect(two.membershipRemoved).toBe(false);
+    vi.restoreAllMocks();
+  }
 });
