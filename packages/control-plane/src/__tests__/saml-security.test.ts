@@ -18,6 +18,48 @@ import {
 
 const RP_ORIGIN = "http://127.0.0.1:4332";
 
+function useTenant(
+  organizationId: string,
+  slug: string,
+  displayName: string,
+  ready: (fixture: {
+    idp: ReferenceIdp;
+    started: Started;
+    base: string;
+    acsUrl: string;
+  }) => void,
+) {
+  let idp: ReferenceIdp;
+  let started: Started;
+  beforeAll(async () => {
+    resetSamlMetadataCache();
+    resetSamlCompletionCodes();
+    idp = await startReferenceIdp({ protocol: "saml" });
+    started = await onFreePort((port) => startControlPlane(idp.issuer, port));
+    const base = `http://127.0.0.1:${started.port}`;
+    const acsUrl = `${base}/v1/saml/acs`;
+    await seedApprovedOrganization(started.ctx, {
+      id: organizationId,
+      slug,
+      displayName,
+      state: "active",
+      createdBy: "prn_seed_owner",
+      samlIssuer: idp.saml.entityId,
+      samlMetadataUrl: idp.saml.metadataUrl,
+    });
+    ready({ idp, started, base, acsUrl });
+  }, 30_000);
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) =>
+      started.server.close((err) => (err ? reject(err) : resolve())),
+    );
+    await idp.close();
+    resetSamlMetadataCache();
+    resetSamlCompletionCodes();
+  });
+}
+
 /**
  * What the SAML SP refuses (T26 / D10).
  *
@@ -40,35 +82,11 @@ describe("SAML assertion validation", () => {
   let acsUrl: string;
   const organizationId = "org_saml_security";
 
-  beforeAll(async () => {
-    resetSamlMetadataCache();
-    resetSamlCompletionCodes();
-    idp = await startReferenceIdp({ protocol: "saml" });
-    started = await onFreePort((port) => startControlPlane(idp.issuer, port));
-    base = `http://127.0.0.1:${started.port}`;
-    acsUrl = `${base}/v1/saml/acs`;
-    await seedApprovedOrganization(started.ctx, {
-      id: organizationId,
-      slug: "acme",
-      displayName: "Acme",
-      state: "active",
-      createdBy: "prn_seed_owner",
-      samlIssuer: idp.saml.entityId,
-      samlMetadataUrl: idp.saml.metadataUrl,
-    });
-  }, 30_000);
-
+  useTenant(organizationId, "acme", "Acme", (fixture) => {
+    ({ idp, started, base, acsUrl } = fixture);
+  });
   afterEach(() => {
     idp.saml.setMutation(undefined);
-  });
-
-  afterAll(async () => {
-    await new Promise<void>((resolve, reject) =>
-      started.server.close((err) => (err ? reject(err) : resolve())),
-    );
-    await idp.close();
-    resetSamlMetadataCache();
-    resetSamlCompletionCodes();
   });
 
   /**
@@ -172,33 +190,9 @@ describe("SAML IdP-initiated sign-in", () => {
   let acsUrl: string;
   const organizationId = "org_saml_idp_init";
 
-  beforeAll(async () => {
-    resetSamlMetadataCache();
-    resetSamlCompletionCodes();
-    idp = await startReferenceIdp({ protocol: "saml" });
-    started = await onFreePort((port) => startControlPlane(idp.issuer, port));
-    base = `http://127.0.0.1:${started.port}`;
-    acsUrl = `${base}/v1/saml/acs`;
-    await seedApprovedOrganization(started.ctx, {
-      id: organizationId,
-      slug: "beta",
-      displayName: "Beta",
-      state: "active",
-      createdBy: "prn_seed_owner",
-      // The entityID is what routes an unsolicited response to this tenant —
-      // there is no request to match it against.
-      samlIssuer: idp.saml.entityId,
-      samlMetadataUrl: idp.saml.metadataUrl,
-    });
-  }, 30_000);
-
-  afterAll(async () => {
-    await new Promise<void>((resolve, reject) =>
-      started.server.close((err) => (err ? reject(err) : resolve())),
-    );
-    await idp.close();
-    resetSamlMetadataCache();
-    resetSamlCompletionCodes();
+  // The entityID routes unsolicited responses without a matching request.
+  useTenant(organizationId, "beta", "Beta", (fixture) => {
+    ({ idp, started, base, acsUrl } = fixture);
   });
 
   it("admits the subject, joins the tenant, and audits the flow", async () => {

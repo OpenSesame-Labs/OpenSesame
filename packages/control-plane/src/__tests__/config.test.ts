@@ -103,57 +103,35 @@ describe("assertSecureConfig", () => {
     ).not.toThrow();
   });
 
-  it("refuses upstream client credentials for an untrusted issuer", () => {
-    // A secret configured for an issuer we do not trust has nobody it may
-    // legitimately be sent to; failing at boot beats discovering it at runtime.
-    expect(() =>
+  function checkCredentials(issuer: string, trusted = issuer) {
+    return () =>
       assertSecureConfig({
         ...prodBase(),
-        trustedUpstreamIssuers: ["https://shoo.dev"],
+        trustedUpstreamIssuers: [trusted],
         upstreamClientCredentials: {
-          issuer: "https://elsewhere.example",
+          issuer,
           clientId: "cid",
           clientSecret: "shh",
         },
-      }),
+      });
+  }
+  it("refuses upstream client credentials for an untrusted issuer", () => {
+    expect(
+      checkCredentials("https://elsewhere.example", "https://shoo.dev"),
     ).toThrow(/not listed in OPENSESAME_TRUSTED_UPSTREAMS/);
   });
-
   it("still rejects an http credentialed issuer in production, via the allowlist scan", () => {
-    // There is no separate https check for credentials: listing the issuer is
-    // mandatory, and the allowlist itself must be https in production. This
-    // pins that the combination cannot slip through either way.
-    expect(() =>
-      assertSecureConfig({
-        ...prodBase(),
-        trustedUpstreamIssuers: ["http://idp.internal"],
-        upstreamClientCredentials: {
-          issuer: "http://idp.internal",
-          clientId: "cid",
-          clientSecret: "shh",
-        },
-      }),
-    ).toThrow(/must use https in production/);
+    expect(checkCredentials("http://idp.internal")).toThrow(
+      /must use https in production/,
+    );
   });
-
   it("accepts credentials for a trusted https issuer", () => {
-    expect(() =>
-      assertSecureConfig({
-        ...prodBase(),
-        trustedUpstreamIssuers: ["https://shoo.dev"],
-        upstreamClientCredentials: {
-          issuer: "https://shoo.dev",
-          clientId: "cid",
-          clientSecret: "shh",
-        },
-      }),
-    ).not.toThrow();
+    expect(checkCredentials("https://shoo.dev")).not.toThrow();
   });
 });
 
 describe("loadConfig upstream client credentials", () => {
-  it("is absent unless issuer, client id and secret are all present", async () => {
-    const { loadConfig } = await import("../config.js");
+  it("is absent unless issuer, client id and secret are all present", () => {
     const base = {
       OPENSESAME_ALLOW_DEV_DEFAULTS: "1",
       OPENSESAME_UPSTREAM_ISSUER: "http://127.0.0.1:9090",
@@ -200,8 +178,7 @@ describe("assertListenHostAllowed", () => {
 });
 
 describe("loadConfig personal workspace bootstrap", () => {
-  it("enables personal org bootstrap for local development without DEV_BOOTSTRAP", async () => {
-    const { loadConfig } = await import("../config.js");
+  it("enables personal org bootstrap for local development without DEV_BOOTSTRAP", () => {
     const config = loadConfig({
       OPENSESAME_ENV: "development",
       OPENSESAME_ALLOW_DEV_DEFAULTS: "1",
@@ -210,8 +187,7 @@ describe("loadConfig personal workspace bootstrap", () => {
     expect(config.allowDevDefaults).toBe(true);
   });
 
-  it("keeps personal org bootstrap off in production", async () => {
-    const { loadConfig } = await import("../config.js");
+  it("keeps personal org bootstrap off in production", () => {
     const config = loadConfig({
       OPENSESAME_ENV: "production",
       NODE_ENV: "production",
