@@ -53,6 +53,20 @@ function hiddenFields(html: string, action: string): string[] {
   ].map((match) => `${match[1]}=${match[2]}`);
 }
 
+const google = {
+  issuer: "https://shoo.dev",
+  label: "Google",
+  provider: "shoo",
+} as const;
+const localBroker = {
+  issuer: "http://127.0.0.1:9090",
+  label: "a local test account",
+  provider: "mock",
+} as const;
+function googleLogin() {
+  return { startAction: START_ACTION, upstreams: [{ ...google }] };
+}
+
 describe("hosted login page characterization", () => {
   it("offers nothing but a session when no upstream is allowlisted", () => {
     expect(renderLoginPage({ ...BASE })).toMatchSnapshot();
@@ -62,12 +76,7 @@ describe("hosted login page characterization", () => {
     expect(
       renderLoginPage({
         ...BASE,
-        federated: {
-          startAction: START_ACTION,
-          upstreams: [
-            { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-          ],
-        },
+        federated: googleLogin(),
       }),
     ).toMatchSnapshot();
   });
@@ -78,14 +87,7 @@ describe("hosted login page characterization", () => {
         ...BASE,
         federated: {
           startAction: START_ACTION,
-          upstreams: [
-            { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-            {
-              issuer: "http://127.0.0.1:9090",
-              label: "a local test account",
-              provider: "mock",
-            },
-          ],
+          upstreams: [google, localBroker],
         },
       }),
     ).toMatchSnapshot();
@@ -97,14 +99,7 @@ describe("hosted login page characterization", () => {
         ...BASE,
         federated: {
           startAction: START_ACTION,
-          upstreams: [
-            {
-              issuer: "http://127.0.0.1:9090",
-              label: "a local test account",
-              provider: "mock",
-            },
-            { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-          ],
+          upstreams: [localBroker, google],
           preferredIssuer: "https://shoo.dev",
         },
       }),
@@ -116,12 +111,7 @@ describe("hosted login page characterization", () => {
       renderLoginPage({
         ...BASE,
         principalId: "prn_fixed",
-        federated: {
-          startAction: START_ACTION,
-          upstreams: [
-            { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-          ],
-        },
+        federated: googleLogin(),
       }),
     ).toMatchSnapshot();
   });
@@ -165,12 +155,7 @@ describe("hosted login page characterization", () => {
   it("leads with a resolved organization's methods", () => {
     const html = renderLoginPage({
       ...BASE,
-      federated: {
-        startAction: START_ACTION,
-        upstreams: [
-          { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-        ],
-      },
+      federated: googleLogin(),
       org: {
         lookupAction: ORG_ACTION,
         slug: "acme",
@@ -201,12 +186,7 @@ describe("hosted login page characterization", () => {
   it("offers native SAML and a directory form for a tenant that has them", () => {
     const html = renderLoginPage({
       ...BASE,
-      federated: {
-        startAction: START_ACTION,
-        upstreams: [
-          { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-        ],
-      },
+      federated: googleLogin(),
       org: {
         lookupAction: ORG_ACTION,
         slug: "acme",
@@ -237,12 +217,7 @@ describe("hosted login page characterization", () => {
     expect(
       renderLoginPage({
         ...BASE,
-        federated: {
-          startAction: START_ACTION,
-          upstreams: [
-            { issuer: "https://shoo.dev", label: "Google", provider: "shoo" },
-          ],
-        },
+        federated: googleLogin(),
         byo: {
           startAction: BYO_ACTION,
           redirectUri: BYO_REDIRECT_URI,
