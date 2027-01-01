@@ -9,6 +9,7 @@
 
 import type { EffectivePlan } from "@opensesame/capability-composition";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { FakeNet } from "./live-fakes.js";
 import { plan } from "./live-plan.fixture.js";
 import type { TransportFactory } from "./p2p.js";
@@ -23,14 +24,14 @@ import {
   planApprovesLive,
   startHosting,
 } from "./session.js";
-import type { LiveTransport } from "./transport.js";
+import { type CarrierSpec, DIRECT_TRANSPORT } from "./transport.js";
 
 const originalSeams = { ...liveSeams };
 let current: EffectivePlan | null = null;
 const listeners = new Set<() => void>();
 let net: FakeNet;
-let opened = 0;
-let closed = 0;
+let opened: string[] = [];
+let closed: string[] = [];
 
 /** The composition store publishing `next` to whoever listens. */
 function publish(next: EffectivePlan | null): void {
@@ -38,60 +39,81 @@ function publish(next: EffectivePlan | null): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Let carriers still deriving their topic (WebCrypto) open, or be closed. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const broadcast: CarrierSpec = { kind: "broadcast", url: "" };
 
-const carriers: CarrierFactory = async () => {
-  opened += 1;
-  const carrier: Carrier = {
+function carrier(spec: CarrierSpec, ready: () => void): Carrier {
+  const name = spec.kind === "broadcast" ? "broadcast" : spec.url;
+  opened.push(name);
+  let listening = false;
+  return {
     post: async () => {},
-    listen: () => () => {},
+    listen: () => {
+      listening = true;
+      ready();
+      return () => {};
+    },
     close: () => {
-      closed += 1;
+      closed.push(name);
+      if (!listening) ready();
     },
   };
-  return carrier;
-};
+}
 
-const transport: LiveTransport = {
-  addresses: [],
-  ice: [],
-  relay: false,
-  carriers: [{ kind: "broadcast", url: "" }],
-};
+// Signal readiness from the carrier lifecycle, including a revoked late arrival.
+function tracked(count = 1) {
+  const done = deferred();
+  const open: CarrierFactory = async (spec) =>
+    carrier(spec, () => {
+      if (--count === 0) done.resolve();
+    });
+  return { open, ready: done.promise };
+}
 
-async function host() {
-  return startHosting({
+async function host(
+  specs: CarrierSpec[] = [broadcast],
+  factory?: CarrierFactory,
+) {
+  const { ready, open } = tracked(specs.length);
+  const hosted = await startHosting({
     title: "Team",
     scope: { kind: "vault" },
     policy: "read",
     admission: "invite",
     minutes: 5,
     transport: net.transports(),
-    routes: transport,
-    carriers,
+    routes: { ...DIRECT_TRANSPORT, carriers: specs },
+    carriers: factory ?? open,
   });
+  if (!factory && currentHost() === hosted) await ready;
+  return hosted;
 }
 
-async function join() {
-  const hosted = await host();
+const input = (link: Parameters<typeof joinLive>[0]["link"]) => ({
+  link,
+  code: null,
+  name: "Ada",
+  note: "",
+  transport: net.transports(),
+  useRoutes: false,
+  unverifiedManual: true,
+});
+
+async function join(existing?: Awaited<ReturnType<typeof host>>) {
+  const hosted = existing ?? (await host());
+  const { open, ready } = tracked();
   const guest = await joinLive({
-    link: hosted.link,
-    code: null,
-    name: "Ada",
-    note: "",
-    transport: net.transports(),
+    ...input(hosted.link),
     useRoutes: true,
-    carriers,
-    unverifiedManual: true,
+    carriers: open,
   });
+  await ready;
   return { hosted, guest };
 }
 
 beforeEach(() => {
   net = new FakeNet();
-  opened = 0;
-  closed = 0;
+  opened = [];
+  closed = [];
   current = plan(true);
   listeners.clear();
   Object.assign(liveSeams, {
@@ -105,10 +127,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(async () => {
+afterEach(() => {
   leaveLive();
   endHosting();
-  await settle();
   Object.assign(liveSeams, originalSeams);
 });
 
@@ -123,27 +144,25 @@ describe("planApprovesLive", () => {
 describe("withdrawing Live sessions ends what is running", () => {
   it("ends a hosted session, its carriers and its peer, when the person switches it off", async () => {
     const hosted = await host();
-    await settle();
-    expect(opened).toBe(1);
+    expect(opened).toHaveLength(1);
     expect(currentHost()).toBe(hosted);
     expect(listeners.size).toBe(1);
     publish(plan(false));
     expect(currentHost()).toBeNull();
     expect(hosted.state.status).toBe("ended");
-    expect(closed).toBe(opened);
+    expect(closed).toEqual(opened);
     expect(listeners.size).toBe(0);
   });
 
   it("ends a joined session and its carriers when the operator prohibits it", async () => {
     const { hosted, guest } = await join();
-    await settle();
     expect(currentGuest()).toBe(guest);
-    expect(opened).toBe(2);
+    expect(opened).toHaveLength(2);
     publish(plan(true, true));
     expect(currentGuest()).toBeNull();
     expect(currentHost()).toBeNull();
     expect(hosted.state.status).toBe("ended");
-    expect(closed).toBe(2);
+    expect(closed).toHaveLength(2);
     expect(listeners.size).toBe(0);
   });
 
@@ -159,27 +178,16 @@ describe("a session started after the plan withdrew Live sessions", () => {
   it("never stands: a host comes back ended and is not the current one", async () => {
     current = plan(false);
     const hosted = await host();
-    await settle();
     expect(hosted.state.status).toBe("ended");
     expect(currentHost()).toBeNull();
-    expect(opened).toBe(0);
+    expect(opened).toHaveLength(0);
     expect(listeners.size).toBe(0);
   });
 
   it("never stands: a joiner is left before it asks", async () => {
     const hosted = await host();
     current = plan(false);
-    const guest = await joinLive({
-      link: hosted.link,
-      code: null,
-      name: "Ada",
-      note: "",
-      transport: net.transports(),
-      useRoutes: true,
-      carriers,
-      unverifiedManual: true,
-    });
-    await settle();
+    const { guest } = await join(hosted);
     expect(currentGuest()).toBeNull();
     expect(currentHost()).toBeNull();
     expect(guest.status.at).not.toBe("request");
@@ -190,9 +198,6 @@ describe("a session started after the plan withdrew Live sessions", () => {
 describe("a re-plan that still approves it drops nobody", () => {
   it("keeps both sessions through a lock, an unlock and a consent commit", async () => {
     const { hosted, guest } = await join();
-    await settle();
-    // A lock, an unlock and a consent commit each publish a new plan; so does
-    // every activity note the store makes between them.
     publish(plan(true));
     publish(null);
     publish(plan(true));
@@ -200,7 +205,7 @@ describe("a re-plan that still approves it drops nobody", () => {
     expect(currentHost()).toBe(hosted);
     expect(currentGuest()).toBe(guest);
     expect(hosted.state.status).toBe("live");
-    expect(closed).toBe(0);
+    expect(closed).toHaveLength(0);
     expect(listeners.size).toBe(1);
   });
 
@@ -215,28 +220,6 @@ describe("a re-plan that still approves it drops nobody", () => {
 });
 
 describe("a join that outlives whoever asked", () => {
-  /** A transport whose dial fails only when the test says so. */
-  const failing = () => {
-    let fail: () => void = () => {};
-    const transport: TransportFactory = (routing) => ({
-      ...net.transports()(routing),
-      dial: () =>
-        new Promise((_, reject) => {
-          fail = () => reject(new Error("no dial"));
-        }),
-    });
-    return { fail: () => fail(), transport };
-  };
-  const input = (link: Parameters<typeof joinLive>[0]["link"]) => ({
-    link,
-    code: null,
-    name: "Ada",
-    note: "",
-    transport: net.transports(),
-    useRoutes: false,
-    unverifiedManual: true,
-  });
-
   it("is refused before it starts once it is withdrawn", async () => {
     const hosted = await host();
     await expect(
@@ -247,15 +230,21 @@ describe("a join that outlives whoever asked", () => {
 
   it("does not end the session that replaced it when its own dial fails", async () => {
     const hosted = await host();
-    const slow = failing();
-    const first = joinLive({
-      ...input(hosted.link),
-      transport: slow.transport,
-    }).catch(() => "failed");
-    await settle();
+    const dialing = deferred();
+    const release = deferred();
+    const transport: TransportFactory = (routing) => ({
+      ...net.transports()(routing),
+      dial: async () => {
+        dialing.resolve();
+        await release.promise;
+        throw new Error("no dial");
+      },
+    });
+    const first = joinLive({ ...input(hosted.link), transport });
+    await dialing.promise;
     const second = await joinLive(input(hosted.link));
-    slow.fail();
-    expect(await first).toBe("failed");
+    release.resolve();
+    await expect(first).rejects.toThrow("no dial");
     expect(currentGuest()).toBe(second);
   });
 });
