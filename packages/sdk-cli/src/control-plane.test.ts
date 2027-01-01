@@ -4,14 +4,8 @@ import { createControlPlaneClient } from "./control-plane.js";
 
 const BASE = "http://127.0.0.1:8788";
 
-function fetchReturning(...responses: Response[]): typeof fetch {
-  let i = 0;
-  return vi.fn(async () => {
-    const res = responses[Math.min(i, responses.length - 1)];
-    i += 1;
-    if (!res) throw new Error("missing mock response");
-    return res;
-  });
+function fetchReturning(response: Response): typeof fetch {
+  return vi.fn(async () => response);
 }
 
 function json(body: BoundaryValue, status = 200): Response {
@@ -230,8 +224,8 @@ describe("createControlPlaneClient error paths", () => {
     expect(seen).toEqual(["Bearer pst_x", "Bearer pst_x"]);
   });
 
-  it("accepts a 200 logout as well as a 204", async () => {
-    const cp = clientWith(fetchReturning(json({}), json({})), "pst_x");
+  it("clears the session after a 200 logout", async () => {
+    const cp = clientWith(fetchReturning(json({})), "pst_x");
     await cp.logout();
     await expect(cp.authStatus()).resolves.toEqual({ authenticated: false });
   });
@@ -264,7 +258,7 @@ describe("createControlPlaneClient authStatus", () => {
 });
 
 describe("createControlPlaneClient request headers", () => {
-  it("marks JSON bodies and does not clobber a caller's content-type", async () => {
+  it("sets content-type for JSON and omits it for a bodiless claim poll", async () => {
     const seen: Array<{ contentType: string | null; auth: string | null }> = [];
     const fetchImpl: typeof fetch = vi.fn(
       async (_input: string | URL | Request, init?: RequestInit) => {
