@@ -8,11 +8,30 @@ import {
   verifyBrowserIdTokenClaims,
   verifyRestoredBrowserIdToken,
 } from "./oidc-validation.js";
-import { createTestSigningKey } from "./test/jwt-fixtures.js";
+import {
+  type TestSigningKey,
+  createTestSigningKey,
+} from "./test/jwt-fixtures.js";
 
 afterEach(() => vi.restoreAllMocks());
 const issuer = "https://identity.example";
 const redirectUri = "https://rp.example/callback";
+
+const jwksUri = `${issuer}/jwks`;
+const client = { issuer, clientId: "rp", jwksUri };
+function sign(keys: TestSigningKey, claims: JsonObject) {
+  return new SignJWT(claims)
+    .setProtectedHeader({ alg: "ES256", kid: "test-signing-key" })
+    .sign(keys.privateKey);
+}
+function verifyKeySet(keys: TestSigningKey["jwks"]["keys"]) {
+  return verifyBrowserIdToken({
+    ...client,
+    token: "a.b.c",
+    nonce: "nonce",
+    fetchImpl: async () => new Response(JSON.stringify({ keys })),
+  });
+}
 
 it("rejects forged/default tokens without fetching message-supplied key metadata", async () => {
   const keys = await createTestSigningKey("ES256");
@@ -22,16 +41,14 @@ it("rejects forged/default tokens without fetching message-supplied key metadata
     verifyBrowserIdToken({
       token: forged,
       nonce: "transaction-nonce",
-      issuer,
-      clientId: "rp",
-      jwksUri: `${issuer}/jwks`,
+      ...client,
       fetchImpl: async (input) => {
         seen.push(String(input));
         return new Response(JSON.stringify(keys.jwks));
       },
     }),
   ).rejects.toThrow();
-  expect(seen).toEqual([`${issuer}/jwks`]);
+  expect(seen).toEqual([jwksUri]);
 });
 
 it("rejects missing mandatory claims, future issuance, not-before and ambiguous audiences", async () => {
@@ -55,16 +72,12 @@ it("rejects missing mandatory claims, future issuance, not-before and ambiguous 
     { ...base, azp: "another" },
   ];
   for (const claims of cases) {
-    const token = await new SignJWT(claims)
-      .setProtectedHeader({ alg: "ES256", kid: "test-signing-key" })
-      .sign(keys.privateKey);
+    const token = await sign(keys, claims);
     await expect(
       verifyBrowserIdToken({
         token,
         nonce: "nonce",
-        issuer,
-        clientId: "rp",
-        jwksUri: `${issuer}/jwks`,
+        ...client,
         fetchImpl: async () => new Response(JSON.stringify(keys.jwks)),
       }),
     ).rejects.toThrow();
@@ -77,7 +90,7 @@ it("bounds discovery/JWKS/token bytes and refuses redirect responses", async () 
     fetchOidcJson(async (_input, init) => {
       if (init) seen.push(init);
       return new Response("x".repeat(262145));
-    }, `${issuer}/jwks`),
+    }, jwksUri),
   ).rejects.toThrow(/too large/);
   expect(seen[0]).toMatchObject({
     redirect: "error",
@@ -91,21 +104,11 @@ it("bounds discovery/JWKS/token bytes and refuses redirect responses", async () 
           status: 302,
           headers: { location: "https://attacker.example" },
         }),
-      `${issuer}/jwks`,
+      jwksUri,
     ),
   ).rejects.toThrow(/refused/);
   await expect(
-    verifyBrowserIdToken({
-      token: "a.b.c",
-      nonce: "nonce",
-      issuer,
-      clientId: "rp",
-      jwksUri: `${issuer}/jwks`,
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({ keys: Array.from({ length: 33 }, () => ({})) }),
-        ),
-    }),
+    verifyKeySet(Array.from({ length: 33 }, () => ({}))),
   ).rejects.toThrow(/key count/);
 });
 
@@ -122,7 +125,7 @@ it("cancels a stalled response body when its request deadline expires", async ()
           },
         }),
       ),
-    `${issuer}/jwks`,
+    jwksUri,
   );
   await Promise.resolve();
   await Promise.resolve();
@@ -135,34 +138,12 @@ it("rejects private key remnants, remote references, duplicate identifiers and c
   const keys = await createTestSigningKey("ES256");
   for (const field of ["p", "q", "dp", "dq", "qi", "oth", "jku", "x5u"]) {
     await expect(
-      verifyBrowserIdToken({
-        token: "a.b.c",
-        nonce: "nonce",
-        issuer,
-        clientId: "rp",
-        jwksUri: `${issuer}/jwks`,
-        fetchImpl: async () =>
-          new Response(
-            JSON.stringify({
-              keys: [{ ...keys.publicJwk, [field]: "forbidden" }],
-            }),
-          ),
-      }),
+      verifyKeySet([{ ...keys.publicJwk, [field]: "forbidden" }]),
     ).rejects.toThrow(/public keys/);
   }
-  await expect(
-    verifyBrowserIdToken({
-      token: "a.b.c",
-      nonce: "nonce",
-      issuer,
-      clientId: "rp",
-      jwksUri: `${issuer}/jwks`,
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({ keys: [keys.publicJwk, keys.publicJwk] }),
-        ),
-    }),
-  ).rejects.toThrow(/duplicate/);
+  await expect(verifyKeySet([keys.publicJwk, keys.publicJwk])).rejects.toThrow(
+    /duplicate/,
+  );
   const controller = new AbortController();
   controller.abort();
   await expect(
@@ -171,7 +152,7 @@ it("rejects private key remnants, remote references, duplicate identifiers and c
         init?.signal?.throwIfAborted();
         return Response.json({});
       },
-      `${issuer}/jwks`,
+      jwksUri,
       { signal: controller.signal },
     ),
   ).rejects.toThrow();
@@ -189,56 +170,40 @@ it("binds the callback to exact issuer, redirect, age and unambiguous response f
   const callback = new URL(
     `${redirectUri}?code=code&state=state&iss=${encodeURIComponent(issuer)}`,
   );
-  expect(() =>
-    assertCallbackTransaction(tx, callback, issuer, redirectUri),
-  ).not.toThrow();
+  const check = (transaction = tx, url = callback) =>
+    assertCallbackTransaction(transaction, url, issuer, redirectUri);
+  expect(() => check()).not.toThrow();
   for (const altered of [
     { ...tx, issuer: "https://other.example" },
     { ...tx, createdAt: Date.now() - 300001 },
     { ...tx, createdAt: Date.now() + 60000 },
   ])
-    expect(() =>
-      assertCallbackTransaction(altered, callback, issuer, redirectUri),
-    ).toThrow();
+    expect(() => check(altered)).toThrow();
+  expect(() => check(tx, new URL(`${callback}&code=second`))).toThrow(
+    /Ambiguous/,
+  );
   expect(() =>
-    assertCallbackTransaction(
-      tx,
-      new URL(`${callback}&code=second`),
-      issuer,
-      redirectUri,
-    ),
-  ).toThrow(/Ambiguous/);
-  expect(() =>
-    assertCallbackTransaction(
-      tx,
-      new URL("https://other.example/callback?code=x&state=state"),
-      issuer,
-      redirectUri,
-    ),
+    check(tx, new URL("https://other.example/callback?code=x&state=state")),
   ).toThrow(/redirect/);
 });
 
 it("OIDC-NONCE: ambient verification returns claims and refuses a wrong nonce", async () => {
   const keys = await createTestSigningKey("ES256");
   const now = Math.floor(Date.now() / 1000);
-  const token = await new SignJWT({
+  const token = await sign(keys, {
     sub: "user",
     iss: issuer,
     aud: "rp",
     nonce: "expected-nonce",
     iat: now,
     exp: now + 300,
-  })
-    .setProtectedHeader({ alg: "ES256", kid: "test-signing-key" })
-    .sign(keys.privateKey);
+  });
   const fetchImpl: typeof fetch = async () =>
     new Response(JSON.stringify(keys.jwks));
   const claims = await verifyBrowserIdTokenClaims({
     token,
     nonce: "expected-nonce",
-    issuer,
-    clientId: "rp",
-    jwksUri: `${issuer}/jwks`,
+    ...client,
     fetchImpl,
   });
   expect(claims.sub).toBe("user");
@@ -247,9 +212,7 @@ it("OIDC-NONCE: ambient verification returns claims and refuses a wrong nonce", 
     verifyBrowserIdToken({
       token,
       nonce: "other-nonce",
-      issuer,
-      clientId: "rp",
-      jwksUri: `${issuer}/jwks`,
+      ...client,
       fetchImpl,
     }),
   ).rejects.toThrow(/nonce/);
@@ -258,20 +221,16 @@ it("OIDC-NONCE: ambient verification returns claims and refuses a wrong nonce", 
 it("OIDC-RESTORE: restoration uses signed exp, not mutable JSON age", async () => {
   const keys = await createTestSigningKey("ES256");
   const now = Math.floor(Date.now() / 1000);
-  const token = await new SignJWT({
+  const token = await sign(keys, {
     sub: "user",
     iss: issuer,
     aud: "rp",
     iat: now - 3600,
     exp: now + 3600,
-  })
-    .setProtectedHeader({ alg: "ES256", kid: "test-signing-key" })
-    .sign(keys.privateKey);
+  });
   const claims = await verifyRestoredBrowserIdToken({
     token,
-    issuer,
-    clientId: "rp",
-    jwksUri: `${issuer}/jwks`,
+    ...client,
     fetchImpl: async () => new Response(JSON.stringify(keys.jwks)),
   });
   expect(claims.sub).toBe("user");
