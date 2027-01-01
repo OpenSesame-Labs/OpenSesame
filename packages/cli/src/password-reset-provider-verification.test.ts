@@ -3,14 +3,23 @@ import {
   type SandboxAllocationRequest,
   WasmRelayProvider,
 } from "@opensesame/agent-sandboxes";
-import type { BrowserDriver } from "@opensesame/cua-password-reset";
+import type {
+  BrowserDriver,
+  Observation,
+} from "@opensesame/cua-password-reset";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ORIGIN as LOCAL_ORIGIN,
   bundledConfig,
+  fakeDriver,
+  localSandbox,
   resetContext,
   resetRecipe,
 } from "./password-reset-local-fixtures.js";
-import { createLocalPasswordResetEffects } from "./password-reset-local-runtime.js";
+import {
+  type LocalRuntimeOptions,
+  createLocalPasswordResetEffects,
+} from "./password-reset-local-runtime.js";
 import { createLocalLoginVerifier } from "./password-reset-local-verification.js";
 import type { ResetRuntimeContext } from "./password-reset-runtime.js";
 
@@ -75,6 +84,37 @@ function driver(
   };
 }
 
+type Allocation = Pick<AllocatedSandbox, "browser"> &
+  Partial<Pick<AllocatedSandbox, "allowedDomains" | "close" | "session">>;
+
+async function verificationRuntime(
+  test: ResetRuntimeContext,
+  fixture: (first: boolean) => Allocation,
+) {
+  const requests: SandboxAllocationRequest[] = [];
+  const messages: string[] = [];
+  const runtime = await createLocalPasswordResetEffects(test, {
+    createProvider: (id) => ({
+      id,
+      allocate: async (request) => {
+        requests.push(request);
+        return {
+          provider: "wasm-relay",
+          session: request.session ?? "",
+          allowedDomains: ["account.example.test"],
+          close: vi.fn(async () => {}),
+          ...fixture(requests.length === 1),
+        };
+      },
+    }),
+    notify: (message) => messages.push(message),
+  });
+  return { runtime, requests, messages };
+}
+
+const failsOnce = (reason: string) =>
+  vi.fn(async () => {}).mockRejectedValueOnce(new Error(reason));
+
 const effect = { effectId: "verification", attempt: 1 };
 const takeover = { handoff: async () => {}, resume: async () => {} };
 
@@ -130,23 +170,10 @@ describe("remote password verification isolation", () => {
     );
     expect(await unsafe.verifyLogin()).toBe(true);
 
-    const requests: SandboxAllocationRequest[] = [];
     const verification = driver(false, "different-password");
-    const allocate = vi.fn(
-      async (request: SandboxAllocationRequest): Promise<AllocatedSandbox> => {
-        requests.push(request);
-        return {
-          provider: "wasm-relay",
-          session: request.session ?? "",
-          browser: requests.length === 1 ? alreadySignedIn : verification,
-          allowedDomains: ["account.example.test"],
-          close: vi.fn(async () => {}),
-        };
-      },
-    );
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({ id, allocate }),
-    });
+    const { runtime, requests } = await verificationRuntime(test, (first) => ({
+      browser: first ? alreadySignedIn : verification,
+    }));
     expect(await runtime.verifyCandidate(test.run, effect)).toBe("unknown");
     expect(requests).toHaveLength(2);
     expect(requests[0]?.session).toBe("cua-run");
@@ -160,24 +187,11 @@ describe("remote password verification isolation", () => {
     await test.candidate.withPassword(async (value) => {
       acceptedPassword = value;
     });
-    let allocations = 0;
-    const allocate = vi.fn(
-      async (request: SandboxAllocationRequest): Promise<AllocatedSandbox> => {
-        allocations += 1;
-        return {
-          provider: "wasm-relay",
-          session: request.session ?? "",
-          browser: driver(allocations === 1, acceptedPassword),
-          allowedDomains: ["account.example.test"],
-          close: vi.fn(async () => {}),
-        };
-      },
-    );
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({ id, allocate }),
-    });
+    const { runtime, requests } = await verificationRuntime(test, (first) => ({
+      browser: driver(first, acceptedPassword),
+    }));
     expect(await runtime.verifyCandidate(test.run, effect)).toBe("verified");
-    expect(allocations).toBe(2);
+    expect(requests).toHaveLength(2);
   });
 
   for (const [title, permanent] of [
@@ -186,25 +200,13 @@ describe("remote password verification isolation", () => {
   ] as const) {
     it(title, async () => {
       const test = context();
-      const messages: string[] = [];
-      const close = vi
-        .fn<() => Promise<void>>()
-        .mockRejectedValueOnce(new Error("secret detail"));
+      const close = failsOnce("secret detail");
       if (permanent) close.mockRejectedValue(new Error("secret detail"));
-      else close.mockResolvedValue(undefined);
-      const runtime = await createLocalPasswordResetEffects(test, {
-        createProvider: (id) => ({
-          id,
-          allocate: async (request) => ({
-            provider: "wasm-relay",
-            session: request.session ?? "",
-            browser: driver(false, ""),
-            allowedDomains: [],
-            close,
-          }),
-        }),
-        notify: (message) => messages.push(message),
-      });
+      const { runtime, messages } = await verificationRuntime(test, () => ({
+        browser: driver(false, ""),
+        allowedDomains: [],
+        close,
+      }));
       const promote = () => runtime.promoteCandidate(test.run, effect);
       await expect(promote()).rejects.toThrow("Sandbox cleanup failed");
       expect(messages.join(" ")).not.toContain("secret detail");
@@ -218,39 +220,24 @@ describe("remote password verification isolation", () => {
   it("refuses a provider that reuses the reset session", async () => {
     const test = context();
     const reused = driver(true, "wrong");
-    const messages: string[] = [];
-    const resetClose = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("secret"))
-      .mockResolvedValue(undefined);
-    const duplicateClose = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("secret"))
-      .mockResolvedValue(undefined);
-    let allocations = 0;
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({
-        id,
-        allocate: async () => {
-          allocations += 1;
-          return {
-            provider: "wasm-relay",
-            session: "shared",
-            browser: reused,
-            allowedDomains: [],
-            close: allocations === 1 ? resetClose : duplicateClose,
-          };
-        },
+    const resetClose = failsOnce("secret");
+    const duplicateClose = failsOnce("secret");
+    const { runtime, messages, requests } = await verificationRuntime(
+      test,
+      (first) => ({
+        session: "shared",
+        browser: reused,
+        allowedDomains: [],
+        close: first ? resetClose : duplicateClose,
       }),
-      notify: (message) => messages.push(message),
-    });
+    );
     expect(await runtime.verifyCandidate(test.run, effect)).toBe("unknown");
     expect(messages.join(" ")).toContain("verification was refused");
     expect(reused.fillSecret).not.toHaveBeenCalled();
     expect(resetClose).not.toHaveBeenCalled();
     expect(duplicateClose).not.toHaveBeenCalled();
     expect(await runtime.verifyCandidate(test.run, effect)).toBe("unknown");
-    expect(allocations).toBe(2);
+    expect(requests).toHaveLength(2);
     await expect(runtime.promoteCandidate(test.run, effect)).rejects.toThrow(
       "Sandbox cleanup failed",
     );
@@ -271,28 +258,15 @@ describe("remote password verification isolation", () => {
 
   it("retains a failed verification close for a later cleanup retry", async () => {
     const test = context();
-    const messages: string[] = [];
     const verificationClose = vi
       .fn()
       .mockRejectedValueOnce(new Error("private detail"))
       .mockResolvedValue(undefined);
-    let allocations = 0;
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({
-        id,
-        allocate: async (request) => {
-          allocations += 1;
-          return {
-            provider: "wasm-relay",
-            session: request.session ?? "",
-            browser: driver(false, "bad"),
-            allowedDomains: [],
-            close: allocations === 1 ? async () => {} : verificationClose,
-          };
-        },
-      }),
-      notify: (message) => messages.push(message),
-    });
+    const { runtime, messages } = await verificationRuntime(test, (first) => ({
+      browser: driver(false, "bad"),
+      allowedDomains: [],
+      close: first ? async () => {} : verificationClose,
+    }));
     expect(await runtime.verifyCandidate(test.run, effect)).toBe("unknown");
     expect(messages.join(" ")).toContain("Sandbox cleanup failed");
     expect(messages.join(" ")).not.toContain("private detail");
@@ -300,5 +274,89 @@ describe("remote password verification isolation", () => {
       runtime.promoteCandidate(test.run, effect),
     ).resolves.toBeUndefined();
     expect(verificationClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("local login verification", () => {
+  async function verify(
+    loginPath: string,
+    browser: BrowserDriver,
+    options?: LocalRuntimeOptions,
+  ) {
+    const current = resetContext(bundledConfig(), {
+      ...resetRecipe(LOCAL_ORIGIN, loginPath),
+      steps: [{ id: "verify", primitive: "verify-login" }],
+    });
+    const reset = fakeDriver();
+    const effects = await createLocalPasswordResetEffects(current, {
+      ...options,
+      sandbox: localSandbox(reset, "reset-session"),
+      verificationSandbox: localSandbox(browser, "verify-session"),
+    });
+    expect(
+      await effects.verifyCandidate(current.run, { effectId: "v", attempt: 1 }),
+    ).toBe("verified");
+    expect(reset.open).not.toHaveBeenCalled();
+  }
+
+  type PageFields = Record<string, Observation["fields"]>;
+  function pages(initial: string, fields: PageFields) {
+    const browser = fakeDriver();
+    let path = initial;
+    const show = (next: string) => {
+      path = next;
+    };
+    browser.open = vi.fn(async (url: string) => show(new URL(url).pathname));
+    browser.pageUrl = vi.fn(async () => new URL(path, LOCAL_ORIGIN).href);
+    browser.snapshot = vi.fn(async () => ({
+      id: crypto.randomUUID(),
+      origin: LOCAL_ORIGIN,
+      fields: fields[path] ?? [],
+    }));
+    return { browser, show };
+  }
+
+  it("uses the approved login path and email field among unrelated controls", async () => {
+    const { browser, show } = pages("/signin", {
+      "/signin": [
+        { ref: "e1", kind: "email", label: "Email" },
+        { ref: "e2", kind: "text", label: "Site search" },
+        { ref: "e3", kind: "password", label: "Password" },
+        { ref: "e4", kind: "button", label: "Sign in" },
+        { ref: "e5", kind: "link", label: "Forgot password" },
+      ],
+      "/account": [{ ref: "e6", kind: "link", label: "Sign out" }],
+    });
+    browser.open = vi.fn(async (url: string) => {
+      expect(new URL(url).pathname).toBe("/signin");
+    });
+    browser.click = vi.fn(async () => show("/account"));
+    await verify("/signin", browser);
+    expect(browser.fill).toHaveBeenCalledWith("e1", "person@example.test");
+  });
+
+  it("uses verification-specific instructions while completing a challenge", async () => {
+    const { browser, show } = pages("/login", {
+      "/login": [
+        { ref: "e1", kind: "email", label: "Email" },
+        { ref: "e2", kind: "password", label: "Password" },
+        { ref: "e3", kind: "button", label: "Sign in" },
+      ],
+      "/challenge": [{ ref: "e4", kind: "otp", label: "Authenticator code" }],
+      "/account": [{ ref: "e5", kind: "link", label: "Sign out" }],
+    });
+    browser.click = vi.fn(async () => show("/challenge"));
+    const notify = vi.fn();
+    await verify("/login", browser, {
+      notify,
+      readSecretLine: async () => {
+        show("/account");
+        return "";
+      },
+    });
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify.mock.calls[0]?.[0]).toContain("verification browser");
+    expect(notify.mock.calls[0]?.[0]).not.toContain("reset-session");
+    expect(notify.mock.calls[0]?.[0]).not.toContain("run resume");
   });
 });

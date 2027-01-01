@@ -1,15 +1,19 @@
 import { overlapCast } from "@opensesame/os-domain";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CompilerCatalog,
-  compileDuressPolicy,
-  dryRunDuressPolicy,
-} from "./index.js";
-import {
+  type PolicyDocument,
   PolicyDocumentSchema,
   type PolicyProfile,
   PolicyProfileSchema,
-} from "./policy.js";
+  compileDuressPolicy,
+  defined,
+  diffDuressPolicies,
+  dryRunDuressPolicy,
+  policyDigest,
+  roundTripDuressPolicy,
+} from "./index.js";
 
 const catalog: CompilerCatalog = {
   ownerPrincipalRefs: ["owner-1"],
@@ -57,6 +61,29 @@ const defaultProfile = {
     operationCeilingRef: null,
   },
 } satisfies PolicyProfile;
+
+function shortAlert(templateRef: string) {
+  const { alert } = defaultProfile.effects;
+  return { ...alert, templateRef, maxRetries: 1, expiryMs: 60_000 };
+}
+
+function canary(templateRef: string): Partial<PolicyProfile> {
+  return {
+    profileId: "canary",
+    triggerKind: "canary_activation",
+    effects: {
+      ...defaultProfile.effects,
+      presentation: "unchanged",
+      alert: shortAlert(templateRef),
+      removal: {
+        kind: "local_enumerated",
+        resourceRefs: ["comp-normal"],
+        preserveSealedOutbox: false,
+        acceptUnrecoverability: true,
+      },
+    },
+  };
+}
 
 function policy(profile: Partial<PolicyProfile> = {}, enabled = false) {
   return PolicyDocumentSchema.parse({
@@ -117,29 +144,7 @@ describe("compileDuressPolicy", () => {
   });
 
   it("rejects canary with removal", () => {
-    expectDiagnostic(
-      "contradictory_actions",
-      policy({
-        profileId: "canary",
-        triggerKind: "canary_activation",
-        effects: {
-          ...defaultProfile.effects,
-          presentation: "unchanged",
-          alert: {
-            ...defaultProfile.effects.alert,
-            templateRef: "tpl-canary",
-            maxRetries: 1,
-            expiryMs: 60000,
-          },
-          removal: {
-            kind: "local_enumerated",
-            resourceRefs: ["comp-normal"],
-            preserveSealedOutbox: false,
-            acceptUnrecoverability: true,
-          },
-        },
-      }),
-    );
+    expectDiagnostic("contradictory_actions", policy(canary("tpl-canary")));
   });
 
   it("rejects unknown fields that alter security interpretation", () => {
@@ -173,5 +178,98 @@ describe("compileDuressPolicy additional codes", () => {
         ),
       ).toBe(true);
     }
+  });
+});
+
+describe("duress policy properties", () => {
+  const limitedCatalog = {
+    ...catalog,
+    organizationRefs: [],
+    compartmentRefs: ["comp-normal", "comp-decoy"],
+    independentCompartmentRefs: ["comp-decoy"],
+    peerRefs: [],
+    authorityRefs: [],
+  } satisfies CompilerCatalog;
+  const profile = {
+    ...defaultProfile,
+    profileId: "alert",
+    label: "Alert",
+    effects: { ...defaultProfile.effects, alert: shortAlert("tpl") },
+  };
+  const doc: PolicyDocument = {
+    schemaVersion: 1,
+    policyId: "pol-prop",
+    revision: 1,
+    enabled: false,
+    profiles: [profile],
+  };
+
+  it("rejects unknown security-altering fields", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1, maxLength: 32 }), (key) => {
+        fc.pre(!Object.hasOwn(doc, key));
+        const parsed = PolicyDocumentSchema.safeParse({ ...doc, [key]: true });
+        expect(parsed.success).toBe(false);
+      }),
+      { numRuns: 50 },
+    );
+  });
+
+  it("rejects oversized collections and strings", () => {
+    const tooMany = Array.from({ length: 33 }, (_, i) => ({
+      ...profile,
+      profileId: `p-${i}`,
+    }));
+    const longLabel = { ...profile, label: "x".repeat(121) };
+    for (const profiles of [tooMany, [longLabel]]) {
+      const parsed = PolicyDocumentSchema.safeParse({ ...doc, profiles });
+      expect(parsed.success).toBe(false);
+    }
+  });
+
+  it("rejects scope expansion beyond catalog", () => {
+    const compartmentRefs = ["comp-normal", "comp-foreign"];
+    const scope = { ...profile.scope, compartmentRefs };
+    const expanded = { ...doc, profiles: [{ ...profile, scope }] };
+    expectDiagnostic("scope_mismatch", expanded, limitedCatalog);
+  });
+
+  it("composes conflict diagnostics without arming", () => {
+    const profiles = [{ ...profile, ...canary("tpl") }];
+    const conflict = { ...doc, enabled: true, profiles };
+    const result = compileDuressPolicy(conflict, limitedCatalog);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.diagnostics.length).toBeGreaterThan(0);
+  });
+
+  it("policy digests are deterministic and ignore enabled", () => {
+    const a = PolicyDocumentSchema.parse(doc);
+    const b = PolicyDocumentSchema.parse({ ...doc, enabled: true });
+    expect(policyDigest(a)).toBe(policyDigest(b));
+    expect(policyDigest(a)).toBe(policyDigest(a));
+  });
+
+  it("yaml/json round-trip preserves digest", () => {
+    const parsed = PolicyDocumentSchema.parse(doc);
+    for (const format of ["json", "yaml"] as const) {
+      const round = roundTripDuressPolicy(parsed, format);
+      expect(policyDigest(round)).toBe(policyDigest(parsed));
+    }
+  });
+
+  it("diff never claims arm or clear", () => {
+    const before = PolicyDocumentSchema.parse(doc);
+    const first = defined(before.profiles[0], "original profile");
+    const after = PolicyDocumentSchema.parse({
+      ...doc,
+      revision: 2,
+      enabled: true,
+      profiles: [first, { ...first, profileId: "extra" }],
+    });
+    const diff = diffDuressPolicies(before, after);
+    expect(diff.wouldArm).toBe(false);
+    expect(diff.wouldClear).toBe(false);
+    expect(diff.addedProfileIds).toContain("extra");
+    expect(diff.revisionDelta).toBe(1);
   });
 });
