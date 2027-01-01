@@ -4,14 +4,16 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "vite";
+import { pathToFileURL } from "node:url";
 import { afterAll, it as test } from "vitest";
 import { workerRealmSource } from "./lib/capability-graph.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
-import { assertIsolatedCrypto } from "./shared-worker-graph.test-support.mjs";
+import {
+  assertIsolatedCrypto,
+  buildWorkerBundle,
+  repo,
+} from "./shared-worker-graph.test-support.mjs";
 
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const core = join(repo, "packages/app-core");
 const require = createRequire(join(core, "package.json"));
 const hash = await realpath(
@@ -75,45 +77,16 @@ const kdbx=cappedArgon2Impl({argon2d,argon2id},2);
 globalThis.kdbx=(salt,type=0,version=0x13)=>kdbx(new TextEncoder().encode("  Pässe\u0301🔐  ").buffer,new Uint8Array(salt).buffer,16384,2,32,1,type,version);
 ${checks}`,
   );
-  let bundle;
   const workerPlugin = sharedWorkerGraph({ workers });
-  await build({
-    configFile: false,
-    root: repo,
-    publicDir: false,
-    logLevel: "silent",
-    plugins: [
-      workerPlugin,
-      {
-        name: "capture-shared-crypto",
-        generateBundle(_options, output) {
-          bundle = output;
-        },
-      },
-    ],
-    build: {
-      write: false,
-      target: "es2022",
-      minify: "terser",
-      terserOptions: {
-        compress: { passes: 4, pure_getters: true, ecma: 2022 },
-        format: { comments: false, ecma: 2022 },
-        mangle: { toplevel: true },
-      },
-      rollupOptions: {
-        input: host,
-        output: {
-          format: "es",
-          entryFileNames: "assets/[name]-[hash].js",
-          chunkFileNames: "assets/[name]-[hash].js",
-          manualChunks: (id) =>
-            id === host ||
-            /\/node_modules\/(?:hash-wasm|@levischuck\/tiny-cbor)\//.test(id)
-              ? "host-contamination"
-              : undefined,
-        },
-      },
-    },
+  const bundle = await buildWorkerBundle({
+    input: host,
+    plugins: [workerPlugin],
+    minify: "terser",
+    manualChunks: (id) =>
+      id === host ||
+      /\/node_modules\/(?:hash-wasm|@levischuck\/tiny-cbor)\//.test(id)
+        ? "host-contamination"
+        : undefined,
   });
   return { bundle, host, workers, work, workerPlugin };
 }
