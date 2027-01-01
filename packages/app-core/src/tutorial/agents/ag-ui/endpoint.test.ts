@@ -1,11 +1,8 @@
 /** @vitest-environment jsdom */
 /** @vitest-environment-options { "url": "https://support.example.com/app/" } */
-/**
- * The configuration boundary. Absence is the default, https is the only thing
- * allowed to leave a machine, and there is nowhere in here to put a key.
- */
+// The support proxy requires same-origin HTTPS, even on an HTTP deployment.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type AgUiEndpointConfig,
   agUiEndpointSeams,
@@ -17,6 +14,12 @@ import {
   resetAgUiEndpointForTest,
 } from "./endpoint.js";
 
+declare const jsdom: {
+  reconfigure(options: { url: string }): void;
+  window: Window;
+};
+
+const proxy = "https://support.example.com/agui";
 const REAL_FETCH = agUiEndpointSeams.fetchAgUiConfig;
 
 afterEach(() => {
@@ -24,57 +27,69 @@ afterEach(() => {
   resetAgUiEndpointForTest();
 });
 
+function refuses(title: string, ...urls: string[]) {
+  it(title, () => {
+    for (const url of urls) expect(readAgUiEndpointUrl(url), url).toBeNull();
+  });
+}
+
+describe("readAgUiEndpointUrl on an http page", () => {
+  beforeEach(() => {
+    const url = jsdom.window.location.href;
+    jsdom.reconfigure({ url: "http://pages.internal.example/app/" });
+    return () => jsdom.reconfigure({ url });
+  });
+  refuses(
+    "refuses even same-origin cleartext endpoints",
+    "http://pages.internal.example/agui",
+  );
+  refuses(
+    "still refuses http on any other origin",
+    "http://evil.example/agui",
+    "http://pages.internal.example.evil/agui",
+    "http://pages.internal.example:9999/agui",
+  );
+});
+
 describe("readAgUiEndpointUrl", () => {
   it("accepts only the same-origin HTTPS proxy", () => {
     expect(readAgUiEndpointUrl("https://foreign.example/agui")).toBeNull();
-    expect(readAgUiEndpointUrl("https://support.example.com/agui")?.url).toBe(
-      "https://support.example.com/agui",
-    );
+    expect(readAgUiEndpointUrl(proxy)?.url).toBe(proxy);
   });
 
-  it("refuses cleartext loopback endpoints", () => {
-    expect(readAgUiEndpointUrl("http://localhost:8123/agui")).toBeNull();
-    expect(readAgUiEndpointUrl("http://127.0.0.1:8123")).toBeNull();
-  });
-
-  it("refuses cleartext to a third party", () => {
-    expect(readAgUiEndpointUrl("http://evil.example")).toBeNull();
-    expect(readAgUiEndpointUrl("http://evil.example:8080/agui")).toBeNull();
-  });
-
-  it("refuses schemes that are not transports", () => {
-    expect(readAgUiEndpointUrl("javascript:alert(1)")).toBeNull();
-    expect(readAgUiEndpointUrl("javascript:fetch('/')")).toBeNull();
-    expect(readAgUiEndpointUrl("file:///etc/passwd")).toBeNull();
-    expect(readAgUiEndpointUrl("data:text/plain,hi")).toBeNull();
-    expect(readAgUiEndpointUrl("ws://evil.example")).toBeNull();
-  });
-
-  it("refuses a scheme-relative reference rather than inheriting our origin", () => {
-    expect(readAgUiEndpointUrl("//evil.example")).toBeNull();
-    expect(readAgUiEndpointUrl("//evil.example/agui")).toBeNull();
-  });
-
-  it("refuses embedded credentials, a query and a fragment", () => {
-    expect(
-      readAgUiEndpointUrl("https://user:pass@support.example.com"),
-    ).toBeNull();
-    expect(
-      readAgUiEndpointUrl("https://support.example.com?key=abc"),
-    ).toBeNull();
-    expect(
-      readAgUiEndpointUrl("https://support.example.com#key=abc"),
-    ).toBeNull();
-  });
-
-  it("refuses what is not a URL at all", () => {
-    expect(readAgUiEndpointUrl("")).toBeNull();
-    expect(readAgUiEndpointUrl("   ")).toBeNull();
-    expect(readAgUiEndpointUrl("support.example.com")).toBeNull();
-  });
+  refuses(
+    "refuses cleartext loopback endpoints",
+    "http://localhost:8123/agui",
+    "http://127.0.0.1:8123",
+  );
+  refuses(
+    "refuses cleartext to a third party",
+    "http://evil.example",
+    "http://evil.example:8080/agui",
+  );
+  refuses(
+    "refuses schemes that are not transports",
+    "javascript:alert(1)",
+    "javascript:fetch('/')",
+    "file:///etc/passwd",
+    "data:text/plain,hi",
+    "ws://evil.example",
+  );
+  refuses(
+    "refuses a scheme-relative reference rather than inheriting our origin",
+    "//evil.example",
+    "//evil.example/agui",
+  );
+  refuses(
+    "refuses embedded credentials, a query and a fragment",
+    "https://user:pass@support.example.com",
+    "https://support.example.com?key=abc",
+    "https://support.example.com#key=abc",
+  );
+  refuses("refuses what is not a URL at all", "", "   ", "support.example.com");
 
   it("carries content negotiation and no credential", () => {
-    const endpoint = readAgUiEndpointUrl("https://support.example.com/agui");
+    const endpoint = readAgUiEndpointUrl(proxy);
     expect(endpoint).not.toBeNull();
     expect([...(endpoint?.headers.keys() ?? [])].sort()).toEqual([
       "accept",
@@ -88,10 +103,13 @@ describe("readAgUiEndpointUrl", () => {
 
 describe("readAgUiEndpoint", () => {
   it("defaults to absent", () => {
-    expect(readAgUiEndpoint(null)).toBeNull();
-    expect(readAgUiEndpoint({})).toBeNull();
-    expect(readAgUiEndpoint({ supportAgentUrl: "" })).toBeNull();
-    expect(readAgUiEndpoint({ supportAgentUrl: "   " })).toBeNull();
+    for (const config of [
+      null,
+      {},
+      { supportAgentUrl: "" },
+      { supportAgentUrl: "   " },
+    ])
+      expect(readAgUiEndpoint(config)).toBeNull();
   });
 
   it("validates the configured URL rather than trusting it", () => {
@@ -106,15 +124,11 @@ describe("readAgUiEndpoint", () => {
 
 describe("loadAgUiEndpoint", () => {
   it("remembers an accepted endpoint for the synchronous reader", async () => {
-    const config: AgUiEndpointConfig = {
-      supportAgentUrl: "https://support.example.com/agui",
-    };
-    agUiEndpointSeams.fetchAgUiConfig = async () => config;
-
-    expect((await loadAgUiEndpoint())?.url).toBe(
-      "https://support.example.com/agui",
-    );
-    expect(currentAgUiEndpoint()?.url).toBe("https://support.example.com/agui");
+    agUiEndpointSeams.fetchAgUiConfig = async () => ({
+      supportAgentUrl: proxy,
+    });
+    expect((await loadAgUiEndpoint())?.url).toBe(proxy);
+    expect(currentAgUiEndpoint()?.url).toBe(proxy);
   });
 
   it("does not apply an old activation's late config over a newer endpoint", async () => {
