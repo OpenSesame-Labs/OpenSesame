@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type JsonObject, overlapCast } from "@opensesame/os-domain";
+import { type JsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import { assertSourceOrder } from "@opensesame/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   accessTokenHash,
   createApiClient,
@@ -220,6 +220,119 @@ describe("api-client", () => {
     const body = calls.at(-1)?.body;
     expect(body).toContain("dev-a");
     expect(body).toContain('"after":{"epoch":4,"id":""}');
+  });
+});
+
+describe("api-client error surfacing", () => {
+  it("ignores an error body whose error field is not a string", async () => {
+    const { client } = jsonClient(() => json({ error: 42 }, 500));
+    await expect(client.listProviders()).rejects.toThrow(
+      "providers_failed:500",
+    );
+  });
+
+  it("fails integration delete with the broker error code", async () => {
+    const { client } = jsonClient(() =>
+      json({ error: "integration_in_use" }, 409),
+    );
+    await expect(client.deleteIntegration("integration_01J")).rejects.toThrow(
+      "integration_delete_failed:409:integration_in_use",
+    );
+  });
+});
+
+describe("api-client discovery", () => {
+  it("parses a minimal protected-resource document", async () => {
+    const d = await discoverAt("oauth-protected-resource", {
+      dpop_bound_access_tokens_required: true,
+    });
+    expect(d.source).toBe("prm");
+    expect(d.dpopBound).toBe(true);
+    expect(d.resource).toBeUndefined();
+    expect(d.authorizationServers).toBeUndefined();
+  });
+
+  it("reports none when the host answers but exposes neither document", async () => {
+    const { client } = jsonClient(() => new Response("no", { status: 503 }));
+    const d = await client.discover();
+    expect(d).toEqual({ source: "none" });
+  });
+
+  it("reports none when the host cannot be reached at all", async () => {
+    const d = await offline("connection refused").discover();
+    expect(d).toEqual({ source: "none" });
+  });
+});
+
+describe("api-client daemon probe", () => {
+  it("reports health when the local daemon answers", async () => {
+    const { client } = jsonClient(() => json({ version: "0.1.0" }));
+    const probe = await client.probeDaemon();
+    expect(probe.available).toBe(true);
+    expect(probe.url).toBe("http://127.0.0.1:18790");
+    expect(probe.health).toEqual({ version: "0.1.0" });
+  });
+
+  it("reports unavailable when the daemon answers with an error", async () => {
+    const { client } = jsonClient(() => new Response("busy", { status: 503 }));
+    const probe = await client.probeDaemon("http://127.0.0.1:18790/");
+    expect(probe.available).toBe(false);
+    expect(probe.health).toBeUndefined();
+  });
+});
+
+describe("api-client DPoP edge cases", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps an unparseable htu as-is instead of throwing", async () => {
+    const { createDpopProof } = await createDpopKeyPair();
+    const proof = await createDpopProof("not a url", "post");
+    const claims = proofPart(proof);
+    expect(claims.htu).toBe("not a url");
+    expect(claims.htm).toBe("POST");
+  });
+
+  it("mints a jti from getRandomValues when randomUUID is absent", async () => {
+    const { createDpopProof } = await createDpopKeyPair();
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => bytes.fill(7),
+    });
+    const proof = await createDpopProof("https://host.test/api", "GET");
+    const claims = proofPart(proof);
+    expect(isString(claims.jti)).toBe(true);
+    expect(String(claims.jti).length).toBeGreaterThan(0);
+  });
+
+  it("refuses to mint a proof when no randomness source exists", async () => {
+    const { createDpopProof } = await createDpopKeyPair();
+    vi.stubGlobal("crypto", {});
+    await expect(
+      createDpopProof("https://host.test/api", "GET"),
+    ).rejects.toThrow("crypto_unavailable_for_dpop_jti");
+  });
+
+  it("refuses to hash a token when Web Crypto is unavailable", async () => {
+    vi.stubGlobal("crypto", {});
+    await expect(accessTokenHash("opaque")).rejects.toThrow(
+      "crypto_subtle_unavailable",
+    );
+  });
+
+  it("does not retry a bare 401 with no challenge headers", async () => {
+    await expectRefusal();
+  });
+
+  it("answers a DPoP challenge that carries a nonce but no use_dpop_nonce error", async () => {
+    await expectRetry("invalid_proof", "n-2", "no");
+  });
+
+  it("ignores a nonce that arrives with a non-DPoP challenge", async () => {
+    await expectRefusal({
+      "www-authenticate": 'Bearer realm="host"',
+      "dpop-nonce": "n-3",
+    });
   });
 });
 
