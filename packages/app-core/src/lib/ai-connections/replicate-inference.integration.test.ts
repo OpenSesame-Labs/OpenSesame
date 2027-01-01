@@ -7,15 +7,24 @@ import {
   aiConnectionPreset,
   isAiConnectionProvider,
 } from "./presets.js";
+import { waitForResponseClose } from "./protocol.test-support.js";
 import {
   REPLICATE_TOKEN,
   replicateTlsFixture,
 } from "./replicate-tls.test-support.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
   vi.restoreAllMocks();
 });
+function predictionDraft(providerId = "replicate") {
+  return {
+    ...aiConnectionDraft(providerId),
+    model: "owner/model",
+    apiKey: REPLICATE_TOKEN,
+  };
+}
 async function setup(providerId = "byo-ai") {
   const f = await replicateTlsFixture(
     providerId === "byo-ai"
@@ -23,15 +32,15 @@ async function setup(providerId = "byo-ai") {
       : "https://api.replicate.com/v1",
   );
   closes.push(f.close);
+  const draft = {
+    ...predictionDraft(providerId),
+    family: "replicate_predictions" as const,
+    baseUrl: f.baseUrl,
+  };
   return {
     ...f,
-    draft: {
-      ...aiConnectionDraft(providerId),
-      family: "replicate_predictions" as const,
-      baseUrl: f.baseUrl,
-      model: "owner/model",
-      apiKey: REPLICATE_TOKEN,
-    },
+    infer: (request = input, text?: Parameters<typeof inferAiConnection>[4]) =>
+      inferAiConnection(draft, request, f.port, () => {}, text),
   };
 }
 const input = {
@@ -53,7 +62,7 @@ it.each(["byo-ai", "replicate"])(
     const ambient = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("No ambient fallback"));
-    const result = await inferAiConnection(f.draft, input, f.port, () => {});
+    const result = await f.infer();
     expect(JSON.parse(result.answer)).toEqual({
       text: "Independently produced prediction.",
       asset: "https://untrusted.example/generated.png",
@@ -74,9 +83,7 @@ it.each(["failed", "empty", "wrong-id", "echo", "unauthorized", "forbidden"])(
     const f = await setup();
     f.state.mode = mode;
     f.state.pollsBeforeSuccess = 0;
-    await expect(
-      inferAiConnection(f.draft, input, f.port, () => {}),
-    ).rejects.toThrow();
+    await expect(f.infer()).rejects.toThrow();
     expect(f.requests.length).toBeLessThanOrEqual(2);
   },
 );
@@ -84,12 +91,7 @@ it("rejects malformed/nonobject or chat-shaped input before any create request",
   const f = await setup();
   for (const content of ["plain chat", "[]", "null", JSON.stringify("text")])
     await expect(
-      inferAiConnection(
-        f.draft,
-        { ...input, messages: [{ role: "user", content }] },
-        f.port,
-        () => {},
-      ),
+      f.infer({ ...input, messages: [{ role: "user", content }] }),
     ).rejects.toThrow("JSON object");
   expect(f.requests).toHaveLength(0);
 });
@@ -97,26 +99,20 @@ it("withdraws the captured owner while a real TLS poll body is held without a la
   const f = await setup();
   f.state.mode = "held";
   const text = vi.fn();
-  const result = expect(
-    inferAiConnection(f.draft, input, f.port, () => {}, text),
-  ).rejects.toThrow();
+  const result = expect(f.infer(input, text)).rejects.toThrow();
   await f.held;
   expect(f.requests).toHaveLength(2);
   f.abort.abort();
   await result;
-  await vi.waitFor(() =>
-    expect(f.requests.at(-1)).toMatchObject({ closed: true, ended: false }),
-  );
+  await waitForResponseClose(f.state.heldResponse);
+  expect(f.requests.at(-1)?.closed).toBe(true);
+  expect(f.requests.at(-1)?.ended).toBe(false);
   expect(text).not.toHaveBeenCalled();
   expect(f.requests).toHaveLength(2);
 });
 
 it("derives the public native and BYO prediction configuration from the same validated preset", () => {
-  const draft = {
-    ...aiConnectionDraft("replicate"),
-    model: "owner/model",
-    apiKey: REPLICATE_TOKEN,
-  };
+  const draft = predictionDraft();
   expect(validateAiConnection(draft).family).toBe("replicate_predictions");
   expect(aiConnectionPreset("replicate")).toMatchObject({
     family: "replicate_predictions",
@@ -147,20 +143,14 @@ it.each([
   (change) => {
     expect(() =>
       validateAiConnection({
-        ...aiConnectionDraft("replicate"),
-        model: "owner/model",
-        apiKey: REPLICATE_TOKEN,
+        ...predictionDraft(),
         ...change,
       }),
     ).toThrow();
   },
 );
 it("binds the exact normalized endpoint, model and family without saving operation JSON", () => {
-  const draft = validateAiConnection({
-    ...aiConnectionDraft("replicate"),
-    model: "owner/model",
-    apiKey: REPLICATE_TOKEN,
-  });
+  const draft = validateAiConnection(predictionDraft());
   const binding = aiConnectionBinding(draft);
   expect(binding).not.toContain(REPLICATE_TOKEN);
   expect(binding).not.toBe(

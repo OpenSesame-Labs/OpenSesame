@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-
 import { assessExactPayment } from "./assess.js";
+import { MAINNET_CHAIN_IDS, isMainnetChainId } from "./chain-guard.js";
 import { matchChallenge } from "./challenge.js";
 import {
   FIXTURE_AMOUNT,
@@ -86,5 +86,13 @@ describe("matchChallenge", () => {
       expected,
       actual,
     });
+  });
+});
+
+describe("chain-guard", () => {
+  it("treats Ethereum and common L2s as mainnet", () => {
+    expect(isMainnetChainId(1)).toBe(true);
+    expect(isMainnetChainId(31337)).toBe(false);
+    expect(MAINNET_CHAIN_IDS.has(31337)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type BuildSelfIssuedIdTokenInput,
   buildSelfIssuedIdToken,
   exportPublicEcP256Jwk,
   verifySelfIssuedIdToken,
@@ -8,30 +9,55 @@ import { ecP256JwkThumbprint } from "./jwk.js";
 import { MAX_EPOCH_SECONDS, MIN_EPOCH_SECONDS } from "./limits.js";
 import { p256Pair } from "./test-keys.js";
 
+const audience = "https://rp.example/cb";
+const now = 1_700_000_000;
+const loopbackIssuer = "http://localhost:5180/identity/siop";
+const staticProfile = { kind: "static" } as const;
+
+type TokenInput = Omit<BuildSelfIssuedIdTokenInput, "audience" | "nowSeconds">;
+function issue(input: TokenInput) {
+  return buildSelfIssuedIdToken({ ...input, audience, nowSeconds: now });
+}
+function verify(
+  idToken: string,
+  expectedNonce: string,
+  profile: TokenInput["profile"] = staticProfile,
+  nowSeconds = now,
+) {
+  return verifySelfIssuedIdToken({
+    idToken,
+    expectedAudience: audience,
+    expectedNonce,
+    profile,
+    nowSeconds,
+  });
+}
+async function dynamic(issuer: string, nonce: string) {
+  const { privateJwk, publicJwk } = await p256Pair();
+  const profile = { kind: "dynamic", issuer } as const;
+  const token = await issue({
+    profile,
+    nonce,
+    publicJwk,
+    signingKey: privateJwk,
+  });
+  return verify(token, nonce, profile);
+}
+
 describe("Self-Issued ID Token — sign then independently verify", () => {
   it("round-trips static profile with imported public key verify path", async () => {
     const { privateKey, publicJwk } = await p256Pair();
-    const audience = "https://rp.example/cb";
     const nonce = "n-0S6_WzA2Mj";
-    const now = 1_700_000_000;
 
-    const idToken = await buildSelfIssuedIdToken({
-      profile: { kind: "static" },
-      audience,
+    const idToken = await issue({
+      profile: staticProfile,
       nonce,
       publicJwk,
       signingKey: privateKey,
-      nowSeconds: now,
       ttlSeconds: 600,
     });
 
-    const verified = await verifySelfIssuedIdToken({
-      idToken,
-      expectedAudience: audience,
-      expectedNonce: nonce,
-      profile: { kind: "static" },
-      nowSeconds: now + 10,
-    });
+    const verified = await verify(idToken, nonce, staticProfile, now + 10);
 
     expect(verified.iss).toBe("https://self-issued.me/v2");
     expect(verified.sub).toBe(await ecP256JwkThumbprint(publicJwk));
@@ -48,26 +74,16 @@ describe("Self-Issued ID Token — sign then independently verify", () => {
       alg: "ES256" as const,
       use: "sig" as const,
     };
-    const audience = "https://rp.example/cb";
     const nonce = "jwk-meta-nonce";
-    const now = 1_700_000_000;
 
-    const idToken = await buildSelfIssuedIdToken({
-      profile: { kind: "static" },
-      audience,
+    const idToken = await issue({
+      profile: staticProfile,
       nonce,
       publicJwk: enriched,
       signingKey: privateKey,
-      nowSeconds: now,
     });
 
-    const verified = await verifySelfIssuedIdToken({
-      idToken,
-      expectedAudience: audience,
-      expectedNonce: nonce,
-      profile: { kind: "static" },
-      nowSeconds: now,
-    });
+    const verified = await verify(idToken, nonce);
     expect(verified.subJwk.kid).toBe("kid-1");
     expect(verified.subJwk.alg).toBe("ES256");
     expect(verified.subJwk.use).toBe("sig");
@@ -75,9 +91,7 @@ describe("Self-Issued ID Token — sign then independently verify", () => {
 
   it("accepts aud as a single-element array matching client_id", async () => {
     const { privateKey, publicJwk } = await p256Pair();
-    const audience = "https://rp.example/cb";
     const nonce = "arr-aud-nonce";
-    const now = 1_700_000_000;
     const sub = await ecP256JwkThumbprint(publicJwk);
     const { SignJWT } = await import("jose");
     const idToken = await new SignJWT({
@@ -92,111 +106,51 @@ describe("Self-Issued ID Token — sign then independently verify", () => {
       .setProtectedHeader({ alg: "ES256" })
       .sign(privateKey);
 
-    const verified = await verifySelfIssuedIdToken({
-      idToken,
-      expectedAudience: audience,
-      expectedNonce: nonce,
-      profile: { kind: "static" },
-      nowSeconds: now,
-    });
+    const verified = await verify(idToken, nonce);
     expect(verified.aud).toBe(audience);
   });
 
   it("round-trips dynamic profile with i_am_siop", async () => {
-    const { privateJwk, publicJwk } = await p256Pair();
-    const audience = "https://rp.example/cb";
-    const nonce = "dynamic-nonce";
     const issuer = "https://siop.example.com";
-    const now = 1_700_000_000;
-
-    const idToken = await buildSelfIssuedIdToken({
-      profile: { kind: "dynamic", issuer },
-      audience,
-      nonce,
-      publicJwk,
-      signingKey: privateJwk,
-      nowSeconds: now,
-    });
-
-    const verified = await verifySelfIssuedIdToken({
-      idToken,
-      expectedAudience: audience,
-      expectedNonce: nonce,
-      profile: { kind: "dynamic", issuer },
-      nowSeconds: now,
-    });
-
+    const verified = await dynamic(issuer, "dynamic-nonce");
     expect(verified.iss).toBe(issuer);
     expect(verified.iAmSiop).toBe(true);
     expect(verified.profile).toBe("dynamic");
   });
 
   it("allows loopback HTTP dynamic issuers for local dogfood", async () => {
-    const { privateJwk, publicJwk } = await p256Pair();
-    const audience = "https://rp.example/cb";
-    const nonce = "loopback-nonce";
-    const issuer = "http://localhost:5180/identity/siop";
-    const now = 1_700_000_000;
-
-    const idToken = await buildSelfIssuedIdToken({
-      profile: { kind: "dynamic", issuer },
-      audience,
-      nonce,
-      publicJwk,
-      signingKey: privateJwk,
-      nowSeconds: now,
-    });
-
-    const verified = await verifySelfIssuedIdToken({
-      idToken,
-      expectedAudience: audience,
-      expectedNonce: nonce,
-      profile: { kind: "dynamic", issuer },
-      nowSeconds: now,
-    });
+    const issuer = loopbackIssuer;
+    const verified = await dynamic(issuer, "loopback-nonce");
     expect(verified.iss).toBe(issuer);
     expect(verified.iAmSiop).toBe(true);
   });
 
   it("refuses non-loopback HTTP dynamic issuers at mint and verify", async () => {
     const { privateJwk, publicJwk } = await p256Pair();
-    const audience = "https://rp.example/cb";
     const nonce = "evil-nonce";
     const evilIssuer = "http://evil.example/identity/siop";
-    const now = 1_700_000_000;
     const evilProfile = { kind: "dynamic" as const, issuer: evilIssuer };
 
     await expect(
-      buildSelfIssuedIdToken({
+      issue({
         profile: evilProfile,
-        audience,
         nonce,
         publicJwk,
         signingKey: privateJwk,
-        nowSeconds: now,
       }),
     ).rejects.toMatchObject({ code: "issuer_mismatch" });
 
     const { privateKey, publicJwk: loopbackPub } = await p256Pair();
-    const loopbackIssuer = "http://localhost:5180/identity/siop";
-    const idToken = await buildSelfIssuedIdToken({
+    const idToken = await issue({
       profile: { kind: "dynamic", issuer: loopbackIssuer },
-      audience,
       nonce,
       publicJwk: loopbackPub,
       signingKey: privateKey,
-      nowSeconds: now,
     });
 
-    await expect(
-      verifySelfIssuedIdToken({
-        idToken,
-        expectedAudience: audience,
-        expectedNonce: nonce,
-        profile: evilProfile,
-        nowSeconds: now,
-      }),
-    ).rejects.toMatchObject({ code: "issuer_mismatch" });
+    await expect(verify(idToken, nonce, evilProfile)).rejects.toMatchObject({
+      code: "issuer_mismatch",
+    });
   });
 });
 
@@ -204,7 +158,7 @@ describe("ID Token build limits", () => {
   it("refuses empty audience or nonce at mint", async () => {
     const { privateKey, publicJwk } = await p256Pair();
     const base = {
-      profile: { kind: "static" as const },
+      profile: staticProfile,
       publicJwk,
       signingKey: privateKey,
       nowSeconds: 1_700_000_000,
@@ -215,7 +169,7 @@ describe("ID Token build limits", () => {
     await expect(
       buildSelfIssuedIdToken({
         ...base,
-        audience: "https://rp.example/cb",
+        audience,
         nonce: "",
       }),
     ).rejects.toMatchObject({ code: "malformed_request" });
@@ -224,30 +178,24 @@ describe("ID Token build limits", () => {
   it("refuses nowSeconds outside the accepted epoch window", async () => {
     const { privateKey, publicJwk } = await p256Pair();
     const base = {
-      profile: { kind: "static" as const },
-      audience: "https://rp.example/cb",
+      profile: staticProfile,
+      audience,
       nonce: "n1",
       publicJwk,
       signingKey: privateKey,
     };
-    await expect(
-      buildSelfIssuedIdToken({
-        ...base,
-        nowSeconds: MIN_EPOCH_SECONDS - 1,
-      }),
-    ).rejects.toMatchObject({ code: "limit_exceeded" });
-    await expect(
-      buildSelfIssuedIdToken({
-        ...base,
-        nowSeconds: MAX_EPOCH_SECONDS + 1,
-      }),
-    ).rejects.toMatchObject({ code: "limit_exceeded" });
-    await expect(
-      buildSelfIssuedIdToken({ ...base, nowSeconds: 1.5 }),
-    ).rejects.toMatchObject({ code: "limit_exceeded" });
+    for (const nowSeconds of [
+      MIN_EPOCH_SECONDS - 1,
+      MAX_EPOCH_SECONDS + 1,
+      1.5,
+    ]) {
+      await expect(
+        buildSelfIssuedIdToken({ ...base, nowSeconds }),
+      ).rejects.toMatchObject({ code: "limit_exceeded" });
+    }
   });
 
-  it("exportPublicEcP256Jwk preserves kid when present on the key", async () => {
+  it("exportPublicEcP256Jwk returns the P-256 key type, curve and coordinates", async () => {
     const { privateKey } = await p256Pair();
     const exported = await exportPublicEcP256Jwk(privateKey);
     expect(exported.kty).toBe("EC");
