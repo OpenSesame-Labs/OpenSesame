@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  type ToastMessage,
   setDesktopRinging,
   showToast,
 } from "@opensesame/app-core/lib/notice-toast.js";
@@ -60,12 +61,44 @@ function setHidden(hidden: boolean) {
   });
 }
 
-function renderStack() {
+function viewport(phone: boolean) {
+  const narrow = new FakeMediaQueryList("(max-width: 900px)", phone);
+  vi.stubGlobal("matchMedia", () => narrow);
+  return narrow;
+}
+function renderStack(route = "/", inlineSeat?: HTMLElement) {
   return render(
-    <MemoryRouter>
-      <ToastStack />
+    <MemoryRouter initialEntries={[route]}>
+      {route === "/vault?f=all" && <Link to="/vault/new">Open editor</Link>}
+      {route !== "/" && (
+        <Link to={route === "/vault/new" ? "/vault" : route}>Back to list</Link>
+      )}
+      <ToastStack inlineSeat={inlineSeat} />
     </MemoryRouter>,
   );
+}
+const back = () =>
+  fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
+const backup: ToastMessage = {
+  id: "offer",
+  tone: "info",
+  title: "Set up a backup",
+  body: "An offer.",
+  sticky: true,
+};
+const failed: ToastMessage = {
+  id: "save-failed",
+  tone: "err",
+  title: "Save failed",
+  body: "The form still needs a name.",
+};
+function show(...messages: ToastMessage[]) {
+  act(() => {
+    for (const message of messages) showToast(message);
+  });
+}
+function expectInTray(id: string) {
+  expect(listNotices().some((notice) => notice.id === id)).toBe(true);
 }
 
 function arrive(title: string, body = "Something happened.") {
@@ -111,36 +144,16 @@ describe("ToastStack", () => {
 
   it("moves clear of the phone Add button on the vault list and back for the editor", () => {
     const dismissed = vi.fn();
-    const narrow = new FakeMediaQueryList("(max-width: 900px)", true);
-    vi.stubGlobal("matchMedia", () => narrow);
-    render(
-      <MemoryRouter initialEntries={["/vault?f=all"]}>
-        <Link to="/vault/new">Open editor</Link>
-        <Link to="/vault?f=all">Back to list</Link>
-        <ToastStack />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("status").className).toContain(
-      "toasts--vault-list",
-    );
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Set up a backup",
-        body: "An offer remains available in the notice tray.",
-        sticky: true,
-        onDismiss: dismissed,
-      });
-    });
+    viewport(true);
+    renderStack("/vault?f=all");
+    const status = () => screen.getByRole("status").className;
+    expect(status()).toContain("toasts--vault-list");
+    const body = "An offer remains available in the notice tray.";
+    show({ ...backup, body, onDismiss: dismissed });
     expect(screen.getByText("Set up a backup")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Open editor" }));
-    expect(screen.getByRole("status").className).not.toContain(
-      "toasts--vault-list",
-    );
-    expect(screen.getByRole("status").className).toContain(
-      "toasts--vault-editor",
-    );
+    expect(status()).not.toContain("toasts--vault-list");
+    expect(status()).toContain("toasts--vault-editor");
     expect(screen.queryByText("Set up a backup")).toBeNull();
     expect(dismissed).not.toHaveBeenCalled();
     act(() => {
@@ -153,44 +166,20 @@ describe("ToastStack", () => {
       });
     });
     expect(screen.queryByText("Back up the vault")).toBeNull();
-    expect(
-      listNotices().some((notice) => notice.id === "recommend.backup"),
-    ).toBe(true);
-    act(() => {
-      showToast({
-        id: "save-failed",
-        tone: "err",
-        title: "Save failed",
-        body: "The form still needs a name.",
-      });
-    });
+    expectInTray("recommend.backup");
+    show(failed);
     expect(screen.getByText("Save failed")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
+    back();
     expect(screen.getByText("Set up a backup")).toBeTruthy();
     expect(screen.queryByText("Back up the vault")).toBeNull();
-    expect(
-      listNotices().some((notice) => notice.id === "recommend.backup"),
-    ).toBe(true);
+    expectInTray("recommend.backup");
     expect(dismissed).not.toHaveBeenCalled();
   });
 
   it("retains desktop offers in the editor and responds to a width change", () => {
-    const narrow = new FakeMediaQueryList("(max-width: 900px)", false);
-    vi.stubGlobal("matchMedia", () => narrow);
-    render(
-      <MemoryRouter initialEntries={["/vault/new"]}>
-        <ToastStack />
-      </MemoryRouter>,
-    );
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Set up a backup",
-        body: "An offer.",
-        sticky: true,
-      });
-    });
+    const narrow = viewport(false);
+    renderStack("/vault/new");
+    show(backup);
     expect(screen.getByText("Set up a backup")).toBeTruthy();
     act(() => narrow.set(true));
     expect(screen.queryByText("Set up a backup")).toBeNull();
@@ -200,36 +189,15 @@ describe("ToastStack", () => {
 
   it("holds in-flow recommendations while the phone editor is open", () => {
     const dismissed = vi.fn();
-    const narrow = new FakeMediaQueryList("(max-width: 900px)", true);
-    vi.stubGlobal("matchMedia", () => narrow);
+    viewport(true);
     const seat = document.createElement("div");
     document.body.append(seat);
     try {
-      render(
-        <MemoryRouter initialEntries={["/vault/new"]}>
-          <Link to="/vault">Back to list</Link>
-          <ToastStack inlineSeat={seat} />
-        </MemoryRouter>,
-      );
-      act(() => {
-        showToast({
-          id: "offer",
-          tone: "info",
-          title: "Set up a backup",
-          body: "An offer.",
-          sticky: true,
-          onDismiss: dismissed,
-        });
-        showToast({
-          id: "save-failed",
-          tone: "err",
-          title: "Save failed",
-          body: "The form still needs a name.",
-        });
-      });
+      renderStack("/vault/new", seat);
+      show({ ...backup, onDismiss: dismissed }, failed);
       expect(screen.queryByText("Recommendation: Set up a backup")).toBeNull();
       expect(screen.getByText("Save failed")).toBeTruthy();
-      fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
+      back();
       expect(screen.getByText("Recommendation: Set up a backup")).toBeTruthy();
       expect(dismissed).not.toHaveBeenCalled();
     } finally {
@@ -238,27 +206,17 @@ describe("ToastStack", () => {
   });
 
   it("does not bring expired transient notices back after the editor closes", () => {
-    const narrow = new FakeMediaQueryList("(max-width: 900px)", true);
-    vi.stubGlobal("matchMedia", () => narrow);
-    render(
-      <MemoryRouter initialEntries={["/vault/new"]}>
-        <Link to="/vault">Back to list</Link>
-        <ToastStack />
-      </MemoryRouter>,
-    );
-    act(() => {
-      for (const id of ["one", "two"]) {
-        showToast({ id, tone: "info", title: id, body: id, sticky: true });
-      }
-      showToast({
-        id: "transient",
-        tone: "err",
-        title: "Temporary error",
-        body: "Please retry.",
-      });
+    viewport(true);
+    renderStack("/vault/new");
+    const offer = (id: string) => ({ ...backup, id, title: id, body: id });
+    show(offer("one"), offer("two"), {
+      id: "transient",
+      tone: "err",
+      title: "Temporary error",
+      body: "Please retry.",
     });
     expect(screen.getByText("Temporary error")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
+    back();
     expect(screen.queryByText("Temporary error")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /dismiss/i })[0]);
     expect(screen.queryByText("Temporary error")).toBeNull();
@@ -317,13 +275,11 @@ describe("ToastStack", () => {
 
   it("shows a toast another part of the page sent through the bus", () => {
     renderStack();
-    act(() => {
-      showToast({
-        id: "req",
-        tone: "warn",
-        title: "Request waiting",
-        body: "A request is waiting for you.",
-      });
+    show({
+      id: "req",
+      tone: "warn",
+      title: "Request waiting",
+      body: "A request is waiting for you.",
     });
     expect(screen.getByText("Request waiting")).toBeTruthy();
   });

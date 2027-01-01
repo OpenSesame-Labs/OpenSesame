@@ -21,13 +21,27 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_MS, ToastStack, withinLimit } from "./ToastStack.js";
 
-function renderStack() {
+function renderStack(key = false) {
   return render(
     <MemoryRouter>
+      {key && <button type="button">Save item</button>}
       <ToastStack />
     </MemoryRouter>,
   );
 }
+
+const button = (name: string) => screen.getByRole("button", { name });
+const saved = {
+  id: "echo",
+  tone: "info" as const,
+  title: "Saved",
+  body: "Done.",
+};
+const show = (toast: ToastMessage) => act(() => showToast(toast));
+const advance = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -39,84 +53,49 @@ afterEach(() => {
 });
 
 describe("an offer toast (ADR 0221)", () => {
-  it("stays until it is answered", () => {
+  function offer(title: string, withChoice = true) {
     renderStack();
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Tour Settings: General",
-        body: "New here?",
-        sticky: true,
-        choice: { label: "Show me", run: () => {} },
-      });
+    const run = vi.fn();
+    const onDismiss = vi.fn();
+    const choice = withChoice ? { label: "Show me", run } : undefined;
+    show({
+      id: "offer",
+      tone: "info",
+      title,
+      body: "New here?",
+      sticky: true,
+      choice,
+      onDismiss,
     });
-    act(() => {
-      vi.advanceTimersByTime(TOAST_MS * 5);
-    });
-    expect(screen.getByText("Tour Settings: General")).toBeTruthy();
-    expect(
-      screen.getByText("Tour Settings: General").closest("article")?.className,
-    ).toContain("toast--offer");
+    return { run, onDismiss };
+  }
+
+  it("stays until it is answered", () => {
+    offer("Tour Settings: General");
+    advance(TOAST_MS * 5);
+    const title = screen.getByText("Tour Settings: General");
+    expect(title).toBeTruthy();
+    expect(title.closest("article")?.className).toContain("toast--offer");
   });
 
   it("runs its worded key and leaves", () => {
-    const run = vi.fn();
-    const onDismiss = vi.fn();
-    renderStack();
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Add your first password",
-        body: "New here?",
-        sticky: true,
-        choice: { label: "Show me", run },
-        onDismiss,
-      });
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Show me" }));
+    const { run, onDismiss } = offer("Add your first password");
+    fireEvent.click(button("Show me"));
     expect(run).toHaveBeenCalledTimes(1);
     expect(onDismiss).not.toHaveBeenCalled();
     expect(screen.queryByText("Add your first password")).toBeNull();
   });
 
   it("tells whoever showed it that it was dismissed", () => {
-    const run = vi.fn();
-    const onDismiss = vi.fn();
-    renderStack();
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Export the vault",
-        body: "New here?",
-        sticky: true,
-        choice: { label: "Show me", run },
-        onDismiss,
-      });
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Dismiss offer: Export the vault" }),
-    );
+    const { run, onDismiss } = offer("Export the vault");
+    fireEvent.click(button("Dismiss offer: Export the vault"));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(run).not.toHaveBeenCalled();
     expect(screen.queryByText("Export the vault")).toBeNull();
   });
 
   it("is taken back without counting as a dismissal", () => {
-    const onDismiss = vi.fn();
-    renderStack();
-    act(() => {
-      showToast({
-        id: "offer",
-        tone: "info",
-        title: "Lock the vault",
-        body: "New here?",
-        sticky: true,
-        onDismiss,
-      });
-    });
+    const { onDismiss } = offer("Lock the vault", false);
     act(() => hideToast("offer"));
     expect(screen.queryByText("Lock the vault")).toBeNull();
     expect(onDismiss).not.toHaveBeenCalled();
@@ -124,80 +103,55 @@ describe("an offer toast (ADR 0221)", () => {
 
   it("an ordinary echo still leaves on the clock, with no worded key", () => {
     renderStack();
-    act(() => {
-      showToast({ id: "echo", tone: "info", title: "Saved", body: "Done." });
-    });
+    show(saved);
     expect(screen.queryByRole("button", { name: "Show me" })).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(TOAST_MS + 10);
-    });
+    advance(TOAST_MS + 10);
     expect(screen.queryByText("Saved")).toBeNull();
   });
 });
 
 describe("where the keyboard is left", () => {
-  function stackBesideAKey() {
-    return render(
-      <MemoryRouter>
-        <button type="button">Save item</button>
-        <ToastStack />
-      </MemoryRouter>,
-    );
+  const dismiss = () => button("Dismiss notification: Saved");
+  function stackBesideAKey(focused = false) {
+    renderStack(true);
+    const page = button("Save item");
+    if (focused) page.focus();
+    return page;
+  }
+  function press(key: HTMLElement) {
+    key.focus();
+    fireEvent.click(key);
   }
 
   it("hands focus back when a card's key is pressed from the keyboard", () => {
-    stackBesideAKey();
-    const page = screen.getByRole("button", { name: "Save item" });
-    page.focus();
-    act(() => {
-      showToast({
-        id: "recommend",
-        tone: "info",
-        title: "Check passwords against known breaches",
-        body: "Only five characters of a hash leave this device.",
-        sticky: true,
-        choice: { label: "Turn on breach checks", run: () => {} },
-      });
+    const page = stackBesideAKey(true);
+    show({
+      id: "recommend",
+      tone: "info",
+      title: "Check passwords against known breaches",
+      body: "Only five characters of a hash leave this device.",
+      sticky: true,
+      choice: { label: "Turn on breach checks", run: () => {} },
     });
-    const key = screen.getByRole("button", { name: "Turn on breach checks" });
-    key.focus();
-    fireEvent.click(key);
-    // The key went with its card; focus is not left on the document.
+    press(button("Turn on breach checks"));
     expect(document.activeElement).toBe(page);
   });
 
   it("hands focus back from Dismiss too", () => {
-    stackBesideAKey();
-    const page = screen.getByRole("button", { name: "Save item" });
-    page.focus();
-    act(() => {
-      showToast({ id: "echo", tone: "info", title: "Saved", body: "Done." });
-    });
-    const dismiss = screen.getByRole("button", {
-      name: "Dismiss notification: Saved",
-    });
-    dismiss.focus();
-    fireEvent.click(dismiss);
+    const page = stackBesideAKey(true);
+    show(saved);
+    press(dismiss());
     expect(document.activeElement).toBe(page);
   });
 
   it.each(["hide", "tray"])(
     "hands focus back when a focused toast is removed by %s",
     (source) => {
-      stackBesideAKey();
-      const page = screen.getByRole("button", { name: "Save item" });
-      page.focus();
+      const page = stackBesideAKey(true);
       act(() => {
-        appendStatusNotice({
-          id: "echo",
-          tone: "info",
-          title: "Saved",
-          body: "Done.",
-        });
+        appendStatusNotice(saved);
       });
-      screen
-        .getByRole("button", { name: "Dismiss notification: Saved" })
-        .focus();
+      dismiss().focus();
       act(() => {
         if (source === "hide") hideToast("echo");
         else dismissNotice("echo");
@@ -207,26 +161,18 @@ describe("where the keyboard is left", () => {
   );
 
   it("does not steal focus when a toast is removed after the person moves on", () => {
-    stackBesideAKey();
-    const page = screen.getByRole("button", { name: "Save item" });
-    act(() => {
-      showToast({ id: "echo", tone: "info", title: "Saved", body: "Done." });
-    });
-    screen.getByRole("button", { name: "Dismiss notification: Saved" }).focus();
+    const page = stackBesideAKey();
+    show(saved);
+    dismiss().focus();
     page.focus();
     act(() => hideToast("echo"));
     expect(document.activeElement).toBe(page);
   });
 
   it("moves nothing when the card leaves by itself", () => {
-    stackBesideAKey();
-    const page = screen.getByRole("button", { name: "Save item" });
-    act(() => {
-      showToast({ id: "echo", tone: "info", title: "Saved", body: "Done." });
-    });
-    act(() => {
-      vi.advanceTimersByTime(TOAST_MS + 10);
-    });
+    const page = stackBesideAKey();
+    show(saved);
+    advance(TOAST_MS + 10);
     expect(document.activeElement).not.toBe(page);
   });
 });
