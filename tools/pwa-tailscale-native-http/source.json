@@ -537,7 +537,7 @@
     "files": [
       {
         "path": "build.mjs",
-        "sha256": "973053bfa01dd9914b17b5cdf84de198c4c2ab23303f3cc8daced6985061cf80"
+        "sha256": "9cfede2f3cc98b2802e1710959b6957bf7ef159c257daf3a5116219736663a4a"
       },
       {
         "path": "compose-native.mjs",
