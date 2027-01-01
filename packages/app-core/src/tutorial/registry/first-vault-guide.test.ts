@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
   FIRST_ACCOUNT_EDITOR_GUIDE,
   FIRST_ITEM_GUIDE,
@@ -24,55 +24,52 @@ function liveVocabulary() {
   };
 }
 
-it("compiles every first-vault continuation against the live catalog", () => {
+const continuations = [FIRST_VAULT_SHELL_GUIDE, FIRST_VAULT_PACK_GUIDE];
+const passwordGuides = [FIRST_ITEM_GUIDE, ...continuations];
+
+function focusedTargets(guide: string) {
+  return [...guide.matchAll(/focus "([^"]+)"/g)].map((hit) => hit[1]);
+}
+function useCatalog() {
   registerGuidePredicates();
-  const revoke = registerTutorialRealm();
-  try {
-    for (const source of [
-      firstVaultGateGuide(),
-      FIRST_VAULT_SHELL_GUIDE,
-      FIRST_VAULT_PACK_GUIDE,
-    ]) {
-      expect(
-        compileGuide(source, liveVocabulary(), AUTHORED_GUIDE_LIMITS),
-      ).toMatchObject({ ok: true });
-    }
-  } finally {
-    revoke();
-  }
+  onTestFinished(registerTutorialRealm());
+}
+function expectCompiles(source: string, id?: string) {
+  expect(
+    compileGuide(source, liveVocabulary(), AUTHORED_GUIDE_LIMITS),
+    id,
+  ).toMatchObject({ ok: true });
+}
+
+it("compiles every first-vault continuation against the live catalog", () => {
+  useCatalog();
+  for (const source of [firstVaultGateGuide(), ...continuations])
+    expectCompiles(source);
 });
 
 it("walks the create page and nothing else before the vault opens", () => {
   const guide = firstVaultGateGuide();
-  expect([...guide.matchAll(/focus "([^"]+)"/g)].map((hit) => hit[1])).toEqual([
-    "unlock.create",
-  ]);
+  expect(focusedTargets(guide)).toEqual(["unlock.create"]);
   expect(guide).toContain('wait state "vault.unlocked" is=true');
   expect(FIRST_VAULT_SHELL_GUIDE).not.toContain("editor.generate-password");
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.copy-generated"');
 });
 
 it("holds every way of making a vault until one is open", () => {
-  registerGuidePredicates();
-  const revoke = registerTutorialRealm();
+  useCatalog();
   const known = vi.spyOn(state, "isKnownGuidePredicate").mockReturnValue(true);
   const read = vi
     .spyOn(state, "readGuidePredicate")
     .mockImplementation((id) => id === "vault.empty");
-  try {
-    for (const id of ["gate.unlock.passkey", "gate.unlock"]) {
-      const guide = guideGoal(id)?.guide ?? "";
-      expect(guide, id).toContain('wait state "vault.unlocked" is=true');
-      expect(guide, id).not.toContain("unlock.seal-ack");
-      expect(
-        compileGuide(guide, liveVocabulary(), AUTHORED_GUIDE_LIMITS),
-        id,
-      ).toMatchObject({ ok: true });
-    }
-  } finally {
+  onTestFinished(() => {
     known.mockRestore();
     read.mockRestore();
-    revoke();
+  });
+  for (const id of ["gate.unlock.passkey", "gate.unlock"]) {
+    const guide = guideGoal(id)?.guide ?? "";
+    expect(guide, id).toContain('wait state "vault.unlocked" is=true');
+    expect(guide, id).not.toContain("unlock.seal-ack");
+    expectCompiles(guide, id);
   }
 });
 
@@ -88,9 +85,7 @@ it("explains verification and the next step without timing out the provider", ()
 it("lets people skip the account name but requires a username", () => {
   for (const guide of [
     FIRST_ACCOUNT_EDITOR_GUIDE,
-    FIRST_ITEM_GUIDE,
-    FIRST_VAULT_SHELL_GUIDE,
-    FIRST_VAULT_PACK_GUIDE,
+    ...passwordGuides,
     guideGoal("vault.item.existing")?.guide ?? "",
   ]) {
     const steps = guide.split("\n");
@@ -106,14 +101,8 @@ it("lets people skip the account name but requires a username", () => {
 });
 
 it("keeps password options and pepper out of the first-password walk", () => {
-  for (const guide of [
-    FIRST_ITEM_GUIDE,
-    FIRST_VAULT_SHELL_GUIDE,
-    FIRST_VAULT_PACK_GUIDE,
-  ]) {
-    const focused = [...guide.matchAll(/focus "([^"]+)"/g)].map(
-      (hit) => hit[1],
-    );
+  for (const guide of passwordGuides) {
+    const focused = focusedTargets(guide);
     expect(focused).not.toContain("editor.password-options");
     expect(focused).not.toContain("editor.pepper-options");
     expect(guide).not.toMatch(
