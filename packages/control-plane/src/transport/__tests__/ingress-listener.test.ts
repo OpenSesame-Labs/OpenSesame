@@ -112,27 +112,19 @@ describe("identity TLS listener: trusted_ingress", () => {
     it("attaches originating evidence per request on one pooled ingress socket (AT-INGRESS-POOL)", async () => {
       const agent = pinnedAgent(pki.caCertPem, ingress);
       try {
+        const pool = { port, ca: pki.caCertPem, identity: ingress, agent };
         const first = await tlsRequest({
-          port,
-          ca: pki.caCertPem,
-          identity: ingress,
-          agent,
+          ...pool,
           path: "/a",
           headers: { "client-cert": clientCert(user1) },
         });
         const second = await tlsRequest({
-          port,
-          ca: pki.caCertPem,
-          identity: ingress,
-          agent,
+          ...pool,
           path: "/b",
           headers: { "client-cert": clientCert(user2) },
         });
         const third = await tlsRequest({
-          port,
-          ca: pki.caCertPem,
-          identity: ingress,
-          agent,
+          ...pool,
           path: "/c",
         });
         expect(second.socket).toBe(first.socket);

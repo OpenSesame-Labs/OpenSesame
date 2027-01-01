@@ -1,8 +1,16 @@
+import type { IncomingMessage } from "node:http";
 import type { DisposablePki, Issued } from "@opensesame/testing/pki";
 import { onFreePort } from "../../__tests__/free-port.js";
 import type { StartedControlPlane } from "../../server.js";
 /** Boot a real control-plane with the optional TLS listener for transport tests. */
 import type { TransportConfig, TransportListenerConfig } from "../config.js";
+import { loadTransportMaterial } from "../config.js";
+import { createTransportListener } from "../listener.js";
+import {
+  type TlsRequestOptions,
+  pinnedAgent,
+  tlsRequest,
+} from "./tls-client.js";
 
 export interface BootOptions {
   pki: DisposablePki;
@@ -106,3 +114,37 @@ export function ingressBinding(dns: string) {
 
 export const clientCert = (leaf: Issued) =>
   `:${leaf.cert.raw.toString("base64")}:`;
+
+export function rotation(options: BootOptions) {
+  const config = listenerConfig(options);
+  const dispatched: IncomingMessage[] = [];
+  const listener = createTransportListener({
+    config,
+    material: loadTransportMaterial(config),
+    dispatch(req, res) {
+      dispatched.push(req);
+      res.end("ok");
+    },
+  });
+  const ca = options.pki.caCertPem;
+  async function start(
+    identity: Issued,
+    cleanup: (finish: () => void | Promise<void>) => void,
+  ) {
+    cleanup(() => listener.close());
+    const { port } = await listener.start();
+    const agent = pinnedAgent(ca, identity);
+    async function send(client?: Issued, pooled = false) {
+      const request: TlsRequestOptions = { port, ca, identity, path: "/" };
+      if (client) request.headers = { "client-cert": clientCert(client) };
+      if (pooled) request.agent = agent;
+      await tlsRequest(request);
+      const captured = dispatched.pop();
+      if (!captured) throw new Error("request was not dispatched");
+      return captured;
+    }
+    cleanup(() => agent.destroy());
+    return { port, send, pooled: (client?: Issued) => send(client, true) };
+  }
+  return { listener, config, start };
+}
