@@ -23,6 +23,14 @@ function expectCode(run: () => void, code: string, checkpoint: string): void {
 }
 
 describe("readEpoch", () => {
+  function malformed(payload: JsonObject, field: "exp" | "iat") {
+    expectCode(
+      () => readEpoch(payload, field),
+      "malformed_id_token",
+      "validity",
+    );
+  }
+
   it("returns integer exp and iat inside the epoch window", () => {
     const payload: JsonObject = { exp: 1_700_000_000, iat: 1_699_999_400 };
     expect(readEpoch(payload, "exp")).toBe(1_700_000_000);
@@ -40,30 +48,14 @@ describe("readEpoch", () => {
 
   it("refuses missing, non-number, and non-integer claims", () => {
     for (const payload of [{}, { exp: "1700000000" }, { exp: 1.5 }]) {
-      expectCode(
-        () => readEpoch(payload, "exp"),
-        "malformed_id_token",
-        "validity",
-      );
+      malformed(payload, "exp");
     }
-    expectCode(
-      () => readEpoch({ iat: true }, "iat"),
-      "malformed_id_token",
-      "validity",
-    );
+    malformed({ iat: true }, "iat");
   });
 
   it("refuses values outside the epoch window", () => {
-    expectCode(
-      () => readEpoch({ exp: MIN_EPOCH_SECONDS - 1 }, "exp"),
-      "malformed_id_token",
-      "validity",
-    );
-    expectCode(
-      () => readEpoch({ iat: MAX_EPOCH_SECONDS + 1 }, "iat"),
-      "malformed_id_token",
-      "validity",
-    );
+    malformed({ exp: MIN_EPOCH_SECONDS - 1 }, "exp");
+    malformed({ iat: MAX_EPOCH_SECONDS + 1 }, "iat");
   });
 });
 
@@ -104,56 +96,45 @@ describe("assertTokenFreshness", () => {
     maxIatAge: 600,
   };
 
-  it("accepts a fresh unexpired token", () => {
-    expect(() => assertTokenFreshness(base)).not.toThrow();
-  });
-
-  it("refuses expired tokens beyond skew", () => {
-    expectCode(
-      () => assertTokenFreshness({ ...base, exp: 1_700_000_000 }),
+  // Inclusive bounds: now-skew, now+skew and now-skew-maxIatAge.
+  for (const [title, examples, code] of [
+    ["accepts a fresh unexpired token", [{}]],
+    [
+      "refuses expired tokens beyond skew",
+      [{ exp: 1_700_000_000 }],
       "token_expired",
-      "validity",
-    );
-  });
-
-  it("allows expiry within skew, including the exact now-skew boundary", () => {
-    expect(() =>
-      assertTokenFreshness({ ...base, exp: 1_700_000_050 }),
-    ).not.toThrow();
-    // exp === now - skew must still pass (strict <, not <=).
-    expect(() =>
-      assertTokenFreshness({ ...base, exp: 1_700_000_040 }),
-    ).not.toThrow();
-  });
-
-  it("refuses future iat beyond skew", () => {
-    expectCode(
-      () => assertTokenFreshness({ ...base, iat: 1_700_000_200 }),
+    ],
+    [
+      "allows expiry within skew, including the exact now-skew boundary",
+      [{ exp: 1_700_000_050 }, { exp: 1_700_000_040 }],
+    ],
+    [
+      "refuses future iat beyond skew",
+      [{ iat: 1_700_000_200 }],
       "token_not_fresh",
-      "validity",
-    );
-  });
-
-  it("allows iat exactly at now+skew (strict >, not >=)", () => {
-    expect(() =>
-      assertTokenFreshness({ ...base, iat: 1_700_000_160 }),
-    ).not.toThrow();
-  });
-
-  it("refuses iat older than maxIatAge plus skew", () => {
-    expectCode(
-      () => assertTokenFreshness({ ...base, iat: 1_699_999_000 }),
+    ],
+    [
+      "allows iat exactly at now+skew (strict >, not >=)",
+      [{ iat: 1_700_000_160 }],
+    ],
+    [
+      "refuses iat older than maxIatAge plus skew",
+      [{ iat: 1_699_999_000 }],
       "token_not_fresh",
-      "validity",
-    );
-  });
-
-  it("accepts iat at the inclusive maxIatAge boundary", () => {
-    // now - skew - maxIatAge = 1_700_000_100 - 60 - 600 = 1_699_999_440
-    expect(() =>
-      assertTokenFreshness({ ...base, iat: 1_699_999_440 }),
-    ).not.toThrow();
-  });
+    ],
+    [
+      "accepts iat at the inclusive maxIatAge boundary",
+      [{ iat: 1_699_999_440 }],
+    ],
+  ] as const) {
+    it(title, () => {
+      for (const patch of examples) {
+        const check = () => assertTokenFreshness({ ...base, ...patch });
+        if (code) expectCode(check, code, "validity");
+        else expect(check).not.toThrow();
+      }
+    });
+  }
 });
 
 describe("readAudience", () => {
