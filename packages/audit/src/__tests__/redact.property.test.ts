@@ -238,6 +238,14 @@ const EXPECTED_ALLOWLIST = [
   "presentationId",
 ] as const;
 
+describe("redaction boundaries (mutation coverage)", () => {
+  it("pins the exact allowlist", () => {
+    // A characterization of the boundary itself: any membership change — a key
+    // added, removed, or blanked — must be a reviewed edit to this list too.
+    expect([...AUDIT_METADATA_ALLOWLIST]).toEqual(EXPECTED_ALLOWLIST);
+  });
+});
+
 describe("allowlist and deny layers", () => {
   it("holds exactly the expected keys", () => {
     expect([...AUDIT_METADATA_ALLOWLIST].sort()).toEqual(
