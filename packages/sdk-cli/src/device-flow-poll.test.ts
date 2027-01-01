@@ -8,13 +8,12 @@ import {
 
 const ISSUER = "http://127.0.0.1:8788";
 
-function discoveryDoc(overrides: JsonObject = {}) {
+function discoveryDoc() {
   return {
     issuer: ISSUER,
     authorization_endpoint: `${ISSUER}/auth`,
     token_endpoint: `${ISSUER}/token`,
     device_authorization_endpoint: `${ISSUER}/device`,
-    ...overrides,
   };
 }
 
@@ -67,12 +66,20 @@ function clientWith(
   });
 }
 
-async function startedClient(
-  fetchImpl: typeof fetch,
-): Promise<DeviceFlowClient> {
-  const c = clientWith(fetchImpl);
-  await c.start();
-  return c;
+function pollingFetch(
+  token: NonNullable<Handlers["token"]>,
+  seen?: RequestInit[],
+) {
+  return fetchWith(
+    { discovery: json(discoveryDoc()), device: json(deviceResponse()), token },
+    seen,
+  );
+}
+
+async function startedClient(token: Response) {
+  const client = clientWith(pollingFetch(token));
+  await client.start();
+  return client;
 }
 
 describe("DeviceFlowClient discovery and start failures", () => {
@@ -82,7 +89,7 @@ describe("DeviceFlowClient discovery and start failures", () => {
   });
 
   it("refuses an issuer that does not advertise a device endpoint", async () => {
-    const doc = discoveryDoc({ device_authorization_endpoint: undefined });
+    const { device_authorization_endpoint: _endpoint, ...doc } = discoveryDoc();
     const c = clientWith(fetchWith({ discovery: json(doc) }));
     await expect(c.start()).rejects.toThrow(/device_authorization_endpoint/u);
   });
@@ -113,27 +120,19 @@ describe("DeviceFlowClient pollOnce", () => {
 
   it("maps access_denied and expired_token without touching the interval", async () => {
     for (const error of ["access_denied", "expired_token"] as const) {
-      const fetchImpl = fetchWith({
-        discovery: json(discoveryDoc()),
-        device: json(deviceResponse()),
-        token: json({ error }, 400),
-      });
-      const c = await startedClient(fetchImpl);
+      const c = await startedClient(json({ error }, 400));
       const result = await c.pollOnce();
       expect(result).toEqual({ status: error });
     }
   });
 
   it("returns the description when the server supplies one", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json(
+    const c = await startedClient(
+      json(
         { error: "invalid_grant", error_description: "code already used" },
         400,
       ),
-    });
-    const c = await startedClient(fetchImpl);
+    );
     await expect(c.pollOnce()).resolves.toEqual({
       status: "error",
       error: "invalid_grant",
@@ -142,12 +141,9 @@ describe("DeviceFlowClient pollOnce", () => {
   });
 
   it("omits the description when the server supplies none", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json({ error: "temporarily_unavailable" }, 400),
-    });
-    const c = await startedClient(fetchImpl);
+    const c = await startedClient(
+      json({ error: "temporarily_unavailable" }, 400),
+    );
     await expect(c.pollOnce()).resolves.toEqual({
       status: "error",
       error: "temporarily_unavailable",
@@ -155,12 +151,7 @@ describe("DeviceFlowClient pollOnce", () => {
   });
 
   it("reports an unknown error when the body carries no error field", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json({}, 500),
-    });
-    const c = await startedClient(fetchImpl);
+    const c = await startedClient(json({}, 500));
     await expect(c.pollOnce()).resolves.toEqual({
       status: "error",
       error: "unknown",
@@ -170,44 +161,27 @@ describe("DeviceFlowClient pollOnce", () => {
 
 describe("DeviceFlowClient pollUntilComplete", () => {
   it("throws access_denied when the user refuses", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json({ error: "access_denied" }, 400),
-    });
-    const c = await startedClient(fetchImpl);
+    const c = await startedClient(json({ error: "access_denied" }, 400));
     await expect(c.pollUntilComplete()).rejects.toThrow(/access_denied/u);
   });
 
   it("throws expired_token when the server retires the code", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json({ error: "expired_token" }, 400),
-    });
-    const c = await startedClient(fetchImpl);
+    const c = await startedClient(json({ error: "expired_token" }, 400));
     await expect(c.pollUntilComplete()).rejects.toThrow(/expired_token/u);
   });
 
   it("throws the server's description on a bare error", async () => {
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: json({ error: "invalid_grant", error_description: "used" }, 400),
-    });
-    const c = await startedClient(fetchImpl);
+    const c = await startedClient(
+      json({ error: "invalid_grant", error_description: "used" }, 400),
+    );
     await expect(c.pollUntilComplete()).rejects.toThrow(/^used$/u);
   });
 
   it("stops when the caller aborts", async () => {
     const controller = new AbortController();
-    const fetchImpl = fetchWith({
-      discovery: json(discoveryDoc()),
-      device: json(deviceResponse()),
-      token: () => {
-        controller.abort();
-        return json({ error: "authorization_pending" }, 400);
-      },
+    const fetchImpl = pollingFetch(() => {
+      controller.abort();
+      return json({ error: "authorization_pending" }, 400);
     });
     const c = clientWith(fetchImpl, { signal: controller.signal });
     await c.start();
@@ -217,12 +191,8 @@ describe("DeviceFlowClient pollUntilComplete", () => {
   it("threads the caller's abort signal into every request", async () => {
     const seen: RequestInit[] = [];
     const controller = new AbortController();
-    const fetchImpl = fetchWith(
-      {
-        discovery: json(discoveryDoc()),
-        device: json(deviceResponse()),
-        token: json({ access_token: "at", token_type: "Bearer" }),
-      },
+    const fetchImpl = pollingFetch(
+      json({ access_token: "at", token_type: "Bearer" }),
       seen,
     );
     const c = clientWith(fetchImpl, { signal: controller.signal });
@@ -240,15 +210,11 @@ describe("DeviceFlowClient pollUntilComplete", () => {
     vi.useFakeTimers();
     try {
       let polls = 0;
-      const fetchImpl = fetchWith({
-        discovery: json(discoveryDoc()),
-        device: json(deviceResponse()),
-        token: () => {
-          polls += 1;
-          return polls === 1
-            ? json({ error: "authorization_pending" }, 400)
-            : json({ access_token: "at", token_type: "Bearer" });
-        },
+      const fetchImpl = pollingFetch(() => {
+        polls += 1;
+        return polls === 1
+          ? json({ error: "authorization_pending" }, 400)
+          : json({ access_token: "at", token_type: "Bearer" });
       });
       // No sleep injected: the client falls back to real timers, which the fake
       // clock stands in for here.

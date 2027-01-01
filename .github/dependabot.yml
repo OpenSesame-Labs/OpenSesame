@@ -76,12 +76,6 @@ updates:
       # updates, so list exact published versions only, never a range: a later
       # fix is still proposed. None of these fixed an advisory on that date.
       #
-      # The Tailscale native-http build accepts only vite 8.4.4
-      # (tools/pwa-tailscale-native-http/native-assets.mjs). Remove when its
-      # pinned assets are rebuilt with a later vite.
-      - dependency-name: "vite"
-        versions:
-          - "8.4.5"
       # The three Playwright packages must equal the digest-pinned
       # mcr.microsoft.com/playwright:v1.66.0-noble image in the workflows.
       # Remove when the image digest and visual baselines move with them.

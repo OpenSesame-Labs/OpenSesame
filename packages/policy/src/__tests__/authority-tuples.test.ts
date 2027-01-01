@@ -1,28 +1,11 @@
-import type {
-  AuthorityGrant,
-  AuthorityGrantConstraints,
-} from "@opensesame/os-domain";
+import type { AuthorityGrant } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import {
+  planGrantTupleBackfill,
+  planRealmTupleBackfill,
+  planTupleBackfillRollback,
+} from "../authority-tuple-backfill.js";
 import { grantToOpenFgaTuples } from "../authority-tuples.js";
-
-function constraints(
-  overrides: Partial<AuthorityGrantConstraints> = {},
-): AuthorityGrantConstraints {
-  return {
-    audiences: ["host"],
-    notBefore: null,
-    expiresAt: new Date("2026-12-01T00:00:00Z"),
-    requiredAssurance: null,
-    authenticationMaxAgeSeconds: null,
-    allowedNetworks: [],
-    parameterRulesDigest: null,
-    budgets: {},
-    maximumDelegationDepth: 2,
-    offlineUse: "forbidden",
-    rawCredentialExport: false,
-    ...overrides,
-  };
-}
 
 function grant(overrides: Partial<AuthorityGrant> = {}): AuthorityGrant {
   return {
@@ -40,7 +23,19 @@ function grant(overrides: Partial<AuthorityGrant> = {}): AuthorityGrant {
     connectionId: "conn_1",
     actions: ["secret.read"],
     resources: ["vault/item/*"],
-    constraints: constraints(),
+    constraints: {
+      audiences: ["host"],
+      notBefore: null,
+      expiresAt: new Date("2026-12-01T00:00:00Z"),
+      requiredAssurance: null,
+      authenticationMaxAgeSeconds: null,
+      allowedNetworks: [],
+      parameterRulesDigest: null,
+      budgets: {},
+      maximumDelegationDepth: 2,
+      offlineUse: "forbidden",
+      rawCredentialExport: false,
+    },
     parentGrantId: null,
     delegationDepth: 0,
     createdAt: new Date("2026-09-01T00:00:00Z"),
@@ -49,112 +44,94 @@ function grant(overrides: Partial<AuthorityGrant> = {}): AuthorityGrant {
   };
 }
 
+const revoked = () => ({ revokedAt: new Date("2026-09-02T00:00:00Z") });
+function unscoped(resource: string) {
+  return { connectionId: null, projectId: null, resources: [resource] };
+}
+const cohort = () => unscoped("cohort:platform");
+function tuple(relation: string, object: string) {
+  return { user: "user:prn_bene", relation, object };
+}
+
+function project(overrides: Partial<AuthorityGrant> = {}) {
+  const result = grantToOpenFgaTuples(grant(overrides));
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.tuples;
+}
+
 describe("grantToOpenFgaTuples (GA-F-02)", () => {
   it("projects connection#user and project#viewer for a read grant", () => {
-    const result = grantToOpenFgaTuples(grant());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.tuples).toEqual([
-      {
-        user: "user:prn_bene",
-        relation: "user",
-        object: "connection:conn_1",
-      },
-      {
-        user: "user:prn_bene",
-        relation: "viewer",
-        object: "project:prj_1",
-      },
+    expect(project()).toEqual([
+      tuple("user", "connection:conn_1"),
+      tuple("viewer", "project:prj_1"),
     ]);
   });
-
   it("does not double-prefix connection or project ids that already carry a type", () => {
-    const result = grantToOpenFgaTuples(
-      grant({
-        connectionId: "connection:1",
-        projectId: "project:alpha",
-        resources: ["vault/item/*"],
-      }),
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.tuples).toContainEqual({
-      user: "user:prn_bene",
-      relation: "user",
-      object: "connection:1",
+    const tuples = project({
+      connectionId: "connection:1",
+      projectId: "project:alpha",
     });
-    expect(result.tuples).toContainEqual({
-      user: "user:prn_bene",
-      relation: "viewer",
-      object: "project:alpha",
-    });
+    expect(tuples).toContainEqual(tuple("user", "connection:1"));
+    expect(tuples).toContainEqual(tuple("viewer", "project:alpha"));
   });
-
   it("raises project relation to developer for writeish actions", () => {
-    const result = grantToOpenFgaTuples(
-      grant({ actions: ["secret.write", "secret.read"] }),
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.tuples).toContainEqual({
-      user: "user:prn_bene",
-      relation: "developer",
-      object: "project:prj_1",
-    });
+    expect(
+      project({ actions: ["secret.write", "secret.read"] }),
+    ).toContainEqual(tuple("developer", "project:prj_1"));
   });
-
   it("projects typed vault_item resources as reader/writer", () => {
-    const result = grantToOpenFgaTuples(
-      grant({
-        connectionId: null,
-        projectId: null,
-        actions: ["item.read"],
-        resources: ["vault_item:row_1"],
-      }),
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.tuples).toEqual([
-      {
-        user: "user:prn_bene",
-        relation: "reader",
-        object: "vault_item:row_1",
-      },
+    const resource = "vault_item:row_1";
+    expect(project({ ...unscoped(resource), actions: ["item.read"] })).toEqual([
+      tuple("reader", resource),
     ]);
   });
-
-  it("refuses cohort-shaped resources (never a grantee)", () => {
-    const result = grantToOpenFgaTuples(
-      grant({
-        resources: ["cohort:platform"],
-        connectionId: null,
-        projectId: null,
-      }),
-    );
+  it.each([
+    [
+      "refuses cohort-shaped resources (never a grantee)",
+      cohort,
+      "cohort_grantee",
+    ],
+    ["projects nothing for a revoked grant", revoked, "revoked"],
+    [
+      "refuses an unscoped grant with only opaque resources",
+      () => unscoped("vault/item/*"),
+      "unmapped_scope",
+    ],
+  ] as const)("%s", (_, overrides, code) => {
+    const result = grantToOpenFgaTuples(grant(overrides()));
     expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("cohort_grantee");
+    if (!result.ok) expect(result.error.code).toBe(code);
+  });
+});
+
+describe("authority tuple backfill plan (GA-F-04)", () => {
+  it("plans writes for an active connection-scoped grant", () => {
+    const plan = planGrantTupleBackfill(grant());
+    expect(plan.quarantine).toBeNull();
+    expect(plan.writes.length).toBeGreaterThan(0);
+    expect(plan.writes.every((w) => w.op === "write")).toBe(true);
+    expect(plan.writes[0]?.grantId).toBe("grn_1");
   });
 
-  it("projects nothing for a revoked grant", () => {
-    const result = grantToOpenFgaTuples(
-      grant({ revokedAt: new Date("2026-09-02T00:00:00Z") }),
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("revoked");
+  it.each([
+    ["quarantines revoked grants instead of writing", revoked, "revoked"],
+    ["quarantines cohort-shaped resources", cohort, "cohort_grantee"],
+  ] as const)("%s", (_, overrides, reason) => {
+    const plan = planGrantTupleBackfill(grant(overrides()));
+    expect(plan.writes).toEqual([]);
+    expect(plan.quarantine?.reason).toBe(reason);
   });
+  it("aggregates a realm page and rolls back only planned writes", () => {
+    const active = grant({ id: "grn_a" });
+    const inactive = grant({ id: "grn_b", ...revoked() });
+    const realm = planRealmTupleBackfill([active, inactive]);
+    expect(realm.quarantines).toHaveLength(1);
+    expect(realm.quarantines[0]?.grantId).toBe("grn_b");
+    expect(realm.writes.every((w) => w.grantId === "grn_a")).toBe(true);
 
-  it("refuses an unscoped grant with only opaque resources", () => {
-    const result = grantToOpenFgaTuples(
-      grant({
-        connectionId: null,
-        projectId: null,
-        resources: ["vault/item/*"],
-      }),
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("unmapped_scope");
+    const rollback = planTupleBackfillRollback(realm.writes);
+    expect(rollback.deletes).toHaveLength(realm.writes.length);
+    expect(rollback.deletes.every((d) => d.op === "delete")).toBe(true);
   });
 });

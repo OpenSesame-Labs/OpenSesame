@@ -1,7 +1,15 @@
 import { name } from "@gdp-ts/core";
+import type {
+  OrganizationRole,
+  OrganizationState,
+} from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
-import { actorId, projectId } from "../lib/ids.js";
+import { actorId, organizationId, projectId } from "../lib/ids.js";
+import {
+  type OrgLiveness,
+  activeOrgOwner,
+  orgOwner,
+} from "../proofs/org-owner.js";
 import { projectAccess } from "../proofs/project-role.js";
 import {
   deleteProject,
@@ -10,18 +18,14 @@ import {
   revokeMembership,
   writeProject,
 } from "../services/project-admin.js";
+import { createAppStores } from "../state.js";
+import { createTestControlPlane } from "./control-plane-fixture.js";
 import { seedProject } from "./project-role-fixture.js";
 
 function plane() {
-  return createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://127.0.0.1:8788",
-      issuer: "http://127.0.0.1:8788",
-    },
-  }).ctx;
+  return createTestControlPlane().ctx;
 }
-
+const notFound = { ok: false, status: 404, error: "not_found" };
 const MEMBERS = { own: "owner", adm: "admin", mem: "member" } as const;
 
 describe("projectAccess verdicts", () => {
@@ -66,7 +70,7 @@ describe("projectAccess verdicts", () => {
     for (const [principal, id] of cases) {
       await name(actorId(principal), projectId(id), async (actor, project) => {
         const verdict = await projectAccess(ctx, actor, project);
-        expect(verdict).toEqual({ ok: false, status: 404, error: "not_found" });
+        expect(verdict).toEqual(notFound);
       });
     }
   });
@@ -168,5 +172,115 @@ describe("guarded project mutations", () => {
         row.displayName,
       );
     });
+  });
+});
+
+const NOW = new Date("2026-01-01T00:00:00Z");
+
+async function ownerStores(
+  state: OrganizationState,
+  role: OrganizationRole | undefined,
+) {
+  const stores = createAppStores();
+  await stores.organizations.set("org:a", {
+    id: "org:a",
+    slug: "a",
+    displayName: "A",
+    state,
+    createdBy: "prn_creator",
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  if (role) {
+    await stores.organizationMemberships.upsert({
+      organizationId: "org:a",
+      principalId: "prn_1",
+      role,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+  }
+  return stores;
+}
+
+async function verdictFor(
+  state: OrganizationState,
+  role: OrganizationRole | undefined,
+  liveness: OrgLiveness,
+) {
+  const stores = await ownerStores(state, role);
+  return name(actorId("prn_1"), organizationId("org:a"), async (actor, org) => {
+    const verdict = await orgOwner(stores, actor, org, liveness);
+    if (!verdict.ok) return verdict;
+    return { ok: true as const, kind: verdict.proof.kind };
+  });
+}
+
+/**
+ * Recovery surfaces can reach a non-deleted organization; membership and
+ * provisioning administration require it to be active (ADR 0178).
+ */
+const MATRIX: ReadonlyArray<[OrganizationState, Record<OrgLiveness, boolean>]> =
+  [
+    ["active", { not_deleted: true, active: true }],
+    ["provisional", { not_deleted: true, active: false }],
+    ["suspended", { not_deleted: true, active: false }],
+    ["deleted", { not_deleted: false, active: false }],
+  ];
+
+describe("orgOwner proof", () => {
+  for (const [state, expected] of MATRIX) {
+    it(`checks ${state} organizations when minting active-owner proof`, async () => {
+      const stores = await ownerStores(state, "owner");
+      await name(
+        actorId("prn_1"),
+        organizationId("org:a"),
+        async (actor, org) => {
+          const verdict = await activeOrgOwner(stores, actor, org);
+          expect(verdict.ok).toBe(expected.active);
+          if (verdict.ok) expect(verdict.proof.kind).toBe("ActiveOrgOwner");
+        },
+      );
+    });
+    for (const liveness of ["not_deleted", "active"] as const) {
+      it(`an owner of a ${state} organization is ${
+        expected[liveness] ? "proven" : "refused 404"
+      } under '${liveness}'`, async () => {
+        const verdict = await verdictFor(state, "owner", liveness);
+        if (expected[liveness]) {
+          expect(verdict.ok).toBe(true);
+          if (verdict.ok) expect(verdict.kind).toBe("OrgOwner");
+        } else {
+          expect(verdict).toEqual(notFound);
+        }
+      });
+    }
+  }
+
+  it("answers 403 owner_required for a member who is not an owner", async () => {
+    for (const role of ["admin", "member"] as const) {
+      expect(await verdictFor("active", role, "not_deleted")).toEqual({
+        ok: false,
+        status: 403,
+        error: "owner_required",
+      });
+    }
+  });
+
+  it("answers 404, never 403, for someone with no membership", async () => {
+    expect(await verdictFor("active", undefined, "not_deleted")).toEqual(
+      notFound,
+    );
+  });
+
+  it("answers 404 for an organization that does not exist", async () => {
+    const stores = createAppStores();
+    await name(
+      actorId("prn_1"),
+      organizationId("org:missing"),
+      async (actor, org) => {
+        expect(await orgOwner(stores, actor, org, "active")).toEqual(notFound);
+      },
+    );
   });
 });

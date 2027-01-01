@@ -11,7 +11,7 @@ gate aggregates scenario status.
 | TS AuthorityGrant / INV-GA asserts | `npm exec -w @opensesame/os-domain -- vitest run src/__tests__/authority-grant.test.ts` |
 | Wire schema (GA-A-04) | `npm exec -w @opensesame/contracts -- vitest run src/__tests__/authority-grant.test.ts` |
 | OpenFGA tuple mapper (GA-F-02) | `npm exec -w @opensesame/policy -- vitest run src/__tests__/authority-tuples.test.ts` |
-| Tuple backfill dry-run (GA-F-04) | `npm exec -w @opensesame/policy -- vitest run src/__tests__/authority-tuple-backfill.test.ts` |
+| Tuple backfill dry-run (GA-F-04) | `npm exec -w @opensesame/policy -- vitest run src/__tests__/authority-tuples.test.ts` |
 | Rust Grant attenuation / AT-* | `cargo test -p opensesame-domain --lib -- authority_adversarial_matrix::` |
 | Receipt delegation binding (GA-H-04) | `cargo test -p opensesame-domain --lib validated_grant_chain::tests::receipt_chain_binds_grant_or_lineage` |
 

@@ -3,6 +3,7 @@ import { buildSelfIssuedIdToken } from "./id-token.js";
 import {
   CLIENT,
   ISSUER,
+  type Mint,
   T0,
   answerFor,
   codeOf,
@@ -13,81 +14,51 @@ import {
 import { SiopRpError } from "./rp.js";
 import { p256Pair } from "./test-keys.js";
 
+async function login(options: Parameters<typeof relyingParty>[0] = {}) {
+  const { rp, clock } = relyingParty(options);
+  const keys = await p256Pair();
+  const started = await rp.startLogin();
+  const complete = async (overrides: Partial<Mint> = {}) => {
+    const token = await mint(keys, { nonce: started.nonce, ...overrides });
+    return rp.completeLogin(answerFor(started, token));
+  };
+  return {
+    rp,
+    clock,
+    keys,
+    started,
+    complete,
+    refusal: (overrides?: Partial<Mint>) => codeOf(() => complete(overrides)),
+  };
+}
+
 describe("completeLogin — what a hostile or confused response gets", () => {
   it("refuses a wrong nonce and keeps the login open for the real token", async () => {
-    const { rp } = relyingParty();
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
-    expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(started, await mint(keys, { nonce: "other" })),
-        ),
-      ),
-    ).toBe("nonce_mismatch");
-    const result = await rp.completeLogin(
-      answerFor(started, await mint(keys, { nonce: started.nonce })),
-    );
-    expect(result.state).toBe(started.state);
+    const { started, complete, refusal } = await login();
+    expect(await refusal({ nonce: "other" })).toBe("nonce_mismatch");
+    expect((await complete()).state).toBe(started.state);
   });
 
   it("closes a login after three failures", async () => {
-    const { rp } = relyingParty();
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      expect(
-        await codeOf(async () =>
-          rp.completeLogin(
-            answerFor(started, await mint(keys, { nonce: "bad" })),
-          ),
-        ),
-      ).toBe("nonce_mismatch");
-    }
-    expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(started, await mint(keys, { nonce: started.nonce })),
-        ),
-      ),
-    ).toBe("login_unknown");
+    const { refusal } = await login();
+    for (let attempt = 0; attempt < 3; attempt++)
+      expect(await refusal({ nonce: "bad" })).toBe("nonce_mismatch");
+    expect(await refusal()).toBe("login_unknown");
   });
 
   it("refuses another audience", async () => {
-    const { rp } = relyingParty();
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
+    const { refusal } = await login();
     expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(
-            started,
-            await mint(keys, {
-              nonce: started.nonce,
-              audience: "local_11111111-1111-4111-8111-111111111111",
-            }),
-          ),
-        ),
-      ),
+      await refusal({ audience: "local_11111111-1111-4111-8111-111111111111" }),
     ).toBe("audience_mismatch");
   });
 
   it("refuses another issuer, including the static one", async () => {
-    const { rp } = relyingParty();
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
+    const { rp, keys, started, refusal } = await login();
     expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(
-            started,
-            await mint(keys, {
-              nonce: started.nonce,
-              issuer: "https://evil.example/OpenSesame/identity/siop",
-            }),
-          ),
-        ),
-      ),
+      await refusal({
+        issuer: "https://evil.example/OpenSesame/identity/siop",
+      }),
     ).toBe("issuer_mismatch");
     const staticToken = await buildSelfIssuedIdToken({
       profile: { kind: "static" },
@@ -103,31 +74,11 @@ describe("completeLogin — what a hostile or confused response gets", () => {
   });
 
   it("refuses an expired token and one from the future", async () => {
-    const { rp, clock } = relyingParty({ loginTtlMs: 3_600_000 });
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
+    const { clock, refusal } = await login({ loginTtlMs: 3_600_000 });
     clock.now = T0 + 20 * 60_000;
-    expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(
-            started,
-            await mint(keys, { nonce: started.nonce, at: T0, ttl: 60 }),
-          ),
-        ),
-      ),
-    ).toBe("token_expired");
+    expect(await refusal({ at: T0, ttl: 60 })).toBe("token_expired");
     clock.now = T0 + 60_000;
-    expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(
-            started,
-            await mint(keys, { nonce: started.nonce, at: T0 + 3_600_000 }),
-          ),
-        ),
-      ),
-    ).toBe("token_not_fresh");
+    expect(await refusal({ at: T0 + 3_600_000 })).toBe("token_not_fresh");
   });
 
   it("refuses a tampered signature and a key that does not match sub_jwk", async () => {
@@ -185,9 +136,7 @@ describe("completeLogin — what a hostile or confused response gets", () => {
   });
 
   it("refuses a state it never issued, and no state at all", async () => {
-    const { rp } = relyingParty();
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
+    const { rp, keys, started } = await login();
     const token = await mint(keys, { nonce: "n" });
     expect(
       await codeOf(() =>
@@ -206,20 +155,9 @@ describe("completeLogin — what a hostile or confused response gets", () => {
   });
 
   it("refuses a login that waited past its lifetime", async () => {
-    const { rp, clock } = relyingParty({ loginTtlMs: 60_000 });
-    const keys = await p256Pair();
-    const started = await rp.startLogin();
+    const { clock, refusal } = await login({ loginTtlMs: 60_000 });
     clock.now = T0 + 61_000;
-    expect(
-      await codeOf(async () =>
-        rp.completeLogin(
-          answerFor(
-            started,
-            await mint(keys, { nonce: started.nonce, at: clock.now }),
-          ),
-        ),
-      ),
-    ).toBe("login_expired");
+    expect(await refusal({ at: clock.now })).toBe("login_expired");
   });
 
   it("reports an OP error to the browser that started the login, and closes it", async () => {

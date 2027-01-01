@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { updateNativeConnector } from "./native-connector-store.js";
-import { nativeOAuthClientFixture } from "./native-oauth-client.test-support.js";
+import { readDeviceRows } from "./device-connector-records.js";
+import {
+  loadNativeConnectorRecord,
+  updateNativeConnector,
+} from "./native-connector-store.js";
+
+import {
+  CLIENT_SECRET,
+  nativeOAuthClientFixture,
+} from "./native-oauth-client.test-support.js";
 import {
   beginNativeOAuthClient,
   configureNativeOAuthClient,
   nativeOAuthClientClassification,
+  nativeOAuthClientTarget,
+  readNativeOAuthClientSecret,
 } from "./native-oauth-client-config.js";
 import { exchangeNativeOAuthClient } from "./native-oauth-client-exchange.js";
 import { verifyNativeOAuthMcpResource } from "./native-oauth-mcp-operations.js";
@@ -19,6 +29,14 @@ afterEach(async () => {
   for (const close of closing.splice(0).reverse()) await close();
 });
 
+async function startFixture(
+  method?: Parameters<typeof nativeOAuthClientFixture>[0],
+) {
+  const fixture = await nativeOAuthClientFixture(method);
+  closing.push(fixture.close);
+  return fixture;
+}
+
 /** What the fixture provider answers with, where it differs from the plain contract. */
 type TokenAnswer = {
   scope?: string;
@@ -32,8 +50,7 @@ async function setup(
   requested: readonly string[],
   answer: TokenAnswer = {},
 ) {
-  const fixture = await nativeOAuthClientFixture("client_secret_post");
-  closing.push(fixture.close);
+  const fixture = await startFixture("client_secret_post");
   fixture.input.providerId = providerId;
   fixture.input.requestedScopes.user = [...requested];
   fixture.state.scope = answer.scope ?? requested.join(" ");
@@ -47,8 +64,19 @@ async function authorize(
   fixture: Awaited<ReturnType<typeof nativeOAuthClientFixture>>,
 ) {
   const saved = await configureNativeOAuthClient(fixture.input, fixture.owner);
+  const { authorization, search } = await challenge(
+    fixture,
+    saved.connectionId,
+  );
+  return { ...fixture, saved, authorization, search };
+}
+
+async function challenge(
+  fixture: Awaited<ReturnType<typeof startFixture>>,
+  connectionId: string,
+) {
   const authorization = new URL(
-    await beginNativeOAuthClient(saved.connectionId, fixture.owner),
+    await beginNativeOAuthClient(connectionId, fixture.owner),
   );
   fixture.state.challenge =
     authorization.searchParams.get("code_challenge") ?? "";
@@ -56,7 +84,7 @@ async function authorize(
     native_state: authorization.searchParams.get("state") ?? "",
     native_code: "one-use-code",
   }).toString();
-  return { ...fixture, saved, authorization, search };
+  return { authorization, search };
 }
 
 describe("the authorization request names what the provider's contract asks for", () => {
@@ -96,18 +124,20 @@ describe("the authorization request names what the provider's contract asks for"
   });
 });
 
+async function exchangeGrant(f: Awaited<ReturnType<typeof authorize>>) {
+  const receipt = await exchangeNativeOAuthClient(f.search, f.owner);
+  return requireNativeOAuthRecord(
+    receipt.connectionId,
+  ).privateState.recovery.find((entry) => entry.id === receipt.intentId)?.grant;
+}
+
 describe("the token answer is read as the provider gives it", () => {
   it("accepts Slack's bot token with comma-separated scopes", async () => {
     const f = await setup("slack", ["chat:write", "channels:read"], {
       scope: "chat:write,channels:read",
       tokenType: "bot",
     });
-    const receipt = await exchangeNativeOAuthClient(f.search, f.owner);
-    const grant = requireNativeOAuthRecord(
-      receipt.connectionId,
-    ).privateState.recovery.find(
-      (entry) => entry.id === receipt.intentId,
-    )?.grant;
+    const grant = await exchangeGrant(f);
     expect(grant?.scopes).toEqual(["chat:write", "channels:read"]);
   });
 
@@ -127,12 +157,7 @@ describe("the token answer is read as the provider gives it", () => {
 
   it("accepts an expiry the provider gives as a numeric string", async () => {
     const f = await setup("box", ["read:items"], { expiresAsText: true });
-    const receipt = await exchangeNativeOAuthClient(f.search, f.owner);
-    const grant = requireNativeOAuthRecord(
-      receipt.connectionId,
-    ).privateState.recovery.find(
-      (entry) => entry.id === receipt.intentId,
-    )?.grant;
+    const grant = await exchangeGrant(f);
     expect(grant?.expiresAt).toBeGreaterThan(Date.now());
   });
 
@@ -145,8 +170,7 @@ describe("the token answer is read as the provider gives it", () => {
 });
 
 it("requires selected permission evidence when the token endpoint returns scopes", async () => {
-  const f = await nativeOAuthClientFixture("none");
-  closing.push(f.close);
+  const f = await startFixture("none");
   const { saved, search } = await authorize(f);
   f.state.scope = "different:scope";
   await expect(
@@ -182,4 +206,135 @@ it("requires selected permission evidence when the token endpoint returns scopes
   );
   await expectBlocked("scope");
   expect(f.requests).toHaveLength(1);
+});
+
+const emptyOptionalControls = {
+  token_relay_url: "",
+  resource_protocol: "",
+  mcp_endpoint: "",
+  mcp_transport: "",
+  mcp_post_endpoint: "",
+};
+async function authenticate(
+  f: Awaited<ReturnType<typeof nativeOAuthClientFixture>>,
+  connectionId: string,
+) {
+  await exchangeNativeOAuthClient(
+    (await challenge(f, connectionId)).search,
+    f.owner,
+  );
+  return verifyNativeOAuthResource(connectionId, f.owner);
+}
+it.each(["none", "client_secret_basic", "client_secret_post"] as const)(
+  "connects the actual %s resource without a relay and preserves saved access across blank optional form controls",
+  async (method) => {
+    const f = await startFixture(method);
+    const input = {
+      ...f.input,
+      parameters: { ...f.input.parameters, ...emptyOptionalControls },
+    };
+    const saved = await configureNativeOAuthClient(input, f.owner);
+    const { client_id, ...expectedParameters } = f.input.parameters;
+    expect(saved.configuration.clientId).toBe(client_id);
+    expect(saved.configuration.parameters).toEqual({
+      ...expectedParameters,
+      redirect_uri: f.owner.redirectUri,
+    });
+    expect(() =>
+      nativeOAuthClientTarget({
+        ...saved.configuration,
+        parameters: { ...saved.configuration.parameters, token_relay_url: "" },
+      }),
+    ).toThrow();
+    const connected = await authenticate(f, saved.connectionId);
+    expect(connected.view.status).toBe("connected");
+    expect(connected.body).toEqual({
+      projects: [{ id: "project-42", name: "Actual configured project" }],
+    });
+    expect(readNativeOAuthClientSecret(saved.connectionId, f.owner)).toBe(
+      method === "none" ? undefined : CLIENT_SECRET,
+    );
+    const before = loadNativeConnectorRecord(saved.connectionId);
+    const renamedInput = {
+      ...input,
+      connectionId: saved.connectionId,
+      revision: connected.view.revision,
+      displayName: "Saved native resource",
+      credentials: { client_secret: "" },
+    };
+    const renamed = await configureNativeOAuthClient(renamedInput, f.owner);
+    expect(renamed.configuration.displayName).toBe("Saved native resource");
+    expect(renamed.status).toBe("connected");
+    const after = loadNativeConnectorRecord(saved.connectionId);
+    expect(after?.privateState).toEqual(before?.privateState);
+    expect(after?.runtime).toEqual(before?.runtime);
+    expect(renamed.fingerprint).toBe(saved.fingerprint);
+    const unchanged = await configureNativeOAuthClient(
+      { ...renamedInput, revision: renamed.revision },
+      f.owner,
+    );
+    expect(unchanged.revision).toBe(renamed.revision);
+    expect(f.requests.map((request) => request.path)).toEqual([
+      "/token",
+      "/resource",
+    ]);
+    expect(f.requests[1]?.authorization).toBe("Bearer issued-access-1");
+    expect(JSON.stringify(readDeviceRows())).not.toContain(CLIENT_SECRET);
+  },
+);
+it("stays connected after offline consent is proven by a refresh token", async () => {
+  const f = await startFixture("client_secret_post");
+  f.state.resourceParameter = "omit";
+  const input = {
+    ...f.input,
+    parameters: { ...f.input.parameters, resource_parameter: "omit" as const },
+    requestedScopes: { user: ["offline_access", "read:items"] },
+  };
+  const saved = await configureNativeOAuthClient(input, f.owner);
+  const connected = await authenticate(f, saved.connectionId);
+  expect(connected.view.status).toBe("connected");
+  expect(connected.view.grants[0]?.grantedScopes).toEqual(["read:items"]);
+});
+
+it.each([
+  ["token_relay_url", "http://relay.example/token"],
+  ["token_relay_url", "not-a-url"],
+  ["token_endpoint", ""],
+  ["token_auth_method", ""],
+  ["unknown_parameter", ""],
+])(
+  "rejects invalid or unknown form parameter %s=%s before custody or egress",
+  async (key, value) => {
+    const f = await startFixture();
+    await expect(
+      configureNativeOAuthClient(
+        {
+          ...f.input,
+          parameters: {
+            ...f.input.parameters,
+            ...emptyOptionalControls,
+            [key]: value,
+          },
+        },
+        f.owner,
+      ),
+    ).rejects.toThrow();
+    expect(readDeviceRows()).toHaveLength(0);
+    expect(f.requests).toHaveLength(0);
+  },
+);
+it("retains an explicitly configured HTTPS relay instead of treating it as absent", async () => {
+  const f = await startFixture();
+  const relay = "https://operator-relay.example/oauth/token?provider=custom";
+  const saved = await configureNativeOAuthClient(
+    {
+      ...f.input,
+      parameters: { ...f.input.parameters, token_relay_url: relay },
+    },
+    f.owner,
+  );
+  expect(nativeOAuthClientTarget(saved.configuration).token_relay_url).toBe(
+    relay,
+  );
+  expect(f.requests).toHaveLength(0);
 });
