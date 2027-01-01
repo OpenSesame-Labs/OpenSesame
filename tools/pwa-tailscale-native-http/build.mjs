@@ -264,34 +264,21 @@ async function stageNativeHttp() {
   nativeHttpStaged = true;
   await criticalPins("native-http-staged");
 }
-async function verifyDerpCustomRoots() {
-  const derpResults = join(logs, "derp-host-results.log");
+async function verifyHostTest(test, pkg, label) {
+  const results = join(logs, `${label}-host-results.log`);
   await execute(
     join(compiler, "bin/go"),
-    [
-      "test",
-      "-json",
-      "-count=1",
-      "-timeout=60s",
-      "-run",
-      "^TestDERPCustomRoots$",
-      "./derp/derphttp",
-    ],
-    "native-derp-host-test",
+    ["test", "-json", "-count=1", "-timeout=60s", "-run", `^${test}$`, pkg],
+    `native-${label}-host-test`,
     undefined,
-    { stdoutPath: derpResults },
+    { stdoutPath: results },
   );
-  const derpEvents = (await readFile(derpResults, "utf8"))
+  const events = (await readFile(results, "utf8"))
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  if (
-    !derpEvents.some(
-      (event) =>
-        event.Action === "pass" && event.Test === "TestDERPCustomRoots",
-    )
-  )
-    throw new Error("The DERP custom-root host test did not run.");
+  if (!events.some((event) => event.Action === "pass" && event.Test === test))
+    throw new Error(`The ${test} host test did not run.`);
 }
 
 async function run() {
@@ -327,7 +314,8 @@ async function run() {
     ["test", "-count=1", "-timeout=60s", "./cmd/tsconnect/wasm"],
     "native-node-host-test",
   );
-  await verifyDerpCustomRoots();
+  await verifyHostTest("TestDERPCustomRoots", "./derp/derphttp", "derp");
+  await verifyHostTest("TestHandleC2NDebugNetmap", "./ipn/ipnlocal", "netmap");
   const baseline = await build("baseline");
   const repeated = await build("baseline-repeat");
   if (baseline.sha256 !== repeated.sha256)

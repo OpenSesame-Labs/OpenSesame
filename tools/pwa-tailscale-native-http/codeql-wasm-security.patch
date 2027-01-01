@@ -202,3 +202,30 @@
  			fwdLogAtomic.Store(fl)
  		}
  		fl.ServeHTTP(w, r)
+--- a/ipn/ipnlocal/c2n_test.go
++++ b/ipn/ipnlocal/c2n_test.go
+@@ -8,0 +9 @@
++	"net/http"
+@@ -53 +53,0 @@
+-			want: nm,
+@@ -58,3 +57,0 @@
+-			want: &netmap.NetworkMap{
+-				SelfNode: nm.SelfNode,
+-			},
+@@ -65 +61,0 @@
+-			want: nm,
+@@ -75 +71 @@
+-				b, err := json.Marshal(tt.req)
++				payload, err := json.Marshal(tt.req)
+@@ -79 +75,10 @@
+-				req = httptest.NewRequest("POST", "/debug/netmap", bytes.NewReader(b))
++				body := bytes.NewReader(payload)
++				req = httptest.NewRequest(http.MethodPost, "/debug/netmap", body)
++				handleC2NDebugNetMap(b, rec, req)
++				if rec.Code != http.StatusMethodNotAllowed {
++					t.Errorf("POST status = %d, want 405", rec.Code)
++				}
++				if body.Len() != len(payload) {
++					t.Error("handler read the rejected POST body")
++				}
++				return
