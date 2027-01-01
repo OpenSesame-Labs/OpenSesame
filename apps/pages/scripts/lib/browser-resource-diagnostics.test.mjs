@@ -6,6 +6,22 @@ import {
 
 const prefix = "/sys/fs/cgroup/";
 
+function expectUnknown(snapshot) {
+  expect(snapshot).toEqual({
+    memoryCurrentBytes: "unknown",
+    memoryPeakBytes: "unknown",
+    memoryEvents: {
+      low: "unknown",
+      high: "unknown",
+      max: "unknown",
+      oom: "unknown",
+      oom_kill: "unknown",
+      oom_group_kill: "unknown",
+    },
+    sharedMemory: { totalBytes: "unknown", availableBytes: "unknown" },
+  });
+}
+
 describe("numeric browser crash evidence", () => {
   it("records actual zero counters and only the fixed cgroup and shared-memory inputs", () => {
     const reads = [];
@@ -52,19 +68,7 @@ describe("numeric browser crash evidence", () => {
       readText: unavailable,
       filesystem: unavailable,
     });
-    expect(snapshot).toEqual({
-      memoryCurrentBytes: "unknown",
-      memoryPeakBytes: "unknown",
-      memoryEvents: {
-        low: "unknown",
-        high: "unknown",
-        max: "unknown",
-        oom: "unknown",
-        oom_kill: "unknown",
-        oom_group_kill: "unknown",
-      },
-      sharedMemory: { totalBytes: "unknown", availableBytes: "unknown" },
-    });
+    expectUnknown(snapshot);
     expect(JSON.stringify(snapshot)).not.toContain("private");
   });
 
@@ -81,15 +85,7 @@ describe("numeric browser crash evidence", () => {
         bsize: 4096n,
       }),
     });
-    expect(snapshot.memoryCurrentBytes).toBe("unknown");
-    expect(snapshot.memoryPeakBytes).toBe("unknown");
-    expect(Object.values(snapshot.memoryEvents)).toEqual(
-      Array(6).fill("unknown"),
-    );
-    expect(snapshot.sharedMemory).toEqual({
-      totalBytes: "unknown",
-      availableBytes: "unknown",
-    });
+    expectUnknown(snapshot);
     expect(JSON.stringify(snapshot)).not.toMatch(
       /secret|private|9007199254740992/,
     );

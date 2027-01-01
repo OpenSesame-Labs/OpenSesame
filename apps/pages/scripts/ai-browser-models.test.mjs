@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -57,6 +58,7 @@ it.each([
   "sdkSource",
   "sdkSharedSource",
   "gatewaySource",
+  "gatewayErrorSource",
   "gatewayEntrySource",
   "facadeSource",
   "callerSource",
@@ -243,7 +245,12 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 52818);
+  // The single-file parity fixture and the production chunks have separate exact sizes.
+  const { fixtureBytes } = JSON.parse(
+    readFileSync(resolve(root, "scripts/lib/ai-browser-sdk.json"), "utf8"),
+  );
+  const assertOutput = (bundle) =>
+    assertAiBrowserOutput(bundle, input, fixtureBytes);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {
@@ -270,6 +277,27 @@ it("the compiled gateway retains exactly official errors and no network provider
     },
   };
   expect(() => assertOutput({ wrongLength })).toThrow("class-only bytes");
+  const missingBase = { ...chunk, modules: { ...chunk.modules } };
+  delete missingBase.modules[input.gatewayErrorPath];
+  expect(() => assertOutput({ missingBase })).toThrow(
+    "emitted gateway error module",
+  );
+  const extraBaseExport = {
+    ...chunk,
+    modules: {
+      ...chunk.modules,
+      [input.gatewayErrorPath]: {
+        ...chunk.modules[input.gatewayErrorPath],
+        renderedExports: [
+          ...chunk.modules[input.gatewayErrorPath].renderedExports,
+          "gateway",
+        ],
+      },
+    },
+  };
+  expect(() => assertOutput({ extraBaseExport })).toThrow(
+    "official error exports",
+  );
   const catalogue = resolve(input.gatewayPath, "../gateway-model-catalog-x.js");
   const withCatalogue = {
     ...chunk,

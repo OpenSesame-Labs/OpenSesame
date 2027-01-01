@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import { LIB_RULES } from "../../src/lib/capabilities/classification-lib.js";
 import { PACKAGE_RULES } from "../../src/lib/capabilities/classification-packages.js";
@@ -26,8 +29,8 @@ function expectLeaf(file, entry, chunk, ...excluded) {
 
 function ownerOf(file, rules, repoRoot, capability) {
   const entry = classifyModule(file, rules, { repoRoot });
-  assert.equal(entry.classification, "optional");
-  assert.equal(entry.capability, capability);
+  assert.equal(entry.classification, "optional", file);
+  assert.equal(entry.capability, capability, file);
   return entry;
 }
 
@@ -258,4 +261,48 @@ test("keeps the real NKeys signer with NATS without claiming virtual wrappers or
     lazyLeafChunk(source.replace("/tweetnacl/", "/tweetnacl-extra/"), entry),
     undefined,
   );
+});
+
+const repoRoot = resolve(
+  fileURLToPath(new URL("../../../..", import.meta.url)),
+);
+function walletPaths(name, file) {
+  return [
+    `${repoRoot}/packages/${name}/src/${file}`,
+    `${repoRoot}/node_modules/@opensesame/${name}/src/${file}`,
+  ];
+}
+
+test("owns the real wallet pass protocol package under connectors", () => {
+  const names = readdirSync(`${repoRoot}/packages/wallet/src`).filter(
+    (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"),
+  );
+  for (const required of [
+    "config.ts",
+    "google-client.ts",
+    "google-class.ts",
+    "google-token-reply.ts",
+    "payload.ts",
+    "provider.ts",
+  ])
+    assert(
+      names.includes(required),
+      `Missing real protocol source: ${required}`,
+    );
+  for (const name of names)
+    for (const path of walletPaths("wallet", name))
+      for (const id of [path, path.replaceAll("/", "\\")])
+        ownerOf(id, PACKAGE_RULES, repoRoot, "connectors.external");
+});
+
+test("keeps ledger and consent ownership and refuses wallet name siblings", () => {
+  for (const name of ["wallet-budget", "wallet-consent"])
+    for (const id of walletPaths(name, "index.ts"))
+      ownerOf(id, PACKAGE_RULES, repoRoot, "wallet.spending");
+  for (const name of ["wallet-extra", "wallets", "walleting"])
+    for (const id of walletPaths(name, "config.ts")) {
+      const owner = classifyModule(id, PACKAGE_RULES, { repoRoot });
+      assert.equal(owner.capability, null, id);
+      assert.notEqual(owner.classification, "optional", id);
+    }
 });

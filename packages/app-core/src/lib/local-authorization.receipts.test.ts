@@ -4,115 +4,31 @@
  * fails.
  */
 
-import { createPkcePair } from "@opensesame/sdk-browser";
-import { mintVaultKey } from "@opensesame/vault-core";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { webLocksDouble } from "./__tests__/web-locks-double.js";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { listReceipts } from "./device-receipts.js";
-import { configureLocalApplication } from "./local-applications.js";
-import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
-import {
-  type LocalAuthorizationRequest,
-  approveLocalApplication,
-  redeemLocalApplicationCode,
-  revokeLocalApplicationGrant,
-} from "./local-authorization.js";
+import { revokeLocalApplicationGrant } from "./local-authorization.js";
 import { bindLocalIamLockResets } from "./local-iam-lock-resets.js";
-import { enrollLocalPasskey } from "./local-passkeys.js";
 import {
-  consumedApplicationRequest,
-  directoryActions,
+  resetLocalRequest,
+  setupAuthorization,
 } from "./local-request.fixture.js";
-import {
-  type LocalSession,
-  revokeLocalIdentitySession,
-  signInLocalIdentity,
-} from "./local-sessions.js";
+import { revokeLocalIdentitySession } from "./local-sessions.js";
 import { vaultStore } from "./vault/store.js";
-import { lockAllTombs, unlockTomb } from "./vfs.js";
 
-let tomb: string;
-let person: string;
-let app: string;
-let org: string;
-let session: LocalSession;
-let request: LocalAuthorizationRequest;
-let verifier: string;
+let setup: Awaited<ReturnType<typeof setupAuthorization>>;
 let unbindLockResets: () => void;
-
-const { change, create } = directoryActions(() => tomb);
-
-async function approve() {
-  return approveLocalApplication(
-    tomb,
-    session,
-    request,
-    await consumedApplicationRequest(tomb, session, request),
-  );
-}
-
-function redeem(code: string, codeVerifier = verifier) {
-  return redeemLocalApplicationCode(tomb, {
-    code,
-    codeVerifier,
-    applicationId: app,
-    redirectUri: request.redirectUri,
-  });
-}
-
 beforeEach(async () => {
   unbindLockResets = bindLocalIamLockResets();
-  vi.spyOn(Date, "now").mockReturnValue(1788998400000);
-  tomb = `authorization-receipts-${crypto.randomUUID()}`;
-  unlockTomb(tomb, (await mintVaultKey()).vaultKey);
-  vi.stubGlobal("isSecureContext", true);
-  vi.stubGlobal("location", { origin, hostname: rpID });
-  vi.stubGlobal("navigator", {
-    credentials: await authenticator(),
-    locks: webLocksDouble(),
-  });
-  person = await create("person");
-  org = await create("organization");
-  app = await create("application");
-  await change({
-    action: "membership",
-    organizationId: org,
-    principalId: person,
-    role: "owner",
-  });
-  const pkce = await createPkcePair();
-  verifier = pkce.codeVerifier;
-  request = {
-    applicationId: app,
-    redirectUri: "https://rp.example.test/callback",
-    scopes: ["openid", "resource:read"],
-    state: pkce.state,
-    nonce: pkce.nonce,
-    codeChallenge: pkce.codeChallenge,
-    codeChallengeMethod: "S256",
-  };
-  await configureLocalApplication(tomb, 0, app, {
-    applicationId: app,
-    organizationId: org,
-    redirectUris: [request.redirectUri],
-    scopes: ["openid", "resource:read"],
-    scopeRoles: ["openid", "resource:read"].map((scope) => ({
-      scope,
-      roles: ["owner" as const],
-    })),
-  });
-  await enrollLocalPasskey(tomb, person);
-  session = await signInLocalIdentity(tomb, person);
+  setup = await setupAuthorization("authorization-receipts");
 });
 afterEach(() => {
   unbindLockResets();
   vaultStore.lock();
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  resetLocalRequest();
 });
 
 it("writes a receipt when an application signs in and when that ends, and not when redemption fails", async () => {
+  const { tomb, person, app, org, session, approve, redeem, verifier } = setup;
   const { code } = await approve();
   await expect(redeem(code, `${verifier}x`)).rejects.toThrow();
   expect(
@@ -141,6 +57,7 @@ it("writes a receipt when an application signs in and when that ends, and not wh
 });
 
 it("writes a receipt when a session is ended, for the person it was for", async () => {
+  const { tomb, person, session } = setup;
   await revokeLocalIdentitySession(tomb, session.id);
   const [receipt] = await listReceipts(tomb, 5);
   expect(receipt?.eventType).toBe("access.session.revoked");
