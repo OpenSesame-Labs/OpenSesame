@@ -1,6 +1,7 @@
 import { fixtures } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import {
+  type AuthorizationRequest,
   DEFAULT_VERIFIED_QUOTA,
   ProvisionalPolicy,
   type ProvisionalUsage,
@@ -20,25 +21,44 @@ describe("ProvisionalPolicy", () => {
     ...over,
   });
 
+  const zeroQuota = () => ({
+    maxTemporaryProjects: 0,
+    maxTemporaryResources: 0,
+    maxAgents: 0,
+    maxOrganizations: 0,
+    maxOAuthClients: 0,
+    maxProjects: 0,
+    maxClaims: 0,
+  });
+
+  function access(
+    action: string,
+    type: string,
+    id: string,
+    subject = "prn_x",
+  ): AuthorizationRequest {
+    return {
+      subject: { type: "principal", id: subject },
+      action,
+      resource: { type, id },
+    };
+  }
+  const tempProject = (subject = "prn_x") =>
+    access("project.create_temporary", "project", "new", subject);
   it("allows provisional low-risk actions under quota", () => {
     const d = policy.evaluate(
       fixtures.provisionalPrincipal(),
-      {
-        subject: { type: "principal", id: "prn_x" },
-        action: "project.create_temporary",
-        resource: { type: "project", id: "new" },
-      },
+      tempProject(),
       usage({}),
     );
     expect(d.effect).toBe("allow");
   });
 
   it("denies high-risk actions for provisional principals", () => {
-    const d = policy.evaluate(fixtures.provisionalPrincipal(), {
-      subject: { type: "principal", id: "prn_x" },
-      action: "grant.export_raw_credential",
-      resource: { type: "grant", id: "g1" },
-    });
+    const d = policy.evaluate(
+      fixtures.provisionalPrincipal(),
+      access("grant.export_raw_credential", "grant", "g1"),
+    );
     expect(d.effect).toBe("deny");
     expect(d.reasons).toContain("high_risk_requires_explicit_authority");
   });
@@ -52,11 +72,10 @@ describe("ProvisionalPolicy", () => {
       "oauth.client.register_privileged",
       "claim.force_complete",
     ]) {
-      const d = policy.evaluate(fixtures.verifiedPrincipal(), {
-        subject: { type: "principal", id: "prn_v" },
-        action,
-        resource: { type: "organization", id: "org_1" },
-      });
+      const d = policy.evaluate(
+        fixtures.verifiedPrincipal(),
+        access(action, "organization", "org_1", "prn_v"),
+      );
       expect(d.effect, action).toBe("deny");
       expect(d.reasons).toContain("high_risk_requires_explicit_authority");
     }
@@ -71,22 +90,9 @@ describe("ProvisionalPolicy", () => {
   ] as const)(
     "maps %s to its exact provisional quota",
     (action, field, reason) => {
-      const customQuota = {
-        maxTemporaryProjects: 0,
-        maxTemporaryResources: 0,
-        maxAgents: 0,
-        maxOrganizations: 0,
-        maxOAuthClients: 0,
-        maxProjects: 0,
-        maxClaims: 0,
-      };
-      const decision = new ProvisionalPolicy(customQuota).evaluate(
+      const decision = new ProvisionalPolicy(zeroQuota()).evaluate(
         fixtures.provisionalPrincipal(),
-        {
-          subject: { type: "principal", id: "prn_x" },
-          action,
-          resource: { type: "resource", id: "new" },
-        },
+        access(action, "resource", "new"),
         usage({ [field]: 0 }),
       );
       expect(decision).toEqual({
@@ -101,21 +107,16 @@ describe("ProvisionalPolicy", () => {
     "allows the complete bounded provisional action set: %s",
     (action) => {
       expect(
-        policy.evaluate(fixtures.provisionalPrincipal(), {
-          subject: { type: "principal", id: "prn_x" },
-          action,
-          resource: { type: "resource", id: "existing" },
-        }),
+        policy.evaluate(
+          fixtures.provisionalPrincipal(),
+          access(action, "resource", "existing"),
+        ),
       ).toEqual({ effect: "allow", reasons: ["provisional_policy_allow"] });
     },
   );
 
   it("holds verified principals to a larger quota, not to none", () => {
-    const request = {
-      subject: { type: "principal" as const, id: "prn_v" },
-      action: "project.create_temporary",
-      resource: { type: "project", id: "new" },
-    };
+    const request = tempProject("prn_v");
     const verified = fixtures.verifiedPrincipal();
     expect(
       policy.evaluate(verified, request, usage({ temporaryProjects: 4 }))
@@ -130,21 +131,11 @@ describe("ProvisionalPolicy", () => {
   });
 
   it("applies zero quotas when usage is omitted", () => {
-    const zero = {
-      maxTemporaryProjects: 0,
-      maxTemporaryResources: 0,
-      maxAgents: 0,
-      maxOrganizations: 0,
-      maxOAuthClients: 0,
-      maxProjects: 0,
-      maxClaims: 0,
-    };
     expect(
-      new ProvisionalPolicy(zero).evaluate(fixtures.provisionalPrincipal(), {
-        subject: { type: "principal", id: "prn_x" },
-        action: "claim.create",
-        resource: { type: "claim", id: "new" },
-      }),
+      new ProvisionalPolicy(zeroQuota()).evaluate(
+        fixtures.provisionalPrincipal(),
+        access("claim.create", "claim", "new"),
+      ),
     ).toEqual({
       effect: "deny",
       reasons: ["provisional_quota_claims", "quota_claims"],
@@ -152,76 +143,59 @@ describe("ProvisionalPolicy", () => {
     });
   });
 
-  it("enforces quotas", () => {
+  it.each([
+    [
+      "enforces quotas",
+      tempProject(),
+      { temporaryProjects: 3 },
+      "provisional_quota_projects",
+    ],
+    [
+      "caps live claims",
+      access("claim.create", "claim", "*"),
+      { claims: 8 },
+      "provisional_quota_claims",
+    ],
+  ] as const)("%s", (_, request, counts, reason) => {
     const d = policy.evaluate(
       fixtures.provisionalPrincipal(),
-      {
-        subject: { type: "principal", id: "prn_x" },
-        action: "project.create_temporary",
-        resource: { type: "project", id: "new" },
-      },
-      usage({ temporaryProjects: 3 }),
+      request,
+      usage(counts),
     );
     expect(d.effect).toBe("deny");
-    expect(d.reasons).toContain("provisional_quota_projects");
-  });
-
-  it("caps live claims", () => {
-    const d = policy.evaluate(
-      fixtures.provisionalPrincipal(),
-      {
-        subject: { type: "principal", id: "prn_x" },
-        action: "claim.create",
-        resource: { type: "claim", id: "*" },
-      },
-      usage({ claims: 8 }),
-    );
-    expect(d.effect).toBe("deny");
-    expect(d.reasons).toContain("provisional_quota_claims");
+    expect(d.reasons).toContain(reason);
   });
 
   it("caps organizations and OAuth clients for verified principals", () => {
     const verified = fixtures.verifiedPrincipal();
-    const orgRequest = {
-      subject: { type: "principal" as const, id: "prn_v" },
-      action: "organization.create",
-      resource: { type: "organization", id: "*" },
-    };
-    expect(
-      policy.evaluate(verified, orgRequest, usage({ organizations: 1 })).effect,
-    ).toBe("allow");
-    const orgDenied = policy.evaluate(
-      verified,
-      orgRequest,
-      usage({ organizations: DEFAULT_VERIFIED_QUOTA.maxOrganizations }),
-    );
-    expect(orgDenied.effect).toBe("deny");
-    expect(orgDenied.reasons).toContain("quota_organizations");
-
-    const clientRequest = {
-      subject: { type: "principal" as const, id: "prn_v" },
-      action: "oauth.client.register",
-      resource: { type: "oauth_client", id: "*" },
-    };
-    expect(
-      policy.evaluate(verified, clientRequest, usage({ oauthClients: 3 }))
-        .effect,
-    ).toBe("allow");
-    const clientDenied = policy.evaluate(
-      verified,
-      clientRequest,
-      usage({ oauthClients: DEFAULT_VERIFIED_QUOTA.maxOAuthClients }),
-    );
-    expect(clientDenied.effect).toBe("deny");
-    expect(clientDenied.reasons).toContain("quota_oauth_clients");
+    const limits = DEFAULT_VERIFIED_QUOTA;
+    for (const [request, field, below, limit, reason] of [
+      [
+        access("organization.create", "organization", "*", "prn_v"),
+        "organizations",
+        1,
+        limits.maxOrganizations,
+        "quota_organizations",
+      ],
+      [
+        access("oauth.client.register", "oauth_client", "*", "prn_v"),
+        "oauthClients",
+        3,
+        limits.maxOAuthClients,
+        "quota_oauth_clients",
+      ],
+    ] as const) {
+      const evaluate = (count: number) =>
+        policy.evaluate(verified, request, usage({ [field]: count }));
+      expect(evaluate(below).effect).toBe("allow");
+      const denied = evaluate(limit);
+      expect(denied.effect).toBe("deny");
+      expect(denied.reasons).toContain(reason);
+    }
   });
 
   it("allows a guest to create a standard project under quota", () => {
-    const request = {
-      subject: { type: "principal" as const, id: "prn_x" },
-      action: "project.create",
-      resource: { type: "project", id: "*" },
-    };
+    const request = access("project.create", "project", "*");
     expect(
       policy.evaluate(fixtures.provisionalPrincipal(), request, usage({}))
         .effect,
@@ -240,11 +214,7 @@ describe("ProvisionalPolicy", () => {
     for (const action of ["organization.create", "oauth.client.register"]) {
       const d = policy.evaluate(
         fixtures.provisionalPrincipal(),
-        {
-          subject: { type: "principal", id: "prn_x" },
-          action,
-          resource: { type: "organization", id: "*" },
-        },
+        access(action, "organization", "*"),
         usage({}),
       );
       expect(d.effect, action).toBe("deny");
@@ -252,21 +222,16 @@ describe("ProvisionalPolicy", () => {
   });
 
   it("allows unlisted low-risk actions for verified principals", () => {
-    const d = policy.evaluate(fixtures.verifiedPrincipal(), {
-      subject: { type: "principal", id: "prn_v" },
-      action: "resource.read",
-      resource: { type: "resource", id: "res_1" },
-    });
+    const d = policy.evaluate(
+      fixtures.verifiedPrincipal(),
+      access("resource.read", "resource", "res_1", "prn_v"),
+    );
     expect(d.effect).toBe("allow");
     expect(d.reasons).toContain("assurance_not_provisional");
   });
 
   it("denies an unlisted action only for a provisional principal", () => {
-    const request = {
-      subject: { type: "principal" as const, id: "prn_x" },
-      action: "resource.delete",
-      resource: { type: "resource", id: "res_1" },
-    };
+    const request = access("resource.delete", "resource", "res_1");
     expect(policy.evaluate(fixtures.provisionalPrincipal(), request)).toEqual({
       effect: "deny",
       reasons: ["provisional_action_not_permitted", "resource.delete"],
