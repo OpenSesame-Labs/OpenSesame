@@ -13,11 +13,8 @@ export interface BootOptions {
   ingressOriginatingTrustFile?: string;
 }
 
-export async function bootWithTls(
-  options: BootOptions,
-): Promise<StartedControlPlane & { tlsPort: number }> {
-  const { startServer } = await import("../../server.js");
-  const listener: TransportListenerConfig = {
+export function listenerConfig(options: BootOptions): TransportListenerConfig {
+  return {
     host: "127.0.0.1",
     port: 0,
     policy: options.policy,
@@ -33,6 +30,13 @@ export async function bootWithTls(
       ? { ingressOriginatingTrustFile: options.ingressOriginatingTrustFile }
       : undefined),
   };
+}
+
+export async function bootWithTls(
+  options: BootOptions,
+): Promise<StartedControlPlane & { tlsPort: number }> {
+  const { startServer } = await import("../../server.js");
+  const listener = listenerConfig(options);
   const started = await onFreePort((port) =>
     startServer({
       config: {
@@ -89,3 +93,16 @@ export function mappingBindings(dns: string) {
     ],
   };
 }
+
+export function ingressBinding(dns: string) {
+  return {
+    ...mappingBindings(dns).bindings[0],
+    id: "edge",
+    service_principal: "svc_edge",
+    purpose: "trusted_ingress",
+    allowed_operations: ["ingress.forward"],
+  };
+}
+
+export const clientCert = (leaf: Issued) =>
+  `:${leaf.cert.raw.toString("base64")}:`;

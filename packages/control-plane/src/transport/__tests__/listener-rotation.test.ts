@@ -3,12 +3,13 @@ import { IncomingMessage } from "node:http";
 import net from "node:net";
 import { join } from "node:path";
 import tls from "node:tls";
-import { createDisposablePki, writeBindings } from "@opensesame/testing/pki";
-import { describe, expect, it } from "vitest";
 import {
-  type TransportListenerConfig,
-  loadTransportMaterial,
-} from "../config.js";
+  type Issued,
+  createDisposablePki,
+  writeBindings,
+} from "@opensesame/testing/pki";
+import { describe, expect, it } from "vitest";
+import { loadTransportMaterial } from "../config.js";
 import { createTransportListener, peerOf } from "../listener.js";
 import { identityMtlsTransport } from "../oauth-transport.js";
 import {
@@ -16,11 +17,53 @@ import {
   bindingPeerOf,
   requestEvidenceOf,
 } from "../request-evidence.js";
-import { mappingBindings } from "./server-helpers.js";
-import { pinnedAgent, rawHandshake, tlsRequest } from "./tls-client.js";
+import {
+  type BootOptions,
+  clientCert,
+  ingressBinding,
+  listenerConfig,
+  mappingBindings,
+} from "./server-helpers.js";
+import {
+  type TlsRequestOptions,
+  pinnedAgent,
+  rawHandshake,
+  tlsRequest,
+} from "./tls-client.js";
 
 const purpose = "identity_mapping_client";
 const operation = "principals.mapping.resolve";
+
+function rotation(options: BootOptions) {
+  const config = listenerConfig(options);
+  const dispatched: IncomingMessage[] = [];
+  const listener = createTransportListener({
+    config,
+    material: loadTransportMaterial(config),
+    dispatch(req, res) {
+      dispatched.push(req);
+      res.end("ok");
+    },
+  });
+  const ca = options.pki.caCertPem;
+  const start = async (identity: Issued) => {
+    const { port } = await listener.start();
+    const send = async (
+      client?: Issued,
+      agent?: ReturnType<typeof pinnedAgent>,
+    ) => {
+      const options: TlsRequestOptions = { port, ca, identity, path: "/" };
+      if (client) options.headers = { "client-cert": clientCert(client) };
+      if (agent) options.agent = agent;
+      await tlsRequest(options);
+      const request = dispatched.pop();
+      if (!request) throw new Error("request was not dispatched");
+      return request;
+    };
+    return { port, send };
+  };
+  return { listener, config, start };
+}
 
 describe("identity trust rotation", () => {
   it("revokes cached socket and replay evidence, including pending handshakes, when the client CA changes", async () => {
@@ -30,38 +73,16 @@ describe("identity trust rotation", () => {
     const newCa = pki.otherCa();
     const newClient = newCa.issueClient("new", { dns: ["host.example"] });
     const bindingsFile = writeBindings(pki, mappingBindings("host.example"));
-    const config: TransportListenerConfig = {
-      host: "127.0.0.1",
-      port: 0,
+    const { listener, config, start } = rotation({
+      pki,
+      server,
       policy: "mtls_required",
-      certFile: server.certPath,
-      keyFile: server.keyPath,
-      clientCaFile: pki.caCertPath,
       serviceBindingsFile: bindingsFile,
-      minVersion: "tls13",
-      trustProfile: "client_ca",
-    };
-    let original: IncomingMessage | undefined;
-    const listener = createTransportListener({
-      config,
-      material: loadTransportMaterial(config),
-      dispatch: (req, res) => {
-        original = req;
-        res.end("ok");
-      },
     });
     const agent = pinnedAgent(pki.caCertPem, oldClient);
     try {
-      const { port } = await listener.start();
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: oldClient,
-        agent,
-        path: "/",
-      });
-      if (!original) throw new Error("request was not dispatched");
-      const request: IncomingMessage = original;
+      const { port, send } = await start(oldClient);
+      const request = await send(undefined, agent);
       const saved = requestEvidenceOf(request);
       // Evidence lookup accepts an opaque carrier only when it is an IncomingMessage.
       const carrier = new net.Socket();
@@ -125,36 +146,16 @@ describe("identity trust rotation", () => {
     const server = pki.issueServer("identity");
     const client = pki.issueClient("client", { dns: ["host.example"] });
     const bindingsFile = writeBindings(pki, mappingBindings("host.example"));
-    const config: TransportListenerConfig = {
-      host: "127.0.0.1",
-      port: 0,
+    const { listener, start } = rotation({
+      pki,
+      server,
       policy: "mtls_required",
-      certFile: server.certPath,
-      keyFile: server.keyPath,
-      clientCaFile: pki.caCertPath,
       serviceBindingsFile: bindingsFile,
-      minVersion: "tls13",
-      trustProfile: "client_ca",
-    };
-    let request: IncomingMessage | undefined;
-    const listener = createTransportListener({
-      config,
-      material: loadTransportMaterial(config),
-      dispatch: (req, res) => {
-        request = req;
-        res.end("ok");
-      },
     });
     const agent = pinnedAgent(pki.caCertPem, client);
     try {
-      const { port } = await listener.start();
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: client,
-        agent,
-        path: "/",
-      });
+      const { send } = await start(client);
+      const request = await send(undefined, agent);
       const prior = requestEvidenceOf(request);
       expect(prior?.admit(purpose, operation).ok).toBe(true);
       writeFileSync(
@@ -163,13 +164,8 @@ describe("identity trust rotation", () => {
       );
       expect((await listener.restartTransport()).trustGeneration).toBe(2);
       expect(prior?.admit(purpose, operation).ok).toBe(false);
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: client,
-        path: "/",
-      });
-      expect(requestEvidenceOf(request)?.admit(purpose, operation)).toEqual({
+      const current = await send();
+      expect(requestEvidenceOf(current)?.admit(purpose, operation)).toEqual({
         ok: false,
         code: "peer_not_bound",
       });
@@ -193,21 +189,7 @@ describe("identity trust rotation", () => {
     const bindingsFile = writeBindings(pki, {
       revision: 1,
       bindings: [
-        {
-          id: "edge",
-          revision: 1,
-          enabled: true,
-          revoked: false,
-          scope: "deployment",
-          trust_profile: { name: "client_ca" },
-          peer: { dns_name: "edge.example" },
-          service_principal: "svc_edge",
-          purpose: "trusted_ingress",
-          allowed_operations: ["ingress.forward"],
-          allowed_audiences: [],
-          not_after: null,
-          denied_thumbprints: [],
-        },
+        ingressBinding("edge.example"),
         ...["edge.example", "user.example"].map((dns) => {
           // SAFETY: mappingBindings returns the checked host-mapping fixture, and the first binding is the entry this test copies.
           const set = mappingBindings(dns);
@@ -215,40 +197,17 @@ describe("identity trust rotation", () => {
         }),
       ],
     });
-    const config: TransportListenerConfig = {
-      host: "127.0.0.1",
-      port: 0,
+    const { listener, start } = rotation({
+      pki,
+      server,
       policy: "trusted_ingress",
-      certFile: server.certPath,
-      keyFile: server.keyPath,
-      clientCaFile: pki.caCertPath,
       serviceBindingsFile: bindingsFile,
       ingressOriginatingTrustFile: trustFile,
-      minVersion: "tls13",
-      trustProfile: "client_ca",
-    };
-    let request: IncomingMessage | undefined;
-    const listener = createTransportListener({
-      config,
-      material: loadTransportMaterial(config),
-      dispatch: (req, res) => {
-        request = req;
-        res.end("ok");
-      },
     });
     const agent = pinnedAgent(pki.caCertPem, ingress);
-    const header = (der: Buffer) => `:${der.toString("base64")}:`;
     try {
-      const { port } = await listener.start();
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        agent,
-        path: "/",
-        headers: { "client-cert": header(oldClient.cert.raw) },
-      });
-      const prior = request;
+      const { send } = await start(ingress);
+      const prior = await send(oldClient, agent);
       expect(bindingPeerOf(prior)?.leafThumbprintSha256()).toBe(
         oldClient.thumbHex,
       );
@@ -256,38 +215,22 @@ describe("identity trust rotation", () => {
       writeFileSync(trustFile, newCa.caCertPem);
       expect((await listener.restartTransport()).trustGeneration).toBe(2);
       expect(bindingPeerOf(prior)).toBeUndefined();
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/",
-        headers: { "client-cert": header(oldClient.cert.raw) },
-      });
-      expect(bindingPeerOf(request)).toBeUndefined();
-      expect(requestEvidenceOf(request)?.admit(purpose, operation)).toEqual({
+      const expired = await send(oldClient);
+      expect(bindingPeerOf(expired)).toBeUndefined();
+      expect(requestEvidenceOf(expired)?.admit(purpose, operation)).toEqual({
         ok: false,
         code: "forwarded_evidence_unverified",
       });
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/",
-        headers: { "client-cert": header(newClient.cert.raw) },
-      });
-      expect(bindingPeerOf(request)?.leafThumbprintSha256()).toBe(
+      const current = await send(newClient);
+      expect(bindingPeerOf(current)?.leafThumbprintSha256()).toBe(
         newClient.thumbHex,
       );
-      expect(requestEvidenceOf(request)?.admit(purpose, operation).ok).toBe(
+      expect(requestEvidenceOf(current)?.admit(purpose, operation).ok).toBe(
         true,
       );
-      await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/",
-      });
-      expect(requestEvidenceOf(request)?.admit(purpose, operation)).toEqual({
+      expect(
+        requestEvidenceOf(await send())?.admit(purpose, operation),
+      ).toEqual({
         ok: false,
         code: "peer_not_bound",
       });
@@ -302,21 +245,7 @@ describe("identity trust rotation", () => {
     const pki = createDisposablePki();
     const server = pki.issueServer("identity");
     const client = pki.issueClient("client");
-    const config: TransportListenerConfig = {
-      host: "127.0.0.1",
-      port: 0,
-      policy: "mtls_required",
-      certFile: server.certPath,
-      keyFile: server.keyPath,
-      clientCaFile: pki.caCertPath,
-      minVersion: "tls13",
-      trustProfile: "client_ca",
-    };
-    const listener = createTransportListener({
-      config,
-      material: loadTransportMaterial(config),
-      dispatch: (_req, res) => res.end("ok"),
-    });
+    const { listener } = rotation({ pki, server, policy: "mtls_required" });
     try {
       const { port } = await listener.start();
       expect(await listener.restartTransport()).toEqual({
@@ -343,19 +272,11 @@ describe("identity trust rotation", () => {
         });
       });
       expect(tls12Accepted).toBe(false);
-      const first = await rawHandshake({
-        port,
-        ca: pki.caCertPem,
-        identity: client,
-      });
+      const handshake = { port, ca: pki.caCertPem, identity: client };
+      const first = await rawHandshake(handshake);
       expect(first.kind).toBe("http");
       if (first.kind !== "http") throw new Error("handshake failed");
       expect(first.session).toBeDefined();
-      const handshake = {
-        port,
-        ca: pki.caCertPem,
-        identity: client,
-      };
       const second = await rawHandshake(
         first.session === undefined
           ? handshake
