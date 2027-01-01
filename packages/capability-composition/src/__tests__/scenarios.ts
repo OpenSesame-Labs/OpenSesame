@@ -4,11 +4,14 @@
  * workspace and vault restriction, a selection and a transport choice.
  */
 import * as fc from "fast-check";
+import { buildCatalog } from "../catalog.js";
 import { buildConsentReceipt } from "../consent.js";
 import {
   FIXTURE_CATALOG,
+  FIXTURE_DISTRIBUTION,
   FIXTURE_INSTALLATION,
   FIXTURE_POLICIES,
+  fixtureDescriptor,
   fixtureResolveInput,
   fixtureSelection,
 } from "../fixtures.js";
@@ -226,4 +229,28 @@ export function subset(
 ): boolean {
   const big = new Set(larger);
   return smaller.every((x) => big.has(x));
+}
+
+/** Each optional capability can run only in its own worker variant. */
+export function splitWorkerPlan(...selectedOptional: string[]) {
+  const catalog = buildCatalog(
+    FIXTURE_CATALOG.capabilities
+      .filter((d) => d.tier === "core")
+      .map(({ exposureDigest: _digest, ...d }) => d)
+      .concat([
+        fixtureDescriptor("a.push", { workerGraphConstraint: "push" }),
+        fixtureDescriptor("a.sync", { workerGraphConstraint: "sync" }),
+      ]),
+    1,
+  );
+  const distribution = {
+    ...FIXTURE_DISTRIBUTION,
+    capabilityIds: catalog.capabilities.map((d) => d.id),
+    moduleIds: catalog.capabilities.flatMap((d) => d.moduleIds),
+    workerVariants: [
+      { id: "push", scriptPath: "sw-push.js", satisfies: ["push"] },
+      { id: "sync", scriptPath: "sw-sync.js", satisfies: ["sync"] },
+    ],
+  };
+  return localPlan(personal(...selectedOptional), { catalog, distribution });
 }
