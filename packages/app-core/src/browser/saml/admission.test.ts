@@ -2,7 +2,7 @@
 import "reflect-metadata";
 import { webcrypto } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { SignedXml } from "xml-crypto";
+
 import {
   federationSessionGeneration,
   readNativeFederationSession,
@@ -19,7 +19,10 @@ import {
   type NativeSamlAdmissionRuntime,
   createNativeSamlAdmissionRuntime,
 } from "./admission.js";
-import { samlCertificate } from "./certificate.test-support.js";
+import {
+  samlCertificate,
+  signSamlElement,
+} from "./certificate.test-support.js";
 import * as receiver from "./post-session.js";
 import type { NativeSamlSignInProof } from "./sign-in.js";
 import { beginNativeSamlSignIn, consumeNativeSamlSignIn } from "./sign-in.js";
@@ -96,30 +99,6 @@ afterAll(() => {
   privateKey = "";
   vi.unstubAllGlobals();
 });
-function sign(xml: string, id: string): string {
-  const signer = new SignedXml({
-    privateKey,
-    signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-    canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
-  });
-  signer.addReference({
-    xpath: `//*[@ID='${id}']`,
-    uri: `#${id}`,
-    transforms: [
-      "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
-      "http://www.w3.org/2001/10/xml-exc-c14n#",
-    ],
-    digestAlgorithm: "http://www.w3.org/2001/04/xmlenc#sha256",
-  });
-  signer.computeSignature(xml, {
-    prefix: "ds",
-    location: {
-      reference: `//*[@ID='${id}']/*[local-name()='Issuer']`,
-      action: "after",
-    },
-  });
-  return signer.getSignedXml();
-}
 /** Actual independent XML signatures/protocol proof; the receiver and popup are unit ports, not SW/browser evidence. */
 async function protocolProof(events: string[]) {
   const now = Date.now();
@@ -145,7 +124,11 @@ async function protocolProof(events: string[]) {
       return Object.freeze({
         nonce: "a".repeat(64),
         result: Promise.resolve({
-          response: sign(sign(xml, assertionId), responseId),
+          response: signSamlElement(
+            privateKey,
+            signSamlElement(privateKey, xml, assertionId),
+            responseId,
+          ),
           nonce: "a".repeat(64),
           requestId: options.requestId,
           acsUrl: options.acsUrl,

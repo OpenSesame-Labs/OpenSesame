@@ -1,3 +1,4 @@
+import { SignedXml } from "xml-crypto";
 import "reflect-metadata";
 import { X509Certificate, generateKeyPairSync } from "node:crypto";
 import { X509CertificateGenerator } from "@peculiar/x509";
@@ -46,4 +47,34 @@ export async function samlCertificate(name: string, serialNumber = "01") {
     der,
     pem: certificate.toString(),
   };
+}
+
+/** Sign with the independent XML fixture library, innermost element first. */
+export function signSamlElement(
+  privateKey: string,
+  xml: string,
+  id: string,
+): string {
+  const signer = new SignedXml({
+    privateKey,
+    signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
+  });
+  signer.addReference({
+    xpath: `//*[@ID='${id}']`,
+    uri: `#${id}`,
+    transforms: [
+      "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
+      "http://www.w3.org/2001/10/xml-exc-c14n#",
+    ],
+    digestAlgorithm: "http://www.w3.org/2001/04/xmlenc#sha256",
+  });
+  signer.computeSignature(xml, {
+    prefix: "ds",
+    location: {
+      reference: `//*[@ID='${id}']/*[local-name()='Issuer']`,
+      action: "after",
+    },
+  });
+  return signer.getSignedXml();
 }
