@@ -1,23 +1,27 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtempDisposable, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { loadResetConfiguration } from "./password-reset-config.js";
+import { describe, expect, it, onTestFinished } from "vitest";
+import {
+  BUNDLED_LOCAL_MODULE,
+  type PasswordResetConfiguration,
+  loadResetConfiguration,
+} from "./password-reset-config.js";
+import {
+  bundledConfig,
+  cleanupConfigDirs,
+  configDir,
+  resetContext,
+} from "./password-reset-local-fixtures.js";
 import type { PasswordResetCommand } from "./password-reset-parse.js";
+import { loadResetEffects } from "./password-reset-runtime.js";
 
 const ORIGIN = "https://accounts.example.test";
-const directories: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    directories
-      .splice(0)
-      .map((path) => rm(path, { recursive: true, force: true })),
-  );
-});
 
 async function fixture() {
-  const directory = await mkdtemp(join(tmpdir(), "reset-config-"));
-  directories.push(directory);
+  const temp = await mkdtempDisposable(join(tmpdir(), "reset-config-"));
+  onTestFinished(() => temp.remove());
+  const directory = temp.path;
   await writeFile(
     join(directory, "recipe.json"),
     JSON.stringify({
@@ -38,6 +42,15 @@ async function fixture() {
         throw new Error("invalid model contract");
       await writeFile(new URL("./validated.txt", import.meta.url), config.runtime.model);
     }
+    export function createPasswordResetEffects() {
+      return {
+        execute: async (step) => ({ stepId: step.id, outcome: "completed" }),
+        backupCandidate: async () => {},
+        verifyCandidate: async () => "verified",
+        promoteCandidate: async () => {},
+        compensate: async () => "compensated"
+      };
+    }
   `,
   );
   const command: PasswordResetCommand = {
@@ -57,17 +70,15 @@ async function fixture() {
     maxSteps: 40,
     flags: { json: true },
   };
-  return { directory, command };
+  return { validated: join(directory, "validated.txt"), command };
 }
 
 describe("password reset configuration", () => {
   it("runs the adapter's real config probe and persists only non-secret references", async () => {
-    const { directory, command } = await fixture();
+    const { validated, command } = await fixture();
     const configured = await loadResetConfiguration(command);
     expect(configured.config.transport).toBe("cdp");
-    expect(await readFile(join(directory, "validated.txt"), "utf8")).toBe(
-      "decision-model",
-    );
+    expect(await readFile(validated, "utf8")).toBe("decision-model");
     const text = await readFile(command.config, "utf8");
     expect(text).toContain("RESET_MODEL_KEY");
     expect(text).not.toContain("secret-key");
@@ -85,5 +96,57 @@ describe("password reset configuration", () => {
     await expect(readFile(command.config, "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });
+  });
+});
+
+describe("password reset runtime", () => {
+  it("revalidates config and exchanges the approved AgentClient handle before loading effects", async () => {
+    const { command, validated } = await fixture();
+    const loaded = await loadResetConfiguration(command);
+    await rm(validated);
+    const { config, recipe } = loaded;
+    const context = resetContext(config, recipe, "Bearer agent-capability");
+    const run = {
+      ...context.run,
+      domain: recipe.domain,
+      origin: config.origin,
+    };
+    const effects = await loadResetEffects({ ...context, run, loaded });
+    expect(effects).toBeTypeOf("object");
+    expect(context.agent.headers).toHaveBeenCalledWith(
+      "https://runtime.example.test",
+    );
+    expect(await readFile(validated, "utf8")).toBe("decision-model");
+  });
+});
+
+describe("bundled local runtime config", () => {
+  async function prepare(
+    patch: Partial<PasswordResetConfiguration> = {},
+  ): Promise<PasswordResetCommand> {
+    onTestFinished(cleanupConfigDirs);
+    const directory = await configDir({ ...bundledConfig(), ...patch });
+    return {
+      name: "password-reset",
+      action: "run",
+      config: join(directory, "reset.json"),
+      flags: { json: true },
+    };
+  }
+
+  it("loads with no external module, model plane, or cloud account", async () => {
+    const loaded = await loadResetConfiguration(await prepare());
+    expect(loaded.config.runtime.module).toBe(BUNDLED_LOCAL_MODULE);
+    expect(loaded.recipe.domain).toBe("127.0.0.1");
+  });
+  it("still refuses plain http for non-loopback origins", async () => {
+    const origin = "http://accounts.example.test";
+    const command = await prepare({ origin });
+    await expect(loadResetConfiguration(command)).rejects.toThrow();
+  });
+  it("still requires the model plane for external runtime modules", async () => {
+    const runtime = { module: "runtime.mjs", maxSteps: 40 };
+    const command = await prepare({ origin: ORIGIN, runtime });
+    await expect(loadResetConfiguration(command)).rejects.toThrow();
   });
 });
