@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvalRefAt,
+  isApprovalRef,
+  readApprovalArrival,
+} from "./approval-link.js";
+import {
   AUTHENTICATOR_INVOCATION_KINDS,
   CEREMONY_ROUTES,
   ceremonyPath,
@@ -14,9 +19,11 @@ import {
 const ORIGIN = "https://opensesame-labs.github.io";
 const BASE = "/OpenSesame";
 
-function at(path: string): string {
-  return `${ORIGIN}${BASE}${path}`;
+function at(path: string, origin = ORIGIN): string {
+  return `${origin}${BASE}${path}`;
 }
+
+const ignored = { arrival: { kind: "none" }, scrubbed: null };
 
 describe("the invoke link reader", () => {
   it("hands an MFA user code to the app and names the /device fallback", () => {
@@ -100,10 +107,7 @@ describe("the invoke link reader", () => {
       "opensesame://invoke/mfa?user_code=AB",
       "not a url",
     ]) {
-      expect(readInvocationArrival(href), href).toEqual({
-        arrival: { kind: "none" },
-        scrubbed: null,
-      });
+      expect(readInvocationArrival(href), href).toEqual(ignored);
     }
     expect(invocationKindAt("/invoke/mfa")).toBe("mfa");
     expect(invocationKindAt("/device")).toBeNull();
@@ -119,5 +123,75 @@ describe("the invoke link reader", () => {
     expect(Object.keys(INVOCATION_LABELS.handle).sort()).toEqual(
       [...names].sort(),
     );
+  });
+});
+
+const REF = "areq_Abc-123_xyzXYZ0123456789";
+const AT = at("", "https://example.test");
+const approvalPath = `${BASE}/approve/${REF}`;
+const link = `${AT}/approve/${REF}`;
+
+describe("the approve link (ADR 0140 plan step 9)", () => {
+  it("reads the reference at the tail of any base", () => {
+    expect(approvalRefAt(`/approve/${REF}`)).toBe(REF);
+    expect(approvalRefAt(approvalPath)).toBe(REF);
+    expect(approvalRefAt("/approve/rz-QHXT-KPLM")).toBe("rz-QHXT-KPLM");
+  });
+
+  it("refuses anything but a bounded, URL-safe id — never repairs it", () => {
+    for (const bad of [
+      "",
+      "a%2Fb",
+      "..",
+      "a.b",
+      "a b",
+      "x".repeat(129),
+      "<script>",
+    ]) {
+      expect(isApprovalRef(bad), bad).toBe(false);
+    }
+    expect(approvalRefAt("/approve/a%2F..%2Fb")).toBeNull();
+    expect(approvalRefAt("/approve/")).toBeNull();
+    expect(approvalRefAt("/approve")).toBeNull();
+    expect(approvalRefAt("/i/areq_1")).toBeNull();
+  });
+
+  it("leaves every other address alone", () => {
+    expect(readApprovalArrival(`${AT}/device?user_code=X`)).toEqual(ignored);
+    expect(readApprovalArrival("not a url")).toEqual(ignored);
+  });
+
+  it("reads a clean link without touching the address", () => {
+    expect(readApprovalArrival(link)).toEqual({
+      arrival: { kind: "request", ref: REF },
+      scrubbed: null,
+    });
+  });
+
+  it("takes a query or fragment out, and keeps a harmless one's reference", () => {
+    expect(readApprovalArrival(`${link}?utm=chat#x`)).toEqual({
+      arrival: { kind: "request", ref: REF },
+      scrubbed: approvalPath,
+    });
+  });
+
+  it("refuses a link that carried credential material, and scrubs it", () => {
+    for (const tail of ["?access_token=abc", "#token=osc_clm_x", "#id_token=a"])
+      expect(readApprovalArrival(`${link}${tail}`)).toEqual({
+        arrival: { kind: "refused" },
+        scrubbed: approvalPath,
+      });
+  });
+
+  it("refuses a reference of the wrong shape", () => {
+    expect(readApprovalArrival(`${AT}/approve/a.b`)).toEqual({
+      arrival: { kind: "refused" },
+      scrubbed: null,
+    });
+  });
+
+  it("does not read a query longer than a link needs", () => {
+    const long = `${link}?pad=${"x".repeat(2100)}`;
+    expect(readApprovalArrival(long).arrival).toEqual({ kind: "refused" });
   });
 });

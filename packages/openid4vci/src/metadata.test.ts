@@ -4,7 +4,6 @@ import {
   credentialConfigurationIds,
   refusalOf,
 } from "./__fixtures__/harness.js";
-import type { Openid4vciErrorCode } from "./errors.js";
 import {
   CREDENTIAL_FORMAT,
   type IssuerMetadataConfig,
@@ -24,8 +23,11 @@ const CONFIG: IssuerMetadataConfig = {
   proofSigningAlgorithms: ["ES256", "EdDSA"],
 };
 
-function expectRefusal(run: () => void, code: Openid4vciErrorCode): void {
-  expect(refusalOf(run).code).toBe(code);
+function expectInvalid(overrides: Partial<IssuerMetadataConfig>) {
+  const error = refusalOf(() =>
+    buildIssuerMetadata({ ...CONFIG, ...overrides }),
+  );
+  expect(error.code).toBe("invalid_issuer_configuration");
 }
 
 describe("buildIssuerMetadata", () => {
@@ -83,17 +85,11 @@ describe("buildIssuerMetadata", () => {
     ["credentialConfigurationId", { credentialConfigurationId: "" }],
     ["vct", { vct: "" }],
   ] as const)("refuses partial config: %s", (_field, missing) => {
-    expectRefusal(
-      () => buildIssuerMetadata({ ...CONFIG, ...missing }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid(missing);
   });
 
   it("refuses an empty proof algorithm list", () => {
-    expectRefusal(
-      () => buildIssuerMetadata({ ...CONFIG, proofSigningAlgorithms: [] }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid({ proofSigningAlgorithms: [] });
   });
 
   it("refuses an algorithm outside the allow-list", () => {
@@ -101,38 +97,19 @@ describe("buildIssuerMetadata", () => {
     // deployment that reaches this function from untyped configuration.
     // SAFETY: deliberately asserting a value the runtime contract rejects.
     const outsideTheAllowList = "RS256" as "ES256";
-    expectRefusal(
-      () =>
-        buildIssuerMetadata({
-          ...CONFIG,
-          proofSigningAlgorithms: [outsideTheAllowList],
-        }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid({ proofSigningAlgorithms: [outsideTheAllowList] });
   });
 
   it("refuses cleartext endpoints, in development as much as anywhere", () => {
-    expectRefusal(
-      () =>
-        buildIssuerMetadata({
-          ...CONFIG,
-          credentialIssuer: "http://localhost:8787",
-          credentialEndpoint: "http://localhost:8787/credential",
-          nonceEndpoint: "http://localhost:8787/nonce",
-        }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid({
+      credentialIssuer: "http://localhost:8787",
+      credentialEndpoint: "http://localhost:8787/credential",
+      nonceEndpoint: "http://localhost:8787/nonce",
+    });
   });
 
   it("refuses an endpoint on a different origin than the issuer", () => {
-    expectRefusal(
-      () =>
-        buildIssuerMetadata({
-          ...CONFIG,
-          nonceEndpoint: "https://elsewhere.example.test/nonce",
-        }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid({ nonceEndpoint: "https://elsewhere.example.test/nonce" });
   });
 
   it("refuses an issuer identifier that is not already canonical", () => {
@@ -141,18 +118,12 @@ describe("buildIssuerMetadata", () => {
       `${ISSUER}/#fragment`,
       `${ISSUER}/tenant/`,
     ]) {
-      expectRefusal(
-        () => buildIssuerMetadata({ ...CONFIG, credentialIssuer: identifier }),
-        "invalid_issuer_configuration",
-      );
+      expectInvalid({ credentialIssuer: identifier });
     }
   });
 
   it("refuses an empty authorization_servers array rather than emitting one", () => {
-    expectRefusal(
-      () => buildIssuerMetadata({ ...CONFIG, authorizationServers: [] }),
-      "invalid_issuer_configuration",
-    );
+    expectInvalid({ authorizationServers: [] });
   });
 });
 
