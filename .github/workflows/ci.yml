@@ -75,14 +75,14 @@ jobs:
           restore-keys: |
             mise-v2-${{ runner.os }}-seed-main-node-
             mise-v1-linux-
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE == 'true'
         with:
           cache: true
           cache_save: false
           cache_key: mise-v1-nosave-${{ github.run_id }}-${{ github.job }}
           install_args: node
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE != 'true'
         with:
           cache: false
@@ -310,14 +310,14 @@ jobs:
           CACHE_PRIMARY_KEY: ${{ steps.mise-cache.outputs.cache-primary-key }}
           MAIN_SEED_PREFIX: mise-v2-${{ runner.os }}-seed-main-node-,mise-v1-linux-
         run: node scripts/lib/ci-cache-seed.mjs
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE == 'true'
         with:
           cache: true
           cache_save: false
           cache_key: mise-v1-nosave-${{ github.run_id }}-${{ github.job }}
           install_args: node
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE != 'true'
         with:
           cache: false
@@ -538,14 +538,14 @@ jobs:
           CACHE_PRIMARY_KEY: ${{ steps.mise-cache.outputs.cache-primary-key }}
           MAIN_SEED_PREFIX: mise-v2-${{ runner.os }}-seed-main-rust-,mise-v1-linux-
         run: node scripts/lib/ci-cache-seed.mjs
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE == 'true'
         with:
           cache: true
           cache_save: false
           cache_key: mise-v1-nosave-${{ github.run_id }}-${{ github.job }}
           install_args: rust
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         if: env.TRUSTED_CACHE_SAVE != 'true'
         with:
           cache: false

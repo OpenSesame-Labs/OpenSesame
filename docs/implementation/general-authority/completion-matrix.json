@@ -136,7 +136,7 @@
       "verification": "command-backed",
       "evidence": [
         {
-          "command": "npm exec -w @opensesame/policy -- vitest run src/__tests__/authority-tuple-backfill.test.ts",
+          "command": "npm exec -w @opensesame/policy -- vitest run src/__tests__/authority-tuples.test.ts",
           "result": "ok \u2014 dry-run plan/quarantine/rollback"
         },
         {
