@@ -1,28 +1,51 @@
 import { DomainError, fixtures } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { ClaimEngine, MemoryClaimStore } from "../index.js";
+import {
+  ClaimEngine,
+  type CompleteDecision,
+  type CreateClaimInput,
+  MemoryClaimStore,
+} from "../index.js";
 
-function engine(clock?: () => Date) {
+const fixedClock = () => fixtures.now;
+const both = () => ["ci_project", "ci_resource"];
+
+function engine(clock?: () => Date, store = new MemoryClaimStore()) {
   return new ClaimEngine({
     pepper: fixtures.pepper,
-    store: new MemoryClaimStore(),
+    store,
     ...(clock ? { clock } : undefined),
   });
 }
 
-async function advanceToReviewed(eng: ClaimEngine) {
-  const created = await eng.createClaim({
+function bundle(
+  targetManifest: CreateClaimInput["targetManifest"],
+): CreateClaimInput {
+  return {
+    type: "resource_bundle",
+    targetManifest,
+    items: fixtures.claimItems("x"),
+  };
+}
+
+async function reviewed(
+  eng = engine(),
+  input: CreateClaimInput = {
     type: "resource_bundle",
     targetManifest: { targets: [{ id: "prj_temp_001" }] },
     creatorPrincipalId: "prn_creator",
     items: fixtures.claimItems("placeholder"),
-  });
-  await eng.presentClaim(created.session.id, created.token);
-  await eng.authenticateClaim(created.session.id);
-  await eng.reviewClaim(created.session.id, {
-    acceptedItemIds: ["ci_project", "ci_resource"],
-  });
-  return created;
+  },
+  decision?: CompleteDecision,
+) {
+  const { session, token } = await eng.createClaim(input);
+  const { id } = session;
+  await eng.presentClaim(id, token);
+  await eng.authenticateClaim(id);
+  await eng.reviewClaim(id, decision ?? { acceptedItemIds: both() });
+  const complete = (principal: string, choice = decision) =>
+    eng.completeClaim(id, principal, choice ?? { acceptedItemIds: both() });
+  return { id, token, complete };
 }
 
 describe("ClaimEngine", () => {
@@ -39,16 +62,12 @@ describe("ClaimEngine", () => {
 
   it("rejects token replay after completion", async () => {
     const eng = engine();
-    const created = await advanceToReviewed(eng);
-    const { session } = await eng.completeClaim(
-      created.session.id,
-      "prn_winner",
-      { acceptedItemIds: ["ci_project", "ci_resource"] },
-    );
+    const { id, token, complete } = await reviewed(eng);
+    const { session } = await complete("prn_winner");
     expect(session.state).toBe("completed");
-    await expect(
-      eng.presentClaim(created.session.id, created.token),
-    ).rejects.toBeInstanceOf(DomainError);
+    await expect(eng.presentClaim(id, token)).rejects.toBeInstanceOf(
+      DomainError,
+    );
   });
 
   it("expires via injected clock", async () => {
@@ -66,93 +85,54 @@ describe("ClaimEngine", () => {
   });
 
   it("enforces partial claim dependency closure", async () => {
-    const eng = engine();
-    const created = await eng.createClaim({
-      type: "resource_bundle",
-      targetManifest: { targets: [] },
-      items: fixtures.claimItems("x"),
-    });
-    await eng.presentClaim(created.session.id, created.token);
-    await eng.authenticateClaim(created.session.id);
-    await eng.reviewClaim(created.session.id, {
+    const { complete } = await reviewed(engine(), bundle({ targets: [] }), {
       acceptedItemIds: ["ci_resource"],
     });
     await expect(
-      eng.completeClaim(created.session.id, "prn_x", {
-        acceptedItemIds: ["ci_resource"],
-      }),
+      complete("prn_x", { acceptedItemIds: ["ci_resource"] }),
     ).rejects.toMatchObject({ code: "DEPENDENCY_CLOSURE" });
   });
 
   it("concurrent completion: exactly one winner via version CAS", async () => {
-    const store = new MemoryClaimStore();
-    const eng = new ClaimEngine({
-      pepper: fixtures.pepper,
-      store,
-      clock: () => fixtures.now,
-    });
-    const created = await eng.createClaim({
-      type: "resource_bundle",
-      targetManifest: { t: 1 },
-      items: fixtures.claimItems("x"),
-    });
-    await eng.presentClaim(created.session.id, created.token);
-    await eng.authenticateClaim(created.session.id);
-    await eng.reviewClaim(created.session.id, {
-      acceptedItemIds: ["ci_project", "ci_resource"],
-    });
-
-    const decision = {
-      acceptedItemIds: ["ci_project", "ci_resource"],
-    };
-
-    const [a, b] = await Promise.all([
-      eng.completeClaim(created.session.id, "prn_a", decision),
-      eng.completeClaim(created.session.id, "prn_b", decision),
+    const eng = engine(fixedClock);
+    const { id, complete } = await reviewed(eng, bundle({ t: 1 }));
+    const decision = { acceptedItemIds: both() };
+    const results = await Promise.all([
+      complete("prn_a", decision),
+      complete("prn_b", decision),
     ]);
-
-    const winners = [a, b].filter((r) => r.won);
-    const losers = [a, b].filter((r) => !r.won);
+    const winners = results.filter((r) => r.won);
+    const losers = results.filter((r) => !r.won);
     expect(winners).toHaveLength(1);
     expect(losers).toHaveLength(1);
-    expect(winners[0]?.session.state).toBe("completed");
-    expect(losers[0]?.session.state).toBe("completed");
-    expect(winners[0]?.session.completedByPrincipalId).toBe(
-      winners[0]?.session.completedByPrincipalId,
+    const winner = winners[0]?.session;
+    const loser = losers[0]?.session;
+    expect(winner?.state).toBe("completed");
+    expect(loser?.state).toBe("completed");
+    expect(winner?.completedByPrincipalId).toBe(
+      results[0].won ? "prn_a" : "prn_b",
     );
-    // Both see the same final completer (the CAS winner)
-    expect(a.session.completedByPrincipalId).toBe(
-      b.session.completedByPrincipalId,
-    );
-    const final = await eng.get(created.session.id);
-    expect(final?.version).toBeGreaterThanOrEqual(5);
+    expect(loser?.completedByPrincipalId).toBe(winner?.completedByPrincipalId);
+    expect((await eng.get(id))?.version).toBeGreaterThanOrEqual(5);
   });
 
   // Item rows are the record of what was accepted, so the decision that lost the
   // swap must not be the one written against them.
   it("leaves items matching the decision that won", async () => {
-    const eng = engine(() => fixtures.now);
-    const created = await advanceToReviewed(eng);
-
-    const [a, b] = await Promise.all([
-      eng.completeClaim(created.session.id, "prn_both", {
-        acceptedItemIds: ["ci_project", "ci_resource"],
-      }),
-      eng.completeClaim(created.session.id, "prn_project_only", {
-        acceptedItemIds: ["ci_project"],
-      }),
+    const eng = engine(fixedClock);
+    const { id, complete } = await reviewed(eng);
+    const results = await Promise.all([
+      complete("prn_both"),
+      complete("prn_project_only", { acceptedItemIds: ["ci_project"] }),
     ]);
-
-    const winners = [a, b].filter((r) => r.won);
+    const winners = results.filter((r) => r.won);
     expect(winners).toHaveLength(1);
-    const winner = winners[0];
+    const principal = winners[0]?.session.completedByPrincipalId;
     const accepted = new Set(
-      winner?.session.completedByPrincipalId === "prn_both"
-        ? ["ci_project", "ci_resource"]
-        : ["ci_project"],
+      principal === "prn_both" ? both() : ["ci_project"],
     );
-
-    const items = await eng.getItems(created.session.id);
+    const items = await eng.getItems(id);
+    expect(items).toHaveLength(2);
     for (const item of items) {
       expect(item.state).toBe(accepted.has(item.id) ? "accepted" : "rejected");
     }
@@ -162,91 +142,42 @@ describe("ClaimEngine", () => {
   // between them must not report success on retry while items say nothing.
   it("settles items on retry after the item write was lost", async () => {
     const store = new MemoryClaimStore();
-    const eng = new ClaimEngine({
-      pepper: fixtures.pepper,
-      store,
-      clock: () => fixtures.now,
-    });
-    const created = await eng.createClaim({
-      type: "resource_bundle",
-      targetManifest: { targets: [{ id: "prj_temp_001" }] },
-      creatorPrincipalId: "prn_creator",
-      items: fixtures.claimItems("placeholder"),
-    });
-    await eng.presentClaim(created.session.id, created.token);
-    await eng.authenticateClaim(created.session.id);
-    const decision = { acceptedItemIds: ["ci_project", "ci_resource"] };
-    await eng.reviewClaim(created.session.id, decision);
+    const eng = engine(fixedClock, store);
+    const decision = { acceptedItemIds: both() };
+    const { id, complete } = await reviewed(eng, undefined, decision);
+    const finish = () => complete("prn_owner");
 
     // The write of the item rows never lands.
     const putItems = store.putItems.bind(store);
     store.putItems = async () => {
       throw new Error("storage went away");
     };
-    await expect(
-      eng.completeClaim(created.session.id, "prn_owner", decision),
-    ).rejects.toThrow("storage went away");
-    expect(
-      (await eng.getItems(created.session.id)).every(
-        (item) => item.state === "pending",
-      ),
-    ).toBe(true);
-
+    await expect(finish()).rejects.toThrow("storage went away");
+    const items = await eng.getItems(id);
+    expect(items).toHaveLength(2);
+    expect(items.every((item) => item.state === "pending")).toBe(true);
     store.putItems = putItems;
-    const retry = await eng.completeClaim(
-      created.session.id,
-      "prn_owner",
-      decision,
-    );
-    expect(retry.won).toBe(true);
-    for (const item of await eng.getItems(created.session.id)) {
+    expect((await finish()).won).toBe(true);
+    for (const item of await eng.getItems(id))
       expect(item.state).toBe("accepted");
-    }
   });
 
   // Same items, different destination: reporting the recorded completion as this
   // caller's success would say ownership went where it did not.
   it("refuses a replay that names a different destination", async () => {
-    const eng = engine();
-    const created = await advanceToReviewed(eng);
-    const first = await eng.completeClaim(created.session.id, "prn_same", {
-      acceptedItemIds: ["ci_project", "ci_resource"],
-      destination: { principalId: "prn_a" },
-    });
-    expect(first.won).toBe(true);
-
-    await expect(
-      eng.completeClaim(created.session.id, "prn_same", {
-        acceptedItemIds: ["ci_project", "ci_resource"],
-        destination: { principalId: "prn_b" },
-      }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-
-    // Key order is not a difference.
-    const same = await eng.completeClaim(created.session.id, "prn_same", {
-      acceptedItemIds: ["ci_resource", "ci_project"],
-      destination: { principalId: "prn_a" },
-    });
-    expect(same.won).toBe(true);
+    const { complete } = await reviewed();
+    const send = (principalId: string, acceptedItemIds = both()) =>
+      complete("prn_same", { acceptedItemIds, destination: { principalId } });
+    expect((await send("prn_a")).won).toBe(true);
+    await expect(send("prn_b")).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await send("prn_a", both().reverse())).won).toBe(true);
   });
 
   it("idempotent complete returns recorded result", async () => {
-    const eng = engine();
-    const created = await advanceToReviewed(eng);
-    const decision = {
-      acceptedItemIds: ["ci_project", "ci_resource"],
-      idempotencyKey: "k1",
-    };
-    const first = await eng.completeClaim(
-      created.session.id,
-      "prn_same",
-      decision,
-    );
-    const second = await eng.completeClaim(
-      created.session.id,
-      "prn_same",
-      decision,
-    );
+    const { complete } = await reviewed();
+    const decision = { acceptedItemIds: both(), idempotencyKey: "k1" };
+    const first = await complete("prn_same", decision);
+    const second = await complete("prn_same", decision);
     expect(first.won).toBe(true);
     expect(second.won).toBe(true);
     expect(second.session.completedByPrincipalId).toBe("prn_same");
