@@ -23,11 +23,20 @@ async function run(events: readonly JsonValue[]) {
   );
 }
 
-const valid: readonly JsonValue[] = [
-  { type: "TEXT_MESSAGE_START", messageId: "a", role: "assistant" },
-  { type: "TEXT_MESSAGE_CONTENT", messageId: "a", delta: "valid" },
-  { type: "RUN_FINISHED" },
-];
+const start = (messageId: string, role = "assistant") => ({
+  type: "TEXT_MESSAGE_START",
+  messageId,
+  role,
+});
+const content = (messageId: string, delta: string) => ({
+  type: "TEXT_MESSAGE_CONTENT",
+  messageId,
+  delta,
+});
+const system = start("sys", "system");
+const hidden = content("sys", "hidden");
+const finish = { type: "RUN_FINISHED" };
+const valid = [start("a"), content("a", "valid"), finish];
 
 it.each([
   { type: "TEXT_MESSAGE_START", messageId: "m", role: 7 },
@@ -46,51 +55,37 @@ it.each([
 
 it("preserves assistant, non-assistant and ID-less chunk behavior", async () => {
   const turn = await run([
-    { type: "TEXT_MESSAGE_START", messageId: "sys", role: "system" },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "sys", delta: "hidden" },
-    { type: "TEXT_MESSAGE_START", messageId: "a", role: "assistant" },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "a", delta: "visible" },
+    system,
+    hidden,
+    start("a"),
+    content("a", "visible"),
     { type: "TEXT_MESSAGE_CHUNK", delta: " chunk" },
-    { type: "RUN_FINISHED" },
+    finish,
   ]);
   expect(turn.answer).toBe("visible chunk");
 });
 
 it("does not accept an untracked system message after the role map fills", async () => {
-  const starts: JsonValue[] = Array.from({ length: 256 }, (_, i) => ({
-    type: "TEXT_MESSAGE_START",
-    messageId: `a${i}`,
-    role: "assistant",
-  }));
+  const starts = Array.from({ length: 256 }, (_, i) => start("a" + i));
   const turn = await run([
     ...starts,
-    { type: "TEXT_MESSAGE_START", messageId: "sys", role: "system" },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "sys", delta: "hidden" },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "a0", delta: "visible" },
-    { type: "RUN_FINISHED" },
+    system,
+    hidden,
+    content("a0", "visible"),
+    finish,
   ]);
   expect(turn.answer).toBe("visible");
 });
 
 it("does not reclassify a non-assistant message as assistant on a repeated ID", async () => {
-  const turn = await run([
-    { type: "TEXT_MESSAGE_START", messageId: "sys", role: "system" },
-    { type: "TEXT_MESSAGE_START", messageId: "sys", role: "assistant" },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "sys", delta: "hidden" },
-    ...valid,
-  ]);
+  const turn = await run([system, start("sys"), hidden, ...valid]);
   expect(turn.answer).toBe("valid");
 });
 
 it("retains a non-assistant role declared on a content event", async () => {
   const turn = await run([
-    {
-      type: "TEXT_MESSAGE_CONTENT",
-      messageId: "sys",
-      role: "system",
-      delta: "hidden1",
-    },
-    { type: "TEXT_MESSAGE_CONTENT", messageId: "sys", delta: "hidden2" },
+    { ...content("sys", "hidden1"), role: "system" },
+    content("sys", "hidden2"),
     ...valid,
   ]);
   expect(turn.answer).toBe("valid");
