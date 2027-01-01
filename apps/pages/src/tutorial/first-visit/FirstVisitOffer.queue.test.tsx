@@ -1,120 +1,40 @@
 /** @vitest-environment jsdom */
 import {
   forgetSessionAnswers,
-  guidanceSeams,
   loadGuidance,
   rememberTourAnswered,
   screenAnsweredThisSession,
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
-import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import {
-  dequeueTutorial,
   listQueuedTutorials,
   sessionTutorialsPaused,
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
-import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  within,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { registerLegacyShell } from "../../components/legacy-sections.test-support.js";
-import { ToastStack } from "../../components/ToastStack.js";
 import type { SupportController } from "../session.js";
-import { SupportContext } from "../support-context.js";
 import { stubSupportController } from "../support-controller.test-support.js";
-import { FirstVisitOffer, firstVisitSeams } from "./FirstVisitOffer.js";
+import { firstVisitSeams } from "./FirstVisitOffer.js";
+import {
+  choose,
+  mount as mountOffer,
+  offered,
+  seat,
+  settle,
+  setupOffers,
+  store,
+  touring,
+  visit,
+} from "./FirstVisitOffer.test-support.js";
 
-const GATE = { holds: () => true };
-const originalGuidance = { ...guidanceSeams };
-const originalSeams = { ...firstVisitSeams };
-let stored: string | null = null;
-let seat: HTMLElement;
+setupOffers();
+const mount = (support: SupportController) => mountOffer(support, true);
 
-function mount(support: SupportController) {
-  return render(
-    <MemoryRouter>
-      <SupportContext.Provider value={support}>
-        <ToastStack />
-        <FirstVisitOffer />
-      </SupportContext.Provider>
-    </MemoryRouter>,
-  );
-}
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  stored = null;
-  seat = document.createElement("div");
-  seat.dataset.firstVisitOffer = "shell";
-  document.body.append(seat);
-  guidanceSeams.read = () => stored;
-  guidanceSeams.write = (value) => {
-    stored = value;
-  };
-  firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.editing = () => false;
-  firstVisitSeams.useGate = () => GATE;
-  setGuidanceMode("offer");
-  forgetSessionAnswers();
-  setSessionTutorialsPaused(false);
-  clearNotices();
-});
-
-afterEach(() => {
-  cleanup();
-  seat.remove();
-  for (const item of listQueuedTutorials()) dequeueTutorial(item.goalId);
-  Object.assign(guidanceSeams, originalGuidance);
-  Object.assign(firstVisitSeams, originalSeams);
-  setSessionTutorialsPaused(false);
-  clearNotices();
-  vi.useRealTimers();
-});
-
-function settle(delay = firstVisitSeams.delayMs) {
-  act(() => {
-    vi.advanceTimersByTime(delay + 5);
-  });
-}
-
-function touring(goal: string): GuideRuntimeSnapshot {
-  return {
-    status: "running",
-    goal,
-    index: 0,
-    total: 1,
-    runId: 1,
-    message: null,
-    error: null,
-    tour: {
-      step: 1,
-      count: 1,
-      kind: "narrate",
-      message: "This is the first step.",
-      target: null,
-      side: null,
-      action: false,
-      degraded: false,
-      canBack: false,
-    },
-  };
-}
-
-function visitDanger() {
-  const controller = stubSupportController("/settings/danger");
-  mount(controller.support);
-  settle();
-  return controller;
-}
-
+const visitDanger = () => visit("/settings/danger", {}, true);
 it("waits for a page host before offering GitHub setup", ({
   onTestFinished,
 }) => {
@@ -132,7 +52,7 @@ it("waits for a page host before offering GitHub setup", ({
 describe("declining a first-visit offer", () => {
   it("declines just this story without sending a notification", () => {
     const { started } = visitDanger();
-    fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
+    choose("Not now");
     expect(listNotices()).toEqual([]);
     expect(listQueuedTutorials()).toEqual([]);
     expect(loadGuidance().tours).toEqual(["settings.danger.review"]);
@@ -143,9 +63,7 @@ describe("declining a first-visit offer", () => {
   it("turns tips off for all screens and remembers the preference", () => {
     const first = mount(stubSupportController("/settings/danger").support);
     settle();
-    fireEvent.click(
-      within(seat).getByRole("button", { name: "Turn off tips" }),
-    );
+    choose("Turn off tips");
     expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
     expect(listQueuedTutorials()).toEqual([]);
     expect(listNotices()).toEqual([]);
@@ -183,9 +101,9 @@ describe("declining a first-visit offer", () => {
   it("does not supersede an accepted tour when the route changes and the session pauses", () => {
     setGuidanceMode("auto");
     const { set, stops } = visitDanger();
-    act(() => set({ guide: touring("settings.danger.review") }));
+    set({ guide: touring("settings.danger.review") });
     const accepted = stops.count;
-    act(() => set({ route: "/settings" }));
+    set({ route: "/settings" });
     act(() => setSessionTutorialsPaused(true));
     expect(stops.count).toBe(accepted);
   });
@@ -193,7 +111,7 @@ describe("declining a first-visit offer", () => {
   it("does not stop a running tour this row did not ask for when the session pauses", () => {
     setGuidanceMode("auto");
     const { set, stops } = visitDanger();
-    act(() => set({ guide: touring("vault.lock") }));
+    set({ guide: touring("vault.lock") });
     const beforePause = stops.count;
     act(() => setSessionTutorialsPaused(true));
     expect(stops.count).toBe(beforePause);
@@ -206,7 +124,7 @@ describe("declining a first-visit offer", () => {
     expect(loadGuidance().tours).toEqual([]);
     act(() => setSessionTutorialsPaused(true));
     const stopsWhileLoading = stops.count;
-    act(() => set({ guide: touring("settings.danger.review") }));
+    set({ guide: touring("settings.danger.review") });
     expect(stops.count).toBeGreaterThan(stopsWhileLoading);
     expect(stops.reason).toBe("superseded");
     expect(loadGuidance().tours).toEqual([]);
@@ -247,23 +165,10 @@ describe("declining a first-visit offer", () => {
  * What a device that never chose a mode gets (ADR 0221): the screen's tour
  * starts on first visit unless a script drives the browser.
  */
-const offered = () => within(seat).queryByRole("complementary");
-
-function visit() {
-  const { support, started } = stubSupportController("/settings/danger");
-  render(
-    <SupportContext.Provider value={support}>
-      <FirstVisitOffer />
-    </SupportContext.Provider>,
-  );
-  settle();
-  return { started };
-}
-
 describe("the first-visit default", () => {
   beforeEach(() => {
     // Undo the outer chosen "offer": these cases start from nothing chosen.
-    stored = null;
+    store(null);
     firstVisitSeams.driven = () => false;
   });
 
@@ -273,7 +178,7 @@ describe("the first-visit default", () => {
     // Left behind by the build that made tutorials opt-in by default.
     ["an unchosen off", { mode: "off", chosen: false }],
   ])("starts the screen's tour itself on %s", (_name, record) => {
-    stored = record && JSON.stringify(record);
+    store(record && JSON.stringify(record));
     const { started } = visit();
     expect(offered()).toBeNull();
     expect(started).toHaveLength(1);

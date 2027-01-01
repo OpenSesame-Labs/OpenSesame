@@ -2,117 +2,25 @@
 import {
   forgetGuidanceAnswers,
   forgetSessionAnswers,
-  guidanceSeams,
   loadGuidance,
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
-import { clearNotices } from "@opensesame/app-core/lib/notices.js";
-import {
-  dequeueTutorial,
-  listQueuedTutorials,
-  setSessionTutorialsPaused,
-} from "@opensesame/app-core/lib/tutorial-queue.js";
-import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  within,
-} from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SupportController, SupportView } from "../session.js";
-import { SupportContext } from "../support-context.js";
+import { act, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { stubSupportController } from "../support-controller.test-support.js";
+import { firstVisitSeams, offerBody, tourScreens } from "./FirstVisitOffer.js";
 import {
-  FirstVisitOffer,
-  firstVisitSeams,
-  offerBody,
-  tourScreens,
-} from "./FirstVisitOffer.js";
+  choose,
+  controller,
+  mount,
+  offered,
+  seat,
+  settle,
+  setupOffers,
+  touring,
+} from "./FirstVisitOffer.test-support.js";
 
-// The gate reads the composition, the roads and the install state; none of
-// that is what this suite is about, so every requirement holds here.
-const GATE = { holds: () => true };
-
-const originalGuidance = { ...guidanceSeams };
-const originalSeams = { ...firstVisitSeams };
-let stored: string | null = null;
-let seat: HTMLElement;
-const offered = () => within(seat).queryByRole("complementary");
-const choose = (name: string) =>
-  fireEvent.click(within(seat).getByRole("button", { name }));
-
-/** The runtime's snapshot while a tour for `goal` is on its first step. */
-function touring(
-  goal: string,
-  target: string | null = null,
-): GuideRuntimeSnapshot {
-  return {
-    status: "running",
-    goal,
-    index: 0,
-    total: 1,
-    runId: 1,
-    message: null,
-    error: null,
-    tour: {
-      step: 1,
-      count: 1,
-      kind: "narrate",
-      message: "This is the first step.",
-      target,
-      side: null,
-      action: false,
-      degraded: false,
-      canBack: false,
-    },
-  };
-}
-
-const controller = (initial: Partial<SupportView> = {}) =>
-  stubSupportController("/settings/danger", initial);
-
-function mount(support: SupportController) {
-  return render(
-    <SupportContext.Provider value={support}>
-      <FirstVisitOffer />
-    </SupportContext.Provider>,
-  );
-}
-
-const settle = () =>
-  act(() => {
-    vi.advanceTimersByTime(firstVisitSeams.delayMs + 5);
-  });
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  stored = null;
-  seat = document.createElement("div");
-  seat.dataset.firstVisitOffer = "shell";
-  document.body.append(seat);
-  guidanceSeams.read = () => stored;
-  guidanceSeams.write = (value) => {
-    stored = value;
-  };
-  firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.editing = () => false;
-  firstVisitSeams.useGate = () => GATE;
-  // Most of this suite is about the card, which is what `offer` draws.
-  setGuidanceMode("offer");
-  forgetSessionAnswers();
-});
-afterEach(() => {
-  cleanup();
-  seat.remove();
-  for (const item of listQueuedTutorials()) dequeueTutorial(item.goalId);
-  Object.assign(guidanceSeams, originalGuidance);
-  Object.assign(firstVisitSeams, originalSeams);
-  setSessionTutorialsPaused(false);
-  clearNotices();
-  vi.useRealTimers();
-});
+setupOffers();
 
 describe("the first-visit offer", () => {
   it("offers the screen's tour once it has stood a moment", () => {
