@@ -537,7 +537,7 @@
     "files": [
       {
         "path": "build.mjs",
-        "sha256": "9ec92c5db8dd07f9f3b2ebb397cfa95be6568f0e3452325898982b4b3d9d5cec"
+        "sha256": "9cfede2f3cc98b2802e1710959b6957bf7ef159c257daf3a5116219736663a4a"
       },
       {
         "path": "compose-native.mjs",
@@ -549,7 +549,7 @@
       },
       {
         "path": "compose-native.test.mjs",
-        "sha256": "1ae1d8f5a8326b0124e4b4f8a7dd60c5ac1a0d7c233a069ded4d16c4098fd030"
+        "sha256": "d09f82234a7e28e2147157ca1df9653be90a1f080dda046ac950821ef616ddbe"
       },
       {
         "path": "compress-wasm.mjs",
@@ -569,7 +569,7 @@
       },
       {
         "path": "preparation-diagnostics.mjs",
-        "sha256": "6e147b9894af44a53fc0067c31004bd8c0c850c19967e23e14b0f495dfc665ee"
+        "sha256": "a41b1d84a197f857dd920bbdb68daa54b083895abb1db107507f554b20e64f77"
       },
       {
         "path": "build-failure-context.test.mjs",
@@ -581,7 +581,7 @@
       },
       {
         "path": "apply-native-patch.mjs",
-        "sha256": "0f2d63110acbe6f50e59cd8ad216a5e5cce1d52389a636387f01fb88014e8033"
+        "sha256": "cb2f1d4fd315cef647caf3997545164c0966d826e97365d772cae3bc18fb298f"
       },
       {
         "path": "apply-native-patch.test.mjs",
@@ -761,7 +761,7 @@
   "codeqlWasmSecurity": {
     "patch": {
       "path": "codeql-wasm-security.patch",
-      "sha256": "475a702c940bb6aff9b8e030c88be49b5635bda51c8ec46e9a5049ec6308ec8f",
+      "sha256": "0bab064b2a0d308b89f244a541b0c8db4f6b24ebb3c327ba545fc499842000d7",
       "beforeSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7",
       "afterSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7"
     },
@@ -769,7 +769,7 @@
       {
         "path": "ipn/ipnlocal/c2n.go",
         "beforeSha256": "27856304c7d16781783dadb2147bc27dff146555d1919e86ca6ad2b2cecd3477",
-        "afterSha256": "56bf95db6759b18a7d4fdc33f44f7eaf80416fb2f9038447f3c9305a53c8395d"
+        "afterSha256": "c9dbc317fbf62ed2ae3d11642c367a2697cfd07d8f1affd13cd9a674ebec05e8"
       },
       {
         "path": "ipn/ipnlocal/peerapi.go",
@@ -795,11 +795,16 @@
         "path": "net/dns/resolver/debug.go",
         "beforeSha256": "82a789e6b9702b25471ba9d9e858ad73ce2e00e4a11429df10f914164bbfb7aa",
         "afterSha256": "48157613f0e54293e3b697ba3e2f7f39e75fd85a775e48ff05347cf0c29216ce"
+      },
+      {
+        "path": "ipn/ipnlocal/c2n_test.go",
+        "beforeSha256": "511bd69cf6f3dcb2259c67d9730e52dfeefc80121f3ae9cf3615c075c40a345c",
+        "afterSha256": "46c9681d4bcea6ad2289dad976779fc873d066300e487625ed44cc475560127e"
       }
     ],
     "stagingHelper": {
       "path": "stage-codeql-wasm-security.mjs",
-      "sha256": "5b558275308d7b109612375df4361024bf1d2d8f723a6f921a312c30e80eb967"
+      "sha256": "b1b8e9cdd382751ac77ae84e12607e758a947371e7e39557e37262cfc9ddc89c"
     }
   }
 }
