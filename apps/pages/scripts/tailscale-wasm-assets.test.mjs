@@ -17,7 +17,7 @@ test.skipIf(process.arch !== "x64")(
   { timeout: 2 * (NATIVE_BUILD_TIMEOUT_MS + 6 * 60_000) },
   async () => {
     const assets = await loadTailscaleAssets();
-    assert.equal(assets.get(TAILSCALE_ASSETS.wasm).length, 6843190);
+    assert.equal(assets.get(TAILSCALE_ASSETS.wasm).length, 6843210);
     assert.equal(assets.get(TAILSCALE_ASSETS.runtime).length, 8078);
     assert.match(
       assets.get(TAILSCALE_ASSETS.runtime).toString(),

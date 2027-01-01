@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 import "reflect-metadata";
-import { X509Certificate, generateKeyPairSync, webcrypto } from "node:crypto";
-import { X509CertificateGenerator } from "@peculiar/x509";
+import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { SignedXml } from "xml-crypto";
 import type { SamlPendingRequest } from "./assertion-conditions.js";
 import { createSamlAuthnPost } from "./authn-request.js";
 import type { SamlRequestSigning } from "./authn-signature.js";
+import { samlCertificate } from "./certificate.test-support.js";
 import type { SamlIdpMetadata } from "./metadata.js";
 
 const P = "urn:oasis:names:tc:SAML:2.0:protocol";
@@ -22,42 +22,10 @@ let certificatePem = "";
 let wrongPrivateKey = "";
 beforeAll(async () => {
   vi.stubGlobal("crypto", webcrypto);
-  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  const keys = {
-    privateKey: await crypto.subtle.importKey(
-      "pkcs8",
-      new Uint8Array(pair.privateKey.export({ type: "pkcs8", format: "der" })),
-      algorithm,
-      false,
-      ["sign"],
-    ),
-    publicKey: await crypto.subtle.importKey(
-      "spki",
-      new Uint8Array(pair.publicKey.export({ type: "spki", format: "der" })),
-      algorithm,
-      true,
-      ["verify"],
-    ),
-  };
-  const generated = await X509CertificateGenerator.createSelfSigned(
-    {
-      serialNumber: "01",
-      name: "CN=Public synthetic SP fixture",
-      notBefore: new Date(Date.now() - 60000),
-      notAfter: new Date(Date.now() + 86400000),
-      signingAlgorithm: algorithm,
-      keys,
-    },
-    crypto,
-  );
-  const certificate = new X509Certificate(Buffer.from(generated.rawData));
-  expect(certificate.verify(pair.publicKey)).toBe(true);
-  certificatePem = certificate.toString();
+  const fixture = await samlCertificate("CN=Public synthetic SP fixture");
+  certificatePem = fixture.pem;
   signing = {
-    privateKeyPkcs8: pair.privateKey
-      .export({ type: "pkcs8", format: "pem" })
-      .toString(),
+    privateKeyPkcs8: fixture.privateKey,
     certificate: certificatePem,
   };
   wrongPrivateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })

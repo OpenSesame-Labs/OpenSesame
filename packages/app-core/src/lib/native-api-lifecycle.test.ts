@@ -19,6 +19,7 @@ import {
   registerNativeProviderCleanup,
   removeNativeConnectorWithCleanup,
 } from "./native-connector-lifecycle.js";
+import type { NativeRecovery } from "./native-connector-schema.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
@@ -54,11 +55,8 @@ function deferredProvider() {
       resolve(new Response(JSON.stringify({ name: "Late provider" }))),
   };
 }
-async function teamWithRefusedRetry() {
-  const provider = nativeAnswers(
-    { body: { name: "Team" } },
-    { body: {}, status: 401 },
-  );
+async function configuredTeam(...replies: Parameters<typeof nativeAnswers>) {
+  const provider = nativeAnswers({ body: { name: "Team" } }, ...replies);
   const view = await configureNativeApiConnector(
     nativeApiDraft(),
     provider.transport,
@@ -68,7 +66,7 @@ async function teamWithRefusedRetry() {
 
 describe("native API authority and cancellation", () => {
   it("invalidates the old proof when an edit retaining that exact key gets a provider authorization failure", async () => {
-    const { provider, view } = await teamWithRefusedRetry();
+    const { provider, view } = await configuredTeam({ body: {}, status: 401 });
     await expect(
       configureNativeApiConnector(
         {
@@ -87,7 +85,7 @@ describe("native API authority and cancellation", () => {
     ).toBe("Team API");
   });
   it("preserves an existing verified key when verification of a supplied replacement key fails", async () => {
-    const { provider, view } = await teamWithRefusedRetry();
+    const { provider, view } = await configuredTeam({ body: {}, status: 401 });
     await expect(
       configureNativeApiConnector(
         {
@@ -106,11 +104,7 @@ describe("native API authority and cancellation", () => {
     ).toBe("private-native-key");
   });
   it("preserves provider cleanup obligations when verification is attempted during recovery", async () => {
-    const provider = nativeAnswers({ body: { name: "Team" } });
-    const view = await configureNativeApiConnector(
-      nativeApiDraft(),
-      provider.transport,
-    );
+    const { provider, view } = await configuredTeam();
     const classification = nativeApiTarget("notion", {}).classification;
     await updateNativeConnector(
       view.connectionId,
@@ -250,7 +244,7 @@ describe("native API authority and cancellation", () => {
     );
   });
   it("marks an existing ready record pending when re-verification actually receives 401", async () => {
-    const { provider, view } = await teamWithRefusedRetry();
+    const { provider, view } = await configuredTeam({ body: {}, status: 401 });
     await expect(
       verifyNativeApiConnector(view.connectionId, provider.transport),
     ).rejects.toMatchObject({ code: "authorization" });
@@ -322,11 +316,7 @@ describe("native API authority and cancellation", () => {
     expect(provider.fetch).toHaveBeenCalledTimes(1);
   });
   it("forgets an externally-created API key through durable cleanup without claiming provider revocation", async () => {
-    const provider = nativeAnswers({ body: { name: "Team" } });
-    const view = await configureNativeApiConnector(
-      nativeApiDraft(),
-      provider.transport,
-    );
+    const { provider, view } = await configuredTeam();
     const unregister = registerNativeProviderCleanup(
       "notion",
       nativeApiCleanup,
@@ -341,4 +331,46 @@ describe("native API authority and cancellation", () => {
       unregister();
     }
   });
+});
+
+describe("exact provider-bound API key cleanup", () => {
+  it.each([
+    ["provider", { providerId: "openai" }],
+    ["fingerprint", { fingerprint: "b".repeat(64) }],
+    ["actor", { actor: "other" }],
+    ["target", { targetId: "https://another.example" }],
+  ] as const)(
+    "refuses mismatched %s cleanup rather than claiming completion",
+    async (_, mismatch) => {
+      const { provider, view } = await configuredTeam();
+      const record = loadNativeConnectorRecord(view.connectionId);
+      const grant = record?.privateState.grants.app;
+      if (!record || !grant?.targetId)
+        throw new Error("Expected verified bound key");
+      const obligation: NativeRecovery = {
+        id: "revoke:app",
+        kind: "revoke",
+        providerId: "notion",
+        actor: "app",
+        fingerprint: record.configuration.fingerprint,
+        targetId: grant.targetId,
+        grant: { ...grant },
+        ...mismatch,
+      };
+      await expect(
+        nativeApiCleanup.cleanup(obligation, {
+          connectionId: view.connectionId,
+          configuration: record.configuration,
+          persistGrantRotation: async () => {
+            throw new Error("API keys do not rotate");
+          },
+        }),
+      ).rejects.toThrow("unsupported provider cleanup");
+      expect(provider.fetch).toHaveBeenCalledTimes(1);
+      expect(
+        loadNativeConnectorRecord(view.connectionId)?.privateState.grants.app
+          ?.accessToken,
+      ).toBe("private-native-key");
+    },
+  );
 });

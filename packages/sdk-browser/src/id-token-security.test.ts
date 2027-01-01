@@ -2,6 +2,7 @@ import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import { createOpenSesame } from "./client.js";
+import { decodeJwtEnvelope } from "./jwt-envelope.js";
 import { createPkcePair } from "./pkce.js";
 import { createTestSigningKey } from "./test/jwt-fixtures.js";
 import { fixtureValue } from "./test/storage-fixture.js";
@@ -91,6 +92,20 @@ function tokenClient(
 describe("id_token handling", () => {
   const baseTokens = { access_token: "at", token_type: "Bearer" };
 
+  async function exchange(claims: JsonObject, pkce?: JsonObject) {
+    const token = await idToken({
+      sub: "s1",
+      iss: ISSUER,
+      nonce: "nn",
+      ...claims,
+    });
+    return tokenClient(
+      new MemStorage(),
+      { ...baseTokens, id_token: token },
+      pkce,
+    );
+  }
+
   it("refuses an undecodable id_token before persisting a session", async () => {
     for (const bad of ["garbage", "a.@@@.b"]) {
       const storage = new MemStorage();
@@ -105,66 +120,33 @@ describe("id_token handling", () => {
   });
 
   it("refuses an id_token missing mandatory identity claims", async () => {
-    await expect(
-      tokenClient(new MemStorage(), {
-        ...baseTokens,
-        id_token: await idToken({ sub: "s1", iss: 42, nonce: "nn" }),
-      }),
-    ).rejects.toThrow();
+    await expect(exchange({ iss: 42 })).rejects.toThrow();
   });
 
   it("accepts an audience list that includes this client", async () => {
-    const session = await tokenClient(new MemStorage(), {
-      ...baseTokens,
-      id_token: await idToken({
-        sub: "s1",
-        iss: ISSUER,
-        aud: ["other", "opensesame-browser"],
-        azp: "opensesame-browser",
-        nonce: "nn",
-      }),
+    const session = await exchange({
+      aud: ["other", "opensesame-browser"],
+      azp: "opensesame-browser",
     });
     expect(session.sub).toBe("s1");
   });
 
   it("rejects an audience list that excludes this client", async () => {
     await expect(
-      tokenClient(new MemStorage(), {
-        ...baseTokens,
-        id_token: await idToken({
-          sub: "s1",
-          iss: ISSUER,
-          aud: ["other"],
-          nonce: "nn",
-        }),
+      exchange({
+        aud: ["other"],
       }),
     ).rejects.toThrow(/aud/);
   });
 
   it("refuses a ceremony without its transaction nonce", async () => {
     await expect(
-      tokenClient(
-        new MemStorage(),
-        {
-          ...baseTokens,
-          id_token: await idToken({
-            sub: "s1",
-            iss: ISSUER,
-            nonce: "anything",
-          }),
-        },
-        { state: "st", codeVerifier: "cv" },
-      ),
+      exchange({ nonce: "anything" }, { state: "st", codeVerifier: "cv" }),
     ).rejects.toThrow(/nonce/);
   });
 
   it("refuses a non-string subject", async () => {
-    await expect(
-      tokenClient(new MemStorage(), {
-        ...baseTokens,
-        id_token: await idToken({ sub: 42, iss: ISSUER, nonce: "nn" }),
-      }),
-    ).rejects.toThrow();
+    await expect(exchange({ sub: 42 })).rejects.toThrow();
   });
 });
 
@@ -189,4 +171,28 @@ it("handleRedirectCallback exchanges code", async () => {
   );
   expect(session.accessToken).toBe("at");
   expect(session.sub).toBe("pairwise-alpha");
+});
+
+const part = (json: string) => Buffer.from(json).toString("base64url");
+describe("untrusted JWT envelope syntax", () => {
+  it("preserves UTF-8 without claiming signature validity", () => {
+    expect(
+      decodeJwtEnvelope(
+        `${part('{"alg":"none"}')}.${part('{"sub":"λ"}')}.unverified`,
+      ).claims.sub,
+    ).toBe("λ");
+  });
+  it("refuses malformed, non-object and oversized input before use", () => {
+    for (const token of [
+      "",
+      "a.b",
+      "a.b.c.d",
+      `${part("{}")}.${part("[]")}.x`,
+      `${part("null")}.${part("{}")}.x`,
+      "e30._w.x",
+      "a".repeat(16385),
+    ]) {
+      expect(() => decodeJwtEnvelope(token)).toThrow();
+    }
+  });
 });
