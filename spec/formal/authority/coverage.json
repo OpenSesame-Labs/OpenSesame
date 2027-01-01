@@ -309,7 +309,7 @@
     },
     {
       "path": "spec/formal/authority/Cargo.lock",
-      "sha256": "8b3ce83fa91fd0452c9bcb0f225bcff9a14c52230c81c5fbbe4f39276ef981da"
+      "sha256": "32754c755f88d8826f71288ee87f927077bff2e841bfbb08c162aacecdfe03d2"
     },
     {
       "path": "spec/formal/authority/conformance.rs",
@@ -343,13 +343,13 @@
   "lock_projection": {
     "root": "opensesame-domain",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "4089186bfe9306bfe6d22619439ce668c6bd4ee10fae1feab29c0695014a8b55"
+    "sha256": "cdf60c6fd736f9731ab6493a99df0960415d5e76f49da4dba2620906ecaf7e89"
   },
   "workspace_projection": {
     "root": "opensesame-domain",
     "package": "crates/domain/Cargo.toml",
     "algorithm": "cargo-workspace-projection-v1-sha256",
-    "sha256": "dd307372f31f36d878b4082e6b16c54eb04297687adef666219b776d16af43c6"
+    "sha256": "72e2bfdd6fda963bdc12f20456d77a33ae2b0db8cf6f32a028d2da9c1c13962c"
   },
   "optional_sources": [
     {

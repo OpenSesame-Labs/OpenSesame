@@ -5,7 +5,7 @@
   "lock_projection": {
     "root": "opensesame-spiffe-source",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "ad3d585fe87242b331344b86949980e11c82e1ca4bd512f6193854db0b28d75b"
+    "sha256": "5f08e43e17912f6d6fb8648602db46166d42f0ecf6f6a94be77ab1d639366e3c"
   },
   "sources": [
     {

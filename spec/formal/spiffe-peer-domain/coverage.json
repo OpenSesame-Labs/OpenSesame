@@ -5,7 +5,7 @@
   "lock_projection": {
     "root": "opensesame-gateway",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "ea9202c39d1a41fbe5d5f6bbab9c44070be093561092c90f9ad5254c1a28f2e3"
+    "sha256": "45453a7bdd3ba8fcea661ff8f1034b2c2de22b108de566ac4dfd107822638cdf"
   },
   "sources": [
     {
@@ -402,7 +402,7 @@
     },
     {
       "path": "crates/connection-broker/Cargo.toml",
-      "sha256": "8ebfcfdf49476b502a2ea24e6618371f0f36bf5dfa9b0d5e08d2a118df53aeb1"
+      "sha256": "99d0a7d3fd94eb52b39fb1ea7bb7329238499d451d0181413a9166042fd86758"
     },
     {
       "path": "crates/connection-detect/Cargo.toml",
@@ -799,6 +799,6 @@
     "root": "opensesame-gateway",
     "package": "crates/gateway/Cargo.toml",
     "algorithm": "cargo-workspace-projection-v1-sha256",
-    "sha256": "7e0df6eb0c383b6b2f353f96b76615861d6f3f0eb3aea0cb456399f7d132ad49"
+    "sha256": "7d7358b58aaff036e9cf3d1783548e8a6bade40eced3c264b68632ad7d60e05b"
   }
 }

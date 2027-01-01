@@ -55,9 +55,9 @@
       },
       {
         "name": "thiserror",
-        "version": "2.0.21",
+        "version": "2.0.30",
         "source": "registry+https://github.com/rust-lang/crates.io-index",
-        "checksum": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+        "checksum": "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
       },
       {
         "name": "tokio",
@@ -348,7 +348,7 @@
   "lock_projection": {
     "root": "opensesame-spiffe-source",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "ad3d585fe87242b331344b86949980e11c82e1ca4bd512f6193854db0b28d75b"
+    "sha256": "5f08e43e17912f6d6fb8648602db46166d42f0ecf6f6a94be77ab1d639366e3c"
   },
   "optional_sources": [
     {
