@@ -1,39 +1,23 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { jsonResponse } from "./__tests__/identity-session-support.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  directoryTransport,
+  failureOf,
+  jsonResponse,
+} from "./__tests__/identity-session-support.js";
 import { DirectoryError, approveDevice } from "./directory.js";
-
-const identityFetch = vi.hoisted(() => vi.fn());
 
 import { identitySeams } from "./identity.js";
 
-Object.assign(identitySeams, {
-  identityFetch,
-  identityBase: () => "http://127.0.0.1:8788",
-});
+const { identityFetch, lastCall } = directoryTransport(identitySeams);
 
-// Device approval through the directory client: one implementation,
-// `@opensesame/ceremony-kit`'s `approveDevice` (ADR 0140 D3), reached through
-// `identityFetch` with this client's transport wording as the fallback.
-
-type LastCall = { url: string; init: RequestInit };
-
-function lastCall(): LastCall {
-  const call = identityFetch.mock.calls.at(-1);
-  if (!call) throw new Error("identityFetch was not called");
-  return { url: String(call[0]), init: call[1] ? overlapCast(call[1]) : {} };
-}
-
-/** Await a call expected to fail, returning the thrown error as an Error. */
-async function failureOf(
-  promise: Promise<BoundaryValue> | Promise<void>,
-): Promise<Error> {
-  try {
-    await promise;
-  } catch (caught) {
-    return caught instanceof Error ? caught : new Error(String(caught));
-  }
-  throw new Error("expected the call to fail");
+// ADR 0140 D3 routes approval through the shared ceremony client.
+async function refused(
+  status: number,
+  body: Parameters<typeof jsonResponse>[0],
+  code = "ABCD-EFGH",
+) {
+  identityFetch.mockResolvedValue(jsonResponse(body, status));
+  return failureOf(approveDevice(code));
 }
 
 describe("directory device approval", () => {
@@ -55,16 +39,10 @@ describe("directory device approval", () => {
   });
 
   it("maps an unconfigured operator token to an operator note", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse(
-        {
-          error: "operator_token_unconfigured",
-          hint: "Set OPENSESAME_OPERATOR_TOKEN on the Identity API",
-        },
-        503,
-      ),
-    );
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(503, {
+      error: "operator_token_unconfigured",
+      hint: "Set OPENSESAME_OPERATOR_TOKEN on the Identity API",
+    });
     expect(error).toBeInstanceOf(DirectoryError);
     if (error instanceof DirectoryError) {
       expect(error.status).toBe(503);
@@ -74,10 +52,11 @@ describe("directory device approval", () => {
   });
 
   it("maps a 404 from the Host to unknown-code wording", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse({ error: "host_approval_failed" }, 404),
+    const error = await refused(
+      404,
+      { error: "host_approval_failed" },
+      "NOPE-XXXX",
     );
-    const error = await failureOf(approveDevice("NOPE-XXXX"));
     if (error instanceof DirectoryError) {
       expect(error.code).toBe("host_approval_failed");
     }
@@ -85,18 +64,12 @@ describe("directory device approval", () => {
   });
 
   it("maps a 502 from the Host to approval-failed wording", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse({ error: "host_approval_failed" }, 502),
-    );
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(502, { error: "host_approval_failed" });
     expect(error.message).toMatch(/could not be approved/);
   });
 
   it("maps an unreachable Host to unreachable wording", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse({ error: "host_api_unreachable" }, 502),
-    );
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(502, { error: "host_api_unreachable" });
     if (error instanceof DirectoryError) {
       expect(error.status).toBe(502);
       expect(error.code).toBe("host_api_unreachable");
@@ -105,13 +78,11 @@ describe("directory device approval", () => {
   });
 
   it("maps an invalid-request answer to invalid-request wording", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse(
-        { error: "invalid_request", hint: "user_code required" },
-        400,
-      ),
+    const error = await refused(
+      400,
+      { error: "invalid_request", hint: "user_code required" },
+      "ABCD EFGH",
     );
-    const error = await failureOf(approveDevice("ABCD EFGH"));
     if (error instanceof DirectoryError) {
       expect(error.status).toBe(400);
       expect(error.code).toBe("invalid_request");
@@ -136,10 +107,7 @@ describe("directory device approval", () => {
   // A 403 here is never "sign in" — the session is fine and the organization
   // is not.
   it("maps an organization refusal to org wording, not a sign-in prompt", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse({ error: "organization_access_denied" }, 403),
-    );
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(403, { error: "organization_access_denied" });
     if (error instanceof DirectoryError) {
       expect(error.status).toBe(403);
       expect(error.code).toBe("organization_access_denied");
@@ -150,8 +118,7 @@ describe("directory device approval", () => {
   });
 
   it("falls back to the transport's wording when no code is carried", async () => {
-    identityFetch.mockResolvedValue(jsonResponse({}, 401));
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(401, {});
     if (error instanceof DirectoryError) {
       expect(error.status).toBe(401);
       expect(error.code).toBe("unknown_error");
@@ -160,10 +127,10 @@ describe("directory device approval", () => {
   });
 
   it("prefers the server's own message when no known code is carried", async () => {
-    identityFetch.mockResolvedValue(
-      jsonResponse({ error: "invalid_host_api_url", message: "Fix it." }, 500),
-    );
-    const error = await failureOf(approveDevice("ABCD-EFGH"));
+    const error = await refused(500, {
+      error: "invalid_host_api_url",
+      message: "Fix it.",
+    });
     if (error instanceof DirectoryError) {
       expect(error.code).toBe("invalid_host_api_url");
     }

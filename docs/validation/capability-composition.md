@@ -172,7 +172,7 @@ Observed 2026-09-22: **2 test files, 24 tests, all passing.**
   capability's name: 117 violations, plus `rich-explicit` failing to validate
   once `sharing.drops` became always-on. `--all` is clean again;
   `classification-closure.test.ts` reads the same rule off the source
-  (`shared` imports no optional file), `capability-profiles.real.test.mjs`
+  (`shared` imports no optional file), `capability-profile.test.mjs`
   validates every checked-in profile against the real catalog, and CI builds
   `enterprise-selected` (hardened) and `rich-explicit` (selective) beside the
   two budgeted profiles.
