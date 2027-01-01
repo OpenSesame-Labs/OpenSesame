@@ -36,5 +36,24 @@ export function paymentFixture(provider: string) {
       .find((entry) => entry.id === provider);
   }
   if (!preset) throw new Error(`Missing payment fixture for ${provider}`);
-  return { preset, plan };
+  function basicChanges(username: string, extraName: string) {
+    const [secret, ...rest] = preset.additional_credentials;
+    return {
+      username: { basic: { ...preset.basic, username: username } },
+      password: { basic: { ...preset.basic, password: "" } },
+      optional: {
+        additional_credentials: [{ ...secret, required: false }, ...rest],
+      },
+      public: {
+        additional_credentials: [{ ...secret, secret: false }, ...rest],
+      },
+      extra: {
+        additional_credentials: [
+          ...preset.additional_credentials,
+          { ...secret, name: extraName },
+        ],
+      },
+    };
+  }
+  return { preset, plan, basicChanges };
 }

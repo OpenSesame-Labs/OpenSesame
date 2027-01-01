@@ -3,9 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { build } from "vite";
 import { afterAll, it as test } from "vitest";
 import { workerRealmSource } from "./lib/capability-graph.mjs";
 import {
@@ -13,8 +11,11 @@ import {
   codecFixture,
 } from "./shared-worker-codecs.test-support.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
+import {
+  buildWorkerBundle,
+  repo,
+} from "./shared-worker-graph.test-support.mjs";
 
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const core = join(repo, "packages/app-core/src/lib");
 const bytesFile = join(repo, "packages/vault-core/src/bytes.ts");
 const backend = (name) => join(core, `secret-backends/${name}.ts`);
@@ -82,13 +83,9 @@ async function fixture({
 ${workers.map((worker, i) => `import * as owner${i} from ${JSON.stringify(worker.owner)};`).join("\n")}
 globalThis.owners=[owner0,owner1];globalThis.hostOnly=true;`,
   );
-  let bundle;
   const workerPlugin = sharedWorkerGraph({ workers });
-  await build({
-    configFile: false,
-    root: repo,
-    publicDir: false,
-    logLevel: "silent",
+  const bundle = await buildWorkerBundle({
+    input: host,
     plugins: [
       workerPlugin,
       {
@@ -98,35 +95,10 @@ globalThis.owners=[owner0,owner1];globalThis.hostOnly=true;`,
           if (corrupt && id === bytesFile) return code + corrupt;
         },
       },
-      {
-        name: "capture-codecs",
-        generateBundle(_options, output) {
-          bundle = output;
-        },
-      },
     ],
-    build: {
-      write: false,
-      target: "es2022",
-      minify: "terser",
-      terserOptions: {
-        compress: { passes: 4, pure_getters: true, ecma: 2022 },
-        format: { comments: false, ecma: 2022 },
-        mangle: { toplevel: true },
-      },
-      rollupOptions: {
-        input: host,
-        output: {
-          format: "es",
-          entryFileNames: "assets/[name]-[hash].js",
-          chunkFileNames: "assets/[name]-[hash].js",
-          manualChunks: (id) =>
-            id === host || closed.includes(id)
-              ? "host-contamination"
-              : undefined,
-        },
-      },
-    },
+    minify: "terser",
+    manualChunks: (id) =>
+      id === host || closed.includes(id) ? "host-contamination" : undefined,
   });
   return { bundle, host, workers, work, workerPlugin };
 }

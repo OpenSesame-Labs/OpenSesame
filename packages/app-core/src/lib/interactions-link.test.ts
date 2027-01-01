@@ -9,47 +9,44 @@ import { captureInteractionLink } from "./interactions.js";
 
 const REF = "i_AbCdEfGhIjKlMnOpQr.0123456789abcdef";
 
+const path = "/i/" + REF;
+const interaction = { kind: "interaction", ref: REF };
+function capture(address: string) {
+  history.replaceState(null, "", address);
+  return captureInteractionLink();
+}
+
 afterEach(() => history.replaceState(null, "", "/"));
 
 describe("interaction arrival", () => {
   it("reads the reference and leaves a clean address alone", () => {
-    history.replaceState(null, "", `/i/${REF}`);
-    expect(captureInteractionLink()).toEqual({ kind: "interaction", ref: REF });
-    expect(window.location.pathname).toBe(`/i/${REF}`);
+    expect(capture(path)).toEqual(interaction);
+    expect(window.location.pathname).toBe(path);
   });
 
   it("reads it under the deployment's base path", () => {
-    history.replaceState(null, "", `/OpenSesame/i/${REF}`);
-    expect(captureInteractionLink()).toEqual({ kind: "interaction", ref: REF });
+    expect(capture(`/OpenSesame${path}`)).toEqual(interaction);
   });
 
   it("scrubs the fragment before anything else, keeping the reference", () => {
-    history.replaceState(null, "", `/i/${REF}#state=abc`);
-    expect(captureInteractionLink()).toEqual({ kind: "interaction", ref: REF });
+    expect(capture(`${path}#state=abc`)).toEqual(interaction);
     expect(window.location.hash).toBe("");
-    expect(window.location.pathname).toBe(`/i/${REF}`);
+    expect(window.location.pathname).toBe(path);
   });
 
   it("refuses a link whose fragment carried a bearer, and scrubs it", () => {
-    history.replaceState(null, "", `/i/${REF}#token=leaked`);
-    expect(captureInteractionLink()).toEqual({ kind: "refused" });
+    expect(capture(`${path}#token=leaked`)).toEqual({ kind: "refused" });
     expect(window.location.hash).toBe("");
   });
 
   it("refuses credential material in the query, and takes the query out", () => {
-    history.replaceState(null, "", `/i/${REF}?access_token=leaked`);
-    expect(captureInteractionLink()).toEqual({ kind: "refused" });
+    expect(capture(`${path}?access_token=leaked`)).toEqual({ kind: "refused" });
     expect(window.location.search).toBe("");
     expect(window.location.href).not.toContain("leaked");
   });
 
   it("takes a legacy user code and its claim id out once read", () => {
-    history.replaceState(
-      null,
-      "",
-      `/i/${REF}?user_code=abcd-efgh&claim_id=clm_9&x=1`,
-    );
-    expect(captureInteractionLink()).toEqual({
+    expect(capture(`${path}?user_code=abcd-efgh&claim_id=clm_9&x=1`)).toEqual({
       kind: "legacy",
       userCode: "ABCD-EFGH",
       claimId: "clm_9",
@@ -64,11 +61,8 @@ describe("interaction arrival", () => {
       "/claim#token=osc_clm_a.b",
       "/i/",
     ]) {
-      history.replaceState(null, "", address);
-      expect(captureInteractionLink()).toEqual({ kind: "none" });
-      expect(`${location.pathname}${location.search}${location.hash}`).toBe(
-        address,
-      );
+      expect(capture(address)).toEqual({ kind: "none" });
+      expect(location.pathname + location.search + location.hash).toBe(address);
     }
   });
 });

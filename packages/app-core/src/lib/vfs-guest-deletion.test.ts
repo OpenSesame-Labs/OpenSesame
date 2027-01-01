@@ -6,8 +6,16 @@ import { createTestHost } from "../test-host.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import { makeOpfs } from "./duress/wipe/fake-opfs.test-support.js";
+import {
+  loadGuestGithubApp,
+  removeGuestGithubApp,
+  reserveGuestGithubItemId,
+  saveGuestGithubApp,
+} from "./github-app-guest.js";
 import { newGuestVaultId } from "./guest-vault-id.js";
 import * as kv from "./kv.js";
+import { installTestPasskeys } from "./vault/passkey.test-support.js";
+import { vaultStore } from "./vault/store.js";
 import * as vfs from "./vfs.js";
 import { GUEST_DELETE_JOURNAL } from "./vfs-guest-deletion.js";
 import { registerPersistedTomb } from "./vfs-registry.js";
@@ -15,6 +23,7 @@ import { registerPersistedTomb } from "./vfs-registry.js";
 const path = "config/credential";
 
 afterEach(async () => {
+  vaultStore.lock();
   await vfs.vfsFlush();
   await kv.kvFlush();
   vi.restoreAllMocks();
@@ -23,11 +32,15 @@ afterEach(async () => {
   configureHost(createTestHost());
 });
 
+function installGuestHost(
+  originFiles?: () => Promise<FileSystemDirectoryHandle>,
+) {
+  configureHost(createTestHost({ locks: webLocksDouble(), originFiles }));
+}
+
 function installStorage() {
   const root = makeOpfs();
-  const originFiles = async (): Promise<FileSystemDirectoryHandle> =>
-    overlapCast(root);
-  configureHost(createTestHost({ locks: webLocksDouble(), originFiles }));
+  installGuestHost(async () => overlapCast(root));
   return root;
 }
 
@@ -132,4 +145,72 @@ it("refreshes a protected physical header missing from this tab's cache", async 
   expect(kv.kvGet(header)).toBeNull();
   await expectHeaderPreserved();
   expect(root.files.get(name)).toBe(physicalHeader);
+});
+
+async function guestApp() {
+  installGuestHost();
+  vaultStore.lock();
+  await vfs.vfsFlush();
+  kv.kvForgetAll();
+  await vaultStore.createGuest();
+  const tomb = vaultStore.activeTomb();
+  const app = {
+    id: "12",
+    key: "github-oauth",
+    displayName: "Example",
+    htmlUrl: null,
+    ownerLogin: null,
+    ownerType: null,
+    installedByLogin: null,
+    installations: [],
+  };
+  const appItems = () =>
+    vaultStore
+      .getSnapshot()
+      .items.filter(
+        (item) => item.kind === "secret" && item.name === app.displayName,
+      );
+  return { app, tomb, appItems };
+}
+
+it("reuses the original item after a body commit reports an index failure", async () => {
+  const { app, tomb, appItems } = await guestApp();
+  installTestPasskeys();
+  await vaultStore.enrollPasskey();
+  const itemId = reserveGuestGithubItemId();
+  const write = vfs.vfsSeams.writeRawGuarded;
+  if (!write) throw new Error("Missing guarded write");
+  let fail = true;
+  vi.spyOn(vfs.vfsSeams, "writeRawGuarded").mockImplementation(
+    async (key, ...args) => {
+      if (fail && key === vfs.tombFileKey(tomb, vfs.INDEX_PATH)) {
+        fail = false;
+        throw new Error("index unavailable");
+      }
+      return write(key, ...args);
+    },
+  );
+  await expect(
+    saveGuestGithubApp(app, "private-key", () => {}, itemId),
+  ).rejects.toThrow("index unavailable");
+  await saveGuestGithubApp(app, "private-key", () => {}, itemId);
+  expect(appItems()).toHaveLength(1);
+  await removeGuestGithubApp();
+  expect(await loadGuestGithubApp(tomb, () => {})).toBeNull();
+});
+
+it("does not purge an item edited after a failed removal", async () => {
+  const { app, tomb, appItems } = await guestApp();
+  await saveGuestGithubApp(app, "original", () => {});
+  vi.spyOn(vaultStore, "purgeItemIfUnchanged").mockRejectedValueOnce(
+    new Error("storage unavailable"),
+  );
+  await expect(removeGuestGithubApp()).rejects.toThrow("storage unavailable");
+  const [item] = appItems();
+  if (item?.kind !== "secret") throw new Error("Missing App item");
+  await vaultStore.saveItems([{ ...item, value: "edited" }]);
+  expect(await loadGuestGithubApp(tomb, () => {})).toMatchObject({ id: "12" });
+  expect(
+    vaultStore.getSnapshot().items.find((entry) => entry.id === item.id),
+  ).toMatchObject({ value: "edited" });
 });
