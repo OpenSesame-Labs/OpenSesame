@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { isLiveAt, requireLiveAt } from "../services/interaction-clock.js";
+import { fixture, gate } from "./interaction-clock-fixture.js";
 import {
   activateInteraction,
   enrolPasskey,
 } from "./interaction-webauthn-fixture.js";
-import { fixture, gate } from "./interaction-clock-fixture.js";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 async function activate(f: Fixture) {
@@ -35,6 +35,20 @@ function consume(f: Fixture) {
     method: "POST",
     headers: { authorization: `Bearer ${f.requester.accessToken}` },
   });
+}
+
+async function crossDeadline(
+  f: Fixture,
+  pause: ReturnType<typeof gate>,
+  pending: Response | Promise<Response>,
+) {
+  try {
+    await pause.arrived;
+    f.advance(300);
+  } finally {
+    pause.release();
+  }
+  return pending;
 }
 
 describe("interaction admission at the last application clock sample", () => {
@@ -78,14 +92,7 @@ describe("interaction admission at the last application clock sample", () => {
           }
           return result;
         });
-      const pending = approve(f, activationId);
-      try {
-        await pause.arrived;
-        f.advance(300);
-      } finally {
-        pause.release();
-      }
-      const response = await pending;
+      const response = await crossDeadline(f, pause, approve(f, activationId));
       spy.mockRestore();
       expect(response.status).toBe(status);
       expect(await response.json()).toEqual({ error });
@@ -112,14 +119,7 @@ describe("interaction admission at the last application clock sample", () => {
       }
       return result;
     });
-    const pending = approve(f, activationId);
-    try {
-      await pause.arrived;
-      f.advance(300);
-    } finally {
-      pause.release();
-    }
-    const response = await pending;
+    const response = await crossDeadline(f, pause, approve(f, activationId));
     spy.mockRestore();
     expect(response.status).toBe(410);
     expect((await getById(activationId))?.state).toBe("activated");
@@ -142,14 +142,7 @@ describe("interaction admission at the last application clock sample", () => {
       }
       return result;
     });
-    const pending = consume(f);
-    try {
-      await pause.arrived;
-      f.advance(300);
-    } finally {
-      pause.release();
-    }
-    const response = await pending;
+    const response = await crossDeadline(f, pause, consume(f));
     read.mockRestore();
     expect(response.status).toBe(410);
     expect((await getById(f.id))?.status).toBe("approved");

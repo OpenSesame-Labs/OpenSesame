@@ -1,3 +1,12 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  AgentAnonymousRegistrationResponseSchema,
+  AgentIdentityRequestSchema,
+} from "@opensesame/contracts";
+import { overlapCast } from "@opensesame/os-domain";
+import { assertSourceOrder } from "@opensesame/testing";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import {
@@ -21,15 +30,14 @@ import {
  * - a `<script>` in the claim HTML is dead under the page CSP and a bug.
  */
 
+function agentApp(issuer: string) {
+  return createControlPlane({ config: { port: 0, publicUrl: issuer, issuer } })
+    .app;
+}
+
 describe("AgentAuth characterization", () => {
   it("pins /auth.md, PRM, and AS metadata for the default enabled set", async () => {
-    const { app } = createControlPlane({
-      config: {
-        port: 0,
-        publicUrl: "https://127.0.0.1",
-        issuer: "https://127.0.0.1",
-      },
-    });
+    const app = agentApp("https://127.0.0.1");
     const md = await (await app.request("/auth.md")).text();
     expect(md).toMatchSnapshot();
     expect(md).not.toMatch(/<script/i);
@@ -171,13 +179,7 @@ describe("AgentAuth characterization", () => {
   });
 
   it("pins CSP and refuses an off-site login return_to on the wire", async () => {
-    const { app } = createControlPlane({
-      config: {
-        port: 0,
-        publicUrl: "https://127.0.0.1",
-        issuer: "https://127.0.0.1",
-      },
-    });
+    const app = agentApp("https://127.0.0.1");
     const claim = await app.request(
       "/claim?claim_attempt_token=clat_fixed.secret",
     );
@@ -214,5 +216,51 @@ describe("AgentAuth characterization", () => {
     expect(location).toContain("client_id=opensesame-agent-auth");
     expect(location).toContain("code_challenge=");
     expect(location).not.toMatch(/return_to=https:\/\/evil/);
+  });
+});
+
+const here = dirname(fileURLToPath(import.meta.url));
+const serviceSource = readFileSync(
+  join(here, "../services/agent-auth.ts"),
+  "utf8",
+);
+const INSTRUMENTED = serviceSource.includes("stryMutAct_");
+const describeSourceOracle = INSTRUMENTED ? describe.skip : describe;
+
+describeSourceOracle("PACT — AgentAuth fail-closed ordering", () => {
+  it("registers a principal before it mints a service assertion", () => {
+    assertSourceOrder(serviceSource, [
+      "export async function registerAnonymous",
+      "await ctx.repos.transaction",
+      "await mintAssertion",
+    ]);
+  });
+
+  it("revokes pre-claim tokens inside the claim transaction, before audit", () => {
+    assertSourceOrder(serviceSource, [
+      "export async function completeClaim",
+      "claimAgentRegistration",
+      "revokeAccessTokensForRegistration",
+      "agent_auth.claim.confirmed",
+    ]);
+  });
+});
+
+describe("PACT — AgentAuth wire contract", () => {
+  it("anonymous registration responses parse as the published contract", async () => {
+    const app = agentApp("http://127.0.0.1:8788");
+    const res = await app.request("/agent/identity", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "anonymous" }),
+    });
+    expect(res.status).toBe(200);
+    const body = overlapCast(await res.json());
+    expect(
+      AgentAnonymousRegistrationResponseSchema.parse(body).registration_type,
+    ).toBe("anonymous");
+    expect(AgentIdentityRequestSchema.parse({ type: "anonymous" }).type).toBe(
+      "anonymous",
+    );
   });
 });

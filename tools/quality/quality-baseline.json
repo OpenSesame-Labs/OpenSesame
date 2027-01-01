@@ -785,7 +785,7 @@
       "complexity": 1
     },
     "packages/control-plane/src/__tests__/federated-session.test.ts": {
-      "max-lines": 495
+      "max-lines": 480
     },
     "packages/control-plane/src/__tests__/identity-link.units.test.ts": {
       "max-lines": 765
@@ -815,7 +815,7 @@
       "max-lines": 522
     },
     "packages/control-plane/src/__tests__/organizations-tenant.test.ts": {
-      "max-lines": 418
+      "max-lines": 407
     },
     "packages/control-plane/src/__tests__/origin-claim-admin.test.ts": {
       "max-lines": 911
