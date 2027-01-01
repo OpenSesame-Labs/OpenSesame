@@ -5,7 +5,10 @@ import { createRequire } from "node:module";
 import { dirname, posix, resolve } from "node:path";
 
 const pins = JSON.parse(
-  readFileSync(new URL("./ai-browser-sdk.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../scripts/lib/ai-browser-sdk.json", import.meta.url),
+    "utf8",
+  ),
 );
 const refusal = "An explicit browser language-model object is required.";
 const digest = (source) => createHash("sha256").update(source).digest("hex");
@@ -69,6 +72,11 @@ export function readAiBrowserInputs(repositoryRoot) {
   );
   if (!gatewayProviderPath.endsWith(`/dist/${pins.gatewayProvider}`))
     throw new Error("Unexpected browser AI gateway layout");
+  const gatewayErrorPath = normalized(
+    realpathSync(resolve(gatewayRoot, "dist", pins.gatewayError)),
+  );
+  if (!gatewayErrorPath.endsWith(`/dist/${pins.gatewayError}`))
+    throw new Error("Unexpected browser AI gateway error layout");
   const facadePath = normalized(
     realpathSync(resolve(repositoryRoot, pins.facade)),
   );
@@ -84,6 +92,7 @@ export function readAiBrowserInputs(repositoryRoot) {
     sdkSource: readFileSync(sdkPath, "utf8"),
     sdkSharedSource: readFileSync(sdkSharedPath, "utf8"),
     gatewayEntrySource: readFileSync(gatewayPath, "utf8"),
+    gatewayErrorSource: readFileSync(gatewayErrorPath, "utf8"),
     gatewaySource: readFileSync(gatewayProviderPath, "utf8"),
     facadeSource: readFileSync(facadePath, "utf8").replaceAll("\r\n", "\n"),
     callerSource: readFileSync(callerPath, "utf8").replaceAll("\r\n", "\n"),
@@ -95,6 +104,7 @@ export function readAiBrowserInputs(repositoryRoot) {
     sdkSharedPath,
     gatewayPath,
     gatewayProviderPath,
+    gatewayErrorPath,
     facadePath,
     callerPath,
   };
@@ -192,6 +202,7 @@ export function assertAiBrowserGraph(context, input) {
   if (!ids.includes(input.sdkPath)) {
     if (
       ids.includes(input.gatewayPath) ||
+      ids.includes(input.gatewayErrorPath) ||
       ids.includes(input.gatewayProviderPath)
     )
       throw new Error("Browser gateway appeared without the reviewed SDK");
@@ -214,39 +225,43 @@ export function assertAiBrowserGraph(context, input) {
 export function assertAiBrowserOutput(
   bundle,
   input,
-  expectedRenderedLength = pins.gatewayErrorRenderedBytes,
+  sizes = pins.renderedBytes,
 ) {
   const directory = `${posix.dirname(input.gatewayPath)}/`;
   const emitted = Object.values(bundle)
     .filter((entry) => entry.type === "chunk")
     .flatMap((entry) => Object.entries(entry.modules))
     .filter(([id]) => normalized(id).startsWith(directory));
-  const modules = emitted.filter(
-    ([id]) => normalized(id) === input.gatewayProviderPath,
+  // A release may emit both official errors from one module. Check the
+  // exact export set and rendered size once per pinned module.
+  const errors = new Map();
+  function expectError(path, name, bytes) {
+    const record = errors.get(path) ?? { bytes, names: [] };
+    requireMatch(record.bytes, bytes, "shared error module size");
+    record.names.push(gatewayLocalName(input.gatewayEntrySource, name));
+    errors.set(path, record);
+  }
+  expectError(
+    input.gatewayProviderPath,
+    "GatewayAuthenticationError",
+    sizes.authentication,
   );
-  if (
-    emitted.some(
-      ([id, info]) =>
-        normalized(id) !== input.gatewayProviderPath && info.renderedLength > 0,
-    )
-  )
-    throw new Error("Browser AI gateway model catalogue survived");
-  requireMatch(modules.length, 1, "emitted gateway error module");
-  const info = modules[0][1];
-  requireMatch(info.renderedLength, expectedRenderedLength, "class-only bytes");
-  requireMatch(
-    JSON.stringify([...info.renderedExports].sort()),
-    JSON.stringify(
-      [
-        gatewayLocalName(
-          input.gatewayEntrySource,
-          "GatewayAuthenticationError",
-        ),
-        gatewayLocalName(input.gatewayEntrySource, "GatewayError"),
-      ].sort(),
-    ),
-    "official error exports",
-  );
+  expectError(input.gatewayErrorPath, "GatewayError", sizes.base);
+  for (const [id, info] of emitted) {
+    if (!errors.has(normalized(id)) && info.renderedLength > 0)
+      throw new Error("Browser AI gateway model catalogue survived");
+  }
+  for (const [path, { names, bytes }] of errors) {
+    const modules = emitted.filter(([id]) => normalized(id) === path);
+    requireMatch(modules.length, 1, "emitted gateway error module");
+    const info = modules[0][1];
+    requireMatch(info.renderedLength, bytes, "class-only bytes");
+    requireMatch(
+      JSON.stringify([...info.renderedExports].sort()),
+      JSON.stringify(names.sort()),
+      "official error exports",
+    );
+  }
   for (const chunk of Object.values(bundle))
     if (
       chunk.type === "chunk" &&

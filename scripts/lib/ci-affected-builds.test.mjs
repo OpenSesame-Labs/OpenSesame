@@ -75,6 +75,16 @@ test("CD-only paths do not select trunk TypeScript builds", () => {
   assert.deepEqual(plan.packages, []);
 });
 
+test("a browser SDK pin change rebuilds Pages and invalidates its cache", () => {
+  const root = repoRootFromHere();
+  const pins = "scripts/lib/ai-browser-sdk.json";
+  const plan = planBuildPackages([pins], loadPackageNodes(root));
+  assert.equal(plan.scope, "packages");
+  assert.ok(plan.packages.includes("@opensesame/pages"));
+  const turbo = JSON.parse(readFileSync(join(root, "turbo.json"), "utf8"));
+  assert.ok(turbo.globalDependencies.includes(pins));
+});
+
 test("network harness, budgets and core transport changes select the Pages gate", () => {
   const nodes = loadPackageNodes(repoRootFromHere());
   for (const path of [
