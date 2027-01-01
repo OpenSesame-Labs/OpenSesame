@@ -62,58 +62,54 @@ async function open(agent?: LocalBrowserProfile["agent"]) {
   };
   if (agent) profile.agent = agent;
   let settled: Outcome | null = null;
-  function finish(outcome: Outcome) {
-    settled = outcome;
-    return outcome;
-  }
   const result = signInLocalBrowser(profile).then(
-    (value) => finish({ value }),
-    (error: Error) => finish({ error }),
+    (value): Outcome => ({ value }),
+    (error: Error): Outcome => ({ error }),
   );
+  void result.then((outcome) => {
+    settled = outcome;
+  });
   target = await popup.navigation;
   expect(target).not.toBe("");
   const request = parseLocalAuthorizationRequest(new URL(target).search);
   return { result, request, settled: () => settled };
 }
 
-async function readyChannel(agent?: LocalBrowserProfile["agent"]) {
+async function readyChannel(
+  agent?: LocalBrowserProfile["agent"],
+  version?: string,
+) {
   const opened = await open(agent);
   const { state } = opened.request;
+  const readyData = { type: "opensesame:local:ready", state };
+  const data = version === undefined ? readyData : { ...readyData, version };
   function ready(source: typeof popup, from = origin) {
-    browser.dispatchEvent(
-      Object.assign(new Event("message"), {
-        source,
-        origin: from,
-        data: { type: "opensesame:local:ready", state },
-      }),
-    );
+    const event = new Event("message");
+    browser.dispatchEvent(Object.assign(event, { source, origin: from, data }));
   }
   ready({ ...popup });
   ready(popup, "https://attacker.example.test");
   expect(popup.postMessage).not.toHaveBeenCalled();
   ready(popup);
-  const port = popup.postMessage.mock.calls[0]?.[2][0];
+  const call = popup.postMessage.mock.calls[0];
+  const port = call?.[2][0];
   if (!port) throw new Error("Missing transferred port");
   transferred = port;
   const send = (type: string, data = {}) =>
     port.postMessage({ type, state, ...data });
   const code = () => send("code", { code: "c".repeat(43) });
-  const receive = () => {
-    return new Promise<MessageEvent>((resolve) => {
+  const receive = () =>
+    new Promise<MessageEvent>((resolve) => {
       port.onmessage = resolve;
     });
-  };
-  return { ...opened, port, send, code, receive };
+  return { ...opened, port, send, code, receive, handshake: call[0] };
 }
 
 const failure = (message: string) => ({ error: { message } });
 
 function stubAgent() {
-  return {
-    principalId: clientId,
-    keyId: "k".repeat(43),
-    signChallenge: vi.fn(),
-  };
+  const keyId = "k".repeat(43);
+  return { principalId: clientId, keyId, signChallenge: vi.fn() };
 }
 
 it("signs only the configured agent challenge before accepting an agent code", async () => {
@@ -166,8 +162,8 @@ it.each(["principalId", "keyId", "origin", "expiresAt"])(
   },
 );
 
-async function connect() {
-  const opened = await readyChannel();
+async function connect(channel = readyChannel()) {
+  const opened = await channel;
   const { request, code, receive } = opened;
   const exchange = receive();
   code();
@@ -188,8 +184,8 @@ async function connect() {
   return { ...opened, identity };
 }
 
-async function signedIn() {
-  const { result, port, identity } = await connect();
+async function signedIn(channel = readyChannel()) {
+  const { result, port, identity } = await connect(channel);
   port.postMessage(identity);
   const outcome = await result;
   if (!("value" in outcome)) throw outcome.error;
@@ -297,3 +293,103 @@ it.each([-3_600_000, 3_600_000])(
     await expect(session.check()).rejects.toThrow("local_session_unavailable");
   },
 );
+
+// A popup can drop its port on navigation or remount. Check teardown before
+// afterEach closes the session or restores real timers.
+const realImmediate = globalThis.setImmediate;
+function live(title: string, run: () => Promise<void>) {
+  it(title, async () => {
+    vi.useFakeTimers();
+    const added = vi.spyOn(browser, "addEventListener");
+    const removed = vi.spyOn(browser, "removeEventListener");
+    await run();
+    expect(vi.getTimerCount()).toBe(0);
+    for (const event of ["message", "pagehide"]) {
+      const listeners = added.mock.calls.filter(([type]) => type === event);
+      const detached = removed.mock.calls.filter(([type]) => type === event);
+      expect(listeners.length).toBeGreaterThan(0);
+      expect(detached).toEqual(listeners);
+    }
+    expect(popup.closed).toBe(true);
+  });
+}
+
+const versioned = () => readyChannel(undefined, "1");
+async function acknowledged() {
+  const channel = await versioned();
+  channel.send("connected", { version: "1" });
+  for (let turn = 0; turn < 2; turn++)
+    await new Promise((resolve) => realImmediate(resolve));
+  return channel;
+}
+
+for (const [when, start] of [
+  ["before connect", open],
+  ["after connect but before the result", acknowledged],
+] as const) {
+  live(`rejects promptly when the popup closes ${when}`, async () => {
+    const { result, settled } = await start();
+    popup.closed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(settled()).toMatchObject(failure("popup_closed"));
+    expect(await result).toMatchObject(failure("popup_closed"));
+  });
+}
+
+live(
+  "rejects at the handshake deadline, not at 300 s, when connect goes unanswered",
+  async () => {
+    const { result, handshake, settled } = await versioned();
+    expect(handshake).toMatchObject({
+      type: "opensesame:local:connect",
+      version: "1",
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled()).toMatchObject(failure("local_handshake_timeout"));
+    await result;
+  },
+);
+
+live("refuses a first message that is not the acknowledgement", async () => {
+  const { result, code } = await versioned();
+  code();
+  expect(await result).toMatchObject(failure("invalid_response"));
+});
+
+live(
+  "signs in after the acknowledgement and clears every timer on close",
+  async () => {
+    const { session } = await signedIn(acknowledged());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(popup.closed).toBe(false);
+    session.close();
+  },
+);
+
+live("tolerates an issuer that announces no channel version", async () => {
+  const channel = readyChannel();
+  const { settled } = await channel;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(settled()).toBeNull();
+  const { session } = await signedIn(channel);
+  session.close();
+});
+
+for (const [name, type, data, reason] of [
+  ["an issuer error", "error", { error: "x" }, "authorization_unavailable"],
+  ["an issuer close", "closed", {}, "local_session_closed"],
+] as const) {
+  live(`clears every timer after ${name}`, async () => {
+    const { result, send } = await acknowledged();
+    send(type, data);
+    expect(await result).toMatchObject(failure(reason));
+  });
+}
+
+live("clears every timer at the overall deadline", async () => {
+  const { result } = await acknowledged();
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(await result).toMatchObject(failure("authorization_expired"));
+});
