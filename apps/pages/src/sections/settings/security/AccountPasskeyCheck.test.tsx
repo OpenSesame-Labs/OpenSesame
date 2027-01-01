@@ -1,24 +1,15 @@
 /** @vitest-environment jsdom */
+
 import { ACCOUNT_PASSKEY_UNCHECKED_WORDS } from "@opensesame/app-core/lib/account-factors.js";
+import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import { type JsonObject, overlapCast } from "@opensesame/os-domain";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
 import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+  installAccountPanel,
+  renderPanel,
+} from "./account-factors.test-support.js";
 
 /**
  * Adding an account passkey in Settings › Security tries it once (ADR 0140
@@ -27,36 +18,7 @@ import {
  * live region, steering away from a second passkey — never a note box.
  */
 
-const vault = {
-  current: { header: { wrap: {}, kdf: {}, unlocks: {} }, guest: false },
-};
-import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
-const originalVaultHooks = { ...vaultHooksSeams };
-Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
-  useVaultStore: () => ({}),
-});
-
-import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-const originalUnlock = { ...unlockMethodsSeams };
-Object.assign(unlockMethodsSeams, {
-  listAvailableUnlockMethods: () => ["password"],
-});
-
-import { deviceIdentitySeams } from "@opensesame/app-core/lib/device-identity.js";
-import { federationSeams } from "@opensesame/app-core/lib/federation.js";
-import { identitySeams } from "@opensesame/app-core/lib/identity.js";
-const originalIdentity = { ...identitySeams };
-const originalDevice = { ...deviceIdentitySeams };
-const originalFederation = { ...federationSeams };
-
-import { UnlockMethodsPanel } from "../UnlockMethodsPanel.js";
-
-const SESSION = {
-  principalId: "prn_abcd",
-  accessToken: "at",
-  issuerOrigin: "https://id.example",
-};
+installAccountPanel();
 
 const PK = `pk_${"1".repeat(28)}4f2a`;
 
@@ -166,11 +128,7 @@ const accepted = () =>
 
 async function createPasskey() {
   const user = userEvent.setup();
-  render(
-    <MemoryRouter>
-      <UnlockMethodsPanel />
-    </MemoryRouter>,
-  );
+  renderPanel();
   const add = (
     await screen.findByText("Account passkey", { selector: ".sw__name" })
   ).closest(".sw");
@@ -192,27 +150,6 @@ async function warnMark() {
   expect(mark.closest("output")?.getAttribute("aria-live")).toBe("polite");
   return { dialog, label: mark.getAttribute("aria-label") };
 }
-
-beforeEach(() => {
-  deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
-  identitySeams.currentSession = () => SESSION;
-  identitySeams.identityBase = () => "https://id.example";
-  federationSeams.loadSession = () => null;
-});
-
-afterEach(() => {
-  cleanup();
-  Object.assign(identitySeams, originalIdentity);
-  Object.assign(deviceIdentitySeams, originalDevice);
-  Object.assign(federationSeams, originalFederation);
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(navigator, "credentials");
-});
-
-afterAll(() => {
-  Object.assign(vaultHooksSeams, originalVaultHooks);
-  Object.assign(unlockMethodsSeams, originalUnlock);
-});
 
 describe("adding an account passkey tries it once", () => {
   it("closes the sheet once the service accepts the try", async () => {

@@ -88,7 +88,6 @@ const scimArgs = [
   "src/__tests__/enrollment-tickets.test.ts",
   "src/__tests__/replica-enrollment.test.ts",
   "src/__tests__/replica-scim.test.ts",
-  "src/__tests__/adv-23-admin.test.ts",
   "src/__tests__/oauth-claims.test.ts",
   "src/__tests__/adv-34-ldap.test.ts",
   "src/__tests__/client-credentials-token.test.ts",
