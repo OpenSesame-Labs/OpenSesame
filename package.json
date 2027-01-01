@@ -168,7 +168,7 @@
     "@biomejs/biome": "2.6.12",
     "@env-spec/parser": "0.6.4",
     "@gdp-ts/core": "0.1.0",
-    "@hono/node-server": "2.1.13",
+    "@hono/node-server": "2.2.0",
     "@levischuck/tiny-cbor": "file:patches/vendor/levischuck-tiny-cbor-0.2.11.tgz",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@oxlint/plugins": "1.99.0",
@@ -226,7 +226,7 @@
     "@aws-sdk/xml-builder": "file:patches/vendor/aws-sdk-xml-builder-3.972.45.tgz",
     "gcp-metadata": "9.3.0",
     "noble-post-quantum-patched": "file:patches/vendor/noble-post-quantum-0.5.4.tgz",
-    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite": "0.6.4",
     "pngjs": "7.0.0"
   },
   "overrides": {
