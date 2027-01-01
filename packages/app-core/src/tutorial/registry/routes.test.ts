@@ -1,10 +1,15 @@
+/** @vitest-environment jsdom */
+
 import {
   GUIDE_LANG_HEADER,
   compileGuide,
   isGuideRouteId,
 } from "@opensesame/guide-lang";
 import { SUPPORT_LIMITS } from "@opensesame/support-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { plainAccount } from "../../lib/account.test-support.js";
+import { vaultStore } from "../../lib/vault/store.js";
 import { registerTutorialRealm } from "./optional-tutorials.test-support.js";
 import {
   CORE_GUIDE_ROUTES,
@@ -16,15 +21,12 @@ import {
   mergedGuideRoutes,
   scopeApplies,
 } from "./routes.js";
+import { guideNavigationPath } from "./vault-routes.js";
 
 // A route belongs to the capability that owns the screen. The realm is the
 // whole authored set; the core-only default is asserted on its own below.
 describe("guide route registry", () => {
-  let revokeRealm = () => {};
-  beforeEach(() => {
-    revokeRealm = registerTutorialRealm();
-  });
-  afterEach(() => revokeRealm());
+  beforeEach(() => registerTutorialRealm());
 
   it("declares only ids the guide grammar accepts (checked here, not at load)", () => {
     for (const route of mergedGuideRoutes()) {
@@ -46,16 +48,13 @@ describe("guide route registry", () => {
 
   it("maps a deep path to its longest declared prefix", () => {
     expect(guideRouteForPath("/vault/abc/edit")).toBe("/vault");
-    expect(guideRouteForPath("/identity/authorize")).toBe(
+    for (const path of [
       "/identity/authorize",
-    );
-    expect(isKnownGuideRoute("/nowhere")).toBe(false);
-    expect(guideRouteForPath("/settings/connections/github")).toBe(
       "/settings/connections/github",
-    );
-    expect(guideRouteForPath("/connections/github")).toBe(
       "/connections/github",
-    );
+    ])
+      expect(guideRouteForPath(path)).toBe(path);
+    expect(isKnownGuideRoute("/nowhere")).toBe(false);
   });
 });
 
@@ -118,9 +117,11 @@ describe("where the person stands, to the precision a tour needs", () => {
     expect(guideRouteForLocation("/vault")).toBe("/vault");
     // A named filter is the list pane — on a phone the bare /vault is the
     // section tree, where the list and New item are not mounted.
-    expect(guideRouteForLocation("/vault", "?f=favorites")).toBe("/vault/list");
-    expect(guideRouteForLocation("/vault", "?f=all")).toBe("/vault/list");
-    expect(guideRouteForLocation("/vault", "?folder=f_1")).toBe("/vault/list");
+    for (const search of ["?f=favorites", "?f=all", "?folder=f_1"]) {
+      expect(guideRouteForLocation("/vault", search), search).toBe(
+        "/vault/list",
+      );
+    }
     expect(guideRouteForLocation("/vault", "?f=trash")).toBe("/vault/trash");
     expect(guideRouteForLocation("/vault/itm_1")).toBe("/vault/item");
     expect(guideRouteForLocation("/vault/itm_1/")).toBe("/vault/item");
@@ -192,5 +193,102 @@ describe("what applies where", () => {
     for (const gate of GUIDE_OVERLAY_ROUTES) {
       expect(scopeApplies([], gate), gate).toBe(false);
     }
+  });
+});
+
+describe("where a tour's navigate goes", () => {
+  function holding(...items: VaultItem[]) {
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...vaultStore.getSnapshot(),
+      items,
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  function navigate(route: string, from = "/vault", goal?: string) {
+    const { pathname, search } = new URL(from, "https://example.com");
+    return guideNavigationPath(route, { pathname, search }, goal);
+  }
+
+  it("leaves an ordinary route as it is", () => {
+    expect(navigate("/vault", "/settings")).toBe("/vault");
+    expect(navigate("/vault/health")).toBe("/vault/health");
+  });
+
+  const list = (search = "", goal?: string) =>
+    navigate("/vault/list", `/vault${search}`, goal);
+  it("opens the list pane, not a phone's section tree", () => {
+    expect(list()).toBe("/vault?f=all");
+    expect(list("?f=favorites")).toBeNull();
+  });
+  it("keeps the chosen type in the general item walkthrough", () => {
+    expect(list("?f=note", "vault.item.create")).toBeNull();
+  });
+  it.each([
+    "gate.front-door",
+    "vault.item.first",
+    "vault.item.existing",
+    "vault.item.password-options",
+  ])("opens an account-producing list for the %s walkthrough", (goal) => {
+    for (const search of ["?f=note", "?f=account&folder=old"]) {
+      expect(list(search, goal), search).toBe("/vault?f=account");
+    }
+    expect(list("?f=account", goal)).toBeNull();
+  });
+
+  const item = (from?: string, goal?: string) =>
+    navigate("/vault/item", from, goal);
+  const trashed = () => ({
+    ...createItem("secret", "gone"),
+    deletedAt: "2026-09-01T00:00:00Z",
+  });
+  it("opens the first item that is not in the trash", () => {
+    holding(
+      { ...trashed(), id: "itm_gone" },
+      { ...createItem("secret", "here"), id: "itm_live" },
+    );
+    expect(item()).toBe("/vault/itm_live");
+  });
+
+  it("opens an account with both copy controls for the copy tutorial", () => {
+    const username = "user";
+    holding(
+      { ...createItem("secret", "First"), id: "itm_secret" },
+      { ...createItem("account", "No password"), id: "itm_empty", username },
+      { ...plainAccount("Ready", "example", { username }), id: "itm_ready" },
+    );
+    expect(item("/vault/itm_secret", "vault.item.copy")).toBe(
+      "/vault/itm_ready",
+    );
+    expect(item("/vault/itm_ready", "vault.item.copy")).toBeNull();
+  });
+
+  it("opens an item that actually has the control the tutorial needs", () => {
+    holding(
+      { ...createItem("drop", "A"), id: "itm_drop" },
+      { ...createItem("note", "B"), id: "itm_note" },
+      { ...createItem("secret", "C"), id: "itm_secret", value: "example" },
+    );
+    expect(item("/vault/itm_drop", "vault.item.edit")).toBe("/vault/itm_note");
+    expect(item("/vault/itm_note", "vault.item.share")).toBe(
+      "/vault/itm_secret",
+    );
+  });
+
+  it("stays on the item that is already open", () => {
+    holding({ ...createItem("secret", "one"), id: "itm_one" });
+    expect(item("/vault/itm_other")).toBeNull();
+  });
+
+  it("goes nowhere when there is no item to open", () => {
+    holding();
+    expect(item()).toBeNull();
+    holding(trashed());
+    expect(item()).toBeNull();
+  });
+
+  it("opens the trash, and stays in it", () => {
+    expect(navigate("/vault/trash")).toBe("/vault?f=trash");
+    expect(navigate("/vault/trash", "/vault?f=trash")).toBeNull();
   });
 });

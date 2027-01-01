@@ -3,7 +3,7 @@ import {
   type ReferenceIdp,
   startReferenceIdp,
 } from "@opensesame/mock-upstream-idp/testkit";
-import { isString, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import {
   afterAll,
   afterEach,
@@ -19,163 +19,59 @@ import {
   createApprovedOrganization,
   seedApprovedOrganization,
 } from "./approved-organization-fixture.js";
-import { provisional } from "./control-plane-fixture.js";
 import {
   Jar,
   extractCsrf,
   req as requestWithCookies,
 } from "./federated-interaction-helpers.js";
 import { onFreePort } from "./free-port.js";
+import { provisional, verified } from "./organization-tenant-fixture.js";
+import {
+  PAGES_ORIGIN,
+  joinTenant as join,
+  json,
+  mintOrgIdToken,
+  testConfig,
+} from "./scim-test-helpers.js";
 
 /**
  * Join fences against real socket-minted reference-IdP tokens: RS256 keys,
  * audience, issued-at and subject match the browser sign-in leg.
  */
 
-type App = ReturnType<typeof createControlPlane>["app"];
 type Started = Awaited<ReturnType<typeof startServer>>;
 
-/** The dev Pages origin — a configured CORS origin, and therefore an accepted audience (T17). */
-const PAGES_ORIGIN = "http://localhost:5180";
 const FOREIGN_ORIGIN = "http://127.0.0.1:4999";
-
-function testConfig(issuer: string) {
-  return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-    trustedUpstreamIssuers: [issuer],
-  } as const;
-}
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
-
-async function verified(app: App, subject: string) {
-  const created = await provisional(app);
-  const linked = await app.request("/v1/principals/link-identities", {
-    method: "POST",
-    headers: {
-      ...auth(created.accessToken),
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      kind: "oidc",
-      issuer: "https://mock.example",
-      subject,
-      assurance: "verified",
-    }),
-  });
-  expect(linked.status).toBe(201);
-  return created;
-}
-
-/**
- * Run the browser leg Pages runs: origin-profile client, PKCE S256, and an
- * `Origin` header the IdP checks byte-for-byte. The id_token that comes back
- * carries `aud = origin:<origin>` — which is exactly the claim the join route
- * now insists on.
- */
-async function mintOrgIdToken(
-  idp: ReferenceIdp,
-  origin: string,
-): Promise<string> {
-  const clientId = `origin:${origin}`;
-  const redirectUri = `${origin}/opensesame/callback`;
-  const verifier = randomBytes(32).toString("base64url");
-  const authorize = new URL(`${idp.issuer}/authorize`);
-  authorize.searchParams.set("client_id", clientId);
-  authorize.searchParams.set("redirect_uri", redirectUri);
-  authorize.searchParams.set("response_type", "code");
-  authorize.searchParams.set("scope", "openid email profile");
-  authorize.searchParams.set(
-    "code_challenge",
-    createHash("sha256").update(verifier).digest("base64url"),
-  );
-  authorize.searchParams.set("code_challenge_method", "S256");
-  const redirected = await fetch(authorize, { redirect: "manual" });
-  expect(redirected.status).toBe(302);
-  const code =
-    new URL(redirected.headers.get("location") ?? "").searchParams.get(
-      "code",
-    ) ?? "";
-
-  const tokens = await fetch(`${idp.issuer}/token`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      origin,
-    },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri,
-      client_id: clientId,
-      code_verifier: verifier,
-    }),
-  });
-  expect(tokens.status).toBe(200);
-  const idToken = overlapCast(await tokens.json()).id_token;
-  if (!isString(idToken)) throw new Error("no id_token minted");
-  return idToken;
-}
-
-/** The pairwise subject `verifyOrgIdToken` will resolve out of that token. */
-function subjectOf(idToken: string): string {
-  const [, payload] = idToken.split(".");
-  const claims = overlapCast(
-    JSON.parse(Buffer.from(payload ?? "", "base64url").toString("utf8")),
-  );
-  const sub = claims.pairwise_sub ?? claims.sub;
-  if (!isString(sub)) throw new Error("no subject in id_token");
-  return sub;
-}
-
-async function seedTenant(
-  { app, ctx }: ReturnType<typeof createControlPlane>,
-  idp: ReferenceIdp,
-  slug: string,
-) {
-  const owner = await verified(app, `${slug}-owner`);
-  const org = await createApprovedOrganization(
-    { app, ctx },
-    owner.accessToken,
-    slug,
-    `Org ${slug}`,
-    idp.issuer,
-  );
-  return { owner, org };
-}
-
-function join(app: App, slug: string, token: string, idToken: string) {
-  return app.request(`/v1/organizations/tenants/${slug}/join`, {
-    method: "POST",
-    headers: { ...auth(token), "content-type": "application/json" },
-    body: JSON.stringify({ method: "sso", idToken }),
-  });
-}
 
 describe("organization tenant join — hardened against the reference IdP", () => {
   let idp: ReferenceIdp;
 
+  // Unlike a SCIM tenant, a new tenant has no provisioning requirement.
+  async function tenant(slug: string) {
+    const plane = createControlPlane({ config: testConfig(idp.issuer) });
+    const owner = await verified(plane.app, `${slug}-owner`);
+    const org = await createApprovedOrganization(
+      plane,
+      owner.accessToken,
+      slug,
+      `Org ${slug}`,
+      idp.issuer,
+    );
+    return { app: plane.app, ctx: plane.ctx, org };
+  }
+
   beforeAll(async () => {
     idp = await startReferenceIdp();
   }, 30_000);
-
-  afterAll(async () => {
-    await idp.close();
-  });
-
+  afterAll(() => idp.close());
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("binds the asserted subject to the caller and grants membership", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "acme");
+    const { app, ctx, org } = await tenant("acme");
     const guest = await provisional(app);
-    const idToken = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const { idToken, subject } = await mintOrgIdToken(idp, PAGES_ORIGIN);
 
     const joined = await join(app, "acme", guest.accessToken, idToken);
     expect(joined.status).toBe(201);
@@ -186,7 +82,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
     const identity = await ctx.repos.externalIdentities.findByTuple({
       kind: "oidc",
       issuer: idp.issuer,
-      subject: subjectOf(idToken),
+      subject,
     });
     expect(identity?.principalId).toBe(guest.principalId);
     expect(identity?.assurance).toBe("verified");
@@ -199,10 +95,9 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("refuses a token minted for an audience that is not one of ours", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "aud-org");
+    const { app, ctx, org } = await tenant("aud-org");
     const guest = await provisional(app);
-    const idToken = await mintOrgIdToken(idp, FOREIGN_ORIGIN);
+    const { idToken } = await mintOrgIdToken(idp, FOREIGN_ORIGIN);
 
     const refused = await join(app, "aud-org", guest.accessToken, idToken);
     expect(refused.status).toBe(401);
@@ -213,12 +108,11 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("refuses a token older than the ten-minute join window", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "stale-org");
+    const { app, ctx, org } = await tenant("stale-org");
     const guest = await provisional(app);
     // Minted now, presented later: the token stays inside its own one-hour
     // expiry, so only the max-age fence can refuse it.
-    const idToken = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const { idToken } = await mintOrgIdToken(idp, PAGES_ORIGIN);
 
     // Only `Date` is faked: the JWKS fetch below is a real HTTP round-trip and
     // must keep its own timers.
@@ -235,18 +129,13 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("refuses an assertion whose subject already belongs to someone else", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "bound-org");
-    const idToken = await mintOrgIdToken(idp, PAGES_ORIGIN);
-    const subject = subjectOf(idToken);
+    const { app, ctx, org } = await tenant("bound-org");
+    const { idToken, subject } = await mintOrgIdToken(idp, PAGES_ORIGIN);
 
     const incumbent = await provisional(app);
     const claimed = await app.request("/v1/principals/link-identities", {
       method: "POST",
-      headers: {
-        ...auth(incumbent.accessToken),
-        "content-type": "application/json",
-      },
+      headers: json(incumbent.accessToken),
       body: JSON.stringify({
         kind: "oidc",
         issuer: idp.issuer,
@@ -273,8 +162,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("refuses a native-SAML tenant an id_token join", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "saml-org");
+    const { app, ctx, org } = await tenant("saml-org");
     const stored = await ctx.stores.organizations.get(org.id);
     if (!stored) throw new Error("org missing");
     await ctx.stores.organizations.set(org.id, {
@@ -284,20 +172,13 @@ describe("organization tenant join — hardened against the reference IdP", () =
     });
 
     const guest = await provisional(app);
-    const refused = await app.request(
-      "/v1/organizations/tenants/saml-org/join",
-      {
-        method: "POST",
-        headers: {
-          ...auth(guest.accessToken),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          method: "saml",
-          idToken: await mintOrgIdToken(idp, PAGES_ORIGIN),
-        }),
-      },
-    );
+    const { idToken } = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const path = "/v1/organizations/tenants/saml-org/join";
+    const refused = await app.request(path, {
+      method: "POST",
+      headers: json(guest.accessToken),
+      body: JSON.stringify({ method: "saml", idToken }),
+    });
     expect(refused.status).toBe(409);
     expect(overlapCast(await refused.json()).error).toBe(
       "auth_method_unavailable",
@@ -305,8 +186,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("refuses a subject the tenant's directory has not provisioned", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "scim-org");
+    const { app, ctx, org } = await tenant("scim-org");
     const stored = await ctx.stores.organizations.get(org.id);
     if (!stored) throw new Error("org missing");
     await ctx.stores.organizations.set(org.id, {
@@ -315,7 +195,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
     });
 
     const guest = await provisional(app);
-    const idToken = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const { idToken, subject } = await mintOrgIdToken(idp, PAGES_ORIGIN);
     const refused = await join(app, "scim-org", guest.accessToken, idToken);
     expect(refused.status).toBe(403);
     expect(overlapCast(await refused.json()).error).toBe("not_provisioned");
@@ -324,7 +204,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
     await ctx.stores.scim.users.create({
       id: `scim_${randomBytes(8).toString("hex")}`,
       organizationId: org.id,
-      externalId: subjectOf(idToken),
+      externalId: subject,
       userName: "joiner@acme.example",
       active: true,
       raw: {},
@@ -342,16 +222,15 @@ describe("organization tenant join — hardened against the reference IdP", () =
    * owners group joined as `member` and stayed there until somebody noticed.
    */
   it("joins a provisioned subject at the role its directory assigned", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "role-org");
+    const { app, ctx, org } = await tenant("role-org");
     const guest = await provisional(app);
-    const idToken = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const { idToken, subject } = await mintOrgIdToken(idp, PAGES_ORIGIN);
 
     const now = ctx.clock();
     await ctx.stores.scim.users.create({
       id: `scim_${randomBytes(8).toString("hex")}`,
       organizationId: org.id,
-      externalId: subjectOf(idToken),
+      externalId: subject,
       userName: "lead@acme.example",
       active: true,
       // What a Groups PATCH stores when the configured owners group matches.
@@ -371,8 +250,7 @@ describe("organization tenant join — hardened against the reference IdP", () =
   });
 
   it("survives a store round-trip: an org is read back through the interface", async () => {
-    const { app, ctx } = createControlPlane({ config: testConfig(idp.issuer) });
-    const { org } = await seedTenant({ app, ctx }, idp, "durable-org");
+    const { ctx, org } = await tenant("durable-org");
 
     const bySlug = await ctx.stores.organizations.getBySlug("durable-org");
     expect(bySlug?.id).toBe(org.id);

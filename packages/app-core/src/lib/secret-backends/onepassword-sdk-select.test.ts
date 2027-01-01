@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { expectSdkError } from "./onepassword-sdk.test-support.js";
 import {
   onePasswordSdkSelect,
   onePasswordSdkSummaries,
 } from "./onepassword-sdk-codec.js";
-import { SecretBackendError } from "./types.js";
 
+const expectCode = expectSdkError();
 const vault = "fixture-vault";
 const itemId = "fixture-item";
 function overview(id = itemId, title = "Fixture login", category = "Login") {
@@ -20,17 +21,6 @@ function overview(id = itemId, title = "Fixture login", category = "Login") {
     state: "active",
   };
 }
-function expectCode(operation: () => void, code: SecretBackendError["code"]) {
-  try {
-    operation();
-  } catch (error) {
-    expect(error).toBeInstanceOf(SecretBackendError);
-    if (error instanceof SecretBackendError) expect(error.code).toBe(code);
-    return;
-  }
-  throw new Error("Expected a sanitized secret-backend failure.");
-}
-
 describe("native 1Password overview selection", () => {
   it("lists only active supported native categories", () => {
     const rows = [

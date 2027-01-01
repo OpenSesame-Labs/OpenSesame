@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 
-import type { JsonObject } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "../../test-host.js";
 import {
@@ -13,83 +12,108 @@ import {
   originClientId,
   saveSession,
 } from "../federation.js";
+import {
+  readStoredSessionSync,
+  restoreAuthenticatedSession,
+} from "../federation-restoration.js";
 import { fenceLocalSignOut, isAutoAuthSuppressed } from "./generation.js";
 
-function b64url(value: string): string {
-  return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
+const issuer = "https://idp.example";
+const trust = { issuer, clientId: "spa", jwksUri: `${issuer}/jwks` };
 
-function jwt(claims: JsonObject): string {
-  return `${b64url(JSON.stringify({ alg: "none", typ: "JWT" }))}.${b64url(
-    JSON.stringify(claims),
-  )}.signature`;
-}
-
-function identity(overrides: Partial<UpstreamIdentity> = {}): UpstreamIdentity {
+function identity(upstreamId: "x" | "shoo"): UpstreamIdentity {
+  const shipped = upstreamId === "shoo";
+  const origin = shipped ? "https://shoo.dev" : trust.issuer;
   return {
-    issuer: "https://shoo.dev",
-    upstreamId: "shoo",
-    idToken: "token",
-    pairwiseSub: "pairwise-1",
-    audience: originClientId(),
-    jwksUri: "https://shoo.dev/jwks",
+    issuer: origin,
+    upstreamId,
+    idToken: shipped ? "token" : "a.b.c",
+    pairwiseSub: shipped ? "pairwise-1" : "sub",
+    audience: shipped ? originClientId() : trust.clientId,
+    jwksUri: `${origin}/jwks`,
     expiresAt: Date.now() + 60_000,
-    ...overrides,
   };
 }
 
-// Suppression is the ambient capability's fence, so core restoration reads
-// it through the seam. These cases describe an installation that approved
-// ambient SSO, so they install the real check the way the module does.
+function encode<T>(value: T) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+function withJwt(session: UpstreamIdentity, exp: number, name?: string) {
+  const { issuer: iss, audience: aud } = session;
+  const header = encode({ alg: "none", typ: "JWT" });
+  const claims = encode({ iss, aud, sub: "jwt-sub", exp, name });
+  return {
+    ...session,
+    idToken: `${header}.${claims}.sig`,
+    expiresAt: Date.now() + 86_400_000,
+  };
+}
+
+function mutated(session: UpstreamIdentity, exp: number) {
+  return {
+    ...withJwt(session, exp, "FromJwt"),
+    pairwiseSub: "json-sub",
+    name: "FromJson",
+  };
+}
+
+// Install the real suppression fence as an ambient SSO installation would.
 beforeEach(() => {
   ambientAuthSeams.autoAuthSuppressed = isAutoAuthSuppressed;
-});
-afterEach(resetAmbientAuthSeams);
-
-beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("sessionStorage", memoryStorage());
 });
+afterEach(resetAmbientAuthSeams);
 
 describe("loadSession shipped path", () => {
   it("OIDC-CACHE: mutated JSON cannot authenticate a JWT session", () => {
-    const exp = Math.floor(Date.now() / 1000) + 3600;
     saveSession(
-      identity({
-        idToken: jwt({
-          iss: "https://shoo.dev",
-          sub: "jwt-sub",
-          aud: originClientId(),
-          exp,
-          name: "FromJwt",
-        }),
-        pairwiseSub: "json-sub",
-        name: "FromJson",
-        expiresAt: Date.now() + 86_400_000,
-      }),
+      mutated(identity("shoo"), Math.floor(Date.now() / 1000) + 3600),
     );
     expect(loadSession()?.pairwiseSub).toBe("jwt-sub");
     expect(loadSession()?.name).toBe("FromJwt");
   });
 
   it("OIDC-RESTORE: suppression wins over an unexpired stored session", () => {
-    saveSession(identity());
+    saveSession(identity("shoo"));
     fenceLocalSignOut();
     expect(loadSession()).toBeNull();
   });
 
   it("OIDC-TIME: JSON expiresAt cannot extend an expired JWT", () => {
-    saveSession(
-      identity({
-        idToken: jwt({
-          iss: "https://shoo.dev",
-          sub: "jwt-sub",
-          aud: originClientId(),
-          exp: Math.floor(Date.now() / 1000) - 10,
-        }),
-        expiresAt: Date.now() + 86_400_000,
-      }),
-    );
+    saveSession(withJwt(identity("shoo"), Math.floor(Date.now() / 1000) - 10));
     expect(loadSession()).toBeNull();
+  });
+});
+
+describe("authenticated restoration", () => {
+  it("OIDC-RESTORE: suppression wins over unexpired stored JSON", async () => {
+    fenceLocalSignOut();
+    const raw = JSON.stringify(identity("x"));
+    const result = await restoreAuthenticatedSession(raw, trust, fetch);
+    expect(result).toEqual({ kind: "rejected", reason: "suppressed" });
+  });
+
+  it("OIDC-CACHE: untrusted stored claims are not authenticated", async () => {
+    const raw = JSON.stringify({
+      issuer: "https://attacker.example",
+      idToken: "a.b.c",
+      audience: "spa",
+      expiresAt: Date.now() + 60_000,
+      verified: true,
+      name: "Attacker",
+    });
+    const result = await restoreAuthenticatedSession(raw, trust, fetch);
+    expect(result.kind).toBe("rejected");
+  });
+
+  it("OIDC-CACHE: JWT claims override mutated JSON name/sub/expiry", () => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const raw = JSON.stringify(mutated(identity("x"), exp));
+    const session = readStoredSessionSync(raw, (iss) => iss === issuer);
+    expect(session?.pairwiseSub).toBe("jwt-sub");
+    expect(session?.name).toBe("FromJwt");
+    expect(session?.expiresAt).toBe(exp * 1000);
   });
 });

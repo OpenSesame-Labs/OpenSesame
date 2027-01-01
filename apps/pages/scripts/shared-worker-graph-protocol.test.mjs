@@ -11,13 +11,14 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { build } from "vite";
 import { afterAll, it as test } from "vitest";
 import { workerRealmSource } from "./lib/capability-graph.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
+import {
+  buildWorkerBundle,
+  repo,
+} from "./shared-worker-graph.test-support.mjs";
 
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const core = join(repo, "packages/app-core/src/lib");
 const protocol = join(
   repo,
@@ -75,38 +76,13 @@ globalThis.route=v=>NativeHTTPConfiguration.safeParse(v).success;`
   const plugin = sharedWorkerGraph({
     workers: [{ owner, specifier: worker, name: realm }],
   });
-  let bundle;
-  await build({
-    configFile: false,
-    root: repo,
-    publicDir: false,
-    logLevel: "silent",
-    plugins: [
-      plugin,
-      {
-        name: "capture-real-protocol",
-        generateBundle(_options, output) {
-          bundle = output;
-        },
-      },
-    ],
-    build: {
-      write: false,
-      target: "es2022",
-      minify: false,
-      rollupOptions: {
-        input: owner,
-        output: {
-          format: "es",
-          entryFileNames: "assets/[name]-[hash].js",
-          chunkFileNames: "assets/[name]-[hash].js",
-          manualChunks: (id) =>
-            id === owner || id.includes("/node_modules/zod/")
-              ? "host-with-pure-dependencies"
-              : undefined,
-        },
-      },
-    },
+  const bundle = await buildWorkerBundle({
+    input: owner,
+    plugins: [plugin],
+    manualChunks: (id) =>
+      id === owner || id.includes("/node_modules/zod/")
+        ? "host-with-pure-dependencies"
+        : undefined,
   });
   return { bundle, owner, worker, work, plugin };
 }

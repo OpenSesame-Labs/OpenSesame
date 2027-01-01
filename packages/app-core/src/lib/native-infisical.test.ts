@@ -1,22 +1,43 @@
 import { expect, it } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
+import {
+  installNativeApiTests,
+  nativeRoutes as routes,
+} from "./native-api.test-support.js";
 import type { NativeApiConfigureInput } from "./native-api-connectors.js";
-import { installNativeApiTests } from "./native-api.test-support.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
 import { infisicalKeyFlows } from "./native-infisical.js";
-import {
-  ACCESS,
-  CLIENT_ID,
-  CLIENT_SECRET,
-  PROJECT,
-  draft,
-  login,
-  names,
-  routes,
-} from "./native-infisical.test-support.js";
+
+const CLIENT_ID = "11111111-2222-4333-8444-555555555555";
+const CLIENT_SECRET = "universal-auth-secret-0123456789";
+const ACCESS = "eyJhbGciOiJIUzI1NiJ9.test-access-token-0123456789";
+const PROJECT = "9f4c2a10-1111-4222-8333-444455556666";
+
+const draft = (site = "us") => ({
+  providerId: "infisical",
+  displayName: "Infisical",
+  parameters: { site },
+  credentials: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET },
+});
+
+const login = {
+  match: /\/api\/v1\/auth\/universal-auth\/login$/,
+  body: { accessToken: ACCESS, expiresIn: 7200, tokenType: "Bearer" },
+};
+
+const names = {
+  match: /\/api\/v3\/secrets\/raw\?/,
+  body: {
+    secrets: [
+      { secretKey: "DATABASE_URL", secretValue: "postgres://hidden" },
+      { secretKey: "API_TOKEN", secretValue: "hidden-too" },
+    ],
+    imports: [],
+  },
+};
 
 installNativeApiTests();
 

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import type { ModelContextApi } from "./detect.js";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type ModelContextApi, detectModelContext } from "./detect.js";
 import * as webmcp from "./index.js";
 import { createWebMcpRegistrar, listRegisteredTools } from "./registrar.js";
 
@@ -63,5 +64,89 @@ describe("package surface", () => {
   it("gives the registrar no surface beyond register", () => {
     const registrar = createWebMcpRegistrar(null, { appId: "pages" });
     expect(Object.keys(registrar)).toEqual(["register"]);
+  });
+});
+
+describe("listRegisteredTools", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // SAFETY: simulate the draft browser API, which returns opaque thenables.
+  function asyncTools(load: () => Promise<JsonObject[]>): ModelContextApi {
+    return { getTools: () => overlapCast(load()) };
+  }
+
+  const status = { name: "opensesame_status", description: "status" };
+  const summary = { ...status, inputSchema: {} };
+
+  function platformApi(executed: string[]): ModelContextApi {
+    return {
+      source: "document",
+      getTools: () => [
+        {
+          name: "opensesame_status",
+          description: "status",
+          inputSchema: { type: "object" },
+          execute: () => ({ ok: true }),
+        },
+        { name: "opensesame_health" },
+        { name: 7 },
+        "not-a-tool",
+        null,
+      ],
+      executeTool: (name: string, args: JsonObject) => {
+        executed.push(name);
+        return args;
+      },
+    };
+  }
+
+  it("returns metadata for every tool the browser reports", async () => {
+    const executed: string[] = [];
+    const summaries = await listRegisteredTools(platformApi(executed));
+    expect(summaries).toEqual([
+      {
+        name: "opensesame_status",
+        description: "status",
+        inputSchema: { type: "object" },
+      },
+      { name: "opensesame_health", description: "", inputSchema: {} },
+    ]);
+    expect(summaries[0]).not.toHaveProperty("execute");
+    expect(executed).toEqual([]);
+  });
+
+  it("returns an empty list without an api or without getTools", async () => {
+    const unavailable: (ModelContextApi | null)[] = [
+      null,
+      { source: "navigator" },
+      { getTools: () => "unexpected" },
+      asyncTools(() => Promise.reject(new Error("not allowed"))),
+    ];
+    for (const api of unavailable)
+      await expect(listRegisteredTools(api)).resolves.toEqual([]);
+  });
+
+  it("awaits the promise the current draft's getTools answers with", async () => {
+    const api: ModelContextApi = {
+      source: "document",
+      ...asyncTools(() => Promise.resolve([{ ...status }])),
+    };
+    await expect(listRegisteredTools(api)).resolves.toEqual([summary]);
+  });
+
+  it("reads through a detected document.modelContext", async () => {
+    vi.stubGlobal("document", {
+      modelContext: {
+        tools: [{ ...status }],
+        getTools() {
+          return this.tools;
+        },
+      },
+    });
+    await expect(listRegisteredTools(detectModelContext())).resolves.toEqual([
+      summary,
+    ]);
   });
 });

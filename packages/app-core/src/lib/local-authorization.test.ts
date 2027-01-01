@@ -1,10 +1,6 @@
 import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
-import { createPkcePair } from "@opensesame/sdk-browser";
-import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { configureLocalApplication } from "./local-applications.js";
-import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
 import {
   type LocalAuthorizationRequest,
   approveLocalApplication,
@@ -18,111 +14,56 @@ import {
   revokeRecordedLocalGrant,
 } from "./local-grant-admin.js";
 import { bindLocalIamLockResets } from "./local-iam-lock-resets.js";
-import { enrollLocalPasskey } from "./local-passkeys.js";
 import {
-  authorizationConfiguration,
   consumedApplicationRequest,
-  directoryActions,
+  resetLocalRequest,
+  setupAuthorization,
 } from "./local-request.fixture.js";
 import {
   type LocalSession,
   revokeLocalIdentitySession,
-  signInLocalIdentity,
 } from "./local-sessions.js";
 import { vaultStore } from "./vault/store.js";
-import {
-  lockAllTombs,
-  readFile,
-  unlockTomb,
-  vfsSeams,
-  writeFile,
-} from "./vfs.js";
+import { readFile, vfsSeams, writeFile } from "./vfs.js";
 
 let tomb: string;
 let person: string;
 let app: string;
-let org: string;
 let session: LocalSession;
 let request: LocalAuthorizationRequest;
 let verifier: string;
-const { change, create } = directoryActions(() => tomb);
-
-function configuration() {
-  return authorizationConfiguration(app, org, request.redirectUri);
-}
-
-async function approve() {
-  return approveLocalApplication(
-    tomb,
-    session,
-    request,
-    await consumedApplicationRequest(tomb, session, request),
-  );
-}
-function redeem(code: string, codeVerifier = verifier) {
-  return redeemLocalApplicationCode(tomb, {
-    code,
-    codeVerifier,
-    applicationId: app,
-    redirectUri: request.redirectUri,
-  });
-}
+let unbindLockResets: () => void;
+type Setup = Awaited<ReturnType<typeof setupAuthorization>>;
+let configuration: Setup["configuration"];
+let change: Setup["change"];
+let approve: Setup["approve"];
+let redeem: Setup["redeem"];
 /**
  * The lock resets local IAM's evidence depends on are bound by
  * `identity.local-iam`'s `activate`, not at module load (ownership.md §4.3).
  * This suite binds the same ones the capability does, so a lock drops
  * unspent evidence here exactly as it does with the capability approved.
  */
-let unbindLockResets: () => void;
+
 beforeEach(async () => {
   unbindLockResets = bindLocalIamLockResets();
-  // Real crypto/timers run, but VM wall-clock corrections must not invalidate fixtures.
-  vi.spyOn(Date, "now").mockReturnValue(1788998400000);
-  tomb = `authorization-${crypto.randomUUID()}`;
-  unlockTomb(tomb, (await mintVaultKey()).vaultKey);
-  vi.stubGlobal("isSecureContext", true);
-  vi.stubGlobal("location", { origin, hostname: rpID });
-  vi.stubGlobal("navigator", {
-    credentials: await authenticator(),
-    locks: webLocksDouble(),
-  });
-  person = await create("person");
-  org = await create("organization");
-  app = await create("application");
-  await change({
-    action: "membership",
-    organizationId: org,
-    principalId: person,
-    role: "owner",
-  });
-  const backupOwner = await create("person", "Backup owner");
-  await change({
-    action: "membership",
-    organizationId: org,
-    principalId: backupOwner,
-    role: "owner",
-  });
-  const pkce = await createPkcePair();
-  verifier = pkce.codeVerifier;
-  request = {
-    applicationId: app,
-    redirectUri: "https://rp.example.test/callback",
-    scopes: ["openid", "resource:read"],
-    state: pkce.state,
-    nonce: pkce.nonce,
-    codeChallenge: pkce.codeChallenge,
-    codeChallengeMethod: "S256",
-  };
-  await configureLocalApplication(tomb, 0, app, configuration());
-  await enrollLocalPasskey(tomb, person);
-  session = await signInLocalIdentity(tomb, person);
+  ({
+    tomb,
+    person,
+    app,
+    request,
+    session,
+    verifier,
+    configuration,
+    change,
+    approve,
+    redeem,
+  } = await setupAuthorization("authorization"));
 });
 afterEach(() => {
   unbindLockResets();
   vaultStore.lock();
-  lockAllTombs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  resetLocalRequest();
 });
 
 it("redeems consent once and enforces the exact app and approved scopes", async () => {

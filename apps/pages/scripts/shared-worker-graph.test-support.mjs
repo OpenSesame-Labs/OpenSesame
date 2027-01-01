@@ -2,6 +2,64 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { open, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "vite";
+
+export const repo = fileURLToPath(new URL("../../..", import.meta.url));
+
+export async function buildWorkerBundle({
+  input,
+  plugins,
+  filenames = {
+    entryFileNames: "assets/[name]-[hash].js",
+    chunkFileNames: "assets/[name]-[hash].js",
+  },
+  manualChunks,
+  minify = false,
+  resolve: resolution,
+  worker,
+}) {
+  let bundle;
+  await build({
+    configFile: false,
+    root: repo,
+    publicDir: false,
+    logLevel: "silent",
+    resolve: resolution,
+    worker,
+    plugins: [
+      ...plugins,
+      {
+        name: "capture-worker-bundle",
+        generateBundle(_options, output) {
+          bundle = output;
+        },
+      },
+    ],
+    build: {
+      write: false,
+      target: "es2022",
+      minify,
+      terserOptions:
+        minify === "terser"
+          ? {
+              compress: { passes: 4, pure_getters: true, ecma: 2022 },
+              format: { comments: false, ecma: 2022 },
+              mangle: { toplevel: true },
+            }
+          : undefined,
+      rollupOptions: {
+        input,
+        output: {
+          format: "es",
+          ...filenames,
+          manualChunks,
+        },
+      },
+    },
+  });
+  return bundle;
+}
 
 export async function assertIsolatedParsers(outputs, roots, dir) {
   const runner = `

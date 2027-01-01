@@ -24,11 +24,11 @@ const runtimeSourceIds = Object.freeze([sourceIds.http, sourceIds.sse]);
 
 const pins = Object.freeze({
   "package.json":
-    "d6b39b9c956e10cd1f45bda6b7c65c6d53e58954eed98f453a32f60787ef7ea0",
+    "3570d155b9ff761940757e9eaa42a1ff236b46d36128c0ab7bac6d4202479a49",
   "dist/index.mjs":
-    "01832e314e5ec2bd6e422de3993cbb906e2edeecd80c4d14fb679572a25ba060",
+    "5364df8748c3dffbd34a4cddf97285078820a3631b314a2f76387698c773cad4",
   "dist/index.mjs.map":
-    "1a1d490958e0a65750aaa24b2aa5bc9fd07497206b14274424ae778031406214",
+    "3372de2d3414bbc860bb3697c7e57278380a836efa0fdace50538c159a734996",
 });
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
@@ -49,7 +49,7 @@ export function readAgUiBrowserInputs() {
     }),
   );
   const manifest = JSON.parse(sources["package.json"].source);
-  if (manifest.name !== "@ag-ui/client" || manifest.version !== "1.0.5")
+  if (manifest.name !== "@ag-ui/client" || manifest.version !== "1.0.8")
     throw new Error("AG-UI browser entry package pin mismatch");
   const map = JSON.parse(sources["dist/index.mjs.map"].source);
   const source = (name) => {

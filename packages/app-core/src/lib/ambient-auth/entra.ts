@@ -17,7 +17,7 @@ import type { ProviderConnection } from "./provider.js";
 import type { AmbientReasonCode, PassiveOutcome } from "./types.js";
 
 export const ENTRA_SCOPES = ["openid"] as const;
-export const MSAL_BROWSER_VERSION = "5.31.2";
+export const MSAL_BROWSER_VERSION = "5.32.0";
 
 export type EntraSilentRequest = {
   connection: ProviderConnection;

@@ -8,10 +8,11 @@ import { repoRootFromHere } from "./ci-changed-areas.mjs";
 const { describe, it } =
   process.env.VITEST === "true" ? await import("vitest") : nodeTest;
 
-const ci = readFileSync(
-  join(repoRootFromHere(), ".github/workflows/ci.yml"),
-  "utf8",
-);
+const read = (name) =>
+  readFileSync(join(repoRootFromHere(), ".github/workflows", name), "utf8");
+const ci = read("ci.yml");
+const prerelease = read("ci-prerelease-checks.yml");
+const candidates = [read("full-suite.yml"), prerelease];
 
 function jobs(text) {
   return Object.fromEntries(
@@ -29,26 +30,24 @@ function needsLine(job) {
   return /\n {4}needs: (.+)\n/.exec(job)?.[1] ?? "";
 }
 
+const current = jobs(ci);
+const rust = current["rust-build"];
+function contains(text, ...parts) {
+  for (const part of parts) assert.ok(text.includes(part), part);
+}
+
 describe("typescript and rust graphs share one parallel edge", () => {
   it("starts both builds from changes and from nothing else", () => {
-    const current = jobs(ci);
-    assert.equal(needsLine(current["typescript-build"]), "[changes]");
-    assert.equal(needsLine(current["rust-build"]), "[changes]");
-    assert.doesNotMatch(current["typescript-build"], /\n {4}concurrency:/);
-    assert.doesNotMatch(current["rust-build"], /\n {4}concurrency:/);
-    assert.doesNotMatch(needsLine(current["typescript-build"]), /rust-build/);
-    assert.doesNotMatch(needsLine(current["rust-build"]), /typescript-build/);
-    assert.equal(needsLine(current["workflow-inventory-gate"]), "[]");
-    assert.equal(
-      current["workflow-inventory-gate"].includes(
-        "needs.changes.outputs.typescript",
-      ),
-      false,
-    );
+    for (const id of ["typescript-build", "rust-build"]) {
+      assert.equal(needsLine(current[id]), "[changes]");
+      assert.doesNotMatch(current[id], /\n {4}concurrency:/);
+    }
+    const gate = current["workflow-inventory-gate"];
+    assert.equal(needsLine(gate), "[]");
+    assert.ok(!gate.includes("needs.changes.outputs.typescript"));
   });
 
   it("sizes hosted builds after cache restore and leaves self-hosted builds capped", () => {
-    const rust = jobs(ci)["rust-build"];
     const setup = rust.indexOf("Set Cargo parallelism");
     const restore = rust.indexOf("uses: Swatinem/rust-cache@");
     const build = rust.indexOf("ci-affected-builds.mjs run-cargo");
@@ -62,41 +61,84 @@ describe("typescript and rust graphs share one parallel edge", () => {
   });
 
   it("keeps the required reporter names and their always() edges", () => {
-    const current = jobs(ci);
-    assert.match(current.typescript, /name: TypeScript\n/);
-    assert.match(current["bundle-check"], /name: Bundle budgets\n/);
-    assert.match(current["rust-check"], /name: Rust\n/);
-    assert.equal(needsLine(current.typescript), "[changes, typescript-build]");
-    assert.equal(
-      needsLine(current["bundle-check"]),
-      "[changes, typescript-build]",
-    );
-    assert.equal(needsLine(current["rust-check"]), "[changes, rust-build]");
+    for (const [id, name, build] of [
+      ["typescript", "TypeScript", "typescript-build"],
+      ["bundle-check", "Bundle budgets", "typescript-build"],
+      ["rust-check", "Rust", "rust-build"],
+    ]) {
+      contains(current[id], `name: ${name}\n`);
+      assert.equal(needsLine(current[id]), `[changes, ${build}]`);
+    }
     assert.equal(ci.match(/ {4}if: always\(\)/g)?.length, 3);
-    assert.ok(current["rust-build"].includes("fail-fast: false"));
-    assert.ok(
-      current["rust-build"].includes(
-        "shard: ${{ fromJSON(needs.changes.outputs.rust_shards) }}",
-      ),
+    contains(
+      rust,
+      "fail-fast: false",
+      "shard: ${{ fromJSON(needs.changes.outputs.rust_shards) }}",
+      "CARGO_SHARD: ${{ matrix.shard }}",
+      "CARGO_SHARD_COUNT: 4",
+      "matrix.shard == 0 && steps.affected.outputs.bitwarden == 'true'",
+      "runs-on: ${{ fromJSON(needs.changes.outputs.linux_runner) }}",
+      "Tyler has not approved them.",
     );
-    assert.ok(
-      current["rust-build"].includes("CARGO_SHARD: ${{ matrix.shard }}"),
+    assert.doesNotMatch(rust, /^ {4}runs-on: ubuntu-latest-[0-9]+-cores/m);
+  });
+});
+
+describe("delivery authorization qualification", () => {
+  function browserTests(pkg) {
+    for (const workflow of candidates)
+      contains(
+        workflow,
+        `npm run test:e2e -w @opensesame/${pkg}`,
+        "AGENT_BROWSER_CHROME: /usr/bin/google-chrome",
+      );
+    assert.ok(!ci.includes(`${pkg} test:e2e`));
+  }
+
+  it("qualifies CUA browser tests in dev and prerelease instead of trunk", () => {
+    browserTests("cua-password-reset");
+  });
+  it("qualifies sandbox browser tests in candidate delivery workflows", () => {
+    browserTests("agent-sandboxes");
+    contains(
+      prerelease,
+      "contains(steps.affected.outputs.packages, '@opensesame/agent-sandboxes')",
     );
-    assert.ok(current["rust-build"].includes("CARGO_SHARD_COUNT: 4"));
-    assert.ok(
-      current["rust-build"].includes(
-        "matrix.shard == 0 && steps.affected.outputs.bitwarden == 'true'",
-      ),
+  });
+  it("starts agent-browser with the real node, not a shim that needs more environment", () => {
+    // The driver hands the browser only HOME and PATH (packages/cua-password-reset).
+    const setup = [
+      'PATH="$(dirname "$(node -p process.execPath)"):$PATH"',
+      'AGENT_BROWSER="$(cd packages/cua-password-reset && realpath "$(npm exec -- which agent-browser)")"',
+    ].join("\n          ");
+    for (const workflow of candidates) {
+      assert.equal(workflow.split("AGENT_BROWSER=").length, 3);
+      assert.equal(workflow.split(setup).length, 3);
+    }
+  });
+  it("pins sync authorization to the candidate without cancelling another delivery", () => {
+    const workflow = read("sync-target-security.yml");
+    contains(
+      workflow,
+      "workflow_call:",
+      "ref: ${{ needs.admit.outputs.revision || github.sha }}",
+      "persist-credentials: false",
+      "inputs.source_sha && github.run_id",
+      "cancel-in-progress: ${{ !inputs.source_sha }}",
     );
-    assert.ok(
-      current["rust-build"].includes(
-        "runs-on: ${{ fromJSON(needs.changes.outputs.linux_runner) }}",
-      ),
+    assert.match(workflow, /source_sha:\n(?:.*\n)*? {8}required: true/);
+    assert.ok(!workflow.includes("continue-on-error"));
+    assert.doesNotMatch(workflow, /^ {2}(?:push|pull_request|merge_group):/m);
+  });
+  it("requires sync authorization before prerelease qualification can succeed", () => {
+    const delivery = jobs(prerelease);
+    contains(
+      delivery["sync-target-security"],
+      "needs: admission",
+      "uses: ./.github/workflows/sync-target-security.yml",
+      "source_sha: ${{ inputs.source_sha }}",
     );
-    assert.doesNotMatch(
-      current["rust-build"],
-      /^ {4}runs-on: ubuntu-latest-[0-9]+-cores/m,
-    );
-    assert.ok(current["rust-build"].includes("Tyler has not approved them."));
+    assert.match(delivery.gate, /needs: \[[^\n]*\bsync-target-security\b/);
+    contains(delivery.gate, "toJSON(needs)");
   });
 });

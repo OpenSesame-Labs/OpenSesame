@@ -3,7 +3,7 @@ import {
   type JsonObject,
   overlapCast,
 } from "@opensesame/os-domain";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type ModelContextApi,
   type WebMcpToolDescriptor,
@@ -13,7 +13,6 @@ import {
   type WebMcpRegistrationFailure,
   type WebMcpToolSpec,
   createWebMcpRegistrar,
-  listRegisteredTools,
   liveWebMcpToolNames,
   toolDisposition,
 } from "./registrar.js";
@@ -39,6 +38,38 @@ function spec(overrides: Partial<WebMcpToolSpec> = {}): WebMcpToolSpec {
     ...overrides,
   };
 }
+
+function capture(...specs: WebMcpToolSpec[]) {
+  const registered: WebMcpToolDescriptor[] = [];
+  const api: ModelContextApi = {
+    registerTool: (tool) => void registered.push(tool),
+  };
+  const unregister = createWebMcpRegistrar(api, { appId: "pages" }).register(
+    specs,
+  );
+  onTestFinished(unregister);
+  return registered;
+}
+
+function toolError(text: string) {
+  return { isError: true, content: [{ type: "text", text }] };
+}
+
+async function expectRefusal(payload: JsonObject) {
+  const [tool] = capture(spec({ execute: () => payload }));
+  if (!tool) throw new Error("registration missing");
+  const result = await tool.execute({});
+  expect(result).toEqual(toolError("secret_in_agent_payload"));
+  return result;
+}
+
+describe("createWebMcpRegistrar and a model key (ADR 0192)", () => {
+  it("refuses a result that carries a model key and never echoes it", async () => {
+    const modelKey = `osk_${"A".repeat(43)}`;
+    const result = await expectRefusal({ note: `issued ${modelKey}` });
+    expect(JSON.stringify(result)).not.toContain(modelKey);
+  });
+});
 
 describe("createWebMcpRegistrar", () => {
   it("no-ops when neither document nor navigator exposes modelContext", () => {
@@ -126,12 +157,7 @@ describe("createWebMcpRegistrar", () => {
   });
 
   it("returns isError text without raw Error internals", async () => {
-    const registered: WebMcpToolDescriptor[] = [];
-    const api = {
-      registerTool: (tool: WebMcpToolDescriptor) => void registered.push(tool),
-    };
-    const registrar = createWebMcpRegistrar(api, { appId: "pages" });
-    registrar.register([
+    const [first, second, third] = capture(
       spec({
         execute: () => {
           throw new Error("vault is locked\n  at secretFrame (internal)");
@@ -149,37 +175,17 @@ describe("createWebMcpRegistrar", () => {
           throw { not: "an error" };
         },
       }),
-    ]);
-    const [first, second, third] = registered;
+    );
     if (!first || !second || !third) throw new Error("registration missing");
-    await expect(first.execute({})).resolves.toEqual({
-      isError: true,
-      content: [{ type: "text", text: "vault is locked" }],
-    });
-    await expect(second.execute({})).resolves.toEqual({
-      isError: true,
-      content: [{ type: "text", text: "tool_failed" }],
-    });
-    await expect(third.execute({})).resolves.toEqual({
-      isError: true,
-      content: [{ type: "text", text: "tool_failed" }],
-    });
+    await expect(first.execute({})).resolves.toEqual(
+      toolError("vault is locked"),
+    );
+    for (const tool of [second, third])
+      await expect(tool.execute({})).resolves.toEqual(toolError("tool_failed"));
   });
 
   it("refuses results that still look like credentials", async () => {
-    const registered: WebMcpToolDescriptor[] = [];
-    const api = {
-      registerTool: (tool: WebMcpToolDescriptor) => void registered.push(tool),
-    };
-    createWebMcpRegistrar(api, { appId: "pages" }).register([
-      spec({ execute: () => ({ access_token: "abc" }) }),
-    ]);
-    const tool = registered[0];
-    if (!tool) throw new Error("registration missing");
-    await expect(tool.execute({})).resolves.toEqual({
-      isError: true,
-      content: [{ type: "text", text: "secret_in_agent_payload" }],
-    });
+    await expectRefusal({ access_token: "abc" });
   });
 
   it("registers through document.modelContext and detaches from it once", () => {
@@ -218,106 +224,13 @@ describe("createWebMcpRegistrar", () => {
 describe("toolDisposition", () => {
   it("defaults to discoverable and preserves a declared disposition", () => {
     expect(toolDisposition(spec())).toBe("discoverable");
-    expect(toolDisposition(spec({ disposition: "tutorial_safe" }))).toBe(
-      "tutorial_safe",
-    );
-    expect(toolDisposition(spec({ disposition: "human_required" }))).toBe(
-      "human_required",
-    );
+    for (const disposition of ["tutorial_safe", "human_required"] as const)
+      expect(toolDisposition(spec({ disposition }))).toBe(disposition);
   });
 
   it("does not change how a tool is registered", () => {
-    const registered: WebMcpToolDescriptor[] = [];
-    const api: ModelContextApi = {
-      registerTool: (tool) => void registered.push(tool),
-    };
-    createWebMcpRegistrar(api, { appId: "pages" }).register([
-      spec({ disposition: "human_required" }),
-    ]);
+    const registered = capture(spec({ disposition: "human_required" }));
     expect(registered.map((tool) => tool.name)).toEqual(["opensesame_status"]);
-  });
-});
-
-describe("listRegisteredTools", () => {
-  function platformApi(executed: string[]): ModelContextApi {
-    return {
-      source: "document",
-      getTools: () => [
-        {
-          name: "opensesame_status",
-          description: "status",
-          inputSchema: { type: "object" },
-          execute: () => ({ ok: true }),
-        },
-        { name: "opensesame_health" },
-        { name: 7 },
-        "not-a-tool",
-        null,
-      ],
-      executeTool: (name: string, args: JsonObject) => {
-        executed.push(name);
-        return args;
-      },
-    };
-  }
-
-  it("returns metadata for every tool the browser reports", async () => {
-    const executed: string[] = [];
-    const summaries = await listRegisteredTools(platformApi(executed));
-    expect(summaries).toEqual([
-      {
-        name: "opensesame_status",
-        description: "status",
-        inputSchema: { type: "object" },
-      },
-      { name: "opensesame_health", description: "", inputSchema: {} },
-    ]);
-    expect(summaries[0]).not.toHaveProperty("execute");
-    expect(executed).toEqual([]);
-  });
-
-  it("returns an empty list without an api or without getTools", async () => {
-    await expect(listRegisteredTools(null)).resolves.toEqual([]);
-    await expect(listRegisteredTools({ source: "navigator" })).resolves.toEqual(
-      [],
-    );
-    await expect(
-      listRegisteredTools({ getTools: () => "unexpected" }),
-    ).resolves.toEqual([]);
-    await expect(
-      listRegisteredTools({
-        getTools: () => settled(Promise.reject(new Error("not allowed"))),
-      }),
-    ).resolves.toEqual([]);
-  });
-
-  it("awaits the promise the current draft's getTools answers with", async () => {
-    const api: ModelContextApi = {
-      source: "document",
-      getTools: () =>
-        settled(
-          Promise.resolve([
-            { name: "opensesame_status", description: "status" },
-          ]),
-        ),
-    };
-    await expect(listRegisteredTools(api)).resolves.toEqual([
-      { name: "opensesame_status", description: "status", inputSchema: {} },
-    ]);
-  });
-
-  it("reads through a detected document.modelContext", async () => {
-    vi.stubGlobal("document", {
-      modelContext: {
-        tools: [{ name: "opensesame_status", description: "status" }],
-        getTools() {
-          return this.tools;
-        },
-      },
-    });
-    await expect(listRegisteredTools(detectModelContext())).resolves.toEqual([
-      { name: "opensesame_status", description: "status", inputSchema: {} },
-    ]);
   });
 });
 
@@ -354,7 +267,17 @@ function draftModelContext() {
 describe("createWebMcpRegistrar against the current draft", () => {
   it("ends a registration through the abort signal it handed the browser", async () => {
     const draft = draftModelContext();
-    const registrar = createWebMcpRegistrar(draft.api, { appId: "pages" });
+    const pending = new Set(["opensesame_status", "opensesame_health"]);
+    const onRegistered = vi.fn<(name: string) => void>();
+    const ready = new Promise<void>((resolve) => {
+      onRegistered.mockImplementation((name) => {
+        if (pending.delete(name) && pending.size === 0) resolve();
+      });
+    });
+    const registrar = createWebMcpRegistrar(draft.api, {
+      appId: "pages",
+      onRegistered,
+    });
     const unregister = registrar.register([
       spec(),
       spec({ name: "opensesame_health" }),
@@ -363,7 +286,8 @@ describe("createWebMcpRegistrar against the current draft", () => {
       "opensesame_status",
       "opensesame_health",
     ]);
-    await expect.poll(liveWebMcpToolNames).toContain("opensesame_health");
+    await ready;
+    expect(liveWebMcpToolNames()).toContain("opensesame_health");
     expect(liveWebMcpToolNames()).toContain("opensesame_status");
     unregister();
     expect(draft.tools.size).toBe(0);
@@ -455,20 +379,11 @@ describe("createWebMcpRegistrar against the current draft", () => {
   });
 
   it("sends readOnlyHint for a tool declared read-only, and nothing otherwise", () => {
-    const registered: WebMcpToolDescriptor[] = [];
-    const api: ModelContextApi = {
-      registerTool: (tool) => {
-        registered.push(tool);
-        return undefined;
-      },
-    };
-    const registrar = createWebMcpRegistrar(api, { appId: "pages" });
-    const unregister = registrar.register([
+    const registered = capture(
       spec({ readOnly: true }),
       spec({ name: "opensesame_navigate" }),
-    ]);
+    );
     expect(registered[0]?.annotations).toEqual({ readOnlyHint: true });
     expect(registered[1]).not.toHaveProperty("annotations");
-    unregister();
   });
 });
