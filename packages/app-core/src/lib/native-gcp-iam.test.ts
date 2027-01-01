@@ -1,12 +1,14 @@
 import { expect, it } from "vitest";
-import { installNativeApiTests } from "./native-api.test-support.js";
+import {
+  installNativeApiTests,
+  nativeRoutes as routes,
+} from "./native-api.test-support.js";
 import { readNativeConnector } from "./native-connector-store.js";
 import { gcpIamKeyFlows } from "./native-gcp.js";
 import {
   EMAIL,
   draft,
   installGcpKey,
-  routes,
   token,
 } from "./native-gcp.test-support.js";
 

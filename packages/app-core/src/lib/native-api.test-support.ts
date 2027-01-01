@@ -1,4 +1,8 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import {
+  type BoundaryValue,
+  type JsonValue,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { afterEach, beforeEach, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
@@ -43,6 +47,31 @@ export function installNativeApiTests(): void {
     configureHost(createTestHost());
   });
 }
+type Route = { match: RegExp; method?: string; status?: number };
+export type GeneratedRoute = Route & { makeBody: () => object };
+type NativeRoute = GeneratedRoute | (Route & { body?: JsonValue });
+
+/** Match the first declared route and record even rejected requests. */
+export function nativeRoutes(...replies: NativeRoute[]) {
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const reply = replies.find(
+      (entry) =>
+        entry.match.test(url) &&
+        (!entry.method || entry.method === (init?.method ?? "GET")),
+    );
+    if (!reply) throw new Error(`Unexpected request to ${url}`);
+    const body = "makeBody" in reply ? reply.makeBody() : reply.body;
+    return new Response(body === undefined ? "" : JSON.stringify(body), {
+      status: reply.status ?? 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return { fetch, calls, transport: { fetch, assertCurrent: vi.fn() } };
+}
+
 export function nativeAnswers(
   ...replies: { body: BoundaryValue; status?: number }[]
 ) {
