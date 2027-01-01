@@ -24,8 +24,8 @@ export const X402_ADAPTER_BLOCKED_REASON =
   "runtime prepare/execute blocked without a local Anvil Exact runtime; Pages/production never activate settlement";
 
 export const X402_SDK_PINS = {
-  core: "@x402/core@2.26.0",
-  evm: "@x402/evm@2.26.0",
+  core: "@x402/core@2.34.0",
+  evm: "@x402/evm@2.34.0",
   protocolVersion: x402Version,
 } as const;
 
