@@ -18,9 +18,9 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.112",
-    "agent-browser": "0.45.1",
     "@opensesame/os-domain": "*",
     "@opensesame/vault-core": "*",
+    "agent-browser": "0.45.1",
     "ai": "7.1.20",
     "zod": "4.6.7"
   },
