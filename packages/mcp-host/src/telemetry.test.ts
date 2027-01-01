@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type BoundaryValue,
@@ -7,8 +10,13 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { EventMessage } from "posthog-node";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import {
+  DEFAULT_POSTHOG_HOST,
+  createPosthogClientOptions,
+} from "./posthog-options.js";
 import { wrapServerWithTelemetry } from "./telemetry.js";
 
 type ToolReturn = BoundaryValue | Promise<BoundaryValue>;
@@ -63,33 +71,22 @@ function makeFakeServer(clientInfo?: TestClientInfo) {
   };
 }
 
-function capturingTelemetry() {
+function trackedServer(clientInfo?: TestClientInfo) {
+  const { server, registered, register } = makeFakeServer(clientInfo);
   const events: Array<{ event: string; props: JsonObject }> = [];
   const telemetry: Telemetry = createTelemetry({
     capture: (event, props) => events.push({ event, props }),
   });
-  return { telemetry, events };
+  wrapServerWithTelemetry(server, telemetry);
+  return { registered, register, events };
 }
 
 describe("wrapServerWithTelemetry", () => {
-  const savedKey = process.env.OPENSESAME_TELEMETRY_KEY;
-
   beforeEach(() => {
-    // `= undefined` would stringify to "undefined" (process.env coerces all
-    // values to strings), which is truthy and would defeat the unset checks
-    // this suite relies on — an actual delete is required, matching the same
-    // pattern already used throughout packages/mcp-host/src/tools.test.ts.
-    // biome-ignore lint/performance/noDelete: see comment above
-    delete process.env.OPENSESAME_TELEMETRY_KEY;
+    vi.stubEnv("OPENSESAME_TELEMETRY_KEY", undefined);
   });
-
   afterEach(() => {
-    if (savedKey === undefined) {
-      // biome-ignore lint/performance/noDelete: see beforeEach above
-      delete process.env.OPENSESAME_TELEMETRY_KEY;
-    } else {
-      process.env.OPENSESAME_TELEMETRY_KEY = savedKey;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("does not touch tool registration when no telemetry is configured", () => {
@@ -101,12 +98,10 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("emits mcp_tool_call with exactly tool/duration_ms/outcome/client on success", async () => {
-    const { server, registered, register } = makeFakeServer({
+    const { registered, register, events } = trackedServer({
       name: "claude-code",
       version: "9.9.9",
     });
-    const { telemetry, events } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
 
     register("task_start", "desc", {}, async () => ({
       content: [
@@ -148,9 +143,7 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("falls back to client: 'unknown' before the MCP handshake completes", async () => {
-    const { server, registered, register } = makeFakeServer(undefined);
-    const { telemetry, events } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
+    const { registered, register, events } = trackedServer();
 
     register("host_ready", "desc", {}, async () => ({
       content: [{ type: "text", text: "ok" }],
@@ -161,9 +154,7 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("classifies a thrown error as outcome: error with error_class only (never the message)", async () => {
-    const { server, registered, register } = makeFakeServer();
-    const { telemetry, events } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
+    const { registered, register, events } = trackedServer();
 
     register("task_status", "desc", {}, async () => {
       throw new TypeError("leaked bearer token abc123");
@@ -180,9 +171,7 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("classifies a returned isError result carrying a denial as refused", async () => {
-    const { server, registered, register } = makeFakeServer();
-    const { telemetry, events } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
+    const { registered, register, events } = trackedServer();
 
     register("task_invoke_l1", "desc", {}, async () => ({
       content: [
@@ -196,9 +185,7 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("classifies a returned isError result with no refusal wording as a generic error", async () => {
-    const { server, registered, register } = makeFakeServer();
-    const { telemetry, events } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
+    const { registered, register, events } = trackedServer();
 
     register("daemon_health", "desc", {}, async () => ({
       content: [{ type: "text", text: "daemon_unavailable: fetch failed" }],
@@ -210,9 +197,7 @@ describe("wrapServerWithTelemetry", () => {
   });
 
   it("re-throws the original error unchanged after tracking it", async () => {
-    const { server, registered, register } = makeFakeServer();
-    const { telemetry } = capturingTelemetry();
-    wrapServerWithTelemetry(server, telemetry);
+    const { registered, register } = trackedServer();
 
     const original = new RangeError("boom");
     register("task_terminate", "desc", {}, async () => {
@@ -232,5 +217,48 @@ describe("wrapServerWithTelemetry", () => {
 
     const result = requireToolResult(await registered.get("host_ready")?.());
     expect(result.content[0]?.text).toBe("ok");
+  });
+});
+
+// Resolve what this package loads, wherever the installer placed it.
+const clientEntry = createRequire(import.meta.url).resolve("posthog-node");
+const captureV1 = dirname(
+  createRequire(clientEntry).resolve("@posthog/core/capture-v1"),
+);
+
+describe("posthog-node v6 API shapes", () => {
+  it("builds client options accepted by PostHog v6", () => {
+    const defaults = createPosthogClientOptions();
+    expect(defaults.host).toBe(DEFAULT_POSTHOG_HOST);
+    expect(defaults.disableGeoip).toBe(true);
+
+    const custom = createPosthogClientOptions("https://eu.i.posthog.com");
+    expect(custom.host).toBe("https://eu.i.posthog.com");
+    expect(custom.disableGeoip).toBe(true);
+  });
+
+  it("sends through the default analytics capture v1 path", () => {
+    const typesSource = readFileSync(join(captureV1, "types.js"), "utf8");
+    expect(typesSource).toContain("/i/v1/analytics/events");
+    const clientSource = readFileSync(
+      join(dirname(clientEntry), "../client.js"),
+      "utf8",
+    );
+    expect(clientSource).toContain('require("@posthog/core/capture-v1")');
+    expect(clientSource).toMatch(/Capture always uses capture v1/);
+  });
+
+  it("keeps mcp_tool_call capture payloads compatible with EventMessage", () => {
+    const payload: EventMessage = {
+      distinctId: "00000000-0000-4000-8000-000000000000",
+      event: "mcp_tool_call",
+      properties: {
+        tool: "host_ready",
+        duration_ms: 42,
+        outcome: "ok",
+        client: "claude-code",
+      },
+    };
+    expect(payload.event).toBe("mcp_tool_call");
   });
 });
