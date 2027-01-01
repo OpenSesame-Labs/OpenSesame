@@ -17,7 +17,14 @@ import { createControlPlane } from "../create-app.js";
 import { resumePendingUpstreamLogouts } from "../interactions/upstream-logout.js";
 import { resetBackchannelLogoutBudget } from "../routes/backchannel-logout.js";
 import { attachVerifiedExternalIdentity } from "../services/identity-link.js";
-import { mintOrgIdToken } from "./backchannel-logout.test-support.js";
+import {
+  PAGES_ORIGIN,
+  auth,
+  joinTenant,
+  json,
+  mintOrgIdToken,
+  testConfig,
+} from "./scim-test-helpers.js";
 
 /**
  * OIDC Back-Channel Logout (C17, D13).
@@ -30,7 +37,6 @@ import { mintOrgIdToken } from "./backchannel-logout.test-support.js";
 
 type App = ReturnType<typeof createControlPlane>["app"];
 
-const PAGES_ORIGIN = "http://localhost:5180";
 const LOGOUT_PATH = "/v1/federated/backchannel-logout";
 
 let idp: ReferenceIdp;
@@ -53,10 +59,7 @@ beforeEach(() => {
 
 function staticConfig() {
   return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-    trustedUpstreamIssuers: [idp.issuer],
+    ...testConfig(idp.issuer),
     upstreamClientCredentials: {
       issuer: idp.issuer,
       clientId: idp.clientId,
@@ -68,20 +71,9 @@ function staticConfig() {
 /** No allowlist entry: the only thing that can vouch for the IdP is a tenant. */
 function tenantOnlyConfig() {
   return {
-    port: 0,
-    publicUrl: "http://127.0.0.1:8788",
-    issuer: "http://127.0.0.1:8788",
-    trustedUpstreamIssuers: ["https://unrelated.example"],
+    ...testConfig("https://unrelated.example"),
     organizationIssuerAllowlist: [idp.issuer],
   } as const;
-}
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
-
-function json(token: string) {
-  return { ...auth(token), "content-type": "application/json" };
 }
 
 async function provisional(app: App) {
@@ -301,13 +293,9 @@ describe("back-channel logout", () => {
       ).status,
     ).toBe(200);
 
-    const { idToken, subject } = await mintOrgIdToken(PAGES_ORIGIN, idp);
+    const { idToken, subject } = await mintOrgIdToken(idp, PAGES_ORIGIN);
     const guest = await provisional(app);
-    const joined = await app.request("/v1/organizations/tenants/acme/join", {
-      method: "POST",
-      headers: json(guest.accessToken),
-      body: JSON.stringify({ method: "sso", idToken }),
-    });
+    const joined = await joinTenant(app, "acme", guest.accessToken, idToken);
     expect(joined.status).toBe(201);
 
     const saml = await provisional(app);
