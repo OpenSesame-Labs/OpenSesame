@@ -815,7 +815,7 @@
       "max-lines": 522
     },
     "packages/control-plane/src/__tests__/organizations-tenant.test.ts": {
-      "max-lines": 418
+      "max-lines": 407
     },
     "packages/control-plane/src/__tests__/origin-claim-admin.test.ts": {
       "max-lines": 911
