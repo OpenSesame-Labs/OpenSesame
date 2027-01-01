@@ -530,8 +530,8 @@
       "entryPoint": "zod/v4/mini"
     },
     "vite": {
-      "version": "8.4.4",
-      "packageSha256": "5662034cc76108cc423228b464df2d51be3bd3669b411b607de6b52e73e02ab7"
+      "version": "8.4.6",
+      "packageSha256": "4dadcc20c3bbeeca854ba0d56322790851062697dbf2d2a812ee6de4317c3441"
     },
     "bridgeSha256": "db1b4c7923b95fc289571846e58ec77778e5e49b36789b8c770826590b34b20a",
     "files": [
@@ -545,7 +545,7 @@
       },
       {
         "path": "native-assets.mjs",
-        "sha256": "edd25c2001f6111e0b05b430501c3422209d72fe5fd9a881f77a9612a7dbb2bb"
+        "sha256": "f8aea30296740bc4d456ded751615b5b11e9d4e10f91f9fe27876c764804b375"
       },
       {
         "path": "compose-native.test.mjs",
