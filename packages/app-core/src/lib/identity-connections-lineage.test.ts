@@ -30,70 +30,60 @@ function saml() {
 }
 it("assigns a fresh public revision even when an operator resaves identical configuration", async () => {
   const draft = saml();
-  const first = await writeIdentityConnection(draft);
-  const original = identityConnectionRevision(first.connectionId);
+  const { connectionId: id } = await writeIdentityConnection(draft);
+  const original = identityConnectionRevision(id);
   expect(original).toMatch(/^[a-f0-9]{48}$/);
-  await writeIdentityConnection(draft, first.connectionId);
-  expect(identityConnectionRevision(first.connectionId)).not.toBe(original);
+  await writeIdentityConnection(draft, id);
+  expect(identityConnectionRevision(id)).not.toBe(original);
   expect(readDeviceRows()[0].fields.identity_configuration).not.toContain(
     draft.samlSigningPrivateKeyPkcs8,
   );
-  expect(
-    readIdentityConnection(first.connectionId)?.samlSigningPrivateKeyPkcs8,
-  ).toBe("");
+  expect(readIdentityConnection(id)?.samlSigningPrivateKeyPkcs8).toBe("");
 });
+async function resolveSaved(
+  draft: ReturnType<typeof saml>,
+  changes: Partial<ReturnType<typeof saml>> = {},
+) {
+  const { connectionId: id } = await writeIdentityConnection(draft);
+  const saved = readIdentityConnection(id);
+  if (!saved) throw new Error("Expected saved public configuration");
+  return resolveIdentityConnectionSecrets({ ...saved, ...changes }, id);
+}
 it("an unchanged credential target retains write-only metadata and signing key", async () => {
   const draft = saml();
-  const saved = await writeIdentityConnection(draft);
-  const publicDraft = readIdentityConnection(saved.connectionId);
-  if (!publicDraft) throw new Error("Expected saved public configuration");
-  const merged = resolveIdentityConnectionSecrets(
-    publicDraft,
-    saved.connectionId,
-  );
+  const merged = await resolveSaved(draft);
   expect(merged.samlMetadataXml).toBe(draft.samlMetadataXml);
   expect(merged.samlSigningPrivateKeyPkcs8).toBe(
     draft.samlSigningPrivateKeyPkcs8,
   );
 });
 it("switching inline metadata to a URL cannot silently retain old private metadata", async () => {
-  const saved = await writeIdentityConnection(saml());
-  const publicDraft = readIdentityConnection(saved.connectionId);
-  if (!publicDraft) throw new Error("Expected saved public configuration");
-  const merged = resolveIdentityConnectionSecrets(
-    { ...publicDraft, samlMetadataUrl: "https://idp.example/metadata" },
-    saved.connectionId,
-  );
+  const merged = await resolveSaved(saml(), {
+    samlMetadataUrl: "https://idp.example/metadata",
+  });
   expect(merged.samlMetadataXml).toBe("");
   expect(merged.samlSigningPrivateKeyPkcs8).toBe("");
 });
 it("replacing a public SP signing certificate cannot silently spend the old private key", async () => {
-  const saved = await writeIdentityConnection(saml());
-  const publicDraft = readIdentityConnection(saved.connectionId);
-  if (!publicDraft) throw new Error("Expected saved public configuration");
-  const merged = resolveIdentityConnectionSecrets(
-    { ...publicDraft, samlSigningCertificate: "different-certificate" },
-    saved.connectionId,
-  );
+  const merged = await resolveSaved(saml(), {
+    samlSigningCertificate: "different-certificate",
+  });
   expect(merged.samlSigningPrivateKeyPkcs8).toBe("");
 });
 it.each(["samlMetadataXml", "samlSigningPrivateKeyPkcs8"] as const)(
   "an awaited response cannot authenticate after the write-only %s changes",
   async (field) => {
     const draft = saml();
-    const saved = await writeIdentityConnection(draft);
-    const original = getIdentityConnectionRuntime(saved.connectionId);
+    const { connectionId: id } = await writeIdentityConnection(draft);
+    const original = getIdentityConnectionRuntime(id);
     if (!original) throw new Error("Expected saved runtime configuration");
-    await expect(
-      assertIdentityConnectionUnchanged(saved.connectionId, original),
-    ).resolves.toBeUndefined();
+    const check = () => assertIdentityConnectionUnchanged(id, original);
+    await expect(check()).resolves.toBeUndefined();
     await writeIdentityConnection(
       { ...draft, [field]: "changed-write-only-value" },
-      saved.connectionId,
+      id,
     );
-    await expect(
-      assertIdentityConnectionUnchanged(saved.connectionId, original),
-    ).rejects.toThrow("changed during sign-in");
+    await expect(check()).rejects.toThrow("changed during sign-in");
   },
 );
 it("missing saved identity has no configuration revision", () => {
