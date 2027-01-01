@@ -2,11 +2,17 @@ import { createHash } from "node:crypto";
 import { PostgresRepositories } from "@opensesame/database";
 import * as schema from "@opensesame/database/schema";
 import { overlapCast } from "@opensesame/os-domain";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { beforeAll, expect, it, vi } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import {
+  type CreateControlPlaneOptions,
+  createControlPlane,
+} from "../create-app.js";
 import { boundCookieMatches } from "../middleware/bound-cookie.js";
 import { beginProvisionalRevocation } from "../repos/provisional-revocation.js";
+import { verifySecurityDatabase } from "../repos/security-readiness.js";
+import { gate } from "./interaction-clock-fixture.js";
 import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -27,7 +33,9 @@ async function mint(plane: ControlPlane) {
   return result;
 }
 
-function optionsFor(db: ReturnType<typeof drizzle<typeof schema>>) {
+function optionsFor(
+  db: ReturnType<typeof drizzle<typeof schema>>,
+): CreateControlPlaneOptions {
   return {
     database: overlapCast(db),
     config: {
@@ -39,12 +47,28 @@ function optionsFor(db: ReturnType<typeof drizzle<typeof schema>>) {
   };
 }
 
+async function start(client: Awaited<ReturnType<typeof migratedPGlite>>) {
+  const db = drizzle(client, { schema });
+  const options = optionsFor(db);
+  const first = createControlPlane(options);
+  await first.ctx.securityRecoveryReady;
+  return { db, options, first };
+}
+function me(plane: ControlPlane, token: string) {
+  return Promise.resolve(
+    plane.app.request("/v1/principals/me", {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+}
+async function checkUnavailable(plane: ControlPlane) {
+  expect((await plane.app.request("/v1/health/ready")).status).toBe(503);
+  expect((await plane.app.request("/v1/health/live")).status).toBe(200);
+}
 it("recovers upstream logouts before pending session cleanup on restart", async () => {
   const client = await migratedPGlite();
   try {
-    const options = optionsFor(drizzle(client, { schema }));
-    const first = createControlPlane(options);
-    await first.ctx.securityRecoveryReady;
+    const { options, first } = await start(client);
     const pending = await mint(first);
     const upstream = await mint(first);
     await beginProvisionalRevocation(first.ctx, pending.sessionId, {
@@ -92,13 +116,7 @@ it("recovers upstream logouts before pending session cleanup on restart", async 
     expect(
       await restarted.ctx.stores.provisionalTokens.get(upstream.accessToken),
     ).toBeUndefined();
-    expect(
-      (
-        await restarted.app.request("/v1/principals/me", {
-          headers: { authorization: `Bearer ${pending.accessToken}` },
-        })
-      ).status,
-    ).toBe(401);
+    expect((await me(restarted, pending.accessToken)).status).toBe(401);
     const events = await restarted.ctx.repos.auditEvents.list({ limit: 100 });
     const pendingAudits = events.filter(
       (event) =>
@@ -152,9 +170,7 @@ it("recovers upstream logouts before pending session cleanup on restart", async 
 it("keeps readiness closed when an organization audit intent is invalid", async () => {
   const client = await migratedPGlite();
   try {
-    const options = optionsFor(drizzle(client, { schema }));
-    const first = createControlPlane(options);
-    await first.ctx.securityRecoveryReady;
+    const { options, first } = await start(client);
     await first.ctx.stores.organizationRevocationAudits.set("invalid", {
       id: "",
       principalId: "prn_audit",
@@ -167,8 +183,7 @@ it("keeps readiness closed when an organization audit intent is invalid", async 
     await expect(restarted.ctx.securityRecoveryReady).rejects.toThrow(
       "Invalid organization revocation audit intent",
     );
-    expect((await restarted.app.request("/v1/health/ready")).status).toBe(503);
-    expect((await restarted.app.request("/v1/health/live")).status).toBe(200);
+    await checkUnavailable(restarted);
     expect(
       await restarted.ctx.stores.organizationRevocationAudits.get("invalid"),
     ).toBeDefined();
@@ -180,29 +195,19 @@ it("keeps readiness closed when an organization audit intent is invalid", async 
 it("fails closed when startup cleanup fails and retries on another restart", async () => {
   const client = await migratedPGlite();
   try {
-    const db = drizzle(client, { schema });
-    const options = optionsFor(db);
-    const first = createControlPlane(options);
-    await first.ctx.securityRecoveryReady;
+    const { db, options, first } = await start(client);
     const pending = await mint(first);
     await beginProvisionalRevocation(first.ctx, pending.sessionId, {
       actorType: "system",
       correlationId: "startup-cleanup-failure",
     });
 
-    let reached = () => {};
-    let release = () => {};
-    const entered = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const pause = gate();
     const failingRepos = new PostgresRepositories(overlapCast(db));
     vi.spyOn(failingRepos.auditEvents, "append").mockImplementationOnce(
       async () => {
-        reached();
-        await gate;
+        pause.arrive();
+        await pause.released;
         throw new Error("audit unavailable during recovery");
       },
     );
@@ -210,11 +215,9 @@ it("fails closed when startup cleanup fails and retries on another restart", asy
     const rejected = expect(failing.ctx.securityRecoveryReady).rejects.toThrow(
       "audit unavailable during recovery",
     );
-    await entered;
+    await pause.arrived;
     const ready = failing.app.request("/v1/health/ready");
-    const request = failing.app.request("/v1/principals/me", {
-      headers: { authorization: `Bearer ${pending.accessToken}` },
-    });
+    const request = me(failing, pending.accessToken);
     let served = false;
     void request.then(() => {
       served = true;
@@ -222,7 +225,7 @@ it("fails closed when startup cleanup fails and retries on another restart", asy
     expect((await failing.app.request("/v1/health/live")).status).toBe(200);
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(served).toBe(false);
-    release();
+    pause.release();
     await rejected;
     expect((await ready).status).toBe(503);
     expect((await request).status).toBe(503);
@@ -258,9 +261,7 @@ it("fails closed when startup cleanup fails and retries on another restart", asy
 it("refuses a pending cleanup row without a revocation timestamp", async () => {
   const client = await migratedPGlite();
   try {
-    const options = optionsFor(drizzle(client, { schema }));
-    const first = createControlPlane(options);
-    await first.ctx.securityRecoveryReady;
+    const { options, first } = await start(client);
     const pending = await mint(first);
     const session = await first.ctx.stores.provisionalSessions.get(
       pending.sessionId,
@@ -274,13 +275,7 @@ it("refuses a pending cleanup row without a revocation timestamp", async () => {
     });
 
     // A running replica must not authenticate the malformed row either.
-    expect(
-      (
-        await first.app.request("/v1/principals/me", {
-          headers: { authorization: `Bearer ${pending.accessToken}` },
-        })
-      ).status,
-    ).toBe(401);
+    expect((await me(first, pending.accessToken)).status).toBe(401);
     expect(await boundCookieMatches(first.ctx, pending.sessionId, proof)).toBe(
       false,
     );
@@ -289,15 +284,24 @@ it("refuses a pending cleanup row without a revocation timestamp", async () => {
     await expect(restarted.ctx.securityRecoveryReady).rejects.toThrow(
       /pending provisional revocation.*timestamp/i,
     );
-    expect((await restarted.app.request("/v1/health/ready")).status).toBe(503);
-    expect((await restarted.app.request("/v1/health/live")).status).toBe(200);
-    expect(
-      (
-        await restarted.app.request("/v1/principals/me", {
-          headers: { authorization: `Bearer ${pending.accessToken}` },
-        })
-      ).status,
-    ).toBe(503);
+    await checkUnavailable(restarted);
+    expect((await me(restarted, pending.accessToken)).status).toBe(503);
+  } finally {
+    await client.close();
+  }
+});
+
+it("checks every security store and leaves no readiness record", async () => {
+  const client = await migratedPGlite();
+  try {
+    const db = drizzle(client, { schema });
+    await verifySecurityDatabase(overlapCast(db));
+    expect(await db.select().from(schema.oidcPayloads)).toEqual([]);
+    // OIDC still works, but a missing credential store makes readiness fail.
+    await db.execute(sql`DROP TABLE ${schema.authenticationCredentials}`);
+    expect(await db.select().from(schema.oidcPayloads)).toEqual([]);
+    await expect(verifySecurityDatabase(overlapCast(db))).rejects.toThrow();
+    expect(await db.select().from(schema.oidcPayloads)).toEqual([]);
   } finally {
     await client.close();
   }
