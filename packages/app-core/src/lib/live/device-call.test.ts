@@ -110,19 +110,35 @@ describe("rebuilding a result", () => {
   });
 });
 
-const portOf = (invoke: ConnectionPort["invoke"]): ConnectionPort => ({
-  list: () => [],
-  invoke,
-});
 const CALL = { connection: "c", operation: "provider.read", input: {} };
+function call(
+  invoke: ConnectionPort["invoke"],
+  signal = new AbortController().signal,
+) {
+  return runCall({ list: () => [], invoke }, CALL, signal);
+}
+function pendingCall(
+  signal: AbortSignal,
+  onAbort: () => void = () => undefined,
+) {
+  return call(
+    ({ signal: made }) =>
+      new Promise((_, reject) => {
+        made.addEventListener("abort", () => {
+          onAbort();
+          reject(new Error("x"));
+        });
+      }),
+    signal,
+  );
+}
 
 describe("running a call", () => {
   it("returns the rebuilt answer", async () => {
-    const called = await runCall(
-      portOf(async () => ({ label: "L", items: [{ id: "a", label: "b" }] })),
-      CALL,
-      new AbortController().signal,
-    );
+    const called = await call(async () => ({
+      label: "L",
+      items: [{ id: "a", label: "b" }],
+    }));
     expect(called).toEqual({
       ok: true,
       report: {
@@ -134,24 +150,16 @@ describe("running a call", () => {
   });
 
   it("says upstream_error for any failure, and nothing of its message", async () => {
-    const called = await runCall(
-      portOf(async () => {
-        throw new Error("Bearer sk-live-123");
-      }),
-      CALL,
-      new AbortController().signal,
-    );
+    const called = await call(async () => {
+      throw new Error("Bearer sk-live-123");
+    });
     expect(called).toEqual({ ok: false, error: "upstream_error" });
   });
 
   it("says invalid_request when the port says the ask itself was wrong", async () => {
-    const called = await runCall(
-      portOf(async () => {
-        throw new InvalidCall();
-      }),
-      CALL,
-      new AbortController().signal,
-    );
+    const called = await call(async () => {
+      throw new InvalidCall();
+    });
     expect(called).toEqual({ ok: false, error: "invalid_request" });
   });
 
@@ -162,26 +170,13 @@ describe("running a call", () => {
         throw new Error("not a list");
       },
     };
-    const called = await runCall(
-      portOf(async () => broken),
-      CALL,
-      new AbortController().signal,
-    );
+    const called = await call(async () => broken);
     expect(called).toEqual({ ok: false, error: "upstream_error" });
   });
 
   it("says temporarily_unavailable when the grant ends under it", async () => {
     const ended = new AbortController();
-    const running = runCall(
-      portOf(
-        (made) =>
-          new Promise((_, reject) =>
-            made.signal.addEventListener("abort", () => reject(new Error("x"))),
-          ),
-      ),
-      CALL,
-      ended.signal,
-    );
+    const running = pendingCall(ended.signal);
     ended.abort();
     expect(await running).toEqual({
       ok: false,
@@ -192,19 +187,9 @@ describe("running a call", () => {
   it("stops waiting after the limit, and lets the port know", async () => {
     vi.useFakeTimers(FAKE_CLOCK);
     let aborted = false;
-    const running = runCall(
-      portOf(
-        (made) =>
-          new Promise((_, reject) =>
-            made.signal.addEventListener("abort", () => {
-              aborted = true;
-              reject(new Error("x"));
-            }),
-          ),
-      ),
-      CALL,
-      new AbortController().signal,
-    );
+    const running = pendingCall(new AbortController().signal, () => {
+      aborted = true;
+    });
     await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
     expect(await running).toEqual({
       ok: false,
@@ -215,11 +200,7 @@ describe("running a call", () => {
 
   it("does not hold a timer after a call that finished", async () => {
     vi.useFakeTimers(FAKE_CLOCK);
-    await runCall(
-      portOf(async () => ({ label: "L", items: [] })),
-      CALL,
-      new AbortController().signal,
-    );
+    await call(async () => ({ label: "L", items: [] }));
     expect(vi.getTimerCount()).toBe(0);
   });
 });

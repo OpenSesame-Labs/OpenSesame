@@ -16,14 +16,15 @@ import {
 } from "../authority-invariants.js";
 import { DomainError } from "../errors.js";
 
+const issuedAt = Date.UTC(2026, 8, 16, 12);
+const now = new Date(issuedAt + 1_800_000);
 function constraints(
   overrides: Partial<AuthorityGrantConstraints> = {},
 ): AuthorityGrantConstraints {
-  const now = Date.UTC(2026, 8, 16, 12, 0, 0);
   return {
     audiences: ["https://api.example"],
     notBefore: null,
-    expiresAt: new Date(now + 3_600_000),
+    expiresAt: new Date(issuedAt + 3_600_000),
     requiredAssurance: "mfa",
     authenticationMaxAgeSeconds: 600,
     allowedNetworks: [],
@@ -40,7 +41,6 @@ function grant(
   overrides: Partial<AuthorityGrant> &
     Pick<AuthorityGrant, "id" | "delegationDepth">,
 ): AuthorityGrant {
-  const now = new Date(Date.UTC(2026, 8, 16, 12, 0, 0));
   return {
     version: 1,
     issuerPrincipalId: "principal:issuer",
@@ -57,16 +57,31 @@ function grant(
     resources: ["repo:acme/*"],
     constraints: constraints(),
     parentGrantId: null,
-    createdAt: now,
+    createdAt: new Date(issuedAt),
     revokedAt: null,
     ...overrides,
   };
 }
 
+const rootGrant = () => grant({ id: "grant:root", delegationDepth: 0 });
+function childGrant(parent: AuthorityGrant, calls: number) {
+  return grant({
+    id: "grant:child",
+    parentGrantId: parent.id,
+    delegationDepth: 1,
+    actions: ["repository.read"],
+    resources: ["repo:acme/catalog"],
+    constraints: constraints({
+      budgets: { calls },
+      maximumDelegationDepth: 1,
+      expiresAt: parent.constraints.expiresAt,
+    }),
+  });
+}
+
 describe("GA-A AuthorityGrant", () => {
   it("asserts active grants and refuses revoked or expired ones", () => {
-    const now = new Date(Date.UTC(2026, 8, 16, 12, 30, 0));
-    const live = grant({ id: "grant:root", delegationDepth: 0 });
+    const live = rootGrant();
     expect(() => assertAuthorityGrantActive(live, now)).not.toThrow();
 
     expect(() =>
@@ -78,7 +93,7 @@ describe("GA-A AuthorityGrant", () => {
         {
           ...live,
           constraints: constraints({
-            expiresAt: new Date(Date.UTC(2026, 8, 16, 12, 0, 0)),
+            expiresAt: new Date(issuedAt),
           }),
         },
         now,
@@ -87,25 +102,14 @@ describe("GA-A AuthorityGrant", () => {
   });
 
   it("matches resources with the shared selector grammar", () => {
-    const live = grant({ id: "grant:root", delegationDepth: 0 });
+    const live = rootGrant();
     expect(authorityGrantPermitsResource(live, "repo:acme/catalog")).toBe(true);
     expect(authorityGrantPermitsResource(live, "repo:other/x")).toBe(false);
   });
 
   it("refuses attenuation that widens actions, resources, or budgets", () => {
-    const parent = grant({ id: "grant:root", delegationDepth: 0 });
-    const child = grant({
-      id: "grant:child",
-      parentGrantId: parent.id,
-      delegationDepth: 1,
-      actions: ["repository.read"],
-      resources: ["repo:acme/catalog"],
-      constraints: constraints({
-        budgets: { calls: 5 },
-        maximumDelegationDepth: 1,
-        expiresAt: parent.constraints.expiresAt,
-      }),
-    });
+    const parent = rootGrant();
+    const child = childGrant(parent, 5);
     expect(() =>
       validateAuthorityGrantAttenuation(parent, child),
     ).not.toThrow();
@@ -118,39 +122,21 @@ describe("GA-A AuthorityGrant", () => {
     ).toThrow(/actions expanded/);
 
     expect(() =>
-      validateAuthorityGrantAttenuation(parent, {
-        ...child,
-        constraints: constraints({
-          budgets: { calls: 11 },
-          maximumDelegationDepth: 1,
-          expiresAt: parent.constraints.expiresAt,
-        }),
-      }),
+      validateAuthorityGrantAttenuation(parent, childGrant(parent, 11)),
     ).toThrow(/budget expanded/);
   });
 });
 
 describe("GA-A INV-GA asserts", () => {
   it("INV-GA-01 / INV-GA-08: attenuation and budget conservation", () => {
-    const parent = grant({ id: "grant:root", delegationDepth: 0 });
-    const child = grant({
-      id: "grant:child",
-      parentGrantId: parent.id,
-      delegationDepth: 1,
-      actions: ["repository.read"],
-      resources: ["repo:acme/catalog"],
-      constraints: constraints({
-        budgets: { calls: 4 },
-        maximumDelegationDepth: 1,
-        expiresAt: parent.constraints.expiresAt,
-      }),
-    });
+    const parent = rootGrant();
+    const child = childGrant(parent, 4);
     expect(() => assertInvGa01Attenuation(parent, child)).not.toThrow();
     expect(() => assertInvGa08BudgetConservation(parent, child)).not.toThrow();
   });
 
   it("INV-GA-02: refuses secret-shaped fields and raw export", () => {
-    const live = grant({ id: "grant:root", delegationDepth: 0 });
+    const live = rootGrant();
     expect(() => assertInvGa02NoSecretOnAuthorityRecord(live)).not.toThrow();
     expect(() =>
       assertInvGa02NoSecretOnAuthorityRecord({
@@ -161,26 +147,14 @@ describe("GA-A INV-GA asserts", () => {
   });
 
   it("INV-GA-04/06/07: finite depth, cycle refusal, active state", () => {
-    const root = grant({ id: "grant:root", delegationDepth: 0 });
-    const child = grant({
-      id: "grant:child",
-      parentGrantId: root.id,
-      delegationDepth: 1,
-      actions: ["repository.read"],
-      resources: ["repo:acme/catalog"],
-      constraints: constraints({
-        budgets: { calls: 4 },
-        maximumDelegationDepth: 1,
-        expiresAt: root.constraints.expiresAt,
-      }),
-    });
+    const root = rootGrant();
+    const child = childGrant(root, 4);
     expect(DEFAULT_MAXIMUM_DELEGATION_DEPTH).toBe(2);
     expect(() => assertInvGa04FiniteDepth([root, child])).not.toThrow();
     expect(() => assertInvGa04FiniteDepth([root, child], 2)).not.toThrow();
     expect(() => assertInvGa04FiniteDepth([root, child, child], 2)).toThrow(
       /cycle/i,
     );
-    const now = new Date(Date.UTC(2026, 8, 16, 12, 30, 0));
     expect(() => assertInvGa07ActiveState(root, now)).not.toThrow();
   });
 });

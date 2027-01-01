@@ -18,11 +18,17 @@ import {
 const ISSUER = "https://issuer.example.test";
 const OFFER_URI = "https://issuer.example.test/offers/9f2c";
 
-function newOffer(overrides: Partial<CredentialOfferInput> = {}) {
-  return createCredentialOffer({
+function offerInput() {
+  return {
     credentialIssuer: ISSUER,
     credentialConfigurationIds: ["opensesame-holder-binding"],
     offerUri: OFFER_URI,
+  };
+}
+
+function newOffer(overrides: Partial<CredentialOfferInput> = {}) {
+  return createCredentialOffer({
+    ...offerInput(),
     // The default an offer without an explicit Transaction Code relies on:
     // the offer resource and token endpoint are behind authentication (F10).
     // Tests that need the unprotected case call createCredentialOffer directly.
@@ -119,32 +125,20 @@ describe("createCredentialOffer", () => {
   // T-24: F10 — an offer by reference is a bearer unless a second factor or an
   // authenticated fetch stands in front of it.
   it("refuses an offer with neither a tx_code nor protected redemption (F10)", async () => {
-    await expectRefusal(
-      () =>
-        createCredentialOffer({
-          credentialIssuer: ISSUER,
-          credentialConfigurationIds: ["opensesame-holder-binding"],
-          offerUri: OFFER_URI,
-        }),
-      "offer_redemption_unprotected",
-    );
-    await expectRefusal(
-      () =>
-        createCredentialOffer({
-          credentialIssuer: ISSUER,
-          credentialConfigurationIds: ["opensesame-holder-binding"],
-          offerUri: OFFER_URI,
-          protectedRedemption: false,
-        }),
-      "offer_redemption_unprotected",
-    );
+    for (const input of [
+      offerInput(),
+      { ...offerInput(), protectedRedemption: false },
+    ]) {
+      await expectRefusal(
+        () => createCredentialOffer(input),
+        "offer_redemption_unprotected",
+      );
+    }
   });
 
   it("accepts an offer protected by a tx_code alone, with no protectedRedemption", () => {
     const created = createCredentialOffer({
-      credentialIssuer: ISSUER,
-      credentialConfigurationIds: ["opensesame-holder-binding"],
-      offerUri: OFFER_URI,
+      ...offerInput(),
       txCode: { length: 4 },
       txCodeValue: "4821",
     });
@@ -182,75 +176,74 @@ describe("assertOfferLinkIsClean", () => {
     ).toThrow(Openid4vciError);
   });
 
-  it("refuses a secret hidden in the fragment", () => {
-    expect(() =>
-      assertOfferLinkIsClean(
-        `${CREDENTIAL_OFFER_SCHEME}?credential_offer_uri=https%3A%2F%2Fa.test%2Fo#access_token=x`,
-        [],
-      ),
-    ).toThrow(Openid4vciError);
-  });
-
-  it("refuses a secret under a name nobody thought to deny", () => {
-    expect(() =>
-      assertOfferLinkIsClean(
-        `${CREDENTIAL_OFFER_SCHEME}?handoff=s3cret-value`,
-        ["s3cret-value"],
-      ),
-    ).toThrow(Openid4vciError);
-  });
-
-  it("refuses a percent-encoded secret", () => {
-    expect(() =>
-      assertOfferLinkIsClean(
-        `${CREDENTIAL_OFFER_SCHEME}?handoff=${encodeURIComponent("a/b+c")}`,
-        ["a/b+c"],
-      ),
-    ).toThrow(Openid4vciError);
-  });
+  for (const [title, query, secrets] of [
+    [
+      "refuses a secret hidden in the fragment",
+      "credential_offer_uri=https%3A%2F%2Fa.test%2Fo#access_token=x",
+      [],
+    ],
+    [
+      "refuses a secret under a name nobody thought to deny",
+      "handoff=s3cret-value",
+      ["s3cret-value"],
+    ],
+    [
+      "refuses a percent-encoded secret",
+      "handoff=" + encodeURIComponent("a/b+c"),
+      ["a/b+c"],
+    ],
+  ] as const) {
+    it(title, () =>
+      expect(() =>
+        assertOfferLinkIsClean(CREDENTIAL_OFFER_SCHEME + "?" + query, [
+          ...secrets,
+        ]),
+      ).toThrow(Openid4vciError),
+    );
+  }
 });
+
+async function registered(overrides: Partial<CredentialOfferInput> = {}) {
+  const store = new MemoryPreAuthorizedCodeStore();
+  const { grant } = newOffer(overrides);
+  await store.register(grant);
+  return { store, code: grant.code };
+}
+async function expiredGrant() {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    ...(await registered({ now, ttlSeconds: 60 })),
+    later: new Date(now.getTime() + 61_000),
+  };
+}
 
 describe("MemoryPreAuthorizedCodeStore", () => {
   it("redeems a code exactly once", async () => {
-    const store = new MemoryPreAuthorizedCodeStore();
-    const created = newOffer();
-    await store.register(created.grant);
+    const { store, code } = await registered();
 
-    const redeemed = await store.redeem(created.grant.code);
+    const redeemed = await store.redeem(code);
     expect(redeemed.credentialConfigurationIds).toEqual([
       "opensesame-holder-binding",
     ]);
     await expectRefusal(
-      () => store.redeem(created.grant.code),
+      () => store.redeem(code),
       "pre_authorized_code_rejected",
     );
   });
 
   it("refuses an expired code", async () => {
-    const store = new MemoryPreAuthorizedCodeStore();
-    const start = new Date("2026-01-01T00:00:00Z");
-    const created = newOffer({ now: start, ttlSeconds: 60 });
-    await store.register(created.grant);
+    const { store, code, later } = await expiredGrant();
     await expectRefusal(
-      () =>
-        store.redeem(
-          created.grant.code,
-          undefined,
-          new Date(start.getTime() + 61_000),
-        ),
+      () => store.redeem(code, undefined, later),
       "pre_authorized_code_rejected",
     );
   });
 
   it("refuses an unknown code identically to an expired one — no oracle", async () => {
-    const store = new MemoryPreAuthorizedCodeStore();
-    const start = new Date("2026-01-01T00:00:00Z");
-    const created = newOffer({ now: start, ttlSeconds: 60 });
-    await store.register(created.grant);
-    const later = new Date(start.getTime() + 61_000);
+    const { store, code, later } = await expiredGrant();
 
     const expired = await asyncRefusalOf(() =>
-      store.redeem(created.grant.code, undefined, later),
+      store.redeem(code, undefined, later),
     );
     const unknown = await asyncRefusalOf(() =>
       store.redeem("never-minted", undefined, later),
@@ -262,26 +255,25 @@ describe("MemoryPreAuthorizedCodeStore", () => {
   });
 
   it("burns the code on a wrong transaction code, so four digits cannot be guessed", async () => {
-    const store = new MemoryPreAuthorizedCodeStore();
-    const created = newOffer({ txCode: { length: 4 }, txCodeValue: "4821" });
-    await store.register(created.grant);
+    const { store, code } = await registered({
+      txCode: { length: 4 },
+      txCodeValue: "4821",
+    });
 
     await expectRefusal(
-      () => store.redeem(created.grant.code, "0000"),
+      () => store.redeem(code, "0000"),
       "pre_authorized_code_rejected",
     );
     await expectRefusal(
-      () => store.redeem(created.grant.code, "4821"),
+      () => store.redeem(code, "4821"),
       "pre_authorized_code_rejected",
     );
   });
 
   it("refuses a transaction code that was never demanded", async () => {
-    const store = new MemoryPreAuthorizedCodeStore();
-    const created = newOffer();
-    await store.register(created.grant);
+    const { store, code } = await registered();
     await expectRefusal(
-      () => store.redeem(created.grant.code, "4821"),
+      () => store.redeem(code, "4821"),
       "pre_authorized_code_rejected",
     );
   });

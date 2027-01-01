@@ -3,13 +3,17 @@ import {
   isJsonObject,
   overlapCast,
 } from "@opensesame/os-domain";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished } from "vitest";
 import { configureHost } from "../host.js";
 import { createTestHost } from "../test-host.js";
+import { deferred } from "./__tests__/deferred.js";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { forgetAtRestKeyForTest } from "./at-rest/key.js";
 import { openOriginFile } from "./at-rest/origin-files.js";
-import { DEVICE_CONNECTOR_KEYS } from "./device-connector-records.js";
+import {
+  DEVICE_CONNECTOR_KEYS,
+  readDeviceRows,
+} from "./device-connector-records.js";
 import { kvForgetAll, kvHydrate } from "./kv.js";
 import {
   registerNativeProviderCleanup,
@@ -25,6 +29,7 @@ import {
   saveNativeConnector,
   updateNativeConnector,
 } from "./native-connector-store.js";
+import { configureNativeS3, verifyNativeS3 } from "./native-s3.js";
 
 const providerId = "sealed-removal";
 const fingerprint = "d".repeat(64);
@@ -33,23 +38,14 @@ const classification = {
   privateCredentials: ["api_key"],
 };
 const atomicFile = "opensesame-pages-opensesame.self-hosted-connectors.v1.json";
-let dispose = () => {};
-
-type Gate = { promise: Promise<void>; resolve: () => void };
-
-function gate(): Gate {
-  let resolve!: () => void;
-  const promise = new Promise<void>((release) => {
-    resolve = release;
-  });
-  return { promise, resolve };
-}
 
 /** Real KV encryption and commit logic, with a simulated atomic OPFS writable. */
 function originFiles(
-  beforeClose: (name: string, sealed: string) => Promise<void>,
+  beforeClose?: (name: string, sealed: string) => Promise<void>,
 ) {
   const files = new Map<string, string>();
+  let beforeWrite: (() => Promise<void>) | undefined;
+  let aborted = 0;
   const root = {
     async getFileHandle(name: string, options?: { create?: boolean }) {
       if (!files.has(name)) {
@@ -64,9 +60,13 @@ function originFiles(
           return {
             async write(sealed: string) {
               staged = sealed;
+              await beforeWrite?.();
+            },
+            async abort() {
+              aborted++;
             },
             async close() {
-              await beforeClose(name, staged);
+              await beforeClose?.(name, staged);
               files.set(name, staged);
             },
           };
@@ -75,7 +75,21 @@ function originFiles(
     },
   };
   const handle: FileSystemDirectoryHandle = overlapCast(root);
-  return { files, port: async () => handle };
+  const locks = webLocksDouble();
+  configureHost(
+    createTestHost({
+      originFiles: async () => handle,
+      locks: overlapCast(locks),
+    }),
+  );
+  return {
+    files,
+    locks,
+    hold(next: () => Promise<void>) {
+      beforeWrite = next;
+    },
+    aborted: () => aborted,
+  };
 }
 
 async function save(connectionId: string) {
@@ -135,17 +149,19 @@ async function coldHydrate() {
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
 }
 
-beforeEach(kvForgetAll);
+beforeEach(() => {
+  kvForgetAll();
+  forgetAtRestKeyForTest();
+});
 afterEach(() => {
-  dispose();
   configureHost(createTestHost());
   kvForgetAll();
   forgetAtRestKeyForTest();
 });
 
 it("awaits the sealed tombstone close, rejects stale edits, and keeps another connection after cold hydration", async () => {
-  const closing = gate();
-  const release = gate();
+  const closing = deferred();
+  const release = deferred();
   const disk = originFiles(async (name, sealed) => {
     if (name !== atomicFile) return;
     const plaintext = await openOriginFile(name, sealed);
@@ -155,17 +171,11 @@ it("awaits the sealed tombstone close, rejects stale edits, and keeps another co
     closing.resolve();
     await release.promise;
   });
-  const locks = webLocksDouble();
-  configureHost(
-    createTestHost({
-      originFiles: disk.port,
-      locks: overlapCast(locks),
-    }),
-  );
-  dispose = registerNativeProviderCleanup(providerId, {
+  const dispose = registerNativeProviderCleanup(providerId, {
     classification: () => classification,
     cleanup: async () => "local-credential-forgotten",
   });
+  onTestFinished(dispose);
   const first = await save("removed");
   await save("retained");
   const stale = { revision: first.revision, fingerprint };
@@ -201,6 +211,68 @@ it("awaits the sealed tombstone close, rejects stale edits, and keeps another co
   expect(
     loadNativeConnectorRecord("retained")?.privateState.credentials.api_key,
   ).toBe("private-retained");
-  expect(locks.requested).toContain("opensesame:device-connectors");
-  expect(locks.peak()).toBe(1);
+  expect(disk.locks.requested).toContain("opensesame:device-connectors");
+  expect(disk.locks.peak()).toBe(1);
 });
+
+it.each(["new", "edit", "verify"])(
+  "aborts a %s S3 grant at the real staged storage boundary when its activation is disposed",
+  async (operation) => {
+    const disk = originFiles();
+    let disposed = false;
+    const transport = {
+      assertCurrent: () => {
+        if (disposed) throw new Error("Activation disposed");
+      },
+      fetch: async () =>
+        new Response(
+          "<ListBucketResult><Name>test-bucket</Name><Prefix/><IsTruncated>false</IsTruncated></ListBucketResult>",
+        ),
+    };
+    const input = {
+      providerId: "s3",
+      displayName: "S3",
+      parameters: {
+        endpoint: "https://minio.example.test",
+        region: "us-east-1",
+        bucket: "test-bucket",
+        access_key_id: "public-key",
+        prefix: "",
+      },
+      credentials: { secret_access_key: "private-signing-key" },
+    };
+    const saved =
+      operation === "new" ? null : await configureNativeS3(input, transport);
+    const original = readDeviceRows();
+    const entered = deferred();
+    const resume = deferred();
+    disk.hold(async () => {
+      entered.resolve();
+      await resume.promise;
+    });
+    const pending =
+      operation === "verify" && saved
+        ? verifyNativeS3(saved.connectionId, transport)
+        : configureNativeS3(
+            saved
+              ? {
+                  ...input,
+                  connectionId: saved.connectionId,
+                  revision: saved.revision,
+                  displayName: "Changed name",
+                }
+              : input,
+            transport,
+          );
+    const refused = expect(pending).rejects.toThrow("Activation disposed");
+    await entered.promise;
+    disposed = true;
+    resume.resolve();
+    await refused;
+    expect(disk.aborted()).toBe(1);
+    expect(readDeviceRows()).toEqual(original);
+    kvForgetAll();
+    await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+    expect(readDeviceRows()).toEqual(original);
+  },
+);

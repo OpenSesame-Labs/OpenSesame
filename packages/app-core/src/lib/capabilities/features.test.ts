@@ -7,6 +7,8 @@ import {
 } from "./catalog.js";
 import {
   FEATURES,
+  type FeatureId,
+  type FeatureProposal,
   dependentsOf,
   featureById,
   featureOf,
@@ -122,15 +124,33 @@ describe("featureState", () => {
   });
 });
 
+type ToggleOptions = Partial<FeatureProposal> & {
+  approved?: FeatureProposal["roots"];
+  capability?: Parameters<typeof switchCapability>[2];
+  catalog?: Parameters<typeof switchFeature>[4];
+};
+function toggle(
+  id: FeatureId,
+  on: boolean,
+  {
+    roots = [],
+    alternatives = {},
+    approved = roots,
+    capability,
+    catalog = CAPABILITY_CATALOG,
+  }: ToggleOptions = {},
+) {
+  const current = { roots, alternatives };
+  const plan = planWith(approved);
+  const feature = featureById(id);
+  return capability === undefined
+    ? switchFeature(current, feature, on, plan, catalog)
+    : switchCapability(current, feature, capability, on, plan, catalog);
+}
+
 describe("switchFeature", () => {
   it("adds every capability behind a feature and keeps the other roots", () => {
-    const next = switchFeature(
-      { roots: ["wallet.spending"], alternatives: {} },
-      featureById("sharing"),
-      true,
-      planWith(["wallet.spending"]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("sharing", true, { roots: ["wallet.spending"] });
     expect(next.roots).toEqual([
       "wallet.spending",
       "sharing.live",
@@ -141,77 +161,41 @@ describe("switchFeature", () => {
   });
 
   it("does not auto-enable Self-issued OpenID or Ambient SSO when Identity is switched on", () => {
-    const next = switchFeature(
-      { roots: [], alternatives: {} },
-      featureById("identity"),
-      true,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("identity", true);
     expect(next.roots).toEqual(["identity.local-iam", "identity.federation"]);
     expect(next.roots).not.toContain("identity.siop");
     expect(next.roots).not.toContain("identity.ambient-sso");
   });
 
   it("still adds Self-issued OpenID when its tile is switched on alone", () => {
-    const next = switchCapability(
-      { roots: [], alternatives: {} },
-      featureById("identity"),
-      "identity.siop",
-      true,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("identity", true, { capability: "identity.siop" });
     expect(next.roots).toEqual(["identity.siop"]);
   });
 
   it("chooses an alternative the switch itself adds, so the review is not blocked", () => {
-    const next = switchFeature(
-      { roots: [], alternatives: {} },
-      featureById("sharing"),
-      true,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("sharing", true);
     expect(next.alternatives).toEqual({ transport: "sharing.drops" });
   });
 
   it("keeps a choice already made", () => {
-    const next = switchFeature(
-      { roots: [], alternatives: { transport: "sharing.drops" } },
-      featureById("sharing"),
-      true,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("sharing", true, {
+      alternatives: { transport: "sharing.drops" },
+    });
     expect(next.alternatives).toEqual({ transport: "sharing.drops" });
   });
 
   it("removes every capability behind a feature when switched off", () => {
-    const next = switchFeature(
-      {
-        roots: ["agents.webmcp", "support.local-ai", "wallet.spending"],
-        alternatives: {},
-      },
-      featureById("ai"),
-      false,
-      planWith(["agents.webmcp", "support.local-ai", "wallet.spending"]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("ai", false, {
+      roots: ["agents.webmcp", "support.local-ai", "wallet.spending"],
+    });
     expect(next.roots).toEqual(["wallet.spending"]);
   });
 
   it("forgets the alternative choices a feature made when it is switched off", () => {
-    const next = switchFeature(
-      {
-        roots: ["sharing.drops", "sharing.household"],
-        alternatives: { transport: "sharing.drops", other: "wallet.spending" },
-      },
-      featureById("sharing"),
-      false,
-      planWith(["sharing.drops", "sharing.household"]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("sharing", false, {
+      roots: ["sharing.drops", "sharing.household"],
+      alternatives: { transport: "sharing.drops", other: "wallet.spending" },
+    });
     expect(next.alternatives).toEqual({ other: "wallet.spending" });
   });
 
@@ -227,84 +211,56 @@ describe("switchFeature", () => {
           : entry,
       ),
     };
-    const next = switchFeature(
-      {
-        roots: ["sharing.drops", "sharing.household", "wallet.spending"],
-        alternatives: { transport: "sharing.drops" },
-      },
-      featureById("sharing"),
-      false,
-      planWith(["sharing.drops", "sharing.household", "wallet.spending"]),
+    const next = toggle("sharing", false, {
+      roots: ["sharing.drops", "sharing.household", "wallet.spending"],
+      alternatives: { transport: "sharing.drops" },
       catalog,
-    );
+    });
     expect(next.roots).toEqual(["wallet.spending"]);
     expect(next.alternatives).toEqual({ transport: "sharing.drops" });
   });
 
   it("drops a root that has since become always-on", () => {
-    const next = switchFeature(
-      { roots: ["identity.site-broker", "wallet.spending"], alternatives: {} },
-      featureById("identity"),
-      false,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("identity", false, {
+      roots: ["identity.site-broker", "wallet.spending"],
+      approved: [],
+    });
     expect(next.roots).toEqual(["wallet.spending"]);
   });
 });
 
 describe("switchCapability", () => {
   it("adds one capability of a section and answers the slot it needs", () => {
-    const next = switchCapability(
-      { roots: [], alternatives: {} },
-      featureById("sharing"),
-      "sharing.household",
-      true,
-      planWith([]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("sharing", true, { capability: "sharing.household" });
     expect(next.roots).toEqual(["sharing.household"]);
     expect(next.alternatives).toEqual({ transport: "sharing.drops" });
   });
 
   it("removes only that capability and keeps its section's others", () => {
-    const next = switchCapability(
-      { roots: ["support.local-ai", "support.remote-ai"], alternatives: {} },
-      featureById("ai"),
-      "support.remote-ai",
-      false,
-      planWith(["support.local-ai", "support.remote-ai"]),
-      CAPABILITY_CATALOG,
-    );
+    const next = toggle("ai", false, {
+      roots: ["support.local-ai", "support.remote-ai"],
+      capability: "support.remote-ai",
+    });
     expect(next.roots).toEqual(["support.local-ai"]);
   });
 });
 
 describe("neededBy", () => {
+  function needsDrops(roots: FeatureProposal["roots"]) {
+    return neededBy(
+      { roots, alternatives: { transport: "sharing.drops" } },
+      "sharing.drops",
+      CAPABILITY_CATALOG,
+    );
+  }
   it("names the kept root whose slot the capability answers", () => {
-    expect(
-      neededBy(
-        {
-          roots: ["sharing.drops", "sharing.household"],
-          alternatives: { transport: "sharing.drops" },
-        },
-        "sharing.drops",
-        CAPABILITY_CATALOG,
-      ),
-    ).toEqual(["sharing.household"]);
+    expect(needsDrops(["sharing.drops", "sharing.household"])).toEqual([
+      "sharing.household",
+    ]);
   });
 
   it("names nobody once that root is gone, or for a capability no slot chose", () => {
-    expect(
-      neededBy(
-        {
-          roots: ["sharing.drops"],
-          alternatives: { transport: "sharing.drops" },
-        },
-        "sharing.drops",
-        CAPABILITY_CATALOG,
-      ),
-    ).toEqual([]);
+    expect(needsDrops(["sharing.drops"])).toEqual([]);
     expect(
       neededBy(
         { roots: ["sharing.household"], alternatives: {} },
