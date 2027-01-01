@@ -226,7 +226,7 @@
     "@aws-sdk/xml-builder": "file:patches/vendor/aws-sdk-xml-builder-3.972.45.tgz",
     "gcp-metadata": "9.3.0",
     "noble-post-quantum-patched": "file:patches/vendor/noble-post-quantum-0.5.4.tgz",
-    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite": "0.6.4",
     "pngjs": "7.0.0"
   },
   "overrides": {
