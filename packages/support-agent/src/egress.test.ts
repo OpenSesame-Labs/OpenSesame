@@ -36,11 +36,34 @@ function contextValue(): BoundaryValue {
   return overlapCast(fakeSupportPageContext());
 }
 
-function legitimateRequest(): SupportRequest {
+function legitimateRequest(
+  question = "How do I add a connection?",
+  history: SupportMessage[] = [],
+): SupportRequest {
+  return { question, history, context: fakeSupportPageContext() };
+}
+
+function page(overrides: MutableBoundaryObject) {
   return {
-    question: "How do I add a connection?",
-    history: [],
-    context: fakeSupportPageContext(),
+    version: 1,
+    pageId: "connections",
+    route: "/connections",
+    targets: [],
+    routes: [],
+    state: [],
+    capabilities: [],
+    goals: [],
+    ...overrides,
+  };
+}
+
+function target(overrides: MutableBoundaryObject) {
+  return {
+    id: "nav.connections",
+    description: "nav",
+    role: "navigation",
+    mounted: true,
+    ...overrides,
   };
 }
 
@@ -77,158 +100,80 @@ describe("sanitizeSupportRequest", () => {
     expect(sanitized.history[0]?.text).toBe("earlier");
   });
 
-  it("refuses an element-like object anywhere in the payload", () => {
-    const context = fakeSupportPageContext();
-    const request = asRequest({
-      question: "what is this",
-      history: [],
-      context: {
-        version: 1,
-        pageId: "connections",
-        route: "/connections",
-        targets: [
-          {
-            id: "nav.connections",
-            description: "nav",
-            role: "navigation",
-            mounted: true,
-            element: { nodeType: 1, tagName: "BUTTON" },
-          },
-        ],
-        routes: [...context.routes],
-        state: [],
-        capabilities: [],
-        goals: [],
-      },
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses a function reaching the boundary", () => {
-    const request = asRequest({
-      question: "what is this",
-      history: [],
-      context: {
-        version: 1,
-        pageId: "connections",
-        route: "/connections",
-        targets: [],
-        routes: [],
-        state: [],
-        capabilities: [],
-        goals: [],
-        onSelect: () => undefined,
-      },
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses a payload carrying a password", () => {
-    const request = asRequest({
-      question: "why does this not work",
-      history: [],
-      context: contextValue(),
-      password: "correct horse battery staple",
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses a vault-record-like payload", () => {
-    const request = asRequest({
-      question: "which account is this",
-      history: [],
-      context: contextValue(),
-      items: [{ id: "1", title: "Bank" }],
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses an unexpected key even when it looks harmless", () => {
-    const request = asRequest({
-      question: "hello",
-      history: [],
-      context: contextValue(),
-      sessionId: "s-1",
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses a missing key rather than sending a partial context", () => {
-    const request = asRequest({
-      question: "hello",
-      history: [],
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses an undeclared target role", () => {
-    const request = asRequest({
-      question: "hello",
-      history: [],
-      context: {
-        version: 1,
-        pageId: "connections",
-        route: "/connections",
-        targets: [
-          {
-            id: "nav.connections",
-            description: "nav",
-            role: "wildcard",
-            mounted: true,
-          },
-        ],
-        routes: [],
-        state: [],
-        capabilities: [],
-        goals: [],
-      },
-    });
-    expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses an over-long identifier rather than truncating it into another one", () => {
-    const request = asRequest({
-      question: "hello",
-      history: [],
-      context: {
-        version: 1,
-        pageId: "connections",
-        route: "/connections",
-        targets: [],
-        routes: [],
-        state: [{ id: `vault.${"x".repeat(80)}`, value: true }],
-        capabilities: [],
-        goals: [],
-      },
-    });
+  it.each([
+    [
+      "an element-like object anywhere in the payload",
+      "what is this",
+      () => ({
+        context: page({
+          targets: [target({ element: { nodeType: 1, tagName: "BUTTON" } })],
+          routes: [...fakeSupportPageContext().routes],
+        }),
+      }),
+    ],
+    [
+      "a function reaching the boundary",
+      "what is this",
+      () => ({ context: page({ onSelect: () => undefined }) }),
+    ],
+    [
+      "a payload carrying a password",
+      "why does this not work",
+      () => ({
+        context: contextValue(),
+        password: "correct horse battery staple",
+      }),
+    ],
+    [
+      "a vault-record-like payload",
+      "which account is this",
+      () => ({ context: contextValue(), items: [{ id: "1", title: "Bank" }] }),
+    ],
+    [
+      "an unexpected key even when it looks harmless",
+      "hello",
+      () => ({ context: contextValue(), sessionId: "s-1" }),
+    ],
+    [
+      "a missing key rather than sending a partial context",
+      "hello",
+      () => ({}),
+    ],
+    [
+      "an undeclared target role",
+      "hello",
+      () => ({ context: page({ targets: [target({ role: "wildcard" })] }) }),
+    ],
+    [
+      "an over-long identifier rather than truncating it into another one",
+      "hello",
+      () => ({
+        context: page({
+          state: [{ id: `vault.${"x".repeat(80)}`, value: true }],
+        }),
+      }),
+    ],
+  ] as const)("refuses %s", (_reason, question, fields) => {
+    const request = asRequest({ question, history: [], ...fields() });
     expect(() => sanitizeSupportRequest(request)).toThrow(SupportEgressRefused);
   });
 });
 
 describe("sanitizeSupportRequest limits", () => {
   it("clamps the question to maxQuestionChars", () => {
-    const sanitized = sanitizeSupportRequest({
-      question: "q".repeat(SUPPORT_LIMITS.maxQuestionChars + 500),
-      history: [],
-      context: fakeSupportPageContext(),
-    });
+    const question = "q".repeat(SUPPORT_LIMITS.maxQuestionChars + 500);
+    const sanitized = sanitizeSupportRequest(legitimateRequest(question));
     expect(sanitized.question).toHaveLength(SUPPORT_LIMITS.maxQuestionChars);
   });
 
   it("keeps only the most recent maxHistoryTurns", () => {
-    const history: SupportMessage[] = [];
-    for (
-      let index = 0;
-      index < SUPPORT_LIMITS.maxHistoryTurns + 6;
-      index += 1
-    ) {
-      history.push({ role: "user", text: `turn-${index}` });
-    }
-    const sanitized = sanitizeSupportRequest({
-      question: "hello",
-      history,
-      context: fakeSupportPageContext(),
-    });
+    const history = Array.from(
+      { length: SUPPORT_LIMITS.maxHistoryTurns + 6 },
+      (_, i): SupportMessage => ({ role: "user", text: `turn-${i}` }),
+    );
+    const sanitized = sanitizeSupportRequest(
+      legitimateRequest("hello", history),
+    );
     expect(sanitized.history).toHaveLength(SUPPORT_LIMITS.maxHistoryTurns);
     expect(sanitized.history[0]?.text).toBe("turn-6");
     expect(sanitized.history.at(-1)?.text).toBe(
@@ -256,25 +201,11 @@ describe("sanitizeSupportRequest limits", () => {
     const request = asRequest({
       question: "hello",
       history: [],
-      context: {
-        version: 1,
-        pageId: "connections",
-        route: "/connections",
-        targets: [
-          {
-            id: "nav.connections",
-            description: "d".repeat(4000),
-            role: "navigation",
-            mounted: true,
-          },
-        ],
-        routes: [],
-        state: [],
-        capabilities: [],
-        goals: [],
+      context: page({
+        targets: [target({ description: "d".repeat(4000) })],
         help: [],
         tools: [],
-      },
+      }),
     });
     const sanitized = sanitizeSupportRequest(request);
     expect(sanitized.context.targets[0]?.description).toHaveLength(240);
@@ -283,30 +214,26 @@ describe("sanitizeSupportRequest limits", () => {
 
 describe("sanitizeSupportRequest written help and tools", () => {
   it("rebuilds help entries and tool descriptions field by field", () => {
-    const sanitized = sanitizeSupportRequest(legitimateRequest());
-    expect(sanitized.context.help).toEqual(fakeSupportPageContext().help);
-    expect(sanitized.context.tools).toEqual(fakeSupportPageContext().tools);
-    expect(sanitized.context.help[0]).not.toBe(
-      legitimateRequest().context.help[0],
-    );
+    const request = legitimateRequest();
+    const { help, tools } = sanitizeSupportRequest(request).context;
+    expect(help).toEqual(fakeSupportPageContext().help);
+    expect(tools).toEqual(fakeSupportPageContext().tools);
+    expect(help[0]).not.toBe(request.context.help[0]);
+    expect(tools[0]).not.toBe(request.context.tools[0]);
   });
 
   it("refuses a help entry or tool that carries an undeclared key", () => {
     const base = fakeSupportPageContext();
-    const withElement: MutableBoundaryObject = overlapCast({ ...base });
-    withElement.help = [{ ...base.help[0], element: {} }];
-    expect(() =>
-      sanitizeSupportRequest(
-        asRequest({ question: "hello", history: [], context: withElement }),
-      ),
-    ).toThrow(SupportEgressRefused);
-    const withExecute: MutableBoundaryObject = overlapCast({ ...base });
-    withExecute.tools = [{ ...base.tools[0], execute: () => null }];
-    expect(() =>
-      sanitizeSupportRequest(
-        asRequest({ question: "hello", history: [], context: withExecute }),
-      ),
-    ).toThrow(SupportEgressRefused);
+    for (const extra of [
+      { help: [{ ...base.help[0], element: {} }] },
+      { tools: [{ ...base.tools[0], execute: () => null }] },
+    ]) {
+      const context: MutableBoundaryObject = overlapCast({ ...base, ...extra });
+      const request = asRequest({ question: "hello", history: [], context });
+      expect(() => sanitizeSupportRequest(request)).toThrow(
+        SupportEgressRefused,
+      );
+    }
   });
 
   it("caps help entries and tools at their budgets and clamps an answer", () => {
@@ -356,22 +283,18 @@ describe("assertNoStructuralLeak", () => {
     expect(() => assertNoStructuralLeak(context.route)).not.toThrow();
   });
 
-  it("refuses a function", () => {
-    expect(() => assertNoStructuralLeak({ callback: () => undefined })).toThrow(
-      SupportEgressRefused,
-    );
-  });
-
-  it("refuses an object carrying nodeType", () => {
-    expect(() =>
-      assertNoStructuralLeak({ nested: { nodeType: 1, textContent: "x" } }),
-    ).toThrow(SupportEgressRefused);
-  });
-
-  it("refuses a document-like or window-like object", () => {
-    expect(() =>
-      assertNoStructuralLeak({ view: { document: {}, location: {} } }),
-    ).toThrow(SupportEgressRefused);
+  it.each([
+    ["a function", { callback: () => undefined }],
+    [
+      "an object carrying nodeType",
+      { nested: { nodeType: 1, textContent: "x" } },
+    ],
+    [
+      "a document-like or window-like object",
+      { view: { document: {}, location: {} } },
+    ],
+  ] as const)("refuses %s", (_kind, value) => {
+    expect(() => assertNoStructuralLeak(value)).toThrow(SupportEgressRefused);
   });
 
   it("refuses every denylisted key, however it is spelled", () => {
@@ -454,5 +377,22 @@ describe("redactionWarning", () => {
     expect(warning).toContain("nothing here can tell that a secret is hidden");
     expect(warning.toLowerCase()).not.toContain("redact");
     expect(warning.toLowerCase()).not.toContain("we remove");
+  });
+});
+
+describe("an account's login-method secrets (ADR 0172, 0173)", () => {
+  it("refuses every key a method keeps a secret under", () => {
+    for (const key of [
+      "pepper",
+      "sealed",
+      "oprfKeyB64",
+      "serverSetup",
+      "registrationRecord",
+      "apiKey",
+      "clientSecret",
+      "refreshToken",
+    ]) {
+      expect(() => assertNoStructuralLeak({ [key]: "x" })).toThrow(/refused/);
+    }
   });
 });
