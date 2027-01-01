@@ -6,7 +6,8 @@ import {
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, expect, it, vi } from "vitest";
-import { captureOriginalDeviceIdentitySealData } from "./original-device-identity-seal-data.js";
+import { captureOriginalDeviceIdentitySealData as captureSeal } from "./original-device-identity-seal-data.js";
+
 function gate() {
   let release = () => {};
   const promise = new Promise<void>((resolve) => {
@@ -14,55 +15,55 @@ function gate() {
   });
   return { promise, release };
 }
+
+function hold(method: "encrypt" | "decrypt") {
+  const entered = gate();
+  const delivery = gate();
+  const run = crypto.subtle[method].bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, method).mockImplementation(async (...args) => {
+    const actual = await run(...args);
+    entered.release();
+    await delivery.promise;
+    return actual;
+  });
+  return { entered, delivery };
+}
+
+function settled<T>(pending: Promise<T>, notify: () => void) {
+  return pending.then(notify, notify);
+}
 afterEach(() => vi.restoreAllMocks());
-const binding = vaultSealBinding("personal", "config/device-identity-key");
-it("fixed original seals and ordinary VFS seals open each other's exact bound envelope", async () => {
+async function vaultKey() {
   const root = await mintVaultKey();
   root.rawVaultKey.fill(0);
-  const original = captureOriginalDeviceIdentitySealData(() => {});
-  const payload = { v: 1, dataB64: "YWJj" };
+  return root.vaultKey;
+}
+const sample = () => ({ v: 1, dataB64: "YWJj" });
+const binding = vaultSealBinding("personal", "config/device-identity-key");
+it("fixed original seals and ordinary VFS seals open each other's exact bound envelope", async () => {
+  const key = await vaultKey();
+  const original = captureSeal(() => {});
+  const payload = sample();
   try {
-    const seal = await original.seal(root.vaultKey, payload, binding);
-    expect(await openJson(root.vaultKey, seal, binding)).toEqual(payload);
-    const ordinary = await sealJson(root.vaultKey, payload, binding);
-    expect(await original.open(root.vaultKey, ordinary, binding)).toEqual(
-      payload,
-    );
-    await expect(
-      original.open(
-        root.vaultKey,
-        ordinary,
-        vaultSealBinding("other", "config/device-identity-key"),
-      ),
-    ).rejects.toThrow();
-    await expect(
-      original.open(
-        root.vaultKey,
-        ordinary,
-        vaultSealBinding("personal", "index"),
-      ),
-    ).rejects.toThrow();
+    const seal = await original.seal(key, payload, binding);
+    expect(await openJson(key, seal, binding)).toEqual(payload);
+    const ordinary = await sealJson(key, payload, binding);
+    expect(await original.open(key, ordinary, binding)).toEqual(payload);
+    for (const other of [
+      vaultSealBinding("other", "config/device-identity-key"),
+      vaultSealBinding("personal", "index"),
+    ])
+      await expect(original.open(key, ordinary, other)).rejects.toThrow();
   } finally {
     await original.close();
   }
 });
 it("owns the submitted plaintext before an accepted original AES encryption awaits", async () => {
-  const root = await mintVaultKey();
-  root.rawVaultKey.fill(0);
-  const entered = gate();
-  const delivery = gate();
-  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
-  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(
-    async (algorithm, key, bytes) => {
-      const actual = await encrypt(algorithm, key, bytes);
-      entered.release();
-      await delivery.promise;
-      return actual;
-    },
-  );
-  const original = captureOriginalDeviceIdentitySealData(() => {});
-  const payload = { v: 1, dataB64: "YWJj" };
-  const pending = original.seal(root.vaultKey, payload, binding);
+  const key = await vaultKey();
+  const { entered, delivery } = hold("encrypt");
+  const original = captureSeal(() => {});
+  const payload = sample();
+  const pending = original.seal(key, payload, binding);
   const observed = pending.catch(() => undefined);
   try {
     await entered.promise;
@@ -73,10 +74,7 @@ it("owns the submitted plaintext before an accepted original AES encryption awai
   }
   try {
     const seal = await pending;
-    expect(await openJson(root.vaultKey, seal, binding)).toEqual({
-      v: 1,
-      dataB64: "YWJj",
-    });
+    expect(await openJson(key, seal, binding)).toEqual(sample());
   } finally {
     await original.close();
   }
@@ -84,88 +82,69 @@ it("owns the submitted plaintext before an accepted original AES encryption awai
 it.each(["retire", "method"] as const)(
   "accepted actual AES decrypt drains and refuses original %s replacement",
   async (cut) => {
-    const root = await mintVaultKey();
-    root.rawVaultKey.fill(0);
-    const blob = await sealJson(
-      root.vaultKey,
-      { v: 1, dataB64: "YWJj" },
-      binding,
-    );
-    const entered = gate();
-    const delivery = gate();
-    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
-    vi.spyOn(crypto.subtle, "decrypt").mockImplementation(
-      async (algorithm, key, bytes) => {
-        const actual = await decrypt(algorithm, key, bytes);
-        entered.release();
-        await delivery.promise;
-        return actual;
-      },
-    );
+    const key = await vaultKey();
+    const blob = await sealJson(key, sample(), binding);
+    const { entered, delivery } = hold("decrypt");
     const controller = new AbortController();
-    const original = captureOriginalDeviceIdentitySealData(() => {
+    const original = captureSeal(() => {
       if (controller.signal.aborted)
         throw new Error("Original operation retired.");
     });
-    const pending = original.open(root.vaultKey, blob, binding);
-    const observed = pending.catch(() => undefined);
-    let closing: Promise<void> | undefined;
-    try {
-      await entered.promise;
+    const run = () => original.open(key, blob, binding);
+    await expectDrained(original, run, entered, delivery, () => {
       if (cut === "retire") controller.abort();
       else vi.spyOn(crypto.subtle, "encrypt");
-      let closed = false;
-      closing = original.close().then(
-        () => {
-          closed = true;
-        },
-        () => {
-          closed = true;
-        },
-      );
-      await Promise.resolve();
-      expect(closed).toBe(false);
-    } finally {
-      delivery.release();
-      await Promise.allSettled([observed, ...(closing ? [closing] : [])]);
-      await Promise.allSettled([original.close()]);
-    }
-    await expect(pending).rejects.toThrow();
-    await expect(original.open(root.vaultKey, blob, binding)).rejects.toThrow();
+    });
   },
 );
+
+type Original = { close(): Promise<void> };
+async function expectDrained<T>(
+  original: Original,
+  run: () => Promise<T>,
+  entered: ReturnType<typeof gate>,
+  delivery: ReturnType<typeof gate>,
+  cut: () => void,
+) {
+  const pending = run();
+  const observed = pending.catch(() => undefined);
+  let closing: Promise<void> | undefined;
+  try {
+    await entered.promise;
+    cut();
+    let closed = false;
+    closing = settled(original.close(), () => {
+      closed = true;
+    });
+    await Promise.resolve();
+    expect(closed).toBe(false);
+  } finally {
+    delivery.release();
+    await Promise.allSettled([observed, closing]);
+    await Promise.allSettled([original.close()]);
+  }
+  await expect(pending).rejects.toThrow();
+  await expect(run()).rejects.toThrow();
+}
 
 it.each(["seal", "open"] as const)(
   "full actual AES %s delivery refuses close at its final accepted handoff",
   async (cut) => {
-    const root = await mintVaultKey();
-    root.rawVaultKey.fill(0);
-    const blob = await sealJson(
-      root.vaultKey,
-      { v: 1, dataB64: "YWJj" },
-      binding,
-    );
+    const key = await vaultKey();
+    const blob = await sealJson(key, sample(), binding);
     let completed = false;
     let armed = true;
     let closing: Promise<void> | undefined;
     let decrypted: ArrayBuffer | undefined;
-    if (cut === "seal") {
-      const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
-      vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
-        const result = await encrypt(...args);
-        completed = true;
-        return result;
-      });
-    } else {
-      const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
-      vi.spyOn(crypto.subtle, "decrypt").mockImplementation(async (...args) => {
-        const result = await decrypt(...args);
-        decrypted = result;
-        completed = true;
-        return result;
-      });
-    }
-    const original = captureOriginalDeviceIdentitySealData(() => {
+    const method = cut === "seal" ? "encrypt" : "decrypt";
+    const run = crypto.subtle[method].bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, method).mockImplementation(async (...args) => {
+      const actual = await run(...args);
+      if (cut === "open") decrypted = actual;
+      completed = true;
+      return actual;
+    });
+    const original = captureSeal(() => {
       if (completed && armed) {
         armed = false;
         queueMicrotask(() => {
@@ -176,8 +155,8 @@ it.each(["seal", "open"] as const)(
     });
     const pending =
       cut === "seal"
-        ? original.seal(root.vaultKey, { v: 1, dataB64: "YWJj" }, binding)
-        : original.open(root.vaultKey, blob, binding);
+        ? original.seal(key, sample(), binding)
+        : original.open(key, blob, binding);
     try {
       await expect(pending).rejects.toThrow();
       expect(completed).toBe(true);
@@ -190,67 +169,58 @@ it.each(["seal", "open"] as const)(
         );
       }
     } finally {
-      await Promise.allSettled([
-        pending,
-        ...(closing ? [closing] : []),
-        original.close(),
-      ]);
+      await Promise.allSettled([pending, closing, original.close()]);
     }
   },
 );
 
 it("a bound plaintext accessor's reentrant close drains its reserved seal call without invoking randomness", async () => {
-  const root = await mintVaultKey();
-  root.rawVaultKey.fill(0);
+  const key = await vaultKey();
   const random = vi.spyOn(crypto, "getRandomValues");
-  const original = captureOriginalDeviceIdentitySealData(() => {});
-  let closing: Promise<void> | undefined;
-  let settled = false;
-  let observedAtClose: boolean | undefined;
-  const payload = { v: 1, dataB64: "YWJj" };
+  const original = captureSeal(() => {});
+  const payload = sample();
+  const onAccess = reentrantClose(original);
   Object.defineProperty(payload, "dataB64", {
     enumerable: true,
     get: () => {
-      if (!closing)
-        closing = original.close().then(
-          () => {
-            observedAtClose = settled;
-          },
-          () => {
-            observedAtClose = settled;
-          },
-        );
+      onAccess.close();
       return "YWJj";
     },
   });
-  const pending = original.seal(root.vaultKey, payload, binding);
-  const observed = pending.then(
-    () => {
-      settled = true;
-    },
-    () => {
-      settled = true;
-    },
+  await onAccess.check(original.seal(key, payload, binding), () =>
+    expect(random).not.toHaveBeenCalled(),
   );
-  try {
-    await observed;
-    if (!closing) throw new Error("Plaintext accessor did not reenter close.");
-    await closing;
-    expect(observedAtClose).toBe(true);
-    expect(random).not.toHaveBeenCalled();
-    await expect(pending).rejects.toThrow();
-  } finally {
-    await Promise.allSettled([
-      observed,
-      ...(closing ? [closing] : []),
-      original.close(),
-    ]);
-  }
 });
+
+function reentrantClose(original: Original) {
+  let closing: Promise<void> | undefined;
+  let finished = false;
+  let observedAtClose: boolean | undefined;
+  function close() {
+    closing ??= settled(original.close(), () => {
+      observedAtClose = finished;
+    });
+  }
+  async function check<T>(pending: Promise<T>, verify?: () => void) {
+    const observed = settled(pending, () => {
+      finished = true;
+    });
+    try {
+      await observed;
+      if (!closing)
+        throw new Error("Plaintext accessor did not reenter close.");
+      await closing;
+      expect(observedAtClose).toBe(true);
+      verify?.();
+      await expect(pending).rejects.toThrow();
+    } finally {
+      await Promise.allSettled([observed, closing, original.close()]);
+    }
+  }
+  return { close, check };
+}
 function originalSealMethod(method: "getRandomValues" | "encrypt" | "decrypt") {
-  if (method === "getRandomValues") return crypto.getRandomValues;
-  if (method === "encrypt") return crypto.subtle.encrypt;
-  return crypto.subtle.decrypt;
+  return method === "getRandomValues" ? crypto[method] : crypto.subtle[method];
 }
 it.each(["getRandomValues", "encrypt", "decrypt"] as const)(
   "native callable binding refuses absent, primitive and forged-bind installed %s slots",
@@ -267,9 +237,7 @@ it.each(["getRandomValues", "encrypt", "decrypt"] as const)(
           configurable: true,
           value,
         });
-        expect(() => captureOriginalDeviceIdentitySealData(() => {})).toThrow(
-          TypeError,
-        );
+        expect(() => captureSeal(() => {})).toThrow(TypeError);
         expect(forgedBind).not.toHaveBeenCalled();
         expect(forgedWork).not.toHaveBeenCalled();
       } finally {
@@ -278,7 +246,7 @@ it.each(["getRandomValues", "encrypt", "decrypt"] as const)(
       }
       expect(originalSealMethod(method)).toBe(original);
     }
-    const restored = captureOriginalDeviceIdentitySealData(() => {});
+    const restored = captureSeal(() => {});
     await restored.close();
   },
 );
