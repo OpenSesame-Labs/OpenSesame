@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { UpdateOrganizationRequest } from "@opensesame/contracts";
-import { describe, expect, it } from "vitest";
+import { overlapCast } from "@opensesame/os-domain";
+import { describe, expect, it, vi } from "vitest";
 import {
   type CreateControlPlaneOptions,
   createControlPlane,
 } from "../create-app.js";
+import { resolveTrustedIssuer } from "../interactions/trust.js";
 
 import { enterpriseOwner } from "./enterprise-signin.test-support.js";
 import { baseTestConfig } from "./organization-tenant-fixture.js";
@@ -110,4 +112,76 @@ describe("native SAML entity configuration fences", () => {
     });
     expect(denied.status).toBe(401);
   });
+});
+
+it("tenant issuer approval is default-deny, operator-controlled, and revocable for legacy rows", async () => {
+  const { app, ctx } = createControlPlane();
+  const session: { accessToken: string; principalId: string } = overlapCast(
+    await (
+      await app.request("/v1/principals/provisional", { method: "POST" })
+    ).json(),
+  );
+  const headers = {
+    authorization: `Bearer ${session.accessToken}`,
+    "content-type": "application/json",
+  };
+  const issuer = "https://tenant-idp.example";
+  const now = ctx.clock();
+  async function seed(slug: string, displayName: string) {
+    const id = `org:${slug}`;
+    await ctx.stores.organizations.set(id, {
+      id,
+      slug,
+      displayName,
+      state: "active",
+      createdBy: session.principalId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.stores.organizationMemberships.upsert({
+      organizationId: id,
+      principalId: session.principalId,
+      role: "owner",
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+  const id = await seed("approval", "Approval");
+  const patch = (orgId: string, body: UpdateOrganizationRequest) =>
+    app.request(`/v1/organizations/${orgId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(body),
+    });
+  const join = () =>
+    app.request("/v1/organizations/tenants/approval/join", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ method: "sso", idToken: "unused" }),
+    });
+  expect((await patch(id, { ssoIssuer: issuer })).status).toBe(403);
+  expect((await ctx.stores.organizations.get(id))?.ssoIssuer).toBeUndefined();
+  ctx.config.organizationIssuerAllowlist = [`${id}|${issuer}/`];
+  // Approval for this tenant cannot be used by another tenant, even its owner.
+  const other = await seed("other", "Approval");
+  const stolen = await patch(other, { samlIssuer: issuer });
+  expect(stolen.status).toBe(403);
+  expect(
+    (await ctx.stores.organizations.get(other))?.samlIssuer,
+  ).toBeUndefined();
+  expect((await patch(id, { ssoIssuer: issuer })).status).toBe(200);
+  expect(await resolveTrustedIssuer(ctx, issuer)).toMatchObject({
+    source: "org",
+    organizationId: id,
+  });
+  vi.spyOn(ctx.stores.organizations, "findByIssuer").mockReturnValueOnce(
+    undefined,
+  );
+  expect((await join()).status).toBe(409);
+  ctx.config.organizationIssuerAllowlist = [];
+  expect(await resolveTrustedIssuer(ctx, issuer)).toBeUndefined();
+  expect((await join()).status).toBe(403);
+  // Operators can revoke approval without blocking removal of a stale claim.
+  expect((await patch(id, { ssoIssuer: null })).status).toBe(200);
 });
