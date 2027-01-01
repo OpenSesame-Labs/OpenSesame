@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { it as test } from "vitest";
+import { onTestFinished, it as test } from "vitest";
 import { classify } from "../src/lib/capabilities/classification.js";
 import { kdbxNativeDOM } from "./kdbx-native-dom-plugin.mjs";
 
@@ -20,6 +20,8 @@ const root =
   fileURLToPath(new URL("../../..", import.meta.url));
 const require = createRequire(resolve(root, "packages/app-core/package.json"));
 const sdk = realpathSync(require.resolve("kdbxweb"));
+const source = resolve(dirname(dirname(sdk)), "lib");
+const importerPath = "packages/app-core/src/lib/vault/import/formats/kdbx.ts";
 
 test("only replaces the reviewed SDK's exact XML fallback", () => {
   assert.equal(classify("src/lib/kdbx-native-dom.ts"), null);
@@ -59,11 +61,7 @@ test("only replaces the reviewed SDK's exact XML fallback", () => {
 
 test("only the KDBX importer receives the reviewed, tree-shakable SDK source", () => {
   const plugin = kdbxNativeDOM(root);
-  const consumer = resolve(
-    root,
-    "packages/app-core/src/lib/vault/import/formats/kdbx.ts",
-  );
-  const source = resolve(dirname(dirname(sdk)), "lib");
+  const consumer = resolve(root, importerPath);
   const entry = plugin.resolveId("kdbxweb", consumer);
   assert.equal(entry, "\0opensesame-kdbx-source");
   assert.equal(
@@ -75,27 +73,17 @@ test("only the KDBX importer receives the reviewed, tree-shakable SDK source", (
   assert.match(plugin.load(entry), /KdbxCredentials as Credentials/);
   assert.match(plugin.load(entry), /crypto-engine\.ts/);
   assert.equal(plugin.load("other"), null);
-  assert.equal(
-    plugin.transform(
-      "global.crypto.subtle",
-      resolve(source, "crypto/crypto-engine.ts"),
-    ),
-    "globalThis.crypto.subtle",
-  );
-  assert.equal(
-    plugin.transform(
-      "global.crypto.subtle",
-      `${resolve(source, "crypto/crypto-engine.ts")}?v=deadbeef`,
-    ),
-    "globalThis.crypto.subtle",
-  );
-  assert.equal(
-    plugin.transform(
-      "global.crypto.subtle",
-      resolve(source, "crypto/crypto-engine.ts").replaceAll("/", "\\"),
-    ),
-    "globalThis.crypto.subtle",
-  );
+  const engine = resolve(source, "crypto/crypto-engine.ts");
+  for (const id of [
+    engine,
+    `${engine}?v=deadbeef`,
+    engine.replaceAll("/", "\\"),
+  ])
+    assert.equal(
+      plugin.transform("global.crypto.subtle", id),
+      "globalThis.crypto.subtle",
+      id,
+    );
   assert.match(
     plugin.transform(
       "require('@xmldom/xmldom')",
@@ -108,7 +96,6 @@ test("only the KDBX importer receives the reviewed, tree-shakable SDK source", (
 
 test("both reviewed AES-KDF call sites use the worker adapter, without redirecting other imports", () => {
   const plugin = kdbxNativeDOM(root);
-  const source = resolve(dirname(dirname(sdk)), "lib");
   const adapter = resolve(
     root,
     "packages/app-core/src/lib/vault/import/formats/kdbx-aes-kdf-worker-client.ts",
@@ -155,138 +142,75 @@ test("ordinary Node SDK resolution and XML integrity remain unchanged", async ()
   assert.equal(doc.getElementsByTagName("V")[0].textContent, "retained");
 });
 
+function sdkFixture(main = "dist/kdbxweb.js") {
+  const directory = mkdtempSync(resolve(tmpdir(), "kdbx-plugin-"));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const pkg = resolve(directory, "packages/app-core/node_modules/kdbxweb");
+  const entry = resolve(pkg, main);
+  mkdirSync(dirname(entry), { recursive: true });
+  writeFileSync(resolve(pkg, "package.json"), JSON.stringify({ main }));
+  return { directory, pkg, entry, importer: resolve(directory, importerPath) };
+}
+
+function reviewedSdk() {
+  const { directory, pkg, entry, importer } = sdkFixture();
+  cpSync(sdk, entry);
+  cpSync(source, resolve(pkg, "lib"), { recursive: true });
+  return {
+    directory,
+    importer,
+    engine: resolve(pkg, "lib/crypto/crypto-engine.ts"),
+  };
+}
+
 test("a replacement SDK cannot acquire the pinned fallback adapter", () => {
-  const directory = mkdtempSync(resolve(tmpdir(), "kdbx-unreviewed-"));
-  try {
-    const packageRoot = resolve(
-      directory,
-      "packages/app-core/node_modules/kdbxweb",
-    );
-    mkdirSync(packageRoot, { recursive: true });
-    writeFileSync(resolve(packageRoot, "package.json"), '{"main":"index.js"}');
-    const changed = resolve(packageRoot, "index.js");
-    writeFileSync(changed, "module.exports = {};");
-    const plugin = kdbxNativeDOM(directory);
-    assert.throws(() => plugin.buildStart(), /reviewed SDK bytes/);
-    assert.throws(
-      () => plugin.resolveId("@xmldom/xmldom", changed),
-      /reviewed SDK bytes/,
-    );
-    const dev = kdbxNativeDOM(directory);
-    dev.configResolved({ command: "serve" });
-    assert.doesNotThrow(() => dev.buildStart());
-    const importer = resolve(
-      directory,
-      "packages/app-core/src/lib/vault/import/formats/kdbx.ts",
-    );
-    assert.throws(
-      () => dev.resolveId("kdbxweb", importer),
-      /reviewed SDK bytes/,
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const { directory, entry, importer } = sdkFixture("index.js");
+  writeFileSync(entry, "module.exports = {};");
+  const plugin = kdbxNativeDOM(directory);
+  assert.throws(() => plugin.buildStart(), /reviewed SDK bytes/);
+  assert.throws(
+    () => plugin.resolveId("@xmldom/xmldom", entry),
+    /reviewed SDK bytes/,
+  );
+  const dev = kdbxNativeDOM(directory);
+  dev.configResolved({ command: "serve" });
+  assert.doesNotThrow(() => dev.buildStart());
+  assert.throws(() => dev.resolveId("kdbxweb", importer), /reviewed SDK bytes/);
 });
 
 test("a source change is refused even when the SDK distribution is unchanged", () => {
-  const directory = mkdtempSync(resolve(tmpdir(), "kdbx-source-unreviewed-"));
-  try {
-    const packageRoot = resolve(
-      directory,
-      "packages/app-core/node_modules/kdbxweb",
-    );
-    mkdirSync(resolve(packageRoot, "dist"), { recursive: true });
-    writeFileSync(
-      resolve(packageRoot, "package.json"),
-      '{"main":"dist/kdbxweb.js"}',
-    );
-    cpSync(sdk, resolve(packageRoot, "dist/kdbxweb.js"));
-    cpSync(resolve(dirname(dirname(sdk)), "lib"), resolve(packageRoot, "lib"), {
-      recursive: true,
-    });
-    writeFileSync(
-      resolve(packageRoot, "lib/crypto/crypto-engine.ts"),
-      "changed",
-    );
-    assert.throws(
-      () => kdbxNativeDOM(directory).buildStart(),
-      /reviewed source bytes/,
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const { directory, engine } = reviewedSdk();
+  writeFileSync(engine, "changed");
+  assert.throws(
+    () => kdbxNativeDOM(directory).buildStart(),
+    /reviewed source bytes/,
+  );
 });
 
 test("development rejects a pinned source changed after the server starts", () => {
-  const directory = mkdtempSync(resolve(tmpdir(), "kdbx-dev-source-"));
-  try {
-    const packageRoot = resolve(
-      directory,
-      "packages/app-core/node_modules/kdbxweb",
-    );
-    const importer = resolve(
-      directory,
-      "packages/app-core/src/lib/vault/import/formats/kdbx.ts",
-    );
-    mkdirSync(resolve(packageRoot, "dist"), { recursive: true });
-    mkdirSync(dirname(importer), { recursive: true });
-    writeFileSync(
-      resolve(packageRoot, "package.json"),
-      '{"main":"dist/kdbxweb.js"}',
-    );
-    cpSync(sdk, resolve(packageRoot, "dist/kdbxweb.js"));
-    cpSync(resolve(dirname(dirname(sdk)), "lib"), resolve(packageRoot, "lib"), {
-      recursive: true,
-    });
-    cpSync(
-      resolve(root, "packages/app-core/src/lib/vault/import/formats/kdbx.ts"),
-      importer,
-    );
-    const plugin = kdbxNativeDOM(directory);
-    plugin.configResolved({ command: "serve" });
-    plugin.buildStart();
-    assert.equal(
-      plugin.resolveId("kdbxweb", importer),
-      "\0opensesame-kdbx-source",
-    );
-    const engine = resolve(packageRoot, "lib/crypto/crypto-engine.ts");
-    writeFileSync(engine, "modified");
-    assert.throws(
-      () => plugin.transform("modified", `${engine}?v=deadbeef`),
-      /reviewed source bytes/,
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const { directory, importer, engine } = reviewedSdk();
+  mkdirSync(dirname(importer), { recursive: true });
+  cpSync(resolve(root, importerPath), importer);
+  const plugin = kdbxNativeDOM(directory);
+  plugin.configResolved({ command: "serve" });
+  plugin.buildStart();
+  assert.equal(
+    plugin.resolveId("kdbxweb", importer),
+    "\0opensesame-kdbx-source",
+  );
+  writeFileSync(engine, "modified");
+  assert.throws(
+    () => plugin.transform("modified", `${engine}?v=deadbeef`),
+    /reviewed source bytes/,
+  );
 });
 
 test("an unreviewed importer cannot silently gain a partial SDK", () => {
-  const directory = mkdtempSync(resolve(tmpdir(), "kdbx-importer-unreviewed-"));
-  try {
-    const packageRoot = resolve(
-      directory,
-      "packages/app-core/node_modules/kdbxweb",
-    );
-    mkdirSync(resolve(packageRoot, "dist"), { recursive: true });
-    writeFileSync(
-      resolve(packageRoot, "package.json"),
-      '{"main":"dist/kdbxweb.js"}',
-    );
-    cpSync(sdk, resolve(packageRoot, "dist/kdbxweb.js"));
-    cpSync(resolve(dirname(dirname(sdk)), "lib"), resolve(packageRoot, "lib"), {
-      recursive: true,
-    });
-    const importer = resolve(
-      directory,
-      "packages/app-core/src/lib/vault/import/formats/kdbx.ts",
-    );
-    mkdirSync(dirname(importer), { recursive: true });
-    writeFileSync(importer, "import('kdbxweb').then(sdk => sdk.KdbxMeta);");
-    assert.throws(
-      () => kdbxNativeDOM(directory).buildStart(),
-      /reviewed importer/,
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const { directory, importer } = reviewedSdk();
+  mkdirSync(dirname(importer), { recursive: true });
+  writeFileSync(importer, "import('kdbxweb').then(sdk => sdk.KdbxMeta);");
+  assert.throws(
+    () => kdbxNativeDOM(directory).buildStart(),
+    /reviewed importer/,
+  );
 });
