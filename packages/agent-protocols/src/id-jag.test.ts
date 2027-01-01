@@ -1,4 +1,3 @@
-import { overlapCast } from "@opensesame/os-domain";
 import { SignJWT, generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 import { PROVIDER_ID_JAG_TYP, SERVICE_ASSERTION_TYP } from "./constants.js";
@@ -8,10 +7,8 @@ import { verifyProviderIdJag } from "./id-jag.js";
 describe("verifyProviderIdJag", () => {
   type MintOpts = {
     typ?: string;
-    iss?: string;
     aud?: string;
     sub?: string;
-    jti?: string;
     iatOffset?: number;
     expOffset?: number;
     authTimeOffset?: number;
@@ -19,47 +16,35 @@ describe("verifyProviderIdJag", () => {
     omitAuthTime?: boolean;
   };
 
-  type MintClaims = {
-    sub: string;
-    email: string;
-    email_verified: boolean;
-    auth_time?: number;
-  };
-
-  function mintClaims(now: number, opts: MintOpts = {}): MintClaims {
-    const claims: MintClaims = {
+  const issuer = "https://idp.example";
+  const audience = "http://127.0.0.1:8788";
+  async function verify(opts: MintOpts = {}, maxAgeSeconds = 600) {
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const now = Math.floor(Date.now() / 1000);
+    const iat = now + (opts.iatOffset ?? 0);
+    const authTime =
+      opts.authTimeOffset === undefined ? iat : now + opts.authTimeOffset;
+    const claims = {
       sub: opts.sub ?? "user_1",
       email: "user@example.com",
       email_verified: opts.emailVerified ?? true,
     };
-    if (!opts.omitAuthTime) {
-      claims.auth_time = now + (opts.authTimeOffset ?? opts.iatOffset ?? 0);
-    }
-    return claims;
-  }
-
-  async function mint(opts: MintOpts = {}) {
-    const { privateKey, publicKey } = await generateKeyPair("ES256");
-    const now = Math.floor(Date.now() / 1000);
-    const jwt = await new SignJWT(overlapCast(mintClaims(now, opts)))
+    const jwt = await new SignJWT(
+      opts.omitAuthTime ? claims : { ...claims, auth_time: authTime },
+    )
       .setProtectedHeader({
         alg: "ES256",
         typ: opts.typ ?? PROVIDER_ID_JAG_TYP,
       })
-      .setIssuer(opts.iss ?? "https://idp.example")
-      .setAudience(opts.aud ?? "http://127.0.0.1:8788")
-      .setJti(opts.jti ?? "jti-1")
-      .setIssuedAt(now + (opts.iatOffset ?? 0))
+      .setIssuer(issuer)
+      .setAudience(opts.aud ?? audience)
+      .setJti("jti-1")
+      .setIssuedAt(iat)
       .setExpirationTime(now + (opts.expOffset ?? 300))
       .sign(privateKey);
-    return { jwt, publicKey };
-  }
-
-  async function verify(options: MintOpts = {}, maxAgeSeconds = 600) {
-    const { jwt, publicKey } = await mint(options);
     return verifyProviderIdJag(jwt, {
-      issuer: "https://idp.example",
-      audiences: ["http://127.0.0.1:8788"],
+      issuer,
+      audiences: [audience],
       maxAgeSeconds,
       maxAuthAgeSeconds: 3600,
       getKey: async () => publicKey,
