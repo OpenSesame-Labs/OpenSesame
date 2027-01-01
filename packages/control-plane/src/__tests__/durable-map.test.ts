@@ -7,10 +7,11 @@ import {
   sealOidcRow,
 } from "@opensesame/database";
 import * as schema from "@opensesame/database/schema";
-import { overlapCast } from "@opensesame/os-domain";
+import { type ClaimSession, overlapCast } from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { beforeAll, expect, it, vi } from "vitest";
+import { DurableClaimStore } from "../repos/durable-claim-store.js";
 import { DurableMap } from "../repos/durable-map.js";
 import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 
@@ -22,22 +23,32 @@ import { migratedPGlite, warmMigratedPGlite } from "./migrated-pglite.js";
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(warmMigratedPGlite, 60_000);
 
+const fixtureSealer = () => createEventSealer("durable-security-fixture-key");
+function makeStore<T>(
+  db: ReturnType<typeof drizzle<typeof schema>>,
+  model: string,
+  secretKeys = false,
+  ttl?: number,
+  capacity?: number,
+) {
+  return new DurableMap<T>(
+    overlapCast(db),
+    model,
+    secretKeys,
+    ttl,
+    capacity,
+    fixtureSealer(),
+  );
+}
 it("retains an unfinished session revocation past session expiry", async () => {
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const store = new DurableMap<{
+    const store = makeStore<{
       expiresAt: Date;
       revokedAt: Date;
       revocationCleanupPending?: boolean;
-    }>(
-      overlapCast(db),
-      "OpenSesame:ProvisionalSession",
-      false,
-      undefined,
-      undefined,
-      createEventSealer("durable-security-fixture-key"),
-    );
+    }>(db, "OpenSesame:ProvisionalSession", false);
     const expired = {
       expiresAt: new Date(Date.now() - 1_000),
       revokedAt: new Date(),
@@ -57,21 +68,15 @@ it("shares exact typed state, hashes bearer keys, and consumes once across repli
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const first = new DurableMap<{ expiresAt: Date; proof: Uint8Array }>(
-      overlapCast(db),
+    const first = makeStore<{ expiresAt: Date; proof: Uint8Array }>(
+      db,
       "OpenSesame:Test",
       true,
-      undefined,
-      undefined,
-      createEventSealer("durable-security-fixture-key"),
     );
-    const second = new DurableMap<{ expiresAt: Date; proof: Uint8Array }>(
-      overlapCast(db),
+    const second = makeStore<{ expiresAt: Date; proof: Uint8Array }>(
+      db,
       "OpenSesame:Test",
       true,
-      undefined,
-      undefined,
-      createEventSealer("durable-security-fixture-key"),
     );
     const token = "pst_test-only-private-token";
     const record = {
@@ -99,13 +104,12 @@ it("shares exact typed state, hashes bearer keys, and consumes once across repli
     }
     expect(await first.get(token)).toBeUndefined();
     const bounded = () =>
-      new DurableMap<{ expiresAt: Date }>(
-        overlapCast(db),
+      makeStore<{ expiresAt: Date }>(
+        db,
         "OpenSesame:Bounded",
         false,
         60_000,
         2,
-        createEventSealer("durable-security-fixture-key"),
       );
     const capacityResults = await Promise.allSettled(
       ["a", "b", "c"].map((key) =>
@@ -122,25 +126,8 @@ it("shares exact typed state, hashes bearer keys, and consumes once across repli
     expect(await bounded().claim("a", { expiresAt: record.expiresAt })).toBe(
       false,
     );
-    expect(
-      () =>
-        new DurableMap(
-          overlapCast(db),
-          "Session",
-          undefined,
-          undefined,
-          undefined,
-          createEventSealer("durable-security-fixture-key"),
-        ),
-    ).toThrow();
-    const race = new DurableMap<number>(
-      overlapCast(db),
-      "OpenSesame:MutationRace",
-      undefined,
-      undefined,
-      undefined,
-      createEventSealer("durable-security-fixture-key"),
-    );
+    expect(() => makeStore(db, "Session")).toThrow();
+    const race = makeStore<number>(db, "OpenSesame:MutationRace");
     for (let attempt = 0; attempt < 10; attempt++) {
       await race.set("counter", 1);
       await Promise.all([
@@ -159,14 +146,7 @@ it("preserves numeric expiry and refuses non-string persisted envelopes", async 
   try {
     const db = drizzle(client, { schema });
     const model = "OpenSesame:EnvelopeBoundary";
-    const store = new DurableMap<{ expiresAt: number }>(
-      overlapCast(db),
-      model,
-      undefined,
-      undefined,
-      undefined,
-      createEventSealer("durable-security-fixture-key"),
-    );
+    const store = makeStore<{ expiresAt: number }>(db, model);
     await store.set("expired", { expiresAt: Date.now() - 1000 });
     expect(await store.get("expired")).toBeUndefined();
     const live = { expiresAt: Date.now() + 60000 };
@@ -174,14 +154,7 @@ it("preserves numeric expiry and refuses non-string persisted envelopes", async 
     expect(await store.get("live")).toEqual(live);
     await db
       .insert(schema.oidcPayloads)
-      .values(
-        sealOidcRow(
-          createEventSealer("durable-security-fixture-key"),
-          model,
-          "malformed",
-          { value: 42 },
-        ),
-      );
+      .values(sealOidcRow(fixtureSealer(), model, "malformed", { value: 42 }));
     await expect(store.get("malformed")).rejects.toThrow(
       "Invalid durable security record",
     );
@@ -194,7 +167,7 @@ it("seals legacy TOTP and prehashed provisional tokens; a pre-upgrade bearer is 
   const client = await migratedPGlite();
   try {
     const db = drizzle(client, { schema });
-    const sealer = createEventSealer("durable-security-fixture-key");
+    const sealer = fixtureSealer();
     const principalId = "principal-customer-a";
     const totp = "totp-private-seed";
     const token = "pst_legacy-private-bearer";
@@ -259,6 +232,43 @@ it("seals legacy TOTP and prehashed provisional tokens; a pre-upgrade bearer is 
       ),
     });
     await expect(secrets.get("principal-customer-b")).rejects.toThrow();
+  } finally {
+    await client.close();
+  }
+});
+
+it("persists claim state and elects one CAS winner across instances", async () => {
+  const client = await migratedPGlite();
+  try {
+    const db = drizzle(client, { schema });
+    const first = new DurableClaimStore(overlapCast(db));
+    const second = new DurableClaimStore(overlapCast(db));
+    const claim: ClaimSession = {
+      id: "durable-claim",
+      type: "resource_bundle",
+      state: "pending",
+      tokenDigest: new Uint8Array([1, 2, 3]),
+      targetManifest: {},
+      targetManifestDigest: "sha256:test",
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 60000),
+      version: 1,
+    };
+    await first.create(claim, []);
+    expect((await second.get(claim.id))?.version).toBe(1);
+    const winners = await Promise.all(
+      [first, second].map((store) =>
+        store.compareAndSwap(claim.id, 1, {
+          ...claim,
+          state: "denied",
+          version: 2,
+        }),
+      ),
+    );
+    expect(winners.filter(({ won }) => won)).toHaveLength(1);
+    expect(
+      (await new DurableClaimStore(overlapCast(db)).get(claim.id))?.state,
+    ).toBe("denied");
   } finally {
     await client.close();
   }
