@@ -206,7 +206,7 @@
     "turbo": "2.11.17",
     "tar": "8.2.2",
     "typescript": "7.1.2",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "vitest": "5.1.2",
     "wxt": "0.21.5",
     "zod": "4.6.7",
@@ -231,7 +231,7 @@
   },
   "overrides": {
     "vitest": "5.1.2",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "picomatch@^2": "$picomatch-v2-patched",
     "picomatch@^4": "$picomatch-v4-patched",
     "shell-quote": "1.12.0",
@@ -320,7 +320,7 @@
     "glob@^11.0.1": "15.0.14",
     "glob@^13.0.1": "15.0.14",
     "glob@^13.0.6": "15.0.14",
-    "viem@^2.48.11": "2.58.14",
+    "viem@^2.48.11": "2.58.15",
     "ws@8.23.1": "8.23.4",
     "@stryker-mutator/core": {
       "minimatch": "11.0.26"

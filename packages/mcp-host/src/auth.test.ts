@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { ENDPOINTS, variableNames } from "@opensesame/os-domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MCP_BEARER_PROFILE,
   assertBearerScheme,
@@ -8,6 +9,12 @@ import {
   PROTECTED_RESOURCE_WELL_KNOWN,
   summarizeProtectedResource,
 } from "./auth/protected-resource.js";
+import {
+  hostApiBase,
+  hostAuthHeaders,
+  isLoopbackBase,
+  resetFetchForTests,
+} from "./host-api.js";
 
 describe("parseBearerAuthorization", () => {
   it("parses a well-formed Bearer header", () => {
@@ -99,5 +106,54 @@ describe("summarizeProtectedResource", () => {
     });
     expect(notes.resource).toBe("");
     expect(notes.bearerAccepted).toBe(true);
+  });
+});
+
+describe("host-api fences not covered by the tool suite", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetFetchForTests();
+  });
+  it("treats an unparseable base as non-loopback", () => {
+    expect(isLoopbackBase("not a url")).toBe(false);
+  });
+
+  for (const [name, url, token, message] of [
+    [
+      "refuses agent authority over plaintext http off loopback",
+      "http://192.0.2.10:8787",
+      "sess-1",
+      "HTTPS or loopback",
+    ],
+    [
+      "does not promote a native session into agent authority",
+      "https://api.example.test",
+      "sess-raw",
+      "approved agent launch",
+    ],
+    [
+      "refuses authenticated calls without an approved launch",
+      "http://127.0.0.1:8787",
+      undefined,
+      "approved agent launch",
+    ],
+  ] as const) {
+    it(name, async () => {
+      vi.stubEnv("OPENSESAME_OPERATOR_TOKEN", undefined);
+      vi.stubEnv("OPENSESAME_ACCESS_TOKEN", token);
+      await expect(hostAuthHeaders(url)).rejects.toThrow(message);
+    });
+  }
+  it("reads the Host API from the shared endpoint definition", () => {
+    for (const name of variableNames(ENDPOINTS.host)) {
+      vi.stubEnv(name, undefined);
+    }
+    expect(hostApiBase()).toBe(ENDPOINTS.host.default);
+
+    vi.stubEnv(ENDPOINTS.host.aliases[0] ?? "", "http://127.0.0.1:9999");
+    expect(hostApiBase()).toBe("http://127.0.0.1:9999");
+
+    vi.stubEnv("OPENSESAME_HOST_API", "https://api.example.test");
+    expect(hostApiBase()).toBe("https://api.example.test");
   });
 });

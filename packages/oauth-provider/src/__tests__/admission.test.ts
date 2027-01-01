@@ -5,13 +5,15 @@ import {
   createClientAdmissionPolicy,
   defaultAdmissionFromEnv,
 } from "../clients/admission.js";
-import type { OAuthClientRecord } from "../types.js";
+import { createOpenSesameProvider } from "../create-provider.js";
+import type { ClientAdmissionMode, OAuthClientRecord } from "../types.js";
 
-const flags = {
-  originClientsEnabled: true,
-  dcrEnabled: true,
-  cimdEnabled: true,
-};
+const modes = (enabled: boolean) => ({
+  originClientsEnabled: enabled,
+  dcrEnabled: enabled,
+  cimdEnabled: enabled,
+});
+const flags = modes(true);
 
 const activeClient: OAuthClientRecord = {
   id: "client-1",
@@ -26,6 +28,19 @@ const activeClient: OAuthClientRecord = {
   allowedResources: [],
   state: "active",
 };
+
+function assertModes(
+  policy: ReturnType<typeof createClientAdmissionPolicy>,
+  enabled: boolean,
+) {
+  expect(policy.isModeEnabled("pre_registered")).toBe(true);
+  for (const mode of [
+    "origin_profile",
+    "dynamic_registration",
+    "client_metadata_document",
+  ] as const)
+    expect(policy.isModeEnabled(mode)).toBe(enabled);
+}
 
 describe("client admission policy", () => {
   it("rejects suspended and revoked clients before any mode checks", () => {
@@ -44,11 +59,7 @@ describe("client admission policy", () => {
   });
 
   it("rejects clients whose admission mode is disabled", () => {
-    const policy = createClientAdmissionPolicy({
-      originClientsEnabled: false,
-      dcrEnabled: false,
-      cimdEnabled: false,
-    });
+    const policy = createClientAdmissionPolicy(modes(false));
     try {
       policy.assertAdmissible({
         ...activeClient,
@@ -62,15 +73,12 @@ describe("client admission policy", () => {
 
   it("enables each mode only under its own flag", () => {
     const all = createClientAdmissionPolicy(flags);
-    expect(all.isModeEnabled("pre_registered")).toBe(true);
-    expect(all.isModeEnabled("origin_profile")).toBe(true);
-    expect(all.isModeEnabled("dynamic_registration")).toBe(true);
-    expect(all.isModeEnabled("client_metadata_document")).toBe(true);
+    assertModes(all, true);
   });
 
   it("returns the input for unknown modes at runtime", () => {
     const policy = createClientAdmissionPolicy(flags);
-    const bogus = overlapCast("not_a_mode");
+    const bogus: ClientAdmissionMode = overlapCast("not_a_mode");
     expect(policy.isModeEnabled(bogus)).toBe("not_a_mode");
   });
 
@@ -101,14 +109,66 @@ describe("client admission policy", () => {
 
   it("builds a default policy from the provider env", () => {
     const policy = defaultAdmissionFromEnv({
-      originClientsEnabled: false,
-      dcrEnabled: false,
-      cimdEnabled: false,
+      ...modes(false),
       issuer: "https://id.example.test",
       allowedResources: [],
       isProduction: false,
     });
     expect(policy.isModeEnabled("pre_registered")).toBe(true);
     expect(policy.isModeEnabled("dynamic_registration")).toBe(false);
+  });
+});
+
+const baseClient: OAuthClientRecord = {
+  ...activeClient,
+  id: "origin-app",
+  admissionMode: "origin_profile",
+  displayName: "Origin App",
+  sectorIdentifier: "https://app.example",
+  origin: "https://app.example",
+};
+
+describe("origin client restrictions", () => {
+  it("rejects origin_profile when OPENSESAME_ORIGIN_CLIENTS_ENABLED is off", () => {
+    const policy = createClientAdmissionPolicy(modes(false));
+    assertModes(policy, false);
+    expect(() => policy.assertAdmissible(baseClient)).toThrow(
+      ClientAdmissionError,
+    );
+  });
+
+  it("allows origin_profile when enabled but forbids offline_access and client_credentials", () => {
+    const policy = createClientAdmissionPolicy({
+      ...modes(false),
+      originClientsEnabled: true,
+    });
+    expect(() => policy.assertAdmissible(baseClient)).not.toThrow();
+
+    expect(() =>
+      policy.assertAdmissible({
+        ...baseClient,
+        allowedScopes: ["openid", "offline_access"],
+      }),
+    ).toThrow(/offline_access/);
+
+    expect(() =>
+      policy.assertAdmissible({
+        ...baseClient,
+        grantTypes: ["authorization_code", "client_credentials"],
+      }),
+    ).toThrow(/client_credentials/);
+  });
+
+  it("keeps DCR disabled in provider config by default", () => {
+    const bundle = createOpenSesameProvider({
+      issuer: "http://127.0.0.1:3999",
+      processEnv: {},
+    });
+    expect(bundle.env.dcrEnabled).toBe(false);
+    expect(bundle.env.cimdEnabled).toBe(false);
+    expect(bundle.env.originClientsEnabled).toBe(false);
+    expect(bundle.configuration.features).toMatchObject({
+      registration: { enabled: false },
+    });
   });
 });

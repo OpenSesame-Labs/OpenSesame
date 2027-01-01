@@ -9,44 +9,43 @@ import {
   createPairwiseIdentifierCallback,
 } from "../pairwise/store.js";
 
+function subject(
+  pairwise: ReturnType<typeof createPairwiseIdentifierCallback>,
+  clientId: string,
+  sectorIdentifier: string,
+) {
+  return pairwise({}, "principal-1", { clientId, sectorIdentifier });
+}
+
 describe("pairwise subjects", () => {
   it("returns a stable subject for the same principal + sector", async () => {
-    const store = new MemoryPairwiseSubjectStore();
-    const pairwise = createPairwiseIdentifierCallback(store);
+    const pairwise = createPairwiseIdentifierCallback(
+      new MemoryPairwiseSubjectStore(),
+    );
 
-    const a = await pairwise({}, "principal-1", {
-      clientId: "alpha",
-      sectorIdentifier: "sector-a",
-    });
-    const b = await pairwise({}, "principal-1", {
-      clientId: "alpha",
-      sectorIdentifier: "sector-a",
-    });
+    const a = await subject(pairwise, "alpha", "sector-a");
+    const b = await subject(pairwise, "alpha", "sector-a");
 
     expect(a).toBe(b);
     expect(a).not.toBe("principal-1");
   });
 
   it("refuses a shared default sector when clientId and sector are missing", async () => {
-    const store = new MemoryPairwiseSubjectStore();
-    const pairwise = createPairwiseIdentifierCallback(store);
+    const pairwise = createPairwiseIdentifierCallback(
+      new MemoryPairwiseSubjectStore(),
+    );
     await expect(pairwise({}, "principal-1", {})).rejects.toThrow(
       /sectorIdentifier or clientId/,
     );
   });
 
   it("returns different subjects across sectors", async () => {
-    const store = new MemoryPairwiseSubjectStore();
-    const pairwise = createPairwiseIdentifierCallback(store);
+    const pairwise = createPairwiseIdentifierCallback(
+      new MemoryPairwiseSubjectStore(),
+    );
 
-    const sectorA = await pairwise({}, "principal-1", {
-      clientId: "alpha",
-      sectorIdentifier: "sector-a",
-    });
-    const sectorB = await pairwise({}, "principal-1", {
-      clientId: "beta",
-      sectorIdentifier: "sector-b",
-    });
+    const sectorA = await subject(pairwise, "alpha", "sector-a");
+    const sectorB = await subject(pairwise, "beta", "sector-b");
 
     expect(sectorA).not.toBe(sectorB);
   });
@@ -61,14 +60,8 @@ describe("pairwise subjects", () => {
       findById: async (id) => records.get(id),
     });
     // oidc-provider hands both the host of redirect_uris[0].
-    const alice = await pairwise({}, "principal-1", {
-      clientId: "alice",
-      sectorIdentifier: "localhost:3000",
-    });
-    const bob = await pairwise({}, "principal-1", {
-      clientId: "bob",
-      sectorIdentifier: "localhost:3000",
-    });
+    const alice = await subject(pairwise, "alice", "localhost:3000");
+    const bob = await subject(pairwise, "bob", "localhost:3000");
     expect(alice).not.toBe(bob);
     expect((await store.find("principal-1", "alice.example"))?.subject).toBe(
       alice,
@@ -78,10 +71,10 @@ describe("pairwise subjects", () => {
 
   it("keeps the existing sub when the registered sector is the redirect host", async () => {
     const store = new MemoryPairwiseSubjectStore();
-    const before = await createPairwiseIdentifierCallback(store)(
-      {},
-      "principal-1",
-      { clientId: "rp", sectorIdentifier: "rp.example" },
+    const before = await subject(
+      createPairwiseIdentifierCallback(store),
+      "rp",
+      "rp.example",
     );
     const after = await createPairwiseIdentifierCallback(store, {
       findById: async () => ({ sectorIdentifier: "https://rp.example" }),
@@ -94,10 +87,7 @@ describe("pairwise subjects", () => {
     const pairwise = createPairwiseIdentifierCallback(store, {
       findById: async () => undefined,
     });
-    await pairwise({}, "principal-1", {
-      clientId: "static",
-      sectorIdentifier: "static.example",
-    });
+    await subject(pairwise, "static", "static.example");
     expect(await store.find("principal-1", "static.example")).toBeDefined();
   });
 
@@ -171,5 +161,36 @@ describe("pairwise sector keys", () => {
       "https://RP.example",
       "https://rp.example/",
     ]);
+  });
+});
+
+describe("MemoryPairwiseSubjectStore.find", () => {
+  const pair = ["principal-1", "sector-a"] as const;
+  it("returns undefined before any mapping exists", async () => {
+    const store = new MemoryPairwiseSubjectStore();
+    await expect(store.find(...pair)).resolves.toBeUndefined();
+  });
+
+  it("returns the stored mapping after getOrCreate", async () => {
+    const store = new MemoryPairwiseSubjectStore();
+    const created = await store.getOrCreate(...pair);
+
+    const found = await store.find(...pair);
+    expect(found).toEqual(created);
+    expect(found?.principalId).toBe("principal-1");
+    expect(found?.sectorIdentifier).toBe("sector-a");
+    expect(found?.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("scopes lookups to the exact principal + sector pair", async () => {
+    const store = new MemoryPairwiseSubjectStore();
+    await store.getOrCreate(...pair);
+
+    await expect(
+      store.find("principal-2", "sector-a"),
+    ).resolves.toBeUndefined();
+    await expect(
+      store.find("principal-1", "sector-b"),
+    ).resolves.toBeUndefined();
   });
 });

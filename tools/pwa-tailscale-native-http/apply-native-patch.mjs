@@ -28,6 +28,7 @@ const targets = {
     "control/controlclient/direct.go",
     "net/tlsdial/tlsdial.go",
     "net/dns/resolver/debug.go",
+    "ipn/ipnlocal/c2n_test.go",
   ],
 };
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
