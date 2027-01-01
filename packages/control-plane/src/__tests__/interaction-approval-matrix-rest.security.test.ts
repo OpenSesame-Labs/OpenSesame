@@ -4,50 +4,29 @@ import {
   resolveInteractionRef,
 } from "@opensesame/os-domain";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
 import { resetInteractionLinkBudget } from "../routes/interaction-handoff.js";
+import {
+  FACTORY_DELEGATION as DELEGATION,
+  type FactoryPlane as Plane,
+  factoryPlane as plane,
+} from "./interaction-factory-helpers.js";
 import {
   activateInteraction,
   enrolPasskey,
 } from "./interaction-webauthn-fixture.js";
+import { auth, provisional } from "./organization-tenant-fixture.js";
 import { seedRaiseSubject } from "./seed-ceremony-subject.js";
 
-type Plane = ReturnType<typeof createControlPlane>;
-
-function plane(): Plane {
-  resetInteractionLinkBudget();
-  return createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://127.0.0.1:8788",
-      issuer: "http://127.0.0.1:8788",
-    },
-  });
-}
-
-async function principal(cp: Plane) {
-  const res = await cp.app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast<{ accessToken: string; principalId: string }>(
-    await res.json(),
-  );
-}
+const principal = (cp: Plane) => provisional(cp.app);
 
 async function inboxRefOf(cp: Plane, who: { accessToken: string }) {
   const res = await cp.app.request("/v1/authorization-requests/inbox-ref", {
-    headers: { authorization: `Bearer ${who.accessToken}` },
+    headers: auth(who.accessToken),
   });
   expect(res.status).toBe(200);
-  return overlapCast(await res.json()).approverRef;
+  const inbox: { approverRef: string } = await res.json();
+  return inbox.approverRef;
 }
-
-const DELEGATION = {
-  type: "connection_delegation",
-  actions: ["repository.read"],
-  locations: ["repo:acme/catalog"],
-};
 
 let seq = 0;
 async function raise(
@@ -75,9 +54,15 @@ async function raise(
   });
 }
 
-beforeEach(() => {
-  resetInteractionLinkBudget();
-});
+function post(token: string, body: JsonObject) {
+  return {
+    method: "POST",
+    headers: { ...auth(token), "content-type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+beforeEach(resetInteractionLinkBudget);
 
 describe("interaction approval matrix rest (ADR 0125)", () => {
   it("T-06: the requester cannot approve with the approver's digest", async () => {
@@ -89,14 +74,7 @@ describe("interaction approval matrix rest (ADR 0125)", () => {
     );
     const approved = await cp.app.request(
       `/v1/interactions/${created.ref}/approve`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${requester.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ requestDigest: created.requestDigest }),
-      },
+      post(requester.accessToken, { requestDigest: created.requestDigest }),
     );
     expect(approved.status).toBeGreaterThanOrEqual(400);
   });
@@ -117,12 +95,11 @@ describe("interaction approval matrix rest (ADR 0125)", () => {
         })
       ).json(),
     );
-    await cp.app.request(`/v1/interactions/${a.ref}`, {
-      headers: { authorization: `Bearer ${approver.accessToken}` },
-    });
-    await cp.app.request(`/v1/interactions/${b.ref}`, {
-      headers: { authorization: `Bearer ${approver.accessToken}` },
-    });
+    for (const { ref } of [a, b]) {
+      await cp.app.request(`/v1/interactions/${ref}`, {
+        headers: auth(approver.accessToken),
+      });
+    }
     const credentialId = await enrolPasskey(cp, approver.principalId);
     const activationId = await activateInteraction(
       cp,
@@ -131,17 +108,13 @@ describe("interaction approval matrix rest (ADR 0125)", () => {
       String(a.requestDigest),
       credentialId,
     );
-    const approved = await cp.app.request(`/v1/interactions/${b.ref}/approve`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${approver.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
+    const approved = await cp.app.request(
+      `/v1/interactions/${b.ref}/approve`,
+      post(approver.accessToken, {
         requestDigest: b.requestDigest,
         activationId,
       }),
-    });
+    );
     expect(approved.status).toBeGreaterThanOrEqual(400);
   });
 
@@ -193,14 +166,7 @@ describe("interaction approval matrix rest (ADR 0125)", () => {
     );
     const denied = await cp.app.request(
       `/v1/interactions/${created.ref}/deny`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${stranger.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({}),
-      },
+      post(stranger.accessToken, {}),
     );
     expect(denied.status).toBeGreaterThanOrEqual(400);
   });
