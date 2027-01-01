@@ -1,20 +1,15 @@
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import type { Duplex } from "node:stream";
 import type { BoundaryValue } from "@opensesame/os-domain";
-import { expect, vi } from "vitest";
-import { z } from "zod";
+import { expect } from "vitest";
 import {
   type NativeApiConfigureInput,
   configureNativeApiConnector,
 } from "./native-api-connectors.js";
-import type { NativeProviderTransport } from "./native-connector-transport.js";
-import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
-import { tlsFetch } from "./native-s3-backup.test-support.js";
-import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
+import {
+  type Exchange,
+  routedRepositoryServer,
+} from "./native-github-backup.test-support.js";
 export const bitbucketBackupToken =
   "fixture-bitbucket-key-independent-wire-oracle";
 export const bitbucketBackupTarget = {
@@ -24,13 +19,6 @@ export const bitbucketBackupTarget = {
 };
 const base = "/2.0/repositories/owned-workspace/sealed-vault";
 type Blob = { bytes: Buffer; lastCommit: string };
-type Exchange = {
-  method: string;
-  url: string;
-  body: string;
-  closed: boolean;
-  premature: boolean;
-};
 export type State = {
   files: Map<string, Blob>;
   snapshots: Map<string, Map<string, Blob>>;
@@ -284,81 +272,14 @@ export async function forgeBackupFixture<T extends NativeApiConfigureInput>({
   draft: T;
   seal: (() => Promise<void>) | undefined;
 }) {
-  const local = await runtimeFixture(seal);
-  const { directory, cert, key } = loopbackCertificate(
-    `native-${draft.providerId}-backup-`,
-  );
   const state = initialState(holdPath);
-  const server = createServer({ key, cert }, (request, response) => {
-    void handle(request, response, state).catch((error: Error) => {
-      state.errors.push(error);
-      response.destroy();
-    });
-  });
-  const sockets = new Set<Duplex>();
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  const send = tlsFetch(cert);
-  const provider = new AbortController();
-  const action = new AbortController();
-  const transport: NativeProviderTransport = {
-    signal: provider.signal,
-    assertCurrent: () => provider.signal.throwIfAborted(),
-    supportsNativeOrigin: (candidate) => candidate === origin,
-    fetch: (input, init) => {
-      const url = new URL(String(input));
-      expect(url.origin).toBe(origin);
-      expect(init).toMatchObject({
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        mode: "cors",
-      });
-      url.hostname = "127.0.0.1";
-      url.port = String(port);
-      return send(url, init).then((response) => {
-        state.received.push({
-          path: url.pathname + url.search,
-          status: response.status,
-        });
-        return response;
-      });
-    },
-  };
-  const browserFetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
-
-  const saved = await configureNativeApiConnector(draft, transport);
-  return {
-    local,
+  const server = await routedRepositoryServer(
+    draft.providerId,
+    origin,
     state,
-    transport,
-    provider,
-    action,
-    saved,
-    draft,
-    browserFetch,
-    async close() {
-      provider.abort();
-      action.abort();
-      state.heldResponse?.destroy();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      expect(sockets.size).toBe(0);
-      expect(state.errors).toEqual([]);
-      expect(browserFetch).not.toHaveBeenCalled();
-      rmSync(directory, { recursive: true });
-      await local.close();
-    },
-  };
+    (req, res) => handle(req, res, state),
+    seal,
+  );
+  const saved = await configureNativeApiConnector(draft, server.transport);
+  return { ...server, state, saved, draft };
 }
