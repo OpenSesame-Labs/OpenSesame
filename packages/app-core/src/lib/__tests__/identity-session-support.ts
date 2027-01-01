@@ -1,4 +1,4 @@
-import type { BoundaryValue } from "@opensesame/os-domain";
+import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { vi } from "vitest";
 import type { VaultState } from "../vault/store-state.js";
 
@@ -68,4 +68,35 @@ export function unlockedSnapshot(
     failedAttempts: 0,
     awaitingSecondStep: false,
   };
+}
+
+/** A fresh transport per directory suite. */
+export function directoryTransport(
+  seams: typeof import("../identity.js").identitySeams,
+) {
+  const identityFetch = vi.fn();
+  Object.assign(seams, {
+    identityFetch,
+    identityBase: () => "http://127.0.0.1:8788",
+  });
+  type LastCall = { url: string; init: RequestInit };
+
+  function lastCall(): LastCall {
+    const call = identityFetch.mock.calls.at(-1);
+    if (!call) throw new Error("identityFetch was not called");
+    return { url: String(call[0]), init: call[1] ? overlapCast(call[1]) : {} };
+  }
+
+  return { identityFetch, lastCall };
+}
+/** Await a call expected to fail, returning the thrown error as an Error. */
+export async function failureOf(
+  promise: Promise<BoundaryValue> | Promise<void>,
+): Promise<Error> {
+  try {
+    await promise;
+  } catch (caught) {
+    return caught instanceof Error ? caught : new Error(String(caught));
+  }
+  throw new Error("expected the call to fail");
 }
