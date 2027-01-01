@@ -1,23 +1,14 @@
 /** @vitest-environment jsdom */
+import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import type { JsonObject } from "@opensesame/os-domain";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
 import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+  assertingBrowser,
+  installAccountPanel,
+  renderPanel,
+} from "./account-factors.test-support.js";
 
 /**
  * Removing one of the account's factors asks for a step-up first (ADR 0146):
@@ -27,39 +18,11 @@ import {
  * stays one row and one action per factor, never an input (ADR 0091).
  */
 
-const vault = vi.hoisted(() => ({
-  current: { header: { wrap: {}, kdf: {}, unlocks: {} }, guest: false },
-}));
-import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
-const originalVaultHooks = { ...vaultHooksSeams };
-Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
-  useVaultStore: () => ({}),
-});
-
-import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-const originalUnlock = { ...unlockMethodsSeams };
-Object.assign(unlockMethodsSeams, {
-  listAvailableUnlockMethods: () => ["password"],
-});
-
-import { deviceIdentitySeams } from "@opensesame/app-core/lib/device-identity.js";
-import { federationSeams } from "@opensesame/app-core/lib/federation.js";
-import { identitySeams } from "@opensesame/app-core/lib/identity.js";
-const originalIdentity = { ...identitySeams };
-const originalDevice = { ...deviceIdentitySeams };
-const originalFederation = { ...federationSeams };
-
-import { UnlockMethodsPanel } from "../UnlockMethodsPanel.js";
+installAccountPanel();
 
 const PK1 = `pk_${"1".repeat(28)}4f2a`;
 const PK2 = `pk_${"2".repeat(28)}9c1e`;
 const GOOD = "246810";
-const SESSION = {
-  principalId: "prn_abcd",
-  accessToken: "at",
-  issuerOrigin: "https://id.example",
-};
 
 type Call = { path: string; method: string; body: JsonObject | null };
 
@@ -106,28 +69,6 @@ function standIn(initial: JsonObject[]) {
   return { calls, factors: () => factors };
 }
 
-/** A browser whose platform authenticator answers an assertion. */
-function assertingBrowser() {
-  const bytes = (n: number) => new Uint8Array([n]).buffer;
-  Object.defineProperty(navigator, "credentials", {
-    configurable: true,
-    value: {
-      get: async () => ({
-        id: "cred-1",
-        type: "public-key",
-        rawId: bytes(1),
-        response: {
-          clientDataJSON: bytes(3),
-          authenticatorData: bytes(4),
-          signature: bytes(5),
-        },
-        getClientExtensionResults: () => ({}),
-      }),
-    },
-  });
-  vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
-}
-
 function sheet() {
   return within(screen.getByRole("dialog"));
 }
@@ -145,38 +86,13 @@ async function doneCard(label: string) {
 
 async function openRemoval(tail: RegExp) {
   const user = userEvent.setup();
-  render(
-    <MemoryRouter>
-      <UnlockMethodsPanel />
-    </MemoryRouter>,
-  );
+  renderPanel();
   const label = await screen.findByText(tail);
   const row = label.closest(".sw");
   if (!(row instanceof HTMLElement)) throw new Error("no row");
   await user.click(within(row).getByRole("button", { name: "Remove" }));
   return user;
 }
-
-beforeEach(() => {
-  deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
-  identitySeams.currentSession = () => SESSION;
-  identitySeams.identityBase = () => "https://id.example";
-  federationSeams.loadSession = () => null;
-});
-
-afterEach(() => {
-  cleanup();
-  Object.assign(identitySeams, originalIdentity);
-  Object.assign(deviceIdentitySeams, originalDevice);
-  Object.assign(federationSeams, originalFederation);
-  vi.unstubAllGlobals();
-  Reflect.deleteProperty(navigator, "credentials");
-});
-
-afterAll(() => {
-  Object.assign(vaultHooksSeams, originalVaultHooks);
-  Object.assign(unlockMethodsSeams, originalUnlock);
-});
 
 describe("removing an account factor asks for a proof", () => {
   it("proves with a passkey, sends it on the delete, and lands focus on what is left", async () => {
@@ -273,11 +189,7 @@ describe("removing an account factor asks for a proof", () => {
   it("is reached and left by the keyboard alone, and the list stays read-only", async () => {
     standIn([{ id: "totp", kind: "totp" }]);
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     const panel = await screen.findByRole("region", { name: "Your account" });
     const remove = await within(panel).findByRole("button", { name: "Remove" });
     expect(within(panel).queryByRole("textbox")).toBeNull();
