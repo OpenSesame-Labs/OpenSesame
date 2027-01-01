@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Duplex } from "node:stream";
 import type { BoundaryObject } from "@opensesame/os-domain";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { z } from "zod";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
 import { configureNativeGithubPersonal } from "./native-github-personal.js";
@@ -212,12 +212,25 @@ async function receive(
     return writeContent(state, base, url, row, "github", response);
   return reply(response, {}, 405);
 }
-export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
+type Receipt = { path: string; status: number };
+type ServerState = Pick<RepositoryState, "errors" | "heldResponse">;
+type Handler = (
+  request: IncomingMessage,
+  response: ServerResponse,
+) => Promise<void | ServerResponse>;
+
+async function repositoryServer(
+  prefix: string,
+  origin: string,
+  state: ServerState,
+  handle: Handler,
+  seal?: () => Promise<void>,
+  received?: Receipt[],
+) {
   const local = await runtimeFixture(seal);
-  const { directory, cert, key } = loopbackCertificate("native-github-backup-");
-  const state = repositoryState();
+  const { directory, cert, key } = loopbackCertificate(prefix);
   const server = createServer({ key, cert }, (request, response) => {
-    void receive(request, response, state).catch((error: Error) => {
+    void handle(request, response).catch((error: Error) => {
       state.errors.push(error);
       response.destroy();
     });
@@ -238,7 +251,7 @@ export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
     assertCurrent: () => provider.signal.throwIfAborted(),
     fetch: (input, init) => {
       const url = new URL(String(input));
-      expect(url.origin).toBe("https://api.github.com");
+      expect(url.origin).toBe(origin);
       expect(init).toMatchObject({
         credentials: "omit",
         redirect: "error",
@@ -248,25 +261,23 @@ export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
       });
       url.hostname = "127.0.0.1";
       url.port = String(port);
-      return send(url, init);
+      const result = send(url, init);
+      if (!received) return result;
+      return result.then((response) => {
+        received.push({
+          path: url.pathname + url.search,
+          status: response.status,
+        });
+        return response;
+      });
     },
   };
-  const draft = {
-    providerId: "github",
-    displayName: "Native sealed backups",
-    parameters: {},
-    credentials: { api_key: githubBackupToken },
-  };
-  const saved = await configureNativeGithubPersonal(draft, transport);
   return {
     local,
-    state,
     transport,
     provider,
     action,
-    saved,
-    draft,
-    async close() {
+    async close(verify?: () => void) {
       provider.abort();
       action.abort();
       state.heldResponse?.destroy();
@@ -275,10 +286,62 @@ export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
       server.close();
       server.closeAllConnections();
       await Promise.all([stopped, ...closed]);
-      expect(sockets.size).toBe(0);
-      expect(state.errors).toEqual([]);
-      rmSync(directory, { recursive: true });
-      await local.close();
+      try {
+        expect(sockets.size).toBe(0);
+        expect(state.errors).toEqual([]);
+        verify?.();
+      } finally {
+        rmSync(directory, { recursive: true });
+        await local.close();
+      }
     },
   };
+}
+
+// The routed providers also require a native origin grant and a response log.
+export async function routedRepositoryServer(
+  providerId: string,
+  origin: string,
+  state: ServerState & { received: Receipt[] },
+  handle: Handler,
+  seal?: () => Promise<void>,
+) {
+  const server = await repositoryServer(
+    `native-${providerId}-backup-`,
+    origin,
+    state,
+    handle,
+    seal,
+    state.received,
+  );
+  server.transport.supportsNativeOrigin = (candidate) => candidate === origin;
+  const browserFetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
+  return {
+    ...server,
+    browserFetch,
+    async close() {
+      await server.close(() => expect(browserFetch).not.toHaveBeenCalled());
+    },
+  };
+}
+
+export async function nativeGithubBackupFixture(seal?: () => Promise<void>) {
+  const state = repositoryState();
+  const server = await repositoryServer(
+    "native-github-backup-",
+    "https://api.github.com",
+    state,
+    (req, res) => receive(req, res, state),
+    seal,
+  );
+  const draft = {
+    providerId: "github",
+    displayName: "Native sealed backups",
+    parameters: {},
+    credentials: { api_key: githubBackupToken },
+  };
+  const saved = await configureNativeGithubPersonal(draft, server.transport);
+  return { ...server, state, saved, draft, close: () => server.close() };
 }

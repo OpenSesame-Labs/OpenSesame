@@ -1,29 +1,21 @@
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import type { Duplex } from "node:stream";
-import { expect, vi } from "vitest";
-import { z } from "zod";
+import { expect } from "vitest";
 import {
   beginNativeBrowserAuthorization,
   configureNativeBrowserOAuthConnector,
 } from "./native-browser-oauth-connectors.js";
-import type { NativeProviderTransport } from "./native-connector-transport.js";
 import {
   type Exchange,
   type RepositoryState,
   readContent,
   reply,
   repositoryState,
+  routedRepositoryServer,
   writeContent,
 } from "./native-github-backup.test-support.js";
-import { loopbackCertificate } from "./native-loopback-certificate.test-support.js";
 import { oauthDraft } from "./native-oauth.test-support.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
-import { tlsFetch } from "./native-s3-backup.test-support.js";
-import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
 
 export { gitBlob } from "./native-github-backup.test-support.js";
 export const codebergBackupToken = "codeberg-owned-backup-issued-secret";
@@ -178,87 +170,35 @@ export async function nativeCodebergBackupFixture(
   options: CodebergFixtureOptions = {},
   seal?: () => Promise<void>,
 ) {
-  const local = await runtimeFixture(seal);
-  const { directory, cert, key } = loopbackCertificate(
-    "native-codeberg-backup-",
-  );
   const state = initialState(options);
-  const server = createServer({ key, cert }, (request, response) => {
-    void receive(request, response, state).catch((error: Error) => {
-      state.errors.push(error);
-      response.destroy();
-    });
-  });
-  const sockets = new Set<Duplex>();
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  const send = tlsFetch(cert);
-  const provider = new AbortController();
-  const action = new AbortController();
-  const transport: NativeProviderTransport = {
-    signal: provider.signal,
-    assertCurrent: () => provider.signal.throwIfAborted(),
-    supportsNativeOrigin: (origin) => origin === "https://codeberg.org",
-    fetch: (input, init) => {
-      const url = new URL(String(input));
-      expect(url.origin).toBe("https://codeberg.org");
-      expect(init).toMatchObject({
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        mode: "cors",
-      });
-      url.hostname = "127.0.0.1";
-      url.port = String(port);
-      return send(url, init).then((response) => {
-        state.received.push({
-          path: url.pathname + url.search,
-          status: response.status,
-        });
-        return response;
-      });
-    },
-  };
+  const server = await routedRepositoryServer(
+    "codeberg",
+    "https://codeberg.org",
+    state,
+    (req, res) => receive(req, res, state),
+    seal,
+  );
   const draft = backupDraft(options);
   const browserRelease = browserPort(state);
-  const browserFetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
-  const saved = await configureNativeBrowserOAuthConnector(draft, transport);
-  const id = saved.connectionId;
+  const saved = await configureNativeBrowserOAuthConnector(
+    draft,
+    server.transport,
+  );
   if (options.authorize !== false)
-    await beginNativeBrowserAuthorization(id, "user", transport);
+    await beginNativeBrowserAuthorization(
+      saved.connectionId,
+      "user",
+      server.transport,
+    );
   return {
-    local,
+    ...server,
     state,
-    transport,
-    provider,
-    action,
     saved,
     draft,
-    browserFetch,
     bindConsent: () => browserPort(state),
     async close() {
       browserRelease();
-      provider.abort();
-      action.abort();
-      state.heldResponse?.destroy();
-      const stopped = once(server, "close");
-      const closed = [...sockets].map((socket) => once(socket, "close"));
-      server.close();
-      server.closeAllConnections();
-      await Promise.all([stopped, ...closed]);
-      expect(sockets.size).toBe(0);
-      expect(state.errors).toEqual([]);
-      expect(browserFetch).not.toHaveBeenCalled();
-      rmSync(directory, { recursive: true });
-      await local.close();
+      await server.close();
     },
   };
 }
