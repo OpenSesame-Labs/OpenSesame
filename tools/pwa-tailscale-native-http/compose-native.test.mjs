@@ -51,6 +51,7 @@ async function fixture() {
     "net/tsdial/tsdial.go",
     "net/tlsdial/tlsdial.go",
     "ipn/ipnlocal/c2n.go",
+    "ipn/ipnlocal/c2n_test.go",
     "ipn/ipnlocal/peerapi.go",
     "ipn/ipnlocal/local.go",
     "control/controlclient/direct.go",
