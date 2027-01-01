@@ -17,6 +17,11 @@ import {
 } from "../listener.js";
 import { identityMtlsTransport } from "../oauth-transport.js";
 import { bindingPeerOf, requestEvidenceOf } from "../request-evidence.js";
+import {
+  clientCert,
+  ingressBinding,
+  listenerConfig,
+} from "./server-helpers.js";
 import { pinnedAgent, tlsRequest } from "./tls-client.js";
 
 /** The OAuth issuer's mTLS view, as the listener under test configures it. */
@@ -79,41 +84,30 @@ describe("identity TLS listener: trusted_ingress", () => {
       user2 = userPki.issueClient("user-2", { dns: ["user2.example"] });
       const bindings = writeBindings(pki, {
         revision: 1,
-        bindings: [
-          {
-            id: "edge",
-            revision: 1,
-            enabled: true,
-            revoked: false,
-            scope: "deployment",
-            trust_profile: { name: "client_ca" },
-            peer: { dns_name: "edge.ingress.example" },
-            service_principal: "svc_edge",
-            purpose: "trusted_ingress",
-            allowed_operations: ["ingress.forward"],
-            allowed_audiences: [],
-            not_after: null,
-            denied_thumbprints: [],
-          },
-        ],
+        bindings: [ingressBinding("edge.ingress.example")],
       });
-      ({ listener, port } = await startListener({
-        host: "127.0.0.1",
-        port: 0,
-        policy: "trusted_ingress",
-        certFile: server.certPath,
-        keyFile: server.keyPath,
-        clientCaFile: pki.caCertPath,
-        minVersion: "tls13",
-        trustProfile: "client_ca",
-        serviceBindingsFile: bindings,
-        ingressOriginatingTrustFile: userPki.caCertPath,
-      }));
+      ({ listener, port } = await startListener(
+        listenerConfig({
+          pki,
+          server,
+          policy: "trusted_ingress",
+          serviceBindingsFile: bindings,
+          ingressOriginatingTrustFile: userPki.caCertPath,
+        }),
+      ));
     });
     afterAll(() => listener.close());
 
-    const clientCert = (leaf: Issued) =>
-      `:${leaf.cert.raw.toString("base64")}:`;
+    const forwarded = async (header: string, identity = ingress) => {
+      const response = await tlsRequest({
+        port,
+        ca: pki.caCertPem,
+        identity,
+        path: "/x",
+        headers: { "client-cert": header },
+      });
+      return JSON.parse(response.body);
+    };
 
     it("attaches originating evidence per request on one pooled ingress socket (AT-INGRESS-POOL)", async () => {
       const agent = pinnedAgent(pki.caCertPem, ingress);
@@ -169,14 +163,7 @@ describe("identity TLS listener: trusted_ingress", () => {
     });
 
     it("refuses forwarded evidence that does not chain to the originating trust", async () => {
-      const res = await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/x",
-        headers: { "client-cert": clientCert(clientA) },
-      });
-      const body = JSON.parse(res.body);
+      const body = await forwarded(clientCert(clientA));
       expect(body.originating).toBeNull();
       expect(body.originatingError).toMatch(
         /forwarded_evidence_unverified|trust_unknown/,
@@ -185,39 +172,18 @@ describe("identity TLS listener: trusted_ingress", () => {
     });
 
     it("refuses a conflicting or malformed leaf field deterministically", async () => {
-      const dup = await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/x",
-        headers: {
-          "client-cert": `${clientCert(user1)}, ${clientCert(user2)}`,
-        },
-      });
-      expect(JSON.parse(dup.body).originatingError).toMatch(
+      const dup = await forwarded(`${clientCert(user1)}, ${clientCert(user2)}`);
+      expect(dup.originatingError).toMatch(
         /leaf_repeated|malformed_structured_field/,
       );
-      const junk = await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: ingress,
-        path: "/x",
-        headers: { "client-cert": "not-a-byte-sequence" },
-      });
-      expect(JSON.parse(junk.body).originatingError).toMatch(
+      const junk = await forwarded("not-a-byte-sequence");
+      expect(junk.originatingError).toMatch(
         /malformed_structured_field|not_byte_sequence/,
       );
     });
 
     it("refuses forwarded evidence from a peer that is not a bound ingress", async () => {
-      const res = await tlsRequest({
-        port,
-        ca: pki.caCertPem,
-        identity: clientA,
-        path: "/x",
-        headers: { "client-cert": clientCert(user1) },
-      });
-      const body = JSON.parse(res.body);
+      const body = await forwarded(clientCert(user1), clientA);
       expect(body.originating).toBeNull();
       expect(body.originatingError).toMatch(
         /not bound to forward: peer_not_bound/,
