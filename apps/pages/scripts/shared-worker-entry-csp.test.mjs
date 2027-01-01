@@ -3,12 +3,13 @@ import { spawn } from "node:child_process";
 import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { build } from "vite";
 import { afterAll, it as test } from "vitest";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
+import {
+  buildWorkerBundle,
+  repo,
+} from "./shared-worker-graph.test-support.mjs";
 
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const owner = join(
   repo,
   "apps/pages/scripts/fixtures/shared-worker-entry-csp-owner.ts",
@@ -21,13 +22,9 @@ async function bundledEntry(
   attempt,
   plan = { owner, specifier, name: "tailscale-node" },
 ) {
-  let bundle;
   const workerPlugin = sharedWorkerGraph({ workers: [plan] });
-  await build({
-    configFile: false,
-    root: repo,
-    publicDir: false,
-    logLevel: "silent",
+  const bundle = await buildWorkerBundle({
+    input: plan.owner,
     plugins: [
       {
         name: "isolated-worker-owner",
@@ -37,22 +34,8 @@ async function bundledEntry(
         },
       },
       workerPlugin,
-      {
-        name: "capture-shipped-entry",
-        generateBundle(_options, output) {
-          bundle = output;
-        },
-      },
     ],
-    build: {
-      write: false,
-      target: "es2022",
-      minify: false,
-      rollupOptions: {
-        input: plan.owner,
-        output: { format: "es" },
-      },
-    },
+    filenames: {},
   });
   const output = Object.values(bundle);
   const root = output.find(
