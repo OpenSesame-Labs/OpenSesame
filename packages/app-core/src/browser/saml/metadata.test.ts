@@ -1,14 +1,9 @@
 /** @vitest-environment jsdom */
 import "reflect-metadata";
-import {
-  X509Certificate,
-  generateKeyPairSync,
-  sign,
-  webcrypto,
-} from "node:crypto";
+import { sign, webcrypto } from "node:crypto";
 import { asBufferSource } from "@opensesame/os-domain";
-import { X509CertificateGenerator } from "@peculiar/x509";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { samlCertificate } from "./certificate.test-support.js";
 import { readSamlIdpMetadata } from "./metadata.js";
 
 const MD = "urn:oasis:names:tc:SAML:2.0:metadata";
@@ -26,48 +21,14 @@ let expectedSpki = "";
 beforeAll(async () => {
   vi.stubGlobal("crypto", webcrypto);
   for (let index = 0; index < 5; index++) {
-    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const key = pair.privateKey
-      .export({ type: "pkcs8", format: "pem" })
-      .toString();
-    const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-    const keys = {
-      privateKey: await crypto.subtle.importKey(
-        "pkcs8",
-        new Uint8Array(
-          pair.privateKey.export({ type: "pkcs8", format: "der" }),
-        ),
-        algorithm,
-        false,
-        ["sign"],
-      ),
-      publicKey: await crypto.subtle.importKey(
-        "spki",
-        new Uint8Array(pair.publicKey.export({ type: "spki", format: "der" })),
-        algorithm,
-        true,
-        ["verify"],
-      ),
-    };
-    // Portable mature ASN.1 certificate generation; independent Node/OpenSSL verifies it.
-    const generated = await X509CertificateGenerator.createSelfSigned(
-      {
-        serialNumber: (index + 1).toString(16).padStart(2, "0"),
-        name: "CN=Public synthetic SAML fixture",
-        notBefore: new Date(Date.now() - 60000),
-        notAfter: new Date(Date.now() + 86400000),
-        signingAlgorithm: algorithm,
-        keys,
-      },
-      crypto,
+    const { privateKey, publicKey, der } = await samlCertificate(
+      "CN=Public synthetic SAML fixture",
+      (index + 1).toString(16).padStart(2, "0"),
     );
-    const der = Buffer.from(generated.rawData);
-    const certificate = new X509Certificate(der);
-    expect(certificate.verify(pair.publicKey)).toBe(true);
     certificates.push(der.toString("base64"));
     if (index === 0) {
-      signingKey = key;
-      expectedSpki = pair.publicKey
+      signingKey = privateKey;
+      expectedSpki = publicKey
         .export({ type: "spki", format: "der" })
         .toString("base64");
     }

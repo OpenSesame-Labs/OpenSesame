@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 import "reflect-metadata";
-import { X509Certificate, generateKeyPairSync, webcrypto } from "node:crypto";
-import { X509CertificateGenerator } from "@peculiar/x509";
+import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { identityConnectionDraft } from "../../lib/identity-connections-presets.js";
 import {
   bindNativeProviderTransport,
   nativeProviderTransport,
 } from "../../lib/native-connector-transport.js";
+import { samlCertificate } from "./certificate.test-support.js";
 import {
   loadConfiguredSamlMetadata,
   testNativeSamlConfiguration,
@@ -22,46 +22,9 @@ const nativeOwner = () => ({
 });
 beforeAll(async () => {
   vi.stubGlobal("crypto", webcrypto);
-  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  privateKey = pair.privateKey
-    .export({ type: "pkcs8", format: "pem" })
-    .toString();
-  const generated = await X509CertificateGenerator.createSelfSigned(
-    {
-      serialNumber: "01",
-      name: "CN=Public synthetic configured SAML",
-      notBefore: new Date(Date.now() - 60000),
-      notAfter: new Date(Date.now() + 86400000),
-      signingAlgorithm: algorithm,
-      keys: {
-        privateKey: await crypto.subtle.importKey(
-          "pkcs8",
-          new Uint8Array(
-            pair.privateKey.export({ type: "pkcs8", format: "der" }),
-          ),
-          algorithm,
-          false,
-          ["sign"],
-        ),
-        publicKey: await crypto.subtle.importKey(
-          "spki",
-          new Uint8Array(
-            pair.publicKey.export({ type: "spki", format: "der" }),
-          ),
-          algorithm,
-          true,
-          ["verify"],
-        ),
-      },
-    },
-    crypto,
-  );
-  const independentlyParsed = new X509Certificate(
-    Buffer.from(generated.rawData),
-  );
-  expect(independentlyParsed.verify(pair.publicKey)).toBe(true);
-  certificate = independentlyParsed.toString();
+  const fixture = await samlCertificate("CN=Public synthetic configured SAML");
+  privateKey = fixture.privateKey;
+  certificate = fixture.pem;
 });
 afterEach(() => {
   for (const release of releases.splice(0)) release();
