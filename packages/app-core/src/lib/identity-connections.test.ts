@@ -1,7 +1,5 @@
-import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
-import type { PagePort } from "../ports.js";
 import { createTestHost, memoryStorage } from "../test-host.js";
 import {
   readDeviceRows,
@@ -26,6 +24,11 @@ import {
   testIdentityConnection,
 } from "./identity-connections.js";
 import {
+  discovery,
+  identityPage,
+  oidcFixture,
+} from "./identity-connections-session.test-support.js";
+import {
   getIdentityConnectionRuntime,
   writeIdentityConnection,
 } from "./identity-connections-store.js";
@@ -43,49 +46,10 @@ function oidcDraft() {
     scope: "openid email",
   };
 }
-function discovery() {
-  return {
-    issuer,
-    authorization_endpoint: `${issuer}/authorize`,
-    token_endpoint: `${issuer}/token`,
-    jwks_uri: `${issuer}/jwks`,
-    response_types_supported: ["code"],
-    code_challenge_methods_supported: ["S256"],
-  };
-}
 const navigation: string[] = [];
 const disk = new Map<string, string>();
 const memory = new Map<string, string>();
-function testPage(search = ""): PagePort {
-  return {
-    location: {
-      origin: "https://app.example.com",
-      hostname: "app.example.com",
-      host: "app.example.com",
-      protocol: "https:",
-      pathname: "/",
-      href: "https://app.example.com/",
-      search,
-      hash: "",
-      assign: (url) => {
-        navigation.push(String(url));
-      },
-      replace: () => {},
-      reload: () => {},
-    },
-    opener: null,
-    isSecureContext: true,
-    visibilityState: "visible",
-    replaceUrl: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    open: () => null,
-    close: () => {},
-    onVisibilityChange: () => () => {},
-    startDownload: () => {},
-    submitForm: () => {},
-  };
-}
+const testPage = (search = "") => identityPage(navigation, search);
 beforeEach(() => {
   navigation.length = 0;
   disk.clear();
@@ -103,7 +67,7 @@ beforeEach(() => {
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json(discovery())),
+    vi.fn(async () => Response.json(discovery(issuer))),
   );
 });
 afterEach(() => {
@@ -130,37 +94,18 @@ it("discovery probes persist nothing and refuse issuer/endpoint/PKCE mismatches"
   );
   expect(readDeviceRows()).toEqual([]);
   expect(signInMethods().providers).toEqual([]);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({ ...discovery(), issuer: "https://attacker.example" }),
-    ),
-  );
-  await expect(testIdentityConnection(oidcDraft())).rejects.toThrow(
-    "does not match",
-  );
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        ...discovery(),
-        token_endpoint: "https://attacker.example/token",
-      }),
-    ),
-  );
-  await expect(testIdentityConnection(oidcDraft())).rejects.toThrow(
-    "must belong",
-  );
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        ...discovery(),
-        code_challenge_methods_supported: ["plain"],
-      }),
-    ),
-  );
-  await expect(testIdentityConnection(oidcDraft())).rejects.toThrow("S256");
+  for (const [override, message] of [
+    [{ issuer: "https://attacker.example" }, "does not match"],
+    [{ token_endpoint: "https://attacker.example/token" }, "must belong"],
+    [{ code_challenge_methods_supported: ["plain"] }, "S256"],
+  ] as const) {
+    const document = { ...discovery(issuer), ...override };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(document)),
+    );
+    await expect(testIdentityConnection(oidcDraft())).rejects.toThrow(message);
+  }
 });
 it("saved OIDC configuration reloads as pending, projects real unlock sign-in, and revocation removes its trust", async () => {
   const saved = await saveIdentityConnection(oidcDraft());
@@ -218,36 +163,8 @@ it("configured OIDC completes a signed PKCE exchange and becomes active; tampere
   const saved = await saveIdentityConnection(oidcDraft());
   const provider = signInMethods().providers[0];
   if (!provider) throw new Error("No projected provider");
-  const { publicKey, privateKey } = await generateKeyPair("ES256");
-  const jwk = await exportJWK(publicKey);
-  let tamper = false;
-  let badNonce = false;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url) => {
-      if (String(url).endsWith("openid-configuration"))
-        return Response.json({ ...discovery(), issuer: `${issuer}/` });
-      if (String(url).endsWith("/jwks"))
-        return Response.json({ keys: [{ ...jwk, kid: "key1", alg: "ES256" }] });
-      const nonce = new URL(navigation.at(-1) ?? "").searchParams.get("nonce");
-      const token = await new SignJWT({
-        email: "person@example.com",
-        nonce: badNonce ? "wrong-nonce" : nonce,
-      })
-        .setProtectedHeader({ alg: "ES256", kid: "key1" })
-        .setIssuer(`${issuer}/`)
-        .setAudience("spa")
-        .setSubject("account-42")
-        .setIssuedAt()
-        .setExpirationTime("10m")
-        .sign(privateKey);
-      const parts = token.split(".");
-      const returnedToken = tamper
-        ? `${parts[0]}.${parts[1]}.${parts[2]?.startsWith("a") ? "b" : "a"}${parts[2]?.slice(1)}`
-        : token;
-      return Response.json({ id_token: returnedToken });
-    }),
-  );
+  const { exchange, install } = await oidcFixture(issuer, navigation, "spa");
+  install("person@example.com");
   async function roundTrip() {
     if (!provider) throw new Error("No projected provider");
     await beginSignIn(operatorUpstream(provider));
@@ -263,11 +180,10 @@ it("configured OIDC completes a signed PKCE exchange and becomes active; tampere
   expect(result?.identity.pairwiseSub).toBe("account-42");
   expect(loadSession()?.upstreamId).toBe(`identity:${saved.connectionId}`);
   expect(listIdentityConnections()[0]?.status).toBe("active");
-  badNonce = true;
-  await expect(roundTrip()).rejects.toThrow();
-  badNonce = false;
-  tamper = true;
-  await expect(roundTrip()).rejects.toThrow();
+  for (const fault of ["nonce", "signature"] as const) {
+    exchange.fault = fault;
+    await expect(roundTrip()).rejects.toThrow();
+  }
   await removeIdentityConnection(saved.connectionId);
   expect(loadSession()).toBeNull();
 });
@@ -359,14 +275,12 @@ it("separate saved native organizations remain cold-bound and never fall back to
 });
 
 it("rejects an off-origin returnTo before it can reach navigation", async () => {
-  await expect(
-    beginIdentityConnectionSignIn("missing-connection", {
-      returnTo: "https://evil.example/steal",
-    }),
-  ).rejects.toThrow(/return address/i);
-  await expect(
-    beginIdentityConnectionSignIn("missing-connection", {
-      returnTo: "//evil.example/steal",
-    }),
-  ).rejects.toThrow(/return address/i);
+  for (const returnTo of [
+    "https://evil.example/steal",
+    "//evil.example/steal",
+  ]) {
+    await expect(
+      beginIdentityConnectionSignIn("missing-connection", { returnTo }),
+    ).rejects.toThrow(/return address/i);
+  }
 });
