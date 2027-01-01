@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { readString } from "../lib/json-boundary.mjs";
 import {
-  isMiseAction,
-  misePin,
+  miseUses,
   parse,
   runText,
   workflowDir,
@@ -13,6 +12,8 @@ import {
 } from "./ci-mise-action.fixtures.mjs";
 import { workflowsWithMiseCacheDisabled } from "./ci-mise-cache-policy.mjs";
 
+const miseLine =
+  /uses:\s+jdx\/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5\.7\.0\s*$/u;
 const allowedArgs = new Set([
   "node",
   "node@24",
@@ -90,7 +91,7 @@ function stepPositions(steps) {
   let npmAt = -1;
   let nodeAt = -1;
   steps.forEach((step, index) => {
-    if (isMiseAction(step?.uses)) miseAt.push(index);
+    if (step?.uses === miseUses) miseAt.push(index);
     if (installsLockedMise(step)) bootstrapAt.push(index);
     const run = runText(step);
     if (npmAt < 0 && /\bnpm\s+(?:ci|run|exec)\b/u.test(run)) {
@@ -238,8 +239,7 @@ function assertRawMiseLines(name, text, parsedMise) {
     }
   }
   assert.equal(rawMise.length, parsedMise, name);
-  for (const line of rawMise)
-    assert.equal(/uses:\s+(.+)$/u.exec(line.trim())?.[1], misePin(name), name);
+  for (const line of rawMise) assert.match(line, miseLine, name);
 }
 
 test("npm jobs install Node with the pinned mise-action", () => {
@@ -351,6 +351,7 @@ test("workflows() includes every workflow yml in sorted order", () => {
 
 test("workflow files do not contain a retired mise-action SHA", () => {
   const retiredShas = [
+    "409a78585f16b1cb5a75497118d8054c35839b01", // v5.6.2
     "f5be966e4a917d54244728e6a5fdcd1d93a35e6c", // v5.2.6
     "b44d12e7d0d8ee7461bb893e1b1993500433185b", // v5.2.7
     "d5574b52816a478f9d4e6529a3f6ff17a8a36785", // v5.2.8
