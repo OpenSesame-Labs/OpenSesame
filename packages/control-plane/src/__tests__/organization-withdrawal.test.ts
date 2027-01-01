@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
 import { MemoryOrganizationMembershipStore } from "@opensesame/database";
-import { overlapCast } from "@opensesame/os-domain";
+import { startReferenceIdp } from "@opensesame/mock-upstream-idp/testkit";
+import { isString, overlapCast } from "@opensesame/os-domain";
 import { afterEach, expect, it, vi } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { boundCookieMatches } from "../middleware/bound-cookie.js";
 import { withScimOrganizationBoundary } from "../repos/scim-organization-boundary.js";
 import { adoptSessionWithinCapacity } from "../routes/federated-session.js";
+import { SCIM_ROLE_ATTRIBUTE } from "../routes/scim-effects.js";
 import {
   finishOrganizationWithdrawal,
   prepareRemovalWithdrawal,
   prepareRoleWithdrawal,
 } from "../services/organization-withdrawal.js";
+import { gate as createGate } from "./interaction-clock-fixture.js";
 import {
   auth,
   createOrg,
@@ -19,6 +22,16 @@ import {
   baseTestConfig as testConfig,
   verified,
 } from "./organization-tenant-fixture.js";
+import {
+  PAGES_ORIGIN,
+  joinTenant,
+  mintOrgIdToken,
+  mintScimToken,
+  provisionUser,
+  testConfig as scimConfig,
+  provisional as scimPrincipal,
+  seedTenant,
+} from "./scim-test-helpers.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,23 +48,21 @@ async function fixture() {
       `withdrawal-${crypto.randomUUID()}`,
     ),
   );
+  const headers = {
+    ...auth(owner.accessToken),
+    "content-type": "application/json",
+  };
   const add = () =>
     app.request(`/v1/organizations/${org.id}/members`, {
       method: "POST",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
+      headers,
       body: JSON.stringify({ principalId: member.principalId, role: "member" }),
     });
   expect((await add()).status).toBe(201);
   const patch = (role: string) =>
     app.request(`/v1/organizations/${org.id}/members/${member.principalId}`, {
       method: "PATCH",
-      headers: {
-        ...auth(owner.accessToken),
-        "content-type": "application/json",
-      },
+      headers,
       body: JSON.stringify({ role }),
     });
   const remove = () =>
@@ -65,19 +76,37 @@ async function fixture() {
       headers: { ...auth(token), "content-type": "application/json" },
       body: JSON.stringify({ user_code: "ABCD-EFGH", organization_id: org.id }),
     });
-  return { ...plane, owner, member, org, add, patch, remove, approve };
+  const membership = () =>
+    plane.ctx.stores.organizationMemberships.findVersioned(
+      org.id,
+      member.principalId,
+    );
+  return {
+    ...plane,
+    promote: () =>
+      plane.ctx.stores.organizationMemberships.upsert({
+        organizationId: org.id,
+        principalId: member.principalId,
+        role: "owner",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    me: () =>
+      app.request("/v1/principals/me", { headers: auth(member.accessToken) }),
+    membership,
+    owner,
+    member,
+    org,
+    add,
+    patch,
+    remove,
+    approve,
+  };
 }
 
 it("rejects an in-flight old Host approval and admits a re-added incarnation", async () => {
   const f = await fixture();
-  let entered = () => {};
-  let release = () => {};
-  const waiting = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const pause = createGate();
   const revoked = new Set<string>();
   let first = true;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
@@ -90,37 +119,25 @@ it("rejects an in-flight old Host approval and admits a re-added incarnation", a
     }
     if (first) {
       first = false;
-      entered();
-      await gate;
+      pause.arrive();
+      await pause.released;
     }
     return new Response("{}", {
       status: revoked.has(body.authority_revision) ? 409 : 200,
     });
   });
-  const old = await f.ctx.stores.organizationMemberships.findVersioned(
-    f.org.id,
-    f.member.principalId,
-  );
+  const old = await f.membership();
   const approval = f.approve(f.member.accessToken);
   try {
-    await waiting;
+    await pause.arrived;
     expect((await f.remove()).status).toBe(204);
-    expect(
-      (
-        await f.app.request("/v1/principals/me", {
-          headers: auth(f.member.accessToken),
-        })
-      ).status,
-    ).toBe(401);
+    expect((await f.me()).status).toBe(401);
   } finally {
-    release();
+    pause.release();
   }
   expect((await approval).status).toBe(502);
   expect((await f.add()).status).toBe(201);
-  const replacement = await f.ctx.stores.organizationMemberships.findVersioned(
-    f.org.id,
-    f.member.principalId,
-  );
+  const replacement = await f.membership();
   expect(replacement?.incarnation).not.toBe(old?.incarnation);
   const session = await adoptSessionWithinCapacity(
     f.ctx,
@@ -157,18 +174,9 @@ it("keeps local sessions fenced through ambiguous Host failures and retries the 
     if (payloads.length === 2) throw new Error("response lost after commit");
     return new Response("{}", { status: 200 });
   });
-  const before = await f.ctx.stores.organizationMemberships.findVersioned(
-    f.org.id,
-    f.member.principalId,
-  );
+  const before = await f.membership();
   expect((await f.patch("admin")).status).toBe(502);
-  expect(
-    (
-      await f.app.request("/v1/principals/me", {
-        headers: auth(f.member.accessToken),
-      })
-    ).status,
-  ).toBe(401);
+  expect((await f.me()).status).toBe(401);
   expect(await boundCookieMatches(f.ctx, f.member.sessionId, proof)).toBe(
     false,
   );
@@ -181,20 +189,11 @@ it("keeps local sessions fenced through ambiguous Host failures and retries the 
     new Set(payloads.map((payload) => payload.authority_revision)),
   ).toEqual(new Set([before?.authorityRevision]));
   expect(tombstones.has(before?.authorityRevision ?? "")).toBe(true);
-  const after = await f.ctx.stores.organizationMemberships.findVersioned(
-    f.org.id,
-    f.member.principalId,
-  );
+  const after = await f.membership();
   expect(after?.membership.role).toBe("admin");
   expect(after?.incarnation).toBe(before?.incarnation);
   expect(after?.authorityRevision).not.toBe(before?.authorityRevision);
-  expect(
-    (
-      await f.app.request("/v1/principals/me", {
-        headers: auth(f.member.accessToken),
-      })
-    ).status,
-  ).toBe(200);
+  expect((await f.me()).status).toBe(200);
   const audits = await f.ctx.repos.auditEvents.list({ limit: 100 });
   expect(
     audits.filter(
@@ -207,17 +206,8 @@ it("keeps local sessions fenced through ambiguous Host failures and retries the 
 it("counts another owner even when legacy membership incarnations match", async () => {
   const f = await fixture();
   try {
-    await f.ctx.stores.organizationMemberships.upsert({
-      organizationId: f.org.id,
-      principalId: f.member.principalId,
-      role: "owner",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    const member = await f.ctx.stores.organizationMemberships.findVersioned(
-      f.org.id,
-      f.member.principalId,
-    );
+    await f.promote();
+    const member = await f.membership();
     if (!member) throw new Error("Expected owner membership");
     const list =
       MemoryOrganizationMembershipStore.prototype.listVersionedByOrganization;
@@ -256,13 +246,7 @@ it("counts another owner even when legacy membership incarnations match", async 
 
 it("does not count a withdrawing owner as the last available owner", async () => {
   const f = await fixture();
-  await f.ctx.stores.organizationMemberships.upsert({
-    organizationId: f.org.id,
-    principalId: f.member.principalId,
-    role: "owner",
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
+  await f.promote();
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response("unavailable", { status: 503 }),
   );
@@ -297,24 +281,17 @@ it("upgrades an in-flight role change to system removal without reviving a re-ad
     prepareRoleWithdrawal(tx, input),
   );
   if (role.status !== "ready") throw new Error("Expected role withdrawal");
-  let entered = () => {};
-  let release = () => {};
-  const waiting = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const pause = createGate();
   let calls = 0;
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
     if (++calls === 1) {
-      entered();
-      await gate;
+      pause.arrive();
+      await pause.released;
     }
     return new Response("{}", { status: 200 });
   });
   const oldFinish = finishOrganizationWithdrawal(f.ctx, role.prepared);
-  await waiting;
+  await pause.arrived;
   const removal = await withScimOrganizationBoundary(f.ctx, f.org.id, (tx) =>
     prepareRemovalWithdrawal(tx, {
       ...input,
@@ -331,7 +308,7 @@ it("upgrades an in-flight role change to system removal without reviving a re-ad
   expect(
     (await finishOrganizationWithdrawal(f.ctx, removal.prepared)).status,
   ).toBe("removed");
-  release();
+  pause.release();
   expect((await oldFinish).status).toBe("stale");
   expect((await f.add()).status).toBe(201);
   expect(
@@ -354,3 +331,65 @@ it("upgrades an in-flight role change to system removal without reviving a re-ad
   ).toHaveLength(0);
   await f.withdrawalRecovery.stop();
 });
+
+it("returns a retryable response when tenant join cannot finish a role withdrawal", async () => {
+  const idp = await startReferenceIdp();
+  const config = scimConfig(idp.issuer);
+  const plane = createControlPlane({
+    config: {
+      ...config,
+      trustedUpstreamIssuers: [...config.trustedUpstreamIssuers],
+    },
+  });
+  try {
+    const { app, ctx } = plane;
+    await ctx.securityRecoveryReady;
+    const { owner, org } = await seedTenant(app, ctx, "retry-withdrawal", idp);
+    if (!isString(owner.accessToken) || !isString(org.id))
+      throw new Error("Expected tenant owner");
+    const { token } = await mintScimToken(app, org.id, owner.accessToken);
+    const initial = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const created = await provisionUser(app, org.id, token, {
+      userName: "member@example.test",
+      externalId: initial.subject,
+    });
+    expect(created.status).toBe(201);
+    if (!isString(created.body.id))
+      throw new Error("Expected provisioned user");
+    const { accessToken, principalId } = await scimPrincipal(app);
+    if (!isString(accessToken) || !isString(principalId))
+      throw new Error("Expected provisional session");
+    const join = (idToken: string) =>
+      joinTenant(app, "retry-withdrawal", accessToken, idToken);
+    expect((await join(initial.idToken)).status).toBe(201);
+
+    const user = await ctx.stores.scim.users.getById(org.id, created.body.id);
+    if (!user) throw new Error("Expected provisioned user");
+    await ctx.stores.scim.users.update({
+      ...user,
+      raw: { ...user.raw, [SCIM_ROLE_ATTRIBUTE]: "admin" },
+    });
+    const retry = await mintOrgIdToken(idp, PAGES_ORIGIN);
+    const fetch = globalThis.fetch.bind(globalThis);
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
+      String(url).endsWith("/api/v1/sessions/revoke")
+        ? Promise.resolve(new Response("unavailable", { status: 503 }))
+        : fetch(url, init),
+    );
+    const response = await join(retry.idToken);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: "membership_withdrawing",
+    });
+    const pending = await ctx.stores.organizationMemberships.findVersioned(
+      org.id,
+      principalId,
+    );
+    expect(pending?.withdrawalId).toBeDefined();
+    expect(pending?.membership.role).toBe("member");
+  } finally {
+    vi.restoreAllMocks();
+    await plane.withdrawalRecovery.stop();
+    await idp.close();
+  }
+}, 30_000);
