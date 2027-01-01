@@ -26,17 +26,20 @@ export async function cleanupConfigDirs(): Promise<void> {
 
 export const ORIGIN = "http://127.0.0.1:4317";
 
-export function recipeJson() {
-  return JSON.stringify({
+export function resetRecipe(
+  origin = ORIGIN,
+  loginPath = "/login",
+): ResetRun["recipe"] {
+  return {
     schemaVersion: 1,
     review: "approved",
-    domain: "127.0.0.1",
+    domain: new URL(origin).hostname,
     entryPath: "/reset",
-    allowedOrigins: [ORIGIN],
+    allowedOrigins: [origin],
     verification: {
       path: "/account",
       expectedLabel: "Sign out",
-      loginPath: "/login",
+      loginPath,
       loginLabel: "Sign in",
     },
     steps: [
@@ -64,13 +67,16 @@ export function recipeJson() {
       },
       { id: "verify", primitive: "verify-login" },
     ],
-  });
+  };
 }
 
-export async function configDir(config: PasswordResetConfiguration) {
+export async function configDir(
+  config: PasswordResetConfiguration,
+  recipe = resetRecipe(),
+) {
   const directory = await mkdtemp(join(tmpdir(), "reset-local-"));
   directories.push(directory);
-  await writeFile(join(directory, "recipe.json"), recipeJson());
+  await writeFile(join(directory, "recipe.json"), JSON.stringify(recipe));
   await writeFile(join(directory, "reset.json"), JSON.stringify(config));
   return directory;
 }
@@ -148,20 +154,28 @@ export function localContext(maxSteps = 40): ResetRuntimeContext {
     ...bundledConfig(),
     runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps },
   };
-  return resetContext(config, JSON.parse(recipeJson()));
+  return resetContext(config, resetRecipe());
 }
+
+type ResetContextOptions = {
+  authorization?: string;
+  runId?: string;
+  methodId?: string;
+  pepper?: string;
+  clientId?: string;
+};
 
 export function resetContext(
   config: PasswordResetConfiguration,
   recipe: ResetRun["recipe"],
-  authorization = "Bearer [REDACTED]",
+  options: ResetContextOptions = {},
 ): ResetRuntimeContext {
   const run: ResetRun = {
-    id: "run-1",
-    domain: "127.0.0.1",
-    origin: ORIGIN,
-    itemId: "item-1",
-    transport: "cdp",
+    id: options.runId ?? "run-1",
+    domain: recipe.domain,
+    origin: config.origin,
+    itemId: config.itemId ?? "item-1",
+    transport: config.transport,
     grantIds: {},
     cursor: 0,
     status: "running",
@@ -172,14 +186,14 @@ export function resetContext(
   const store = {} as ResetVault["store"];
   // SAFETY: the local runtime reads only the item id and username.
   const item = {
-    id: "item-1",
+    id: run.itemId,
     username: "person@example.test",
   } as ResetVault["item"];
   return {
     run,
     candidate: new CandidateCustody(
-      structuredClone(METHOD),
-      () => "person-pepper",
+      { ...structuredClone(METHOD), id: options.methodId ?? METHOD.id },
+      () => options.pepper ?? "person-pepper",
       () => {},
     ),
     item,
@@ -187,8 +201,8 @@ export function resetContext(
     loaded: { config, directory: "/tmp", recipe: run.recipe },
     agent: {
       headers: vi.fn(async () => ({
-        authorization,
-        "x-opensesame-agent-client": crypto.randomUUID(),
+        authorization: options.authorization ?? "Bearer [REDACTED]",
+        "x-opensesame-agent-client": options.clientId ?? crypto.randomUUID(),
         "x-opensesame-agent-audience": "urn:opensesame:agent:mcp-host" as const,
       })),
       forget: vi.fn(),
@@ -196,10 +210,10 @@ export function resetContext(
   };
 }
 
-export function localSandbox(driver: ReturnType<typeof fakeDriver>) {
+export function localSandbox(driver: BrowserDriver, session = "cua-test") {
   return {
     browser: driver,
-    session: "cua-test",
+    session,
     close: vi.fn(async () => {}),
   };
 }

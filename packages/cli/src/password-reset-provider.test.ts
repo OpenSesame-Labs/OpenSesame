@@ -1,5 +1,4 @@
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { SandboxClaimRequiredError } from "@opensesame/agent-sandboxes";
 import type { BrowserDriver } from "@opensesame/cua-password-reset";
@@ -12,7 +11,10 @@ import {
 import {
   ORIGIN,
   bundledConfig,
+  cleanupConfigDirs,
   resetContext,
+  resetRecipe,
+  configDir as writeConfigDir,
 } from "./password-reset-local-fixtures.js";
 import { createLocalPasswordResetEffects } from "./password-reset-local-runtime.js";
 import type { ResetRuntimeContext } from "./password-reset-runtime.js";
@@ -22,46 +24,15 @@ import {
   saveBoatProviderState,
 } from "./password-reset-sandbox-provider.js";
 
-const directories: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((p) => rm(p, { recursive: true, force: true })),
-  );
-});
+afterEach(cleanupConfigDirs);
 
-function recipeJson() {
-  return JSON.stringify({
-    schemaVersion: 1,
-    review: "approved",
-    domain: "127.0.0.1",
-    entryPath: "/reset",
-    allowedOrigins: [ORIGIN],
-    verification: {
-      path: "/account",
-      expectedLabel: "Sign out",
-      loginPath: "/login",
-      loginLabel: "Sign in",
-    },
-    steps: [
-      { id: "open", primitive: "navigate", path: "/reset" },
-      {
-        id: "identify",
-        primitive: "fill-field",
-        ref: "e1",
-        expectedLabel: "Email",
-        purpose: "identifier",
-      },
-    ],
-  });
+function providerRecipe() {
+  const recipe = resetRecipe();
+  return { ...recipe, steps: recipe.steps.slice(0, 2) };
 }
 
-async function configDir(config: PasswordResetConfiguration) {
-  const directory = await mkdtemp(join(tmpdir(), "reset-provider-"));
-  directories.push(directory);
-  await writeFile(join(directory, "recipe.json"), recipeJson());
-  await writeFile(join(directory, "reset.json"), JSON.stringify(config));
-  return directory;
-}
+const configDir = (config: PasswordResetConfiguration) =>
+  writeConfigDir(config, providerRecipe());
 
 function loadCommand(directory: string) {
   return {
@@ -167,11 +138,9 @@ function providerContext(
     ...bundledConfig(),
     runtime: { module: BUNDLED_LOCAL_MODULE, maxSteps: 40, provider },
   };
-  return resetContext(
-    config,
-    JSON.parse(recipeJson()),
-    ["Bearer", "test"].join(" "),
-  );
+  return resetContext(config, providerRecipe(), {
+    authorization: ["Bearer", "test"].join(" "),
+  });
 }
 
 describe("sandbox provider allocation", () => {
