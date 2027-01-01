@@ -1225,12 +1225,12 @@
   "lock_projection": {
     "root": "opensesame-cli",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "f2b0eb57592792642111e5cba7deae26d22767f280138ee07dbdf5437291b7fe"
+    "sha256": "2cde11f7ab0c47e3d6d88485dd66d269c4006a18aefd11cf24e2d8a235c796ff"
   },
   "workspace_projection": {
     "root": "opensesame-cli",
     "package": "apps/cli/Cargo.toml",
     "algorithm": "cargo-workspace-projection-v1-sha256",
-    "sha256": "22bb18a1f6da0f66351a7e263d82f56cfa40c0777c77fcb860e10f8e003a6662"
+    "sha256": "ac0b51f0bb8203e7eeffdb71ec090ed1da6b8e5826f3e497779e51165c6b1bcd"
   }
 }
