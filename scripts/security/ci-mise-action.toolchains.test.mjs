@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readString } from "../lib/json-boundary.mjs";
 import {
-  miseUses,
+  isMiseAction,
   parse,
   runText,
   workflows,
 } from "./ci-mise-action.fixtures.mjs";
 
 function rustTokens(step) {
-  if (step?.uses !== miseUses) return [];
+  if (!isMiseAction(step?.uses)) return [];
   const args = readString(step.with?.install_args);
   if (args === undefined) return [];
   return args.split(/\s+/u).filter((token) => token !== "");
