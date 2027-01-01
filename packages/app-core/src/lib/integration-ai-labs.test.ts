@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { renderAiProviderIds } from "../../scripts/emit-connector-catalog.mjs";
 import { AI_MODEL_PROVIDER_IDS } from "./ai-model-provider-ids.generated.js";
 import { connectPlan } from "./connect-plan.js";
+import type { Provider } from "./connections.js";
 import { catalogProvider, catalogProviders } from "./connector-catalog.js";
 import { getBundledProviders } from "./embedded-catalog.js";
 import { LLM_PROVIDER_IDS } from "./embedded-catalog-data.js";
-
 import { INTEGRATION_AI_LABS } from "./integration-ai-labs.js";
 
 const idsOf = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
@@ -19,25 +19,27 @@ function expectBundled(ids: readonly string[], bundle: readonly string[]) {
   expect(ids.filter((id) => !available.has(id))).toEqual([]);
 }
 
-const rows = () =>
-  catalogProviders().filter((row) => row.category === "ai_model_provider");
+const modelRows = catalogProviders().filter(
+  (row) => row.category === "ai_model_provider",
+);
+const modelIds = idsOf(modelRows);
+const bundled = getBundledProviders();
 
 describe("AI model providers in the catalog", () => {
   it("lists a catalog of their own, every row bundled and none twice", () => {
-    const ids = idsOf(rows());
-    expect(ids.length).toBeGreaterThanOrEqual(80);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect([...AI_MODEL_PROVIDER_IDS]).toEqual(ids);
+    expect(modelIds.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(modelIds).size).toBe(modelIds.length);
+    expect([...AI_MODEL_PROVIDER_IDS]).toEqual(modelIds);
     expect(LLM_PROVIDER_IDS).toBe(AI_MODEL_PROVIDER_IDS);
-    expectBundled(ids, idsOf(getBundledProviders()));
+    expectBundled(modelIds, idsOf(bundled));
   });
 
   it("keeps the generated id module in step with the catalog view", () => {
     const rendered = renderAiProviderIds();
-    for (const id of idsOf(rows())) {
+    for (const id of modelIds) {
       expect(rendered).toContain(`  ${JSON.stringify(id)},`);
     }
-    expect(rendered.match(/^ {2}"/gm)).toHaveLength(rows().length);
+    expect(rendered.match(/^ {2}"/gm)).toHaveLength(modelIds.length);
   });
 
   it("moves every provider that used to be a harness into the new category", () => {
@@ -79,15 +81,14 @@ describe("AI model providers in the catalog", () => {
         expect(row.egress.authorities, row.id).toEqual([]);
         continue;
       }
+      const { authorities, pathPrefixes } = row.egress;
       const base = new URL(api.baseUrl ?? "");
       expect(base.protocol, row.id).toBe("https:");
       expect(api.baseUrl?.endsWith("/"), row.id).toBe(false);
-      expect(row.egress.authorities, row.id).toContain(base.host);
-      if (row.egress.pathPrefixes.length > 0) {
+      expect(authorities, row.id).toContain(base.host);
+      if (pathPrefixes.length > 0) {
         expect(
-          row.egress.pathPrefixes.some((prefix) =>
-            `${base.pathname}/`.startsWith(prefix),
-          ),
+          pathPrefixes.some((prefix) => `${base.pathname}/`.startsWith(prefix)),
           row.id,
         ).toBe(true);
       }
@@ -95,7 +96,7 @@ describe("AI model providers in the catalog", () => {
   });
 
   it("never carries a credential, a header or a path in the row's model block", () => {
-    for (const row of rows()) {
+    for (const row of modelRows) {
       expect(Object.keys(row.modelApi ?? {}).sort(), row.id).toEqual(
         row.authKind === "configuration"
           ? ["protocol"]
@@ -108,7 +109,7 @@ describe("AI model providers in the catalog", () => {
 describe("the browser's connect plan for a model row", () => {
   it("sends the key to the row's own host, in the row's own header", () => {
     let planned = 0;
-    for (const row of rows()) {
+    for (const row of modelRows) {
       const method = connectPlan(row.id)?.methods.find(
         (entry) => entry.kind === "api-key",
       );
@@ -141,14 +142,47 @@ describe("the browser's connect plan for a model row", () => {
 
 describe("the AI labs Settings › Integrations lists", () => {
   // ADR 0139: a target shows a subset only as a selection of catalog ids.
+  const ids = idsOf(INTEGRATION_AI_LABS);
   it("names only model-provider rows of the integration catalog", () => {
-    const ids = idsOf(INTEGRATION_AI_LABS);
     expect(
       ids.filter((id) => catalogProvider(id)?.category !== "ai_model_provider"),
     ).toEqual([]);
   });
 
   it("names rows the browser bundles", () => {
-    expectBundled(idsOf(INTEGRATION_AI_LABS), AI_MODEL_PROVIDER_IDS);
+    expectBundled(ids, AI_MODEL_PROVIDER_IDS);
+  });
+});
+
+describe("password reset integration suggestions", () => {
+  function expectRuntimes(ids: readonly string[], fields: Partial<Provider>) {
+    for (const id of ids) {
+      const runtime = bundled.find((row) => row.id === id);
+      expect(runtime, id).toMatchObject({ category: "cua_runtime", ...fields });
+    }
+  }
+
+  it("shares runtime and model provider suggestions through the generated catalog", () => {
+    expectRuntimes(["vercel-sandbox", "e2b", "browserbase-cdp"], {
+      authKind: "configuration",
+    });
+    expect(AI_MODEL_PROVIDER_IDS).toEqual(
+      expect.arrayContaining(["openai", "anthropic", "vercel-ai-gateway"]),
+    );
+  });
+
+  const defaults = (configured: boolean) => ({
+    configured,
+    autoConfigurable: configured,
+  });
+  it("enables the anonymous Cloudflare and Vercel relays by default", () => {
+    expectRuntimes(
+      ["cloudflare-anonymous", "vercel-anonymous"],
+      defaults(true),
+    );
+  });
+
+  it("lists Boat as an optional runtime that is off until configured", () => {
+    expectRuntimes(["boat"], defaults(false));
   });
 });
