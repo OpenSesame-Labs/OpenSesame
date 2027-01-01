@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import {
+  type GeneratedRoute as Route,
   installNativeApiTests,
+  nativeRoutes as routes,
   syntheticNativeSecret,
 } from "./native-api.test-support.js";
 import type { NativeApiConfigureInput } from "./native-api-connectors.js";
@@ -115,24 +117,9 @@ const draft = (
   ...change,
 });
 
-type Route = { match: RegExp; body: () => object; status?: number };
-function routes(...replies: Route[]) {
-  const calls: { url: string; init: RequestInit | undefined }[] = [];
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const url = String(input);
-    calls.push({ url, init });
-    const reply = replies.find((entry) => entry.match.test(url));
-    if (!reply) throw new Error(`Unexpected request to ${url}`);
-    return new Response(JSON.stringify(reply.body()), {
-      status: reply.status ?? 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  });
-  return { fetch, calls, transport: { fetch, assertCurrent: vi.fn() } };
-}
 const login = (key = () => sealedUserKey): Route => ({
   match: /\/connect\/token$/,
-  body: () => ({
+  makeBody: () => ({
     access_token: BEARER,
     token_type: "Bearer",
     expires_in: 3600,
@@ -143,11 +130,11 @@ const login = (key = () => sealedUserKey): Route => ({
 });
 const sync: Route = {
   match: /\/sync\?excludeDomains=true$/,
-  body: () => ({ Ciphers: held.rows }),
+  makeBody: () => ({ Ciphers: held.rows }),
 };
 const cipher = (id: string): Route => ({
   match: new RegExp(`/ciphers/${id}$`),
-  body: () =>
+  makeBody: () =>
     held.rows.find(
       (row) => ("Id" in row && row.Id === id) || ("id" in row && row.id === id),
     ) ?? {},

@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 422,
-    "violations": 675,
-    "oversizedLines": 200244
+    "files": 420,
+    "violations": 673,
+    "oversizedLines": 199213
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1294,9 +1294,6 @@
     "packages/siop-v2/src/response.ts": {
       "complexity": 1
     },
-    "packages/support-agent/src/egress.test.ts": {
-      "max-lines": 458
-    },
     "packages/support-agent/src/egress.ts": {
       "complexity": 1,
       "max-lines": 550
@@ -1372,9 +1369,6 @@
     "packages/wallet/src/payload.ts": {
       "complexity": 1,
       "max-lines": 897
-    },
-    "packages/webmcp/src/registrar.test.ts": {
-      "max-lines": 474
     },
     "scripts/release/cd-pwa-preview-smoke/live-bundle-poll.mjs": {
       "max-params": 1

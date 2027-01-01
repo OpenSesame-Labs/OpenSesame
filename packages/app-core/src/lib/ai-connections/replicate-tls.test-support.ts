@@ -18,6 +18,7 @@ type ServiceState = {
   mode: string;
   pollsBeforeSuccess: number;
   onTerminal?: () => void;
+  heldResponse?: ServerResponse;
 };
 type Job = { id: string; status: string };
 async function captureExchange(
@@ -90,6 +91,7 @@ function finishPrediction(
   held: () => void,
 ) {
   if (state.mode === "held" && row.method === "GET") {
+    state.heldResponse = response;
     response.flushHeaders();
     response.write('{"id":');
     held();

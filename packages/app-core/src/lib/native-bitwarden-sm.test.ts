@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import {
+  type GeneratedRoute as Route,
   installNativeApiTests,
+  nativeRoutes as routes,
   syntheticNativeSecret,
 } from "./native-api.test-support.js";
 import {
@@ -55,28 +57,9 @@ const draft = (site = "us", token = ACCESS) => ({
   credentials: { access_token: token },
 });
 
-type Route = {
-  match: RegExp;
-  body: () => object;
-  status?: number;
-};
-function routes(...replies: Route[]) {
-  const calls: { url: string; init: RequestInit | undefined }[] = [];
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const url = String(input);
-    calls.push({ url, init });
-    const reply = replies.find((entry) => entry.match.test(url));
-    if (!reply) throw new Error(`Unexpected request to ${url}`);
-    return new Response(JSON.stringify(reply.body()), {
-      status: reply.status ?? 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  });
-  return { fetch, calls, transport: { fetch, assertCurrent: vi.fn() } };
-}
 const login = (): Route => ({
   match: /\/connect\/token$/,
-  body: () => ({
+  makeBody: () => ({
     access_token: bearer,
     token_type: "Bearer",
     expires_in: 3600,
@@ -85,13 +68,13 @@ const login = (): Route => ({
 });
 const list = (): Route => ({
   match: new RegExp(`/organizations/${ORG}/secrets$`),
-  body: () => ({
+  makeBody: () => ({
     data: [{ id: SECRET_ID, organizationId: ORG, key: sealedName }],
   }),
 });
 const one = (): Route => ({
   match: new RegExp(`/secrets/${SECRET_ID}$`),
-  body: () => ({
+  makeBody: () => ({
     id: SECRET_ID,
     organizationId: ORG,
     key: sealedName,
@@ -176,7 +159,7 @@ it.each([
     const failure = await bitwardenSecretsKeyFlows
       .configure(
         draft(),
-        routes({ ...login(), body: () => ({ error: message }), status })
+        routes({ ...login(), makeBody: () => ({ error: message }), status })
           .transport,
       )
       .then(
@@ -249,7 +232,7 @@ it("refuses a secret ID that is not one before any request, and a secret answer 
   }
   const foreign = {
     ...one(),
-    body: () => ({
+    makeBody: () => ({
       id: SECRET_ID,
       organizationId: "11111111-1111-4111-8111-111111111111",
       key: sealedName,
@@ -266,7 +249,7 @@ it("refuses a secret ID that is not one before any request, and a secret answer 
   ).rejects.toThrow();
   const garbage = {
     ...one(),
-    body: () => ({
+    makeBody: () => ({
       id: SECRET_ID,
       organizationId: ORG,
       key: sealedName,

@@ -20,12 +20,15 @@ import { sealTestVault } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
 
-const owners: NativeIdentityOwner[] = [];
-beforeEach(async () => {
+async function flushAndLock() {
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   await kvFlush();
   vaultStore.lock();
+}
+const owners: NativeIdentityOwner[] = [];
+beforeEach(async () => {
+  await flushAndLock();
   kvForgetAll();
   configureHost(
     createTestHost({
@@ -36,13 +39,14 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   for (const owner of owners.splice(0)) owner.release();
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
+  await flushAndLock();
   await vfsFlush();
   await kvFlush();
 });
+function expectRetired(selected: NativeIdentityOwner) {
+  expect(selected.signal.aborted).toBe(true);
+  expect(() => selected.assertPending()).toThrow();
+}
 async function configuration(protocol: "saml" | "oidc" = "saml") {
   const draft = {
     ...identityConnectionDraft("byo-identity"),
@@ -81,14 +85,15 @@ async function owner(protocol: "saml" | "oidc" = "saml") {
   );
   owners.push(selected);
   selected.bindConfiguration(current.draft);
-  return { ...current, selected };
+  const { samlEntityId, clientId } = current.draft;
+  const assertSamlSession = () =>
+    selected.assertSessionCurrent(samlEntityId, clientId);
+  return { ...current, selected, assertSamlSession };
 }
 it("captures the enabled exact saved target without manufacturing protocol identity", async () => {
-  const { selected, draft } = await owner();
+  const { selected, draft, assertSamlSession } = await owner();
   expect(() => selected.assertPending()).not.toThrow();
-  expect(() =>
-    selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
-  ).not.toThrow();
+  expect(assertSamlSession).not.toThrow();
   expect(() =>
     selected.assertSessionCurrent("urn:foreign:idp", draft.clientId),
   ).toThrow("issuer and audience");
@@ -99,19 +104,16 @@ it("captures the enabled exact saved target without manufacturing protocol ident
 it("resaving identical private bytes retires the captured revision permanently", async () => {
   const { selected, draft, saved } = await owner();
   await writeIdentityConnection(draft, saved.connectionId);
-  expect(selected.signal.aborted).toBe(true);
-  expect(() => selected.assertPending()).toThrow();
+  expectRetired(selected);
 });
 it("changing private metadata cannot authenticate a later return against its old target", async () => {
-  const { selected, draft, saved } = await owner();
+  const { selected, draft, saved, assertSamlSession } = await owner();
   await writeIdentityConnection(
     { ...draft, samlMetadataXml: "<different-owner-config/>" },
     saved.connectionId,
   );
   expect(selected.signal.aborted).toBe(true);
-  expect(() =>
-    selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
-  ).toThrow();
+  expect(assertSamlSession).toThrow();
 });
 it("editing the public enabled audience retires the captured owner", async () => {
   const { selected } = await owner();
@@ -129,16 +131,18 @@ it("editing the public enabled audience retires the captured owner", async () =>
   });
   expect(selected.signal.aborted).toBe(true);
 });
-it("sign-out during preparation cannot be adopted by runtime initialization", async () => {
+it.each([
+  [
+    "sign-out during preparation cannot be adopted by runtime initialization",
+    fenceLocalSignOut,
+  ],
+  [
+    "canonical federation replacement during preparation cannot be rebased",
+    advanceFederationSessionGeneration,
+  ],
+] as const)("%s", async (_, replaceSession) => {
   const { selected } = await owner();
-  fenceLocalSignOut();
-  const install = vi.fn();
-  expect(() => selected.prepareRuntime(install)).toThrow("changed");
-  expect(install).not.toHaveBeenCalled();
-});
-it("canonical federation replacement during preparation cannot be rebased", async () => {
-  const { selected } = await owner();
-  advanceFederationSessionGeneration();
+  replaceSession();
   const install = vi.fn();
   expect(() => selected.prepareRuntime(install)).toThrow("changed");
   expect(install).not.toHaveBeenCalled();
@@ -162,37 +166,30 @@ it("an explicit original vault lock cancels and never revives the owner", async 
 it.each(["pin", "password"])(
   "ordinary original %s unlock preserves the admitted owner but cannot resume an old pending ceremony",
   async (mode) => {
-    if (mode === "pin") {
-      await sealTestVault(vaultStore);
-      await vaultStore.enrollPin("82946731");
-    } else await sealTestVault(vaultStore);
+    await sealTestVault(vaultStore);
+    if (mode === "pin") await vaultStore.enrollPin("82946731");
     await vaultStore.lock();
-    const { selected, draft } = await owner();
+    const { selected, assertSamlSession } = await owner();
     if (mode === "pin") await vaultStore.unlockWithPin("82946731");
     else await vaultStore.unlockWithPasskey();
     expect(vaultStore.getSnapshot().status).toBe("unlocked");
-    expect(() =>
-      selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
-    ).not.toThrow();
+    expect(assertSamlSession).not.toThrow();
     expect(() => selected.assertPending()).toThrow("ceremony changed");
   },
 );
 it("normal first-vault setup in the original empty tomb can retain the same identity owner", async () => {
-  const { selected, draft } = await owner();
+  const { selected, assertSamlSession } = await owner();
   expect(vaultStore.getSnapshot().status).toBe("empty");
   await sealTestVault(vaultStore);
   await vaultStore.enrollPin("82946731");
-  expect(() =>
-    selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
-  ).not.toThrow();
+  expect(assertSamlSession).not.toThrow();
   expect(() => selected.assertPending()).toThrow("ceremony changed");
 });
 it("releasing an originating owner is irreversible and removes its listeners", async () => {
   const { selected } = await owner();
   selected.release();
   selected.release();
-  expect(selected.signal.aborted).toBe(true);
-  expect(() => selected.assertPending()).toThrow();
+  expectRetired(selected);
 });
 
 it("OIDC captures its saved issuer/client/secret revision and refuses an identical resave", async () => {
@@ -204,8 +201,7 @@ it("OIDC captures its saved issuer/client/secret revision and refuses an identic
     selected.assertSessionCurrent("https://other.example.test", draft.clientId),
   ).toThrow();
   await writeIdentityConnection(draft, saved.connectionId);
-  expect(selected.signal.aborted).toBe(true);
-  expect(() => selected.assertPending()).toThrow();
+  expectRetired(selected);
 });
 it("LDAP cannot capture an invented realm without its explicit adapter resolver", () => {
   expect(() => captureNativeIdentityOwner("missing", "ldap")).toThrow(

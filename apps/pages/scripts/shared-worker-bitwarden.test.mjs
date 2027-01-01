@@ -3,15 +3,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { build } from "vite";
 import { afterAll, it as test } from "vitest";
 import { bitwardenWorkerAssets } from "./bitwarden-worker-assets.mjs";
 import { workerRealmSource } from "./lib/capability-graph.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
+import {
+  buildWorkerBundle,
+  repo,
+} from "./shared-worker-graph.test-support.mjs";
 
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
 const owner = join(
   repo,
   "packages/app-core/src/lib/secret-backends/bitwarden-wasm-loader.ts",
@@ -38,22 +39,10 @@ import {createBrowserBitwardenClient} from ${JSON.stringify(owner)};
 globalThis.hostOnly=z.object({id:z.string()}).strict();
 globalThis.createClient=createBrowserBitwardenClient;`,
   );
-  let bundle;
   const workerPlugin = shared ? sharedWorkerGraph({ workers: [plan] }) : null;
-  await build({
-    configFile: false,
-    root: repo,
-    publicDir: false,
-    logLevel: "silent",
-    plugins: [
-      ...(workerPlugin ? [workerPlugin] : []),
-      {
-        name: "capture-bws-fixture",
-        generateBundle(_options, output) {
-          bundle = output;
-        },
-      },
-    ],
+  const bundle = await buildWorkerBundle({
+    input,
+    plugins: workerPlugin ? [workerPlugin] : [],
     resolve: {
       alias: {
         "@opensesame/os-domain": join(
@@ -63,24 +52,7 @@ globalThis.createClient=createBrowserBitwardenClient;`,
       },
     },
     worker: { format: "es" },
-    build: {
-      write: false,
-      target: "es2022",
-      minify: "terser",
-      terserOptions: {
-        compress: { passes: 4, pure_getters: true, ecma: 2022 },
-        format: { comments: false, ecma: 2022 },
-        mangle: { toplevel: true },
-      },
-      rollupOptions: {
-        input,
-        output: {
-          format: "es",
-          entryFileNames: "assets/[name]-[hash].js",
-          chunkFileNames: "assets/[name]-[hash].js",
-        },
-      },
-    },
+    minify: "terser",
   });
   return { bundle, workerPlugin };
 }

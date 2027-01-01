@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -28,20 +29,17 @@ function graph(records, extra = []) {
   const ids = [...records.keys(), ...extra];
   return { getModuleIds: () => ids, getModuleInfo: (id) => records.get(id) };
 }
+function moduleInfo(importers = [], dynamicImporters = []) {
+  return { importers, dynamicImporters };
+}
 function admitted() {
   return new Map([
-    [input.sdkPath, { importers: [input.facadePath], dynamicImporters: [] }],
-    [input.sdkSharedPath, { importers: [input.sdkPath], dynamicImporters: [] }],
-    [
-      input.gatewayPath,
-      { importers: [input.sdkPath, input.sdkSharedPath], dynamicImporters: [] },
-    ],
-    [
-      input.gatewayProviderPath,
-      { importers: [input.gatewayPath], dynamicImporters: [] },
-    ],
-    [input.facadePath, { importers: [], dynamicImporters: [input.callerPath] }],
-    [input.callerPath, { importers: [], dynamicImporters: [] }],
+    [input.sdkPath, moduleInfo([input.facadePath])],
+    [input.sdkSharedPath, moduleInfo([input.sdkPath])],
+    [input.gatewayPath, moduleInfo([input.sdkPath, input.sdkSharedPath])],
+    [input.gatewayProviderPath, moduleInfo([input.gatewayPath])],
+    [input.facadePath, moduleInfo([], [input.callerPath])],
+    [input.callerPath, moduleInfo()],
   ]);
 }
 
@@ -57,6 +55,7 @@ it.each([
   "sdkSource",
   "sdkSharedSource",
   "gatewaySource",
+  "gatewayErrorSource",
   "gatewayEntrySource",
   "facadeSource",
   "callerSource",
@@ -93,38 +92,18 @@ it("rejects entry-point bypass, another SDK copy and an orphan gateway", () => {
   expect(() => assertAiBrowserGraph(graph(records), input)).toThrow(
     "closed application",
   );
-  expect(() =>
-    assertAiBrowserGraph(
-      graph(admitted(), ["/other/node_modules/ai/dist/index.js"]),
-      input,
-    ),
-  ).toThrow("dependency copy");
-  expect(() =>
-    assertAiBrowserGraph(
-      graph(admitted(), [
-        "/other/node_modules/ai/dist/default-stop-condition.js",
-      ]),
-      input,
-    ),
-  ).toThrow("dependency copy");
-  expect(() =>
-    assertAiBrowserGraph(
-      graph(
-        new Map([[input.gatewayPath, { importers: [], dynamicImporters: [] }]]),
-      ),
-      input,
-    ),
-  ).toThrow("without the reviewed SDK");
-  expect(() =>
-    assertAiBrowserGraph(
-      graph(
-        new Map([
-          [input.gatewayProviderPath, { importers: [], dynamicImporters: [] }],
-        ]),
-      ),
-      input,
-    ),
-  ).toThrow("without the reviewed SDK");
+  for (const file of ["index.js", "default-stop-condition.js"]) {
+    const copy = `/other/node_modules/ai/dist/${file}`;
+    expect(() =>
+      assertAiBrowserGraph(graph(admitted(), [copy]), input),
+    ).toThrow("dependency copy");
+  }
+  for (const path of [input.gatewayPath, input.gatewayProviderPath]) {
+    const orphan = new Map([[path, moduleInfo()]]);
+    expect(() => assertAiBrowserGraph(graph(orphan), input)).toThrow(
+      "without the reviewed SDK",
+    );
+  }
 });
 
 it("requires both actual transforms and ignores unrelated applications", () => {
@@ -243,33 +222,42 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 52818);
+  // The single-file parity fixture and the production chunks have separate exact sizes.
+  const { fixtureBytes } = JSON.parse(
+    readFileSync(resolve(root, "scripts/lib/ai-browser-sdk.json"), "utf8"),
+  );
+  const assertOutput = (bundle) =>
+    assertAiBrowserOutput(bundle, input, fixtureBytes);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
-  const wrongExports = {
-    ...chunk,
-    modules: {
-      ...chunk.modules,
-      [input.gatewayProviderPath]: {
-        ...chunk.modules[input.gatewayProviderPath],
-        renderedExports: ["GatewayError", "gateway"],
-      },
-    },
-  };
+  function withModule(path, changes) {
+    const updated = { ...chunk.modules[path], ...changes };
+    return { ...chunk, modules: { ...chunk.modules, [path]: updated } };
+  }
+  const wrongExports = withModule(input.gatewayProviderPath, {
+    renderedExports: ["GatewayError", "gateway"],
+  });
   expect(() => assertOutput({ wrongExports })).toThrow(
     "official error exports",
   );
-  const wrongLength = {
-    ...chunk,
-    modules: {
-      ...chunk.modules,
-      [input.gatewayProviderPath]: {
-        ...chunk.modules[input.gatewayProviderPath],
-        renderedLength: 165774,
-      },
-    },
-  };
+  const wrongLength = withModule(input.gatewayProviderPath, {
+    renderedLength: 165774,
+  });
   expect(() => assertOutput({ wrongLength })).toThrow("class-only bytes");
+  const missingBase = { ...chunk, modules: { ...chunk.modules } };
+  delete missingBase.modules[input.gatewayErrorPath];
+  expect(() => assertOutput({ missingBase })).toThrow(
+    "emitted gateway error module",
+  );
+  const extraBaseExport = withModule(input.gatewayErrorPath, {
+    renderedExports: [
+      ...chunk.modules[input.gatewayErrorPath].renderedExports,
+      "gateway",
+    ],
+  });
+  expect(() => assertOutput({ extraBaseExport })).toThrow(
+    "official error exports",
+  );
   const catalogue = resolve(input.gatewayPath, "../gateway-model-catalog-x.js");
   const withCatalogue = {
     ...chunk,

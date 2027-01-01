@@ -1,6 +1,9 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { jsonResponse } from "./__tests__/identity-session-support.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  directoryTransport,
+  failureOf,
+  jsonResponse,
+} from "./__tests__/identity-session-support.js";
 import {
   DirectoryError,
   addOrgMember,
@@ -16,34 +19,9 @@ import {
   unlinkIdentity,
 } from "./directory.js";
 
-const identityFetch = vi.hoisted(() => vi.fn());
-
 import { identitySeams } from "./identity.js";
 
-Object.assign(identitySeams, {
-  identityFetch,
-  identityBase: () => "http://127.0.0.1:8788",
-});
-
-type LastCall = { url: string; init: RequestInit };
-
-function lastCall(): LastCall {
-  const call = identityFetch.mock.calls.at(-1);
-  if (!call) throw new Error("identityFetch was not called");
-  return { url: String(call[0]), init: call[1] ? overlapCast(call[1]) : {} };
-}
-
-/** Await a call expected to fail, returning the thrown error as an Error. */
-async function failureOf(
-  promise: Promise<BoundaryValue> | Promise<void>,
-): Promise<Error> {
-  try {
-    await promise;
-  } catch (caught) {
-    return caught instanceof Error ? caught : new Error(String(caught));
-  }
-  throw new Error("expected the call to fail");
-}
+const { identityFetch, lastCall } = directoryTransport(identitySeams);
 
 type ClientWireOverrides = { id?: string; state?: string };
 

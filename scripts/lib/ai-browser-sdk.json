@@ -1,0 +1,49 @@
+{
+  "sdk": {
+    "name": "ai",
+    "version": "7.1.20",
+    "sha256": "cc5e76cf9c0d332d70dc1908467e8993f6cd785d8f6033dff9cc999c3389f69f"
+  },
+  "gateway": {
+    "name": "@ai-sdk/gateway",
+    "version": "4.0.180",
+    "sha256": "b039cb0e8034a584f1be028526a43979a454b5d1ad74c58098c54c88c0a721fc"
+  },
+  "facade": "packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
+  "caller": "packages/app-core/src/lib/command-bar/interpret.ts",
+  "sources": {
+    "sdkSource": "16ed5ef744230239a398b8a1aed3db995c6cb806a6e2d52339d25afc562d4f45",
+    "sdkSharedSource": "0707b857b366b7b65f73d342e6f13691d1442a2343937b0f00afe57d3a1318c8",
+    "gatewaySource": "4ab82a80ceedf0235d7591f0e0e4c3f49d269acce4becb6b90464d1cb1dd2a1a",
+    "gatewayEntrySource": "d1b0b3082c17e17ae769a99a6fe7bafca514854decd5546846ed84de70a07c8b",
+    "facadeSource": "de06516dad69aea60d261d3a763bd9b231b52cdb3e9c9afd8eb56da2c418f3f4",
+    "callerSource": "55c50bc6c6148283191f3a02cd655ddeddec9dafcd455ca548e0480ff00a1f03",
+    "gatewayErrorSource": "c1084e2c9c582cfd4d0cfbc27a70e03b6edda078ed0936ec7d1adf1717b43a69"
+  },
+  "fragments": {
+    "sdkSharedImport": "} from \"./core-5e1972c3.js\";",
+    "sdkDefault": "const provider = globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway;\n\t\treturn asLanguageModelV4(provider.languageModel(model), onWarning);",
+    "gatewayProviderImport": "} from \"./gateway-provider-e154eb6d.js\";",
+    "gatewayDefault": "const gateway = createGateway();",
+    "facadeGuard": "!z.safeParse(explicitModel, options.model).success",
+    "facadeDelegate": "return sdkGenerateObject(options);",
+    "callerModel": "model: createPromptLanguageModel({ api }),"
+  },
+  "forbiddenRuntimeFragments": [
+    "https://ai-gateway.vercel.sh/v4/ai",
+    "ai-gateway-protocol-version",
+    "function getGatewayAuthToken(",
+    "function createGateway("
+  ],
+  "sdkShared": "core-5e1972c3.js",
+  "gatewayProvider": "gateway-provider-e154eb6d.js",
+  "gatewayError": "gateway-error-f6798891.js",
+  "renderedBytes": {
+    "authentication": 52934,
+    "base": 979
+  },
+  "fixtureBytes": {
+    "authentication": 52934,
+    "base": 979
+  }
+}

@@ -23,7 +23,7 @@
     "@opensesame/observability": "*",
     "@opensesame/os-domain": "*",
     "@opensesame/telemetry": "*",
-    "posthog-node": "6.10.3",
+    "posthog-node": "6.13.5",
     "zod": "4.6.7"
   },
   "devDependencies": {

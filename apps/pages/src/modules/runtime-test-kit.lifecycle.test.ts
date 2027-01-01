@@ -10,8 +10,9 @@ import {
 import { type TestContext, createTestContext } from "./test-context.js";
 
 type RuntimeOptions<T> = {
-  afterDispose?: (t: TestContext) => void;
-  checks?: Record<string, (t: TestContext, module: T) => void>;
+  beforeActivate?: () => Promise<void>;
+  afterDispose?: () => Promise<void>;
+  checks?: Record<string, (t: TestContext, module: T) => void | Promise<void>>;
   importTitle?: string;
   count?: (module: T) => number;
 };
@@ -43,11 +44,12 @@ function lifecycle<T extends CapabilityModule>(
       expect(loaded.module.capabilityRuntime.capability).toBe(capability);
     });
 
+    const count = () => options.count?.(loaded.module) ?? kinds.length;
     it(registration, async () => {
       await expectLifecycle(loaded.module.capabilityRuntime, {
         capability,
         kinds,
-        count: options.count?.(loaded.module) ?? kinds.length,
+        count: count(),
       });
     });
 
@@ -55,16 +57,23 @@ function lifecycle<T extends CapabilityModule>(
       it(title, async () => {
         const fetcher = vi.spyOn(globalThis, "fetch");
         const t = createTestContext();
+        await options.beforeActivate?.();
         const handle = await loaded.module.capabilityRuntime.activate(t.ctx);
         try {
-          check(t, loaded.module);
+          expect(t.liveKinds()).toEqual([...kinds].sort());
+          expect(t.registered).toHaveLength(count());
+          await check(t, loaded.module);
           await Promise.resolve();
           expect(t.egressCalls).toEqual([]);
           expect(fetcher).not.toHaveBeenCalled();
         } finally {
-          await handle.dispose();
-          options.afterDispose?.(t);
-          await handle.dispose();
+          for (let attempt = 0; attempt < 2; attempt++) {
+            await handle.dispose();
+            expect(t.liveKinds()).toEqual([]);
+            for (const record of t.registered)
+              expect(record.revokeCalls).toBe(1);
+            await options.afterDispose?.();
+          }
         }
       });
     }
@@ -168,11 +177,6 @@ for (const [capability, load, id, category, title] of [
           expect(panel?.category).toBe(category);
           if (capability === "agents.surrogate-credentials")
             expect(panel?.files?.list()).toEqual([]);
-          expect(t.liveKinds()).toEqual([
-            "settings-panel",
-            "tutorial-goal",
-            "tutorial-target",
-          ]);
         },
       },
     },
@@ -303,13 +307,6 @@ lifecycle(
   ["vault-command"],
   {
     count: () => 2,
-    afterDispose: (t) => {
-      expect(t.liveKinds()).not.toContain("vault-command");
-      const commands = t.registered.filter(
-        (entry) => entry.kind === "vault-command",
-      );
-      expect(commands.map((command) => command.revokeCalls)).toEqual([1, 1]);
-    },
     checks: {
       "puts Import beside the vault's name and a type's Import and Export in its list, and revokes them on dispose":
         (t, module) => {
@@ -340,5 +337,51 @@ lifecycle(
         // Argon2 are import()ed from `parse()`, not from the module graph.
       },
     },
+  },
+);
+
+lifecycle(
+  "support.guided-help",
+  () => import("./support.guided-help/runtime.js"),
+  "registers the two guidance tools and disposes them (LOAD-09)",
+  ["shell-wrapper", "webmcp-tool"],
+  {
+    count: () => 3,
+    checks: {
+      "tags each tool with the operation the core filters it by": (t) => {
+        expect(t.entries("webmcp-tool")).toMatchObject([
+          { name: "opensesame_help", operationId: "client.support" },
+          { name: "opensesame_guide_start", operationId: "client.tutorial" },
+        ]);
+      },
+      "wraps the shell with the support tree and takes it back": (t) => {
+        const [wrapper] = t.entries("shell-wrapper");
+        expect(wrapper).toMatchObject({ id: "support", order: 10 });
+        expect(wrapper?.Wrapper).toBeTypeOf("function");
+      },
+    },
+  },
+);
+
+// Read the slot from the same cold graph as the runtime after resetModules.
+async function panels() {
+  const slot = await import("../sections/identity/tailnet-devices-slot.js");
+  return slot.currentTailnetDevices();
+}
+const emptySlot = async () => expect(await panels()).toBeNull();
+
+lifecycle(
+  "networking.tailnet-devices",
+  () => import("./networking.tailnet-devices/runtime.js"),
+  "registers only its walkthrough in the shell; its panels go in the Devices slot",
+  ["tutorial-goal", "tutorial-target"],
+  {
+    count: ({ TUTORIAL }) => TUTORIAL.targets.length + TUTORIAL.goals.length,
+    beforeActivate: emptySlot,
+    checks: {
+      "fills the slot on activation, reaches no network, and empties it on dispose":
+        async () => expect(await panels()).not.toBeNull(),
+    },
+    afterDispose: emptySlot,
   },
 );
