@@ -1,8 +1,10 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { expectSdkError } from "./onepassword-sdk.test-support.js";
 import { createOnePasswordSdkItem } from "./onepassword-sdk-write.js";
-import { SecretBackendError, type SecretBackendItemInput } from "./types.js";
+import type { SecretBackendItemInput } from "./types.js";
 
+const expectCode = expectSdkError("fixture-secret");
 const vault = "fixture-vault";
 function input(): SecretBackendItemInput {
   return {
@@ -19,20 +21,6 @@ function rawCreate(value: BoundaryValue) {
   const draft: SecretBackendItemInput = overlapCast(value);
   return createOnePasswordSdkItem(draft, vault);
 }
-function expectCode(operation: () => void, code: SecretBackendError["code"]) {
-  try {
-    operation();
-  } catch (error) {
-    expect(error).toBeInstanceOf(SecretBackendError);
-    if (error instanceof SecretBackendError) {
-      expect(error.code).toBe(code);
-      expect(error.message).not.toContain("fixture-secret");
-    }
-    return;
-  }
-  throw new Error("Expected a sanitized native write failure.");
-}
-
 describe("native 1Password ItemCreateParams", () => {
   it("uses the official native Login category, field IDs and website model", () => {
     expect(

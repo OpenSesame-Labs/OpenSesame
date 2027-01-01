@@ -1,3 +1,16 @@
+import {
+  PERSONAL_PROJECT_ID,
+  type PagesProject,
+  projectSeams,
+} from "../projects.js";
+import {
+  BODY_PATH,
+  HEADER_PATH,
+  PERSONAL_TOMB,
+  listTombs,
+  tombFileKey,
+} from "../vfs.js";
+import { buildDriveSnapshot } from "./snapshot.js";
 /**
  * Two devices whose clocks disagree, and two devices that edit different
  * fields of one item (ADR 0144), end to end through the store and a drive.
@@ -14,8 +27,8 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sealTestVault } from "../vault/passkey.test-support.js";
-import { adoptSnapshot } from "./adopt.js";
-import { type Device, device, onDevice } from "./devices.fixture.js";
+import { adoptSnapshot, isProjectTomb } from "./adopt.js";
+import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 
@@ -49,9 +62,7 @@ function withPassword(item: AccountItem, secret: string): AccountItem {
 
 /** A laptop with one login, paired; a phone set up from the drive. */
 async function pairedDevices() {
-  const drive = memoryDrive();
-  const laptop = device("laptop");
-  const phone = device("phone");
+  const { drive, laptop, phone } = devices();
   const created = createItem("account", "Bank");
   if (created.kind !== "account") throw new Error("not an account");
   // A password the person typed: what a merge carries as a stored field.
@@ -77,16 +88,19 @@ async function pairedDevices() {
   return { drive, laptop, phone, id: bank.id };
 }
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
+function installTestClock() {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
 
 describe("a device whose clock runs behind", () => {
+  installTestClock();
   it("still wins with an edit it made after seeing the other's", async () => {
     const { drive, laptop, phone, id } = await pairedDevices();
 
@@ -139,6 +153,7 @@ describe("a device whose clock runs behind", () => {
 });
 
 describe("two devices editing one item", () => {
+  installTestClock();
   it("keeps both devices' changes to different fields", async () => {
     const { drive, laptop, phone, id } = await pairedDevices();
 
@@ -203,5 +218,138 @@ describe("two devices editing one item", () => {
       expect(storedPassword(login(on, id))).toBe("second");
       expect(accountTotp(login(on, id))).toBe("JBSWY3DP");
     }
+  });
+});
+
+function devices() {
+  return {
+    drive: memoryDrive(),
+    laptop: device("laptop"),
+    phone: device("phone"),
+  };
+}
+const PROJECT = "prj_4f2a0c1e-9b7d-4e21-8a3c-5d6e7f809a1b";
+
+const original = { ...projectSeams };
+let active = PERSONAL_PROJECT_ID;
+
+function project(id: string): PagesProject {
+  return {
+    id,
+    name: id,
+    kind: id === PERSONAL_PROJECT_ID ? "personal" : "standard",
+    createdAt: "2026-09-01T00:00:00.000Z",
+  };
+}
+
+/** Point `on`'s store at `tomb`, as switching vaults does. */
+function scopeTo(on: Device, tomb: string): void {
+  active = tomb;
+  on.store.lock();
+  on.store.loadActiveProjectScope();
+}
+
+describe("isProjectTomb", () => {
+  it("knows a project's tomb and nothing else", () => {
+    expect(isProjectTomb(PROJECT)).toBe(true);
+    for (const other of [PERSONAL_TOMB, "guest", "prj_x", "prj_../personal"])
+      expect(isProjectTomb(other)).toBe(false);
+  });
+});
+
+describe("a project vault on a second device", () => {
+  beforeEach(() => {
+    active = PERSONAL_PROJECT_ID;
+    Object.assign(projectSeams, { activeProject: () => project(active) });
+  });
+
+  afterEach(() => {
+    Object.assign(projectSeams, original);
+  });
+
+  it("lands beside the vault it already has, and syncs both ways", async () => {
+    const { drive, laptop, phone } = devices();
+
+    // The laptop's project vault, with one item, on the drive.
+    await onDevice(laptop, async () => {
+      scopeTo(laptop, PROJECT);
+      await sealTestVault(laptop.store);
+      await laptop.store.saveItem(createItem("note", "deploy keys"));
+    });
+    await sync(laptop, drive);
+    expect(drive.snapshot?.tomb).toBe(PROJECT);
+
+    // The phone already has its own personal vault, open.
+    await onDevice(phone, async () => {
+      scopeTo(phone, PERSONAL_PROJECT_ID);
+      await sealTestVault(phone.store);
+      await phone.store.saveItem(createItem("note", "my own"));
+    });
+    const personalBody = phone.files.get(tombFileKey(PERSONAL_TOMB, BODY_PATH));
+
+    const snapshot = drive.snapshot;
+    if (!snapshot) throw new Error("the drive is empty");
+    await onDevice(phone, async () => {
+      expect(await adoptSnapshot(snapshot)).toBe("adopted");
+      expect(listTombs()).toContain(PROJECT);
+      // Setting up again is a no-op, not a second copy.
+      expect(await adoptSnapshot(snapshot)).toBe("already-here");
+    });
+    expect(phone.files.has(tombFileKey(PROJECT, HEADER_PATH))).toBe(true);
+    // The personal vault was never touched.
+    expect(phone.files.get(tombFileKey(PERSONAL_TOMB, BODY_PATH))).toBe(
+      personalBody,
+    );
+
+    // Switched to it, the project opens with its own password.
+    await onDevice(phone, async () => {
+      scopeTo(phone, PROJECT);
+      await phone.store.unlockWithPasskey();
+    });
+    expect(itemNames(phone)).toEqual(["deploy keys"]);
+    expect(await sync(phone, drive)).toMatchObject({ pushed: false });
+
+    await onDevice(phone, () =>
+      phone.store.saveItem(createItem("note", "rotated on the phone")),
+    );
+    await sync(phone, drive);
+    await sync(laptop, drive);
+    expect(itemNames(laptop)).toEqual(["deploy keys", "rotated on the phone"]);
+
+    // And the personal vault still opens, with what it had.
+    await onDevice(phone, async () => {
+      scopeTo(phone, PERSONAL_PROJECT_ID);
+      await phone.store.unlockWithPasskey();
+    });
+    expect(itemNames(phone)).toEqual(["my own"]);
+  });
+
+  it("refuses a tomb that already holds a different vault", async () => {
+    const { drive, laptop, phone } = devices();
+    for (const on of [laptop, phone]) {
+      await onDevice(on, async () => {
+        scopeTo(on, PROJECT);
+        await sealTestVault(on.store);
+      });
+    }
+    await sync(laptop, drive);
+    const theirs = drive.snapshot;
+    if (!theirs) throw new Error("the drive is empty");
+    await onDevice(phone, async () => {
+      await expect(adoptSnapshot(theirs)).rejects.toThrow(
+        "already holds a different vault",
+      );
+    });
+  });
+
+  it("refuses a snapshot naming a tomb no project could have", async () => {
+    const laptop = device("laptop");
+    await onDevice(laptop, async () => {
+      scopeTo(laptop, PROJECT);
+      await sealTestVault(laptop.store);
+    });
+    const sealed = await onDevice(laptop, () => laptop.store.sealedSnapshot());
+    const forged = { ...buildDriveSnapshot(sealed), tomb: "prj_../personal" };
+    await expect(adoptSnapshot(forged)).rejects.toThrow("cannot set up");
   });
 });

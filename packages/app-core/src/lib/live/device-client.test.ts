@@ -45,7 +45,18 @@ function pipe() {
       end = handler;
     },
   };
+  const last = () => sent.at(-1);
+  function grant(
+    req: string,
+    expiresAt: number,
+    connections: (typeof CONNECTION)[] = [],
+  ) {
+    hear({ t: "dev.auth", req, state: "granted", expiresAt, connections });
+  }
   return {
+    grant,
+    last,
+    polls: () => sent.filter((request) => request.t === "dev.poll"),
     made,
     sent,
     reply: (message: DeviceMessage) => hear(message),
@@ -53,7 +64,6 @@ function pipe() {
     shut: () => {
       open = false;
     },
-    last: () => sent[sent.length - 1],
   };
 }
 
@@ -64,7 +74,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function begun(owner: ReturnType<typeof pipe>, want?: string[]) {
+function connected() {
+  const owner = pipe();
+  return { owner, client: new DeviceClient(owner.made) };
+}
+async function begun(want?: string[]) {
+  const owner = pipe();
   const client = new DeviceClient(owner.made);
   const codes: string[] = [];
   const granted = client.authorize({
@@ -78,22 +93,15 @@ async function begun(owner: ReturnType<typeof pipe>, want?: string[]) {
   if (request?.t !== "dev.begin") throw new Error("no begin");
   owner.reply({ ...CODE, req: request.req });
   await vi.advanceTimersByTimeAsync(0);
-  return { client, granted, codes, begin: request };
+  return { owner, granted, codes, begin: request };
 }
 
 describe("authorizing", () => {
   it("asks, shows the code, and takes the owner's push", async () => {
-    const owner = pipe();
-    const { granted, codes, begin } = await begun(owner, ["c-1"]);
+    const { owner, granted, codes, begin } = await begun(["c-1"]);
     expect(begin).toMatchObject({ want: ["c-1"] });
     expect(codes).toEqual(["BCDF-GHJK"]);
-    owner.reply({
-      t: "dev.auth",
-      req: begin.req,
-      state: "granted",
-      expiresAt: 5,
-      connections: [CONNECTION],
-    });
+    owner.grant(begin.req, 5, [CONNECTION]);
     await expect(granted).resolves.toEqual({
       expiresAt: 5,
       connections: [CONNECTION],
@@ -103,8 +111,7 @@ describe("authorizing", () => {
   });
 
   it("polls on the interval it was given, and takes a grant from the poll", async () => {
-    const owner = pipe();
-    const { granted } = await begun(owner);
+    const { owner, granted } = await begun();
     await vi.advanceTimersByTimeAsync(5000);
     const poll = owner.last();
     expect(poll).toMatchObject({ t: "dev.poll", deviceCode: CODE.deviceCode });
@@ -116,19 +123,12 @@ describe("authorizing", () => {
     await vi.advanceTimersByTimeAsync(5000);
     const again = owner.last();
     expect(again?.req).not.toBe(poll?.req);
-    owner.reply({
-      t: "dev.auth",
-      req: again?.req ?? "",
-      state: "granted",
-      expiresAt: 9,
-      connections: [],
-    });
+    owner.grant(again?.req ?? "", 9, []);
     await expect(granted).resolves.toMatchObject({ expiresAt: 9 });
   });
 
   it("waits longer when told to slow down", async () => {
-    const owner = pipe();
-    const { granted } = await begun(owner);
+    const { owner, granted } = await begun();
     await vi.advanceTimersByTimeAsync(5000);
     const poll = owner.last();
     owner.reply({
@@ -138,52 +138,27 @@ describe("authorizing", () => {
       interval: 15,
     });
     await vi.advanceTimersByTimeAsync(14_000);
-    expect(
-      owner.sent.filter((request) => request.t === "dev.poll"),
-    ).toHaveLength(1);
+    expect(owner.polls()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1000);
     const next = owner.last();
-    expect(
-      owner.sent.filter((request) => request.t === "dev.poll"),
-    ).toHaveLength(2);
-    owner.reply({
-      t: "dev.auth",
-      req: next?.req ?? "",
-      state: "granted",
-      expiresAt: 1,
-      connections: [],
-    });
+    expect(owner.polls()).toHaveLength(2);
+    owner.grant(next?.req ?? "", 1, []);
     await granted;
   });
 
   it("fails with the owner's refusal, pushed or polled", async () => {
-    const pushed = pipe();
-    const first = await begun(pushed);
-    pushed.reply({
-      t: "dev.auth",
-      req: first.begin.req,
-      state: "access_denied",
-    });
-    await expect(first.granted).rejects.toMatchObject({
-      code: "access_denied",
-    });
-
-    const polled = pipe();
-    const second = await begun(polled);
-    await vi.advanceTimersByTimeAsync(5000);
-    polled.reply({
-      t: "dev.auth",
-      req: polled.last()?.req ?? "",
-      state: "expired_token",
-    });
-    await expect(second.granted).rejects.toMatchObject({
-      code: "expired_token",
-    });
+    for (const code of ["access_denied", "expired_token"] as const) {
+      const { owner, granted, begin } = await begun();
+      const polled = code === "expired_token";
+      if (polled) await vi.advanceTimersByTimeAsync(5000);
+      const req = polled ? (owner.last()?.req ?? "") : begin.req;
+      owner.reply({ t: "dev.auth", req, state: code });
+      await expect(granted).rejects.toMatchObject({ code });
+    }
   });
 
   it("gives up on its own when the request lapses unanswered", async () => {
-    const owner = pipe();
-    const { granted } = await begun(owner);
+    const { granted } = await begun();
     // The owner's tab is gone quiet: each poll goes unanswered until it lapses.
     const outcome = granted.then(
       () => null,
@@ -194,8 +169,7 @@ describe("authorizing", () => {
   });
 
   it("fails when the owner refuses the ask outright", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const granted = client.authorize();
     granted.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(0);
@@ -209,40 +183,31 @@ describe("authorizing", () => {
     });
   });
 
-  it("stops waiting when told to", async () => {
-    const owner = pipe();
-    const controller = new AbortController();
-    const client = new DeviceClient(owner.made);
-    const granted = client.authorize({ signal: controller.signal });
-    granted.catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(0);
-    owner.reply({ ...CODE, req: owner.last()?.req ?? "" });
-    await vi.advanceTimersByTimeAsync(0);
-    controller.abort();
-    await expect(granted).rejects.toMatchObject({ code: "aborted" });
-  });
-
-  it("aborts a poll that is already waiting for its answer", async () => {
-    const owner = pipe();
-    const controller = new AbortController();
-    const client = new DeviceClient(owner.made);
-    const granted = client.authorize({ signal: controller.signal });
-    granted.catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(0);
-    owner.reply({ ...CODE, req: owner.last()?.req ?? "" });
-    await vi.advanceTimersByTimeAsync(0);
-    // The interval has passed and a poll is now out with no answer yet.
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(owner.last()?.t).toBe("dev.poll");
-    controller.abort();
-    await expect(granted).rejects.toMatchObject({ code: "aborted" });
-  });
+  for (const [name, poll] of [
+    ["stops waiting when told to", false],
+    ["aborts a poll that is already waiting for its answer", true],
+  ] as const) {
+    it(name, async () => {
+      const { owner, client } = connected();
+      const controller = new AbortController();
+      const granted = client.authorize({ signal: controller.signal });
+      granted.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      owner.reply({ ...CODE, req: owner.last()?.req ?? "" });
+      await vi.advanceTimersByTimeAsync(0);
+      if (poll) {
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(owner.last()?.t).toBe("dev.poll");
+      }
+      controller.abort();
+      await expect(granted).rejects.toMatchObject({ code: "aborted" });
+    });
+  }
 });
 
 describe("asking for connections and making calls", () => {
   it("lists the connections", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const listed = client.connections();
     await vi.advanceTimersByTimeAsync(0);
     owner.reply({
@@ -254,8 +219,7 @@ describe("asking for connections and making calls", () => {
   });
 
   it("makes a call and hands back its lines", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const called = client.call("c-1", "provider.read", { page: "1" });
     await vi.advanceTimersByTimeAsync(0);
     expect(owner.last()).toMatchObject({
@@ -279,8 +243,7 @@ describe("asking for connections and making calls", () => {
   });
 
   it("fails a call with the owner's code, and does not mix up two", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const first = client.call("c-1", "provider.read");
     const second = client.call("c-2", "provider.read");
     first.catch(() => undefined);
@@ -303,8 +266,7 @@ describe("asking for connections and making calls", () => {
   });
 
   it("fails an ask whose answer is the wrong kind", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const called = client.call("c-1", "provider.read");
     await vi.advanceTimersByTimeAsync(0);
     owner.reply({
@@ -316,8 +278,7 @@ describe("asking for connections and making calls", () => {
   });
 
   it("ignores an answer to nothing it asked, and a request sent back", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const called = client.call("c-1", "provider.read");
     await vi.advanceTimersByTimeAsync(0);
     owner.reply({ t: "dev.error", req: "nope", error: "access_denied" });
@@ -345,8 +306,7 @@ describe("asking for connections and making calls", () => {
 
 describe("when the channel goes", () => {
   it("fails every ask still out, and every later one", async () => {
-    const owner = pipe();
-    const client = new DeviceClient(owner.made);
+    const { owner, client } = connected();
     const called = client.call("c-1", "provider.read");
     const listed = client.connections();
     called.catch(() => undefined);
@@ -362,8 +322,7 @@ describe("when the channel goes", () => {
   });
 
   it("stops waiting for the owner at once, instead of finishing its wait", async () => {
-    const owner = pipe();
-    const { granted } = await begun(owner);
+    const { owner, granted } = await begun();
     owner.end();
     // Nowhere near the five seconds the wait was set for.
     await vi.advanceTimersByTimeAsync(10);

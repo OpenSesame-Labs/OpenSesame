@@ -4,9 +4,11 @@ import type {
   JsonValue,
 } from "@opensesame/os-domain";
 import { describe, expect, it, vi } from "vitest";
+import { deepFreeze, expectSdkError } from "./onepassword-sdk.test-support.js";
 import { readOnePasswordSdkItem } from "./onepassword-sdk-codec.js";
-import { SecretBackendError } from "./types.js";
+import type { SecretBackendError } from "./types.js";
 
+const expectCode = expectSdkError("fixture-password");
 const vault = "fixture-vault";
 const itemId = "fixture-item";
 const date = "2026-10-15T04:05:06.123456789Z";
@@ -78,26 +80,6 @@ function reject(
 ) {
   expectCode(() => read(changes), code);
 }
-function expectCode(operation: () => void, code: SecretBackendError["code"]) {
-  try {
-    operation();
-  } catch (error) {
-    expect(error).toBeInstanceOf(SecretBackendError);
-    if (error instanceof SecretBackendError) {
-      expect(error.code).toBe(code);
-      expect(error.message).not.toContain("fixture-password");
-    }
-    return;
-  }
-  throw new Error("Expected a sanitized secret-backend failure.");
-}
-function deepFreeze(value: JsonValue): void {
-  if (value !== null && Object(value) === value) {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-}
-
 describe("native 1Password read codec", () => {
   it("reads official Login field IDs without matching localized titles", () => {
     expect(read().normalized).toEqual({

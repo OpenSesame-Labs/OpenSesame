@@ -1,10 +1,18 @@
-import { createItem, manualPassword } from "@opensesame/vault-core";
+import { createItem, emptyBody, manualPassword } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PASSWORD_WORKFLOW_TOOLS } from "../../webmcp/password-workflow-tools.js";
 import { shareReachSeams } from "../local-share-reach.js";
 import { updateLocalAccountPasswordMethod } from "./account-password-write.js";
 import { stampedEdit } from "./body-edits.js";
+import { itemText, withdrawFromBody } from "./item-departure.js";
 import { writeItem } from "./item-path.js";
-import { comparePrivatePassword } from "./password-workflows.js";
+import {
+  comparePrivatePassword,
+  passwordWorkflowFind,
+  passwordWorkflowInventory,
+  resolveLocalReference,
+} from "./password-workflows.js";
+
 import {
   openWorkflowVault,
   readBody,
@@ -76,7 +84,14 @@ describe("account authoritative password write", () => {
     await expect(write()).rejects.toThrow(message);
     expect(vaultStore.saveItem).not.toHaveBeenCalled();
   });
-  it("saves once and preserves every unrelated account field and method", async () => {
+  it("saves once and preserves every unrelated account field and method", async ({
+    onTestFinished,
+  }) => {
+    // Exercise the monotonic write when creation and save share a millisecond.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { original, state, next, write } = fixture();
     await write();
     expect(vaultStore.saveItem).toHaveBeenCalledTimes(1);
@@ -178,3 +193,52 @@ it.each(["unexpected clock", "unchanged clock", "password content"])(
     expect(vaultStore.saveItem).toHaveBeenCalledTimes(1);
   },
 );
+
+it("keeps travel-withdrawn items out of discovery and rejects their old read/update references", async () => {
+  const hidden = testAccount(
+    "Travel private account",
+    "TRAVEL_PRIVATE_SENTINEL",
+  );
+  const visible = createItem("secret", "Visible API");
+  visible.value = "VISIBLE_PRIVATE_SENTINEL";
+  const body = { ...emptyBody(), items: [hidden, visible] };
+  const state = openWorkflowVault(body.items);
+  // Travel removes the real item from the body while discovery awaits access.
+  vi.mocked(shareReachSeams.resolveCurrentAccessRole).mockImplementationOnce(
+    async () => {
+      withdrawFromBody(body, {
+        items: { [hidden.id]: itemText(hidden) },
+        folderIds: [],
+      });
+      state.items = body.items;
+      return "operator";
+    },
+  );
+  const inventory = await passwordWorkflowInventory();
+  expect(inventory.map((item) => item.id)).toEqual([visible.id]);
+  expect(JSON.stringify(inventory)).not.toContain(hidden.name);
+  expect(JSON.stringify(inventory)).not.toContain("TRAVEL_PRIVATE_SENTINEL");
+  expect((await passwordWorkflowFind([hidden.name])).matches).toEqual([]);
+  await expect(
+    resolveLocalReference(`os://personal/${hidden.id}/password`),
+  ).rejects.toThrow("not found");
+  await expect(
+    comparePrivatePassword(hidden.id, "candidate", true),
+  ).rejects.toThrow("active account");
+  const inventoryTool = PASSWORD_WORKFLOW_TOOLS.find(
+    (tool) => tool.name === "opensesame_vault_inventory",
+  );
+  const findTool = PASSWORD_WORKFLOW_TOOLS.find(
+    (tool) => tool.name === "opensesame_vault_find_references",
+  );
+  if (!inventoryTool || !findTool)
+    throw new Error("Missing workflow metadata tools");
+  const metadata = await inventoryTool.execute({});
+  const found = await findTool.execute({ queries: [hidden.name] });
+  for (const result of [metadata, found]) {
+    expect(JSON.stringify(result)).not.toContain(hidden.id);
+    expect(JSON.stringify(result)).not.toContain(hidden.name);
+    expect(JSON.stringify(result)).not.toContain("TRAVEL_PRIVATE_SENTINEL");
+  }
+  expect(vaultStore.saveItem).not.toHaveBeenCalled();
+});

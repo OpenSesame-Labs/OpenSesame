@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  ClaimSessionResponseSchema,
+  PresentClaimRequestSchema,
+  PresentClaimResponseSchema,
+} from "../claims.js";
+import {
   CreateClaimRequestSchema,
   CreateClaimResponseSchema,
   CreateOAuthClientRequestSchema,
@@ -9,6 +14,16 @@ import {
   isAllowedRedirectUri,
   isAllowedSectorIdentifier,
 } from "../index.js";
+
+const claimResponse = {
+  claimId: "abc",
+  claimToken: "osc_clm_abc.secret",
+  userCode: "ABCD-EFGH",
+  verificationUri: "https://auth.example.test/claim",
+  expiresAt: "2026-08-07T07:00:00.000Z",
+  targetManifestDigest: "sha256:deadbeef",
+  pollIntervalSeconds: 5,
+};
 
 describe("contracts schemas", () => {
   it("refuses a client registration that widens its own flows", () => {
@@ -21,13 +36,16 @@ describe("contracts schemas", () => {
       "code",
     ]);
 
-    for (const grantTypes of [
-      ["implicit"],
-      ["urn:ietf:params:oauth:grant-type:token-exchange"],
+    for (const invalid of [
+      { grantTypes: ["implicit"] },
+      { grantTypes: ["urn:ietf:params:oauth:grant-type:token-exchange"] },
+      { responseTypes: ["token"] },
+      { tokenEndpointAuthMethod: "client_secret_jwt_but_made_up" },
     ]) {
       expect(
-        CreateOAuthClientRequestSchema.safeParse({ ...base, grantTypes })
+        CreateOAuthClientRequestSchema.safeParse({ ...base, ...invalid })
           .success,
+        JSON.stringify(invalid),
       ).toBe(false);
     }
     expect(
@@ -37,18 +55,6 @@ describe("contracts schemas", () => {
         tokenEndpointAuthMethod: "private_key_jwt",
       }).success,
     ).toBe(true);
-    expect(
-      CreateOAuthClientRequestSchema.safeParse({
-        ...base,
-        responseTypes: ["token"],
-      }).success,
-    ).toBe(false);
-    expect(
-      CreateOAuthClientRequestSchema.safeParse({
-        ...base,
-        tokenEndpointAuthMethod: "client_secret_jwt_but_made_up",
-      }).success,
-    ).toBe(false);
   });
 
   it("holds a sector identifier to a form a registrant can be held to", () => {
@@ -75,15 +81,7 @@ describe("contracts schemas", () => {
     });
     expect(req.type).toBe("project");
 
-    const res = CreateClaimResponseSchema.parse({
-      claimId: "abc",
-      claimToken: "osc_clm_abc.secret",
-      userCode: "ABCD-EFGH",
-      verificationUri: "https://auth.example.test/claim",
-      expiresAt: "2026-08-07T07:00:00.000Z",
-      targetManifestDigest: "sha256:deadbeef",
-      pollIntervalSeconds: 5,
-    });
+    const res = CreateClaimResponseSchema.parse(claimResponse);
     expect(res.claimId).toBe("abc");
     expect(res.verificationUriComplete).toBeUndefined();
 
@@ -171,14 +169,58 @@ describe("contracts schemas", () => {
   it("rejects invalid claim token shape", () => {
     expect(() =>
       CreateClaimResponseSchema.parse({
-        claimId: "abc",
+        ...claimResponse,
         claimToken: "not-valid",
-        userCode: "ABCD-EFGH",
-        verificationUri: "https://auth.example.test/claim",
-        expiresAt: "2026-08-07T07:00:00.000Z",
         targetManifestDigest: "sha256:x",
-        pollIntervalSeconds: 5,
       }),
     ).toThrow();
+  });
+});
+
+const session = {
+  id: "clm_1",
+  type: "resource_bundle",
+  state: "presented",
+  targetManifestDigest: "digest",
+  expiresAt: new Date().toISOString(),
+  version: 2,
+  items: [],
+};
+
+describe("claims contracts", () => {
+  const token = "osc_clm_clm_1.secretpart"; // gitleaks:allow -- synthetic security test vector
+  it("present accepts the original token-only shape", () => {
+    const parsed = PresentClaimRequestSchema.parse({ token });
+    expect(parsed.userCode).toBeUndefined();
+  });
+
+  it("present accepts an optional user code within the consent-code bounds", () => {
+    const parsed = PresentClaimRequestSchema.parse({
+      token,
+      userCode: "ABCD-EFGH",
+    });
+    expect(parsed.userCode).toBe("ABCD-EFGH");
+  });
+
+  it("present refuses codes outside the consent-code bounds", () => {
+    // The bounds mirror CompleteClaimRequestSchema.userCode, so a code the
+    // fence would read is never rejected by shape before it reaches it.
+    for (const userCode of ["abc", "x".repeat(65)]) {
+      expect(
+        PresentClaimRequestSchema.safeParse({ token, userCode }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("the present response carries the manifest; every other projection drops it", () => {
+    const manifest = { kind: "secret-drop", ciphertext: "Y2lwaGVy" };
+    const input = { ...session, targetManifest: manifest };
+    const presented = PresentClaimResponseSchema.parse(input);
+    expect(presented.targetManifest).toEqual(manifest);
+
+    // Zod strips unknown keys: GET/poll/complete keep seeing only the digest
+    // even if a future projection passes the manifest through by mistake.
+    const projected = ClaimSessionResponseSchema.parse(input);
+    expect("targetManifest" in projected).toBe(false);
   });
 });
