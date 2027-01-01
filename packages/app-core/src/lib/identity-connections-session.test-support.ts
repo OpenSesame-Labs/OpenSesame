@@ -6,6 +6,11 @@ import { vi } from "vitest";
 import type { PagePort } from "../ports.js";
 import { identityConnectionDraft } from "./identity-connections-presets.js";
 import { identitySessionIssuer } from "./identity-connections-session.js";
+import {
+  loadSettings,
+  saveSettingsDurable,
+  signInMethods,
+} from "./settings.js";
 export const email = "identity@example.com";
 export const password = "correct-horse-battery-staple";
 export async function betterAuthFixture() {
@@ -189,4 +194,41 @@ export async function oidcFixture(
     );
   }
   return { sign, install, exchange };
+}
+
+export const legacy = {
+  providerId: "auth0",
+  issuer: "https://tenant.auth0.com",
+  clientId: "old-client",
+  label: "Existing Auth0",
+};
+export const workos = {
+  providerId: "workos",
+  issuer: "https://workos.example",
+  clientId: "other-client",
+  label: "Other provider",
+};
+
+export const legacyDiscovery = () => ({
+  ...discovery(legacy.issuer),
+  issuer: `${legacy.issuer}/`,
+});
+export async function seedLegacy(first = legacy, second = workos) {
+  const current = loadSettings();
+  await saveSettingsDurable({
+    ...current,
+    signIn: { ...signInMethods(current), providers: [first, second] },
+  });
+}
+export function legacySession(idToken: string) {
+  const { issuer } = legacy;
+  return {
+    issuer: `${issuer}/`,
+    audience: "old-client",
+    upstreamId: `operator:${issuer}`,
+    pairwiseSub: "account-42",
+    jwksUri: `${issuer}/jwks`,
+    idToken,
+    expiresAt: Date.now() + 600_000,
+  };
 }
