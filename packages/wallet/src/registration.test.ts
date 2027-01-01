@@ -15,6 +15,11 @@ import {
   launcherUrl,
 } from "./registration.js";
 
+import {
+  InMemoryWalletRegistrationStore,
+  WalletRegistrationConflictError,
+} from "./registry.js";
+
 const { privateKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
   publicKeyEncoding: { type: "spki", format: "pem" },
@@ -42,6 +47,10 @@ const SEED: RotatingBarcodeSeed = {
   key: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
   valueLength: 6,
 };
+
+function launcherInput(header = "Tyler's laptop") {
+  return { registrationId: "dev-laptop", header };
+}
 
 describe("launcherUrl — bound to the deployment origin", () => {
   it("builds a /w/ launcher URL under the configured base", () => {
@@ -73,10 +82,7 @@ describe("launcherObjectId — derived and stable", () => {
 
 describe("the public launcher object — persistent, no seed (T-26/T-28)", () => {
   it("carries a static launcher barcode and no expiry interval", () => {
-    const object = buildLauncherPublicObject(config(), {
-      registrationId: "dev-laptop",
-      header: "Tyler's laptop",
-    });
+    const object = buildLauncherPublicObject(config(), launcherInput());
     expect(object.barcode).toEqual({
       type: "QR_CODE",
       value: `${BASE_URL}/w/dev-laptop`,
@@ -90,19 +96,13 @@ describe("the public launcher object — persistent, no seed (T-26/T-28)", () =>
   });
 
   it("omits the subheader when there is nothing to say", () => {
-    const object = buildLauncherPublicObject(config(), {
-      registrationId: "dev-laptop",
-      header: "Tyler's laptop",
-    });
+    const object = buildLauncherPublicObject(config(), launcherInput());
     expect(object).not.toHaveProperty("subheader");
   });
 
   it("refuses an empty header", () => {
     expect(() =>
-      buildLauncherPublicObject(config(), {
-        registrationId: "dev-laptop",
-        header: "   ",
-      }),
+      buildLauncherPublicObject(config(), launcherInput("   ")),
     ).toThrow(WalletLauncherError);
   });
 });
@@ -111,7 +111,7 @@ describe("the provisioning object — the only home of a seed (T-28)", () => {
   it("adds a rotating barcode with the seed under totpDetails", () => {
     const object = buildLauncherProvisioningObject(
       config(),
-      { registrationId: "dev-laptop", header: "Tyler's laptop" },
+      launcherInput(),
       SEED,
     );
     expect(object.rotatingBarcode?.totpDetails.parameters).toEqual([
@@ -121,7 +121,7 @@ describe("the provisioning object — the only home of a seed (T-28)", () => {
   });
 
   it("is byte-identical to the public object when no seed is given", () => {
-    const input = { registrationId: "dev-laptop", header: "Tyler's laptop" };
+    const input = launcherInput();
     expect(buildLauncherProvisioningObject(config(), input)).toEqual(
       buildLauncherPublicObject(config(), input),
     );
@@ -130,10 +130,7 @@ describe("the provisioning object — the only home of a seed (T-28)", () => {
 
 describe("assertLauncherPublicSafe — the seed can never reach a JWT (T-27)", () => {
   it("passes a genuine public object", () => {
-    const object = buildLauncherPublicObject(config(), {
-      registrationId: "dev-laptop",
-      header: "Tyler's laptop",
-    });
+    const object = buildLauncherPublicObject(config(), launcherInput());
     expect(() => assertLauncherPublicSafe(object)).not.toThrow();
   });
 
@@ -142,7 +139,7 @@ describe("assertLauncherPublicSafe — the seed can never reach a JWT (T-27)", (
     // provisioning object has the seed; feeding it to the JWT path must fail.
     const provisioning = buildLauncherProvisioningObject(
       config(),
-      { registrationId: "dev-laptop", header: "Tyler's laptop" },
+      launcherInput(),
       SEED,
     );
     expect(() => assertLauncherPublicSafe(provisioning)).toThrow(
@@ -154,10 +151,72 @@ describe("assertLauncherPublicSafe — the seed can never reach a JWT (T-27)", (
     // buildLauncherPublicObject screens on the way out, so this refuses before
     // it ever returns an object.
     expect(() =>
-      buildLauncherPublicObject(config(), {
-        registrationId: "dev-laptop",
-        header: "Bearer ya29.a0AfB_byC9x1QzP",
-      }),
+      buildLauncherPublicObject(
+        config(),
+        launcherInput("Bearer ya29.a0AfB_byC9x1QzP"),
+      ),
     ).toThrow();
+  });
+});
+
+const NOW = new Date("2026-08-31T12:00:00.000Z");
+const INPUT = {
+  registrationId: "dev-laptop",
+  ownerPrincipalId: "prn_alice",
+  passId: "3388000000022125777.l_abc",
+};
+
+async function registered() {
+  const store = new InMemoryWalletRegistrationStore(() => NOW);
+  const row = await store.create(INPUT);
+  return { store, row };
+}
+
+describe("InMemoryWalletRegistrationStore", () => {
+  it("records a registration as active", async () => {
+    const { store, row } = await registered();
+    expect(row.state).toBe("active");
+    expect(row.createdAt).toEqual(NOW);
+    expect(row).not.toHaveProperty("disabledAt");
+    expect(await store.get("dev-laptop")).toMatchObject({ state: "active" });
+  });
+
+  it("refuses a duplicate registration id", async () => {
+    const { store } = await registered();
+    await expect(store.create(INPUT)).rejects.toBeInstanceOf(
+      WalletRegistrationConflictError,
+    );
+  });
+
+  it("scopes list to the owner", async () => {
+    const { store } = await registered();
+    await store.create({
+      registrationId: "work-phone",
+      ownerPrincipalId: "prn_bob",
+      passId: "3388000000022125777.l_def",
+    });
+    const alice = await store.list("prn_alice");
+    expect(alice).toHaveLength(1);
+    expect(alice[0]?.registrationId).toBe("dev-laptop");
+  });
+
+  it("disables locally, and disablement stands on its own (T-29)", async () => {
+    const { store } = await registered();
+    const disabled = await store.disable("dev-laptop");
+    // The store is the source of truth: no Google call is involved in turning
+    // a launcher off, so this succeeds regardless of vendor reachability.
+    expect(disabled?.state).toBe("disabled");
+    expect(disabled?.disabledAt).toEqual(NOW);
+    expect(await store.get("dev-laptop")).toMatchObject({ state: "disabled" });
+  });
+
+  it("is idempotent on disable and truthful on an unknown id", async () => {
+    const { store } = await registered();
+    await store.disable("dev-laptop");
+    expect(await store.disable("dev-laptop")).toMatchObject({
+      state: "disabled",
+    });
+    // A launcher nobody registered cannot be reported as turned off.
+    expect(await store.disable("never-existed")).toBeNull();
   });
 });

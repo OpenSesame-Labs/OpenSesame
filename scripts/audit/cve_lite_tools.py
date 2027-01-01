@@ -10,9 +10,9 @@ from pathlib import Path
 
 PINS = {
     "cve-lite-cli": {
-        "version": "1.49.0", "bin": "cve-lite", "entry": "dist/index.js",
-        "integrity": "sha512-cdBtriflhplhOZyMZJXyhsBjvl0hVIawFjlo+j26jLeeuYgAUpFlOek/wjwtEi6FlvdVLIq54Q7MndKDPTUVEg==",
-        "tree": "f08522bb89154991b0c6c6a3a06f2f9f1a7e3ff35e034f510026cb73b075df5e",
+        "version": "1.50.0", "bin": "cve-lite", "entry": "dist/index.js",
+        "integrity": "sha512-MpWcNR98xZzo8V83wQfNQ/5JiGBLjioRDN0oyeBqxCdWaZ6LjPIT43C01PpAt26xvgltelDp0rj3SBXOkOByew==",
+        "tree": "f6fd5def90156a3fe1c176c15e2a6d270058ad8483aa738f292d98de98e2e2b8",
     },
     "vitest": {
         "version": "5.1.2", "bin": "vitest", "entry": "vitest.mjs",

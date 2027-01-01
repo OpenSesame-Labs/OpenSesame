@@ -24,7 +24,7 @@
     "generate:identity": "node scripts/emit-identity-presets.mjs && biome format --write src/lib/identity-presets.generated.ts"
   },
   "devDependencies": {
-    "@distilled.cloud/stripe": "1.0.0-rc.24",
+    "@distilled.cloud/stripe": "1.0.0-rc.25",
     "@emulators/core": "0.15.0",
     "@emulators/stripe": "0.15.0",
     "@opensesame/testing": "*",
