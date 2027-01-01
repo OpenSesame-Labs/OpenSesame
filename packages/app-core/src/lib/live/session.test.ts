@@ -1,15 +1,9 @@
-/**
- * Live sessions live in `session.ts`, not in the capability module, so a
- * re-plan cannot drop a joiner — and so the module's disposal cannot end a
- * session either. What does end one, hosted or joined, is the plan ceasing
- * to approve `sharing.live` (ADR 0150 §7): the operator prohibits it, or the
- * person switches it off. Both directions are pinned here, against plans the
- * real resolver made.
- */
-
+/** ADR 0150 §7. A plan can withdraw Live itself or only some of its carriers. */
 import type { EffectivePlan } from "@opensesame/capability-composition";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deferred } from "../__tests__/deferred.js";
+import type { LiveHost } from "./host.js";
+import type { LiveLink } from "./link.js";
 import { FakeNet } from "./live-fakes.js";
 import { plan } from "./live-plan.fixture.js";
 import type { TransportFactory } from "./p2p.js";
@@ -17,6 +11,7 @@ import type { Carrier, CarrierFactory } from "./rendezvous.js";
 import {
   currentGuest,
   currentHost,
+  currentHostCarriers,
   endHosting,
   joinLive,
   leaveLive,
@@ -26,6 +21,8 @@ import {
 } from "./session.js";
 import { type CarrierSpec, DIRECT_TRANSPORT } from "./transport.js";
 
+// Allow an unexpected asynchronous open to surface in the two no-open checks.
+const quietWindow = () => new Promise((resolve) => setTimeout(resolve, 40));
 const originalSeams = { ...liveSeams };
 let current: EffectivePlan | null = null;
 const listeners = new Set<() => void>();
@@ -88,7 +85,7 @@ async function host(
   return hosted;
 }
 
-const input = (link: Parameters<typeof joinLive>[0]["link"]) => ({
+const input = (link: LiveLink) => ({
   link,
   code: null,
   name: "Ada",
@@ -98,7 +95,7 @@ const input = (link: Parameters<typeof joinLive>[0]["link"]) => ({
   unverifiedManual: true,
 });
 
-async function join(existing?: Awaited<ReturnType<typeof host>>) {
+async function join(existing?: LiveHost) {
   const hosted = existing ?? (await host());
   const { open, ready } = tracked();
   const guest = await joinLive({
@@ -142,28 +139,27 @@ describe("planApprovesLive", () => {
 });
 
 describe("withdrawing Live sessions ends what is running", () => {
-  it("ends a hosted session, its carriers and its peer, when the person switches it off", async () => {
-    const hosted = await host();
-    expect(opened).toHaveLength(1);
+  function withdraw(hosted: LiveHost, next: EffectivePlan, count: number) {
+    expect(opened).toHaveLength(count);
     expect(currentHost()).toBe(hosted);
     expect(listeners.size).toBe(1);
-    publish(plan(false));
+    publish(next);
+    expect(currentGuest()).toBeNull();
     expect(currentHost()).toBeNull();
     expect(hosted.state.status).toBe("ended");
+    expect(closed).toHaveLength(count);
     expect(closed).toEqual(opened);
     expect(listeners.size).toBe(0);
+  }
+
+  it("ends a hosted session, its carriers and its peer, when the person switches it off", async () => {
+    withdraw(await host(), plan(false), 1);
   });
 
   it("ends a joined session and its carriers when the operator prohibits it", async () => {
     const { hosted, guest } = await join();
     expect(currentGuest()).toBe(guest);
-    expect(opened).toHaveLength(2);
-    publish(plan(true, true));
-    expect(currentGuest()).toBeNull();
-    expect(currentHost()).toBeNull();
-    expect(hosted.state.status).toBe("ended");
-    expect(closed).toHaveLength(2);
-    expect(listeners.size).toBe(0);
+    withdraw(hosted, plan(true, true), 2);
   });
 
   it("does nothing on a plan that is not resolved yet", async () => {
@@ -180,6 +176,8 @@ describe("a session started after the plan withdrew Live sessions", () => {
     const hosted = await host();
     expect(hosted.state.status).toBe("ended");
     expect(currentHost()).toBeNull();
+    expect(currentHostCarriers()).toBeNull();
+    await quietWindow();
     expect(opened).toHaveLength(0);
     expect(listeners.size).toBe(0);
   });
@@ -198,10 +196,8 @@ describe("a session started after the plan withdrew Live sessions", () => {
 describe("a re-plan that still approves it drops nobody", () => {
   it("keeps both sessions through a lock, an unlock and a consent commit", async () => {
     const { hosted, guest } = await join();
-    publish(plan(true));
-    publish(null);
-    publish(plan(true));
-    publish(plan(true));
+    for (const next of [plan(true), null, plan(true), plan(true)])
+      publish(next);
     expect(currentHost()).toBe(hosted);
     expect(currentGuest()).toBe(guest);
     expect(hosted.state.status).toBe("live");
@@ -247,4 +243,98 @@ describe("a join that outlives whoever asked", () => {
     await expect(first).rejects.toThrow("no dial");
     expect(currentGuest()).toBe(second);
   });
+});
+
+const RELAY = "wss://relay.example.com";
+const NTFY = "https://ntfy.example.com";
+
+const allow = (...origins: string[]): EffectivePlan["network"] => ({
+  externalServices: "allow",
+  allowedServiceOrigins: origins,
+});
+const deny: EffectivePlan["network"] = {
+  externalServices: "deny",
+  allowedServiceOrigins: [],
+};
+
+const nostr: CarrierSpec = { kind: "nostr", url: RELAY };
+const nats: CarrierSpec = { kind: "nats", url: "wss://nats.example.com" };
+const statuses = () =>
+  currentHostCarriers()?.states.map((state) => state.status) ?? [];
+
+describe("a policy that changes under a running session", () => {
+  const change = (network: EffectivePlan["network"]) =>
+    publish(plan(true, false, network));
+  it("closes a socket carrier when external services are denied, and the session goes on", async () => {
+    const hosted = await host([nostr]);
+    expect(opened).toEqual([RELAY]);
+    expect(statuses()).toEqual(["ready"]);
+    change(deny);
+    expect(closed).toEqual([RELAY]);
+    expect(statuses()).toEqual(["blocked"]);
+    expect(currentHost()).toBe(hosted);
+    expect(hosted.state.status).toBe("live");
+  });
+
+  it("closes it when its origin leaves the operator's list", async () => {
+    await host([{ kind: "mqtt", url: RELAY }]);
+    change(allow(RELAY));
+    expect(closed).toEqual([]);
+    change(allow("wss://other.example.com"));
+    expect(closed).toEqual([RELAY]);
+    expect(statuses()).toEqual(["blocked"]);
+  });
+
+  it("closes only the carriers the policy no longer allows", async () => {
+    await host([nostr, nats, broadcast]);
+    change(allow(RELAY));
+    expect(closed).toEqual([nats.url]);
+    expect(statuses()).toEqual(["ready", "blocked", "ready"]);
+  });
+
+  it("closes an ntfy stream the policy no longer allows, and leaves BroadcastChannel", async () => {
+    await host([{ kind: "ntfy", url: NTFY }, broadcast]);
+    change(deny);
+    expect(closed).toEqual([NTFY]);
+    expect(statuses()).toEqual(["blocked", "ready"]);
+  });
+
+  it("does not reopen a closed carrier when the policy allows it again", async () => {
+    await host([nostr]);
+    change(deny);
+    change(allow());
+    await quietWindow();
+    expect(opened).toEqual([RELAY]);
+    expect(statuses()).toEqual(["blocked"]);
+  });
+
+  for (const [name, fails] of [
+    [
+      "does not turn a refused carrier's later failure into a connection fault",
+      true,
+    ],
+    ["closes one that arrives after the policy withdrew it", false],
+  ] as const) {
+    it(name, async () => {
+      const started = deferred();
+      const release = deferred();
+      const pending = release.promise.then(() => {
+        if (fails) throw new Error("socket closed");
+        return carrier(nostr, () => {});
+      });
+      await host([nostr], () => {
+        started.resolve();
+        return pending;
+      });
+      await started.promise;
+      expect(statuses()).toEqual(["connecting"]);
+      change(deny);
+      expect(statuses()).toEqual(["blocked"]);
+      release.resolve();
+      if (fails) await expect(pending).rejects.toThrow("socket closed");
+      else await pending;
+      expect(closed).toEqual(fails ? [] : [RELAY]);
+      expect(statuses()).toEqual(["blocked"]);
+    });
+  }
 });
