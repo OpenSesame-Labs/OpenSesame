@@ -77,54 +77,38 @@ describe("authority grant wire schema (GA-A-04)", () => {
     expect(AccessLeaseSchema.parse(validGrant).id).toBe("grn_1");
   });
 
-  it("refuses secret-shaped unknown keys (INV-GA-02)", () => {
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        access_token: "leak",
-      }).success,
-    ).toBe(false);
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        constraints: {
-          ...validGrant.constraints,
-          password: "leak",
+  for (const { title, invalid } of [
+    {
+      title: "refuses secret-shaped unknown keys (INV-GA-02)",
+      invalid: [
+        { access_token: "leak" },
+        { constraints: { ...validGrant.constraints, password: "leak" } },
+      ],
+    },
+    {
+      title: "refuses depth above the product ceiling",
+      invalid: [
+        {
+          constraints: {
+            ...validGrant.constraints,
+            maximum_delegation_depth: 3,
+          },
         },
-      }).success,
-    ).toBe(false);
-  });
-
-  it("refuses depth above the product ceiling", () => {
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        constraints: {
-          ...validGrant.constraints,
-          maximum_delegation_depth: 3,
-        },
-      }).success,
-    ).toBe(false);
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        delegation_depth: 3,
-      }).success,
-    ).toBe(false);
-  });
-
-  it("refuses empty actions or resources", () => {
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        actions: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      AuthorityGrantSchema.safeParse({
-        ...validGrant,
-        resources: [],
-      }).success,
-    ).toBe(false);
-  });
+        { delegation_depth: 3 },
+      ],
+    },
+    {
+      title: "refuses empty actions or resources",
+      invalid: [{ actions: [] }, { resources: [] }],
+    },
+  ]) {
+    it(title, () => {
+      for (const fields of invalid) {
+        expect(
+          AuthorityGrantSchema.safeParse({ ...validGrant, ...fields }).success,
+          Object.keys(fields)[0],
+        ).toBe(false);
+      }
+    });
+  }
 });

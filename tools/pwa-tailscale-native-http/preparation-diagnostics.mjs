@@ -41,6 +41,8 @@ const innerLogs = [
   "native-http-host-test",
   "native-node-host-test",
   "native-derp-host-test",
+  "native-netmap-host-test",
+  "netmap-host-results",
   "derp-host-results",
   "disable-remote-logtail",
   "native-node-patch",

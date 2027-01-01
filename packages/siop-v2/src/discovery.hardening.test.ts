@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type FetchSiopMetadataInput,
   MAX_SIOP_METADATA_BYTES,
   type MetadataFetch,
   type MetadataResponse,
@@ -207,5 +208,127 @@ describe("loopback http is an opt-in for the parser too", () => {
       issuer: LOCAL,
       authorizationEndpoint: LOCAL,
     });
+  });
+});
+
+function answer(
+  body: string,
+  {
+    ok = true,
+    status = 200,
+    type = "application/json",
+  }: { ok?: boolean; status?: number; type?: string | null } = {},
+): MetadataResponse {
+  const { response } = streamed([new TextEncoder().encode(body)]);
+  return {
+    ...response,
+    ok,
+    status,
+    headers: {
+      get: (name) => (name.toLowerCase() === "content-type" ? type : null),
+    },
+    text: async () => body,
+  };
+}
+
+describe("fetchSiopMetadata", () => {
+  function load(options: Partial<FetchSiopMetadataInput>) {
+    return fetchSiopMetadata({
+      fetch: async () => answer(GOOD),
+      expectedIssuer: ISSUER,
+      ...options,
+    });
+  }
+  async function refusal(
+    options: Partial<FetchSiopMetadataInput>,
+    code = "malformed_metadata",
+  ) {
+    expect(await codeOf(() => load(options))).toBe(code);
+  }
+  it("fetches the derived URL without redirects and accepts the document", async () => {
+    const seen: Array<{ url: string; redirect: string; accept: string }> = [];
+    const fetch: MetadataFetch = async (url, init) => {
+      seen.push({ url, redirect: init.redirect, accept: init.headers.accept });
+      return answer(GOOD);
+    };
+    await expect(
+      fetchSiopMetadata({ fetch, expectedIssuer: ISSUER }),
+    ).resolves.toEqual({ issuer: ISSUER, authorizationEndpoint: ISSUER });
+    expect(seen).toEqual([
+      {
+        url: "https://opensesame-labs.github.io/OpenSesame/siop-metadata.json",
+        redirect: "error",
+        accept: "application/json",
+      },
+    ]);
+  });
+
+  it("ties an explicit metadata URL to the issuer's origin", async () => {
+    const seen: string[] = [];
+    const fetch: MetadataFetch = async (url) => {
+      seen.push(url);
+      return answer(GOOD);
+    };
+    await expect(
+      fetchSiopMetadata({
+        fetch,
+        expectedIssuer: ISSUER,
+        metadataUrl: `${PAGES.origin}/OpenSesame/siop-metadata.json`,
+      }),
+    ).resolves.toMatchObject({ issuer: ISSUER });
+
+    // A foreign publisher must be rejected before fetching.
+    await refusal({
+      fetch,
+      metadataUrl: "https://evil.example/siop-metadata.json",
+    });
+    expect(seen).toHaveLength(1);
+  });
+  it("reads a mirror only when told to, and still pins the issuer", async () => {
+    const mirror = {
+      metadataUrl: "https://mirror.example/siop-metadata.json",
+      allowMirror: true,
+    };
+    await expect(load(mirror)).resolves.toMatchObject({ issuer: ISSUER });
+    await refusal(
+      { ...mirror, expectedIssuer: "https://other.example/identity/siop" },
+      "issuer_mismatch",
+    );
+  });
+  it("refuses plain http unless loopback http is opted into, and then only to loopback", async () => {
+    const local = {
+      metadataUrl: "http://127.0.0.1:4173/siop-metadata.json",
+      allowMirror: true,
+    };
+    await refusal(local, "issuer_mismatch");
+    const optedIn = { ...local, allowLoopbackHttp: true };
+    await expect(load(optedIn)).resolves.toMatchObject({ issuer: ISSUER });
+    await refusal(
+      { ...optedIn, metadataUrl: "http://rp.example.com/siop-metadata.json" },
+      "issuer_mismatch",
+    );
+  });
+  it("treats a failed request, a bad status and a redirect as refusals", async () => {
+    await refusal({
+      fetch: async () => {
+        throw new TypeError("redirect mode is set to error");
+      },
+    });
+    await refusal({
+      fetch: async () => answer("not found", { ok: false, status: 404 }),
+    });
+  });
+  it("refuses the single-page-app fallback a missing file turns into", async () => {
+    await refusal({
+      fetch: async () =>
+        answer("<!doctype html><html></html>", { type: "text/html" }),
+    });
+    await refusal({ fetch: async () => answer(GOOD, { type: null }) });
+  });
+  it("refuses an oversized body and a body that is not JSON", async () => {
+    const huge: MetadataFetch = async () =>
+      answer(`{"pad":"${"x".repeat(MAX_SIOP_METADATA_BYTES)}"}`);
+    await refusal({ fetch: huge }, "limit_exceeded");
+    await refusal({ fetch: async () => answer("{not json") });
   });
 });

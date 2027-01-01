@@ -1,28 +1,56 @@
+import { Hono } from "hono";
 import { SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
-import { AUDIENCE, ISSUER, mintKeys } from "./verifier-test-support.js";
+import { type OpenSesameAuthVariables, openSesameAuth } from "./hono.js";
 import {
+  type OpenSesameVerifierConfig,
   assertDiscoveredJwksUri,
   createOpenSesameVerifier,
 } from "./verifier.js";
+import { AUDIENCE, ISSUER, mintKeys } from "./verifier-test-support.js";
+
+const accessHeader = { alg: "RS256", kid: "test-1", typ: "at+jwt" };
+type AccessClaims = { scope?: string; token_use?: "access" };
+function accessToken(
+  payload: AccessClaims,
+  subject = "x",
+  audience = AUDIENCE,
+  issuer = ISSUER,
+) {
+  return new SignJWT(payload)
+    .setProtectedHeader({ ...accessHeader })
+    .setIssuer(issuer)
+    .setAudience(audience)
+    .setSubject(subject);
+}
+
+async function localVerifier(
+  options: Pick<
+    OpenSesameVerifierConfig,
+    "algorithms" | "requiredScopes" | "requireAccessTokenTypeHeader"
+  > = {},
+) {
+  const { privateKey, jwks } = await mintKeys();
+  const verifier = createOpenSesameVerifier({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwks,
+    ...options,
+  });
+  return { privateKey, verifier };
+}
 
 describe("createOpenSesameVerifier", () => {
   it("verifies access token against local JWKS", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
-    });
+    const { privateKey, verifier } = await localVerifier();
 
-    const token = await new SignJWT({
-      scope: "openid profile",
-      token_use: "access",
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("pairwise-alpha-sub")
+    const token = await accessToken(
+      {
+        scope: "openid profile",
+        token_use: "access",
+      },
+      "pairwise-alpha-sub",
+    )
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
@@ -34,17 +62,8 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("rejects wrong audience", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
-    });
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience("rp-beta")
-      .setSubject("x")
+    const { privateKey, verifier } = await localVerifier();
+    const token = await accessToken({}, "x", "rp-beta")
       .setExpirationTime("5m")
       .sign(privateKey);
 
@@ -52,17 +71,8 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("rejects a token that never expires", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
-    });
-    const token = await new SignJWT({ scope: "openid" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("x")
+    const { privateKey, verifier } = await localVerifier();
+    const token = await accessToken({ scope: "openid" })
       .setIssuedAt()
       .sign(privateKey);
 
@@ -70,18 +80,10 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("rejects a signature algorithm it does not accept", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
+    const { privateKey, verifier } = await localVerifier({
       algorithms: ["ES256"],
     });
-    const token = await new SignJWT({ scope: "openid" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("x")
+    const token = await accessToken({ scope: "openid" })
       .setExpirationTime("5m")
       .sign(privateKey);
 
@@ -113,48 +115,29 @@ describe("createOpenSesameVerifier", () => {
   it("takes the key set from the issuer's own metadata", async () => {
     const { privateKey, jwks } = await mintKeys();
     const asked: string[] = [];
+    const respond = (url: string) =>
+      Response.json(
+        url.endsWith("/.well-known/openid-configuration")
+          ? { issuer: ISSUER, jwks_uri: `${ISSUER}/oidc/keys` }
+          : jwks,
+      );
     const verifier = createOpenSesameVerifier({
       issuer: ISSUER,
       audience: AUDIENCE,
       fetchImpl: async (input) => {
         const url = String(input);
         asked.push(url);
-        if (url.endsWith("/.well-known/openid-configuration")) {
-          return new Response(
-            JSON.stringify({ issuer: ISSUER, jwks_uri: `${ISSUER}/oidc/keys` }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(JSON.stringify(jwks), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return respond(url);
       },
     });
-    const token = await new SignJWT({ token_use: "access" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("sub-1")
+    const token = await accessToken({ token_use: "access" }, "sub-1")
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
     // jose fetches the JWKS itself with the global fetch, so make that fetch
     // deterministic instead of depending on a live service on 127.0.0.1:8788.
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input) => {
-      const url = String(input);
-      if (url.endsWith("/.well-known/openid-configuration")) {
-        return new Response(
-          JSON.stringify({ issuer: ISSUER, jwks_uri: `${ISSUER}/oidc/keys` }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      return new Response(JSON.stringify(jwks), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    };
+    globalThis.fetch = async (input) => respond(String(input));
     try {
       await verifier.verifyAccessToken(token);
     } finally {
@@ -192,10 +175,7 @@ describe("createOpenSesameVerifier", () => {
         issuer: "https://remote.example",
         audience: AUDIENCE,
         fetchImpl: async () =>
-          new Response(
-            JSON.stringify({ issuer: "https://remote.example", jwks_uri }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
+          Response.json({ issuer: "https://remote.example", jwks_uri }),
       });
       await expect(verifier.verifyAccessToken("a.b.c")).rejects.toThrow(
         /private or loopback host|must use https/u,
@@ -227,13 +207,10 @@ describe("createOpenSesameVerifier", () => {
       issuer: ISSUER,
       audience: AUDIENCE,
       fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            issuer: "https://elsewhere.example",
-            jwks_uri: "https://elsewhere.example/keys",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
+        Response.json({
+          issuer: "https://elsewhere.example",
+          jwks_uri: "https://elsewhere.example/keys",
+        }),
     });
     await expect(verifier.verifyAccessToken("x.y.z")).rejects.toThrow(
       /does not name the configured issuer/,
@@ -245,13 +222,10 @@ describe("createOpenSesameVerifier", () => {
       issuer: "https://idp.example",
       audience: AUDIENCE,
       fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            issuer: "https://idp.example",
-            jwks_uri: "http://idp.example/keys",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
+        Response.json({
+          issuer: "https://idp.example",
+          jwks_uri: "http://idp.example/keys",
+        }),
     });
     await expect(verifier.verifyAccessToken("x.y.z")).rejects.toThrow(/https/i);
   });
@@ -289,11 +263,7 @@ describe("createOpenSesameVerifier", () => {
         });
       },
     });
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer("https://remote.example")
-      .setAudience(AUDIENCE)
-      .setSubject("x")
+    const token = await accessToken({}, "x", AUDIENCE, "https://remote.example")
       .setExpirationTime("5m")
       .sign(privateKey);
     await expect(verifier.verifyAccessToken(token)).rejects.toThrow(
@@ -303,12 +273,7 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("requires the RFC 9068 type header by default", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
-    });
+    const { privateKey, verifier } = await localVerifier();
     const plain = new SignJWT({ scope: "openid" })
       .setIssuer(ISSUER)
       .setAudience(AUDIENCE)
@@ -321,11 +286,7 @@ describe("createOpenSesameVerifier", () => {
           .sign(privateKey),
       ),
     ).rejects.toThrow(/9068/);
-    const typed = await new SignJWT({ scope: "openid" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("x")
+    const typed = await accessToken({ scope: "openid" })
       .setExpirationTime("5m")
       .sign(privateKey);
     await expect(verifier.verifyAccessToken(typed)).resolves.toMatchObject({
@@ -334,11 +295,7 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("can opt out for a legacy issuer that omits the type header", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
+    const { privateKey, verifier } = await localVerifier({
       requireAccessTokenTypeHeader: false,
     });
     const token = await new SignJWT({
@@ -357,21 +314,80 @@ describe("createOpenSesameVerifier", () => {
   });
 
   it("enforces required scopes", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    const verifier = createOpenSesameVerifier({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      jwks,
+    const { privateKey, verifier } = await localVerifier({
       requiredScopes: ["admin"],
     });
-    const token = await new SignJWT({ scope: "openid" })
-      .setProtectedHeader({ alg: "RS256", kid: "test-1", typ: "at+jwt" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setSubject("x")
+    const token = await accessToken({ scope: "openid" })
       .setExpirationTime("5m")
       .sign(privateKey);
 
     await expect(verifier.verifyAccessToken(token)).rejects.toThrow(/scopes/i);
+  });
+});
+
+async function authApp(path = "/me", requiredScopes?: string[]) {
+  const { privateKey, verifier } = await localVerifier(
+    requiredScopes ? { requiredScopes } : {},
+  );
+  const app = new Hono<{ Variables: OpenSesameAuthVariables }>();
+  app.use(path, openSesameAuth({ verifier }));
+  if (path === "/me")
+    app.get(path, (c) => c.json({ sub: c.get("identity").sub }));
+  const url = `http://localhost${path}`;
+  async function authorized() {
+    const token = await accessToken({ scope: "openid" }, "pairwise-alpha-sub")
+      .setExpirationTime("5m")
+      .sign(privateKey);
+    return app.request(url, { headers: { authorization: `Bearer ${token}` } });
+  }
+  return { app, url, authorized };
+}
+
+describe("openSesameAuth hono middleware", () => {
+  it("sets identity on success and 401 on missing token", async () => {
+    const { app, url, authorized } = await authApp();
+
+    const missing = await app.request(url);
+    expect(missing.status).toBe(401);
+
+    const ok = await authorized();
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ sub: "pairwise-alpha-sub" });
+  });
+
+  it("challenges without describing why the token failed", async () => {
+    const { app, url } = await authApp();
+
+    const res = await app.request(url, {
+      headers: { authorization: "Bearer not.a.token" },
+    });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain("Bearer");
+    expect(await res.json()).toEqual({
+      error: "invalid_token",
+      error_description: "The access token is not valid",
+    });
+  });
+
+  it("does not report a handler's own failure as an invalid token", async () => {
+    const { app, authorized } = await authApp("/boom");
+    app.get("/boom", () => {
+      throw new Error("connection string leaked here");
+    });
+    app.onError((_e, c) => c.json({ error: "internal" }, 500));
+
+    const res = await authorized();
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("connection string leaked here");
+  });
+
+  it("maps AuthorizationError to 403 with the coded JSON body", async () => {
+    const { authorized } = await authApp("/me", ["admin"]);
+    const res = await authorized();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: "insufficient_scope",
+      error_description: "Token missing required scopes",
+    });
   });
 });
