@@ -4,7 +4,8 @@ import {
   p256JwkThumbprint,
   trustedDeviceKey,
 } from "./device-identity-trust.js";
-import { captureOriginalDeviceIdentityCryptoData } from "./original-device-identity-crypto-data.js";
+import { captureOriginalDeviceIdentityCryptoData as captureKeys } from "./original-device-identity-crypto-data.js";
+
 function gate() {
   let release = () => {};
   const promise = new Promise<void>((resolve) => {
@@ -12,10 +13,22 @@ function gate() {
   });
   return { promise, release };
 }
+function settled<T>(pending: Promise<T>, notify: () => void) {
+  return pending.then(notify, notify);
+}
 afterEach(() => vi.restoreAllMocks());
 
+async function mintRecord() {
+  const keys = captureKeys(() => {});
+  try {
+    return await keys.mint();
+  } finally {
+    await keys.close();
+  }
+}
+
 it("mints and proves a genuine private/public pair with the original canonical thumbprint", async () => {
-  const original = captureOriginalDeviceIdentityCryptoData(() => {});
+  const original = captureKeys(() => {});
   try {
     const record = await original.mint();
     expect(await p256JwkThumbprint(record.publicJwk)).toBe(record.keyId);
@@ -33,9 +46,7 @@ it("mints and proves a genuine private/public pair with the original canonical t
 });
 
 it("owns a submitted record before its accepted SHA-256 await", async () => {
-  const generated = captureOriginalDeviceIdentityCryptoData(() => {});
-  const record = await generated.mint();
-  await generated.close();
+  const record = await mintRecord();
   const entered = gate();
   const delivery = gate();
   const digest = crypto.subtle.digest.bind(crypto.subtle);
@@ -47,7 +58,7 @@ it("owns a submitted record before its accepted SHA-256 await", async () => {
       return actual;
     },
   );
-  const original = captureOriginalDeviceIdentityCryptoData(() => {});
+  const original = captureKeys(() => {});
   const mutable = { ...structuredClone(record) };
   const pending = original.trusted(mutable);
   const observed = pending.catch(() => undefined);
@@ -80,7 +91,7 @@ it.each(["retire", "method"] as const)(
       },
     );
     const controller = new AbortController();
-    const original = captureOriginalDeviceIdentityCryptoData(() => {
+    const original = captureKeys(() => {
       if (controller.signal.aborted) throw new Error("Original Store retired.");
     });
     const pending = original.mint();
@@ -91,19 +102,14 @@ it.each(["retire", "method"] as const)(
       if (cut === "retire") controller.abort();
       else vi.spyOn(crypto.subtle, "exportKey");
       let closed = false;
-      closing = original.close().then(
-        () => {
-          closed = true;
-        },
-        () => {
-          closed = true;
-        },
-      );
+      closing = settled(original.close(), () => {
+        closed = true;
+      });
       await Promise.resolve();
       expect(closed).toBe(false);
     } finally {
       delivery.release();
-      await Promise.allSettled([observed, ...(closing ? [closing] : [])]);
+      await Promise.allSettled([observed, closing]);
       await Promise.allSettled([original.close()]);
     }
     await expect(pending).rejects.toThrow();
@@ -112,10 +118,8 @@ it.each(["retire", "method"] as const)(
 );
 
 it("refuses a changed sign method before any accepted original signing call", async () => {
-  const generated = captureOriginalDeviceIdentityCryptoData(() => {});
-  const record = await generated.mint();
-  await generated.close();
-  const original = captureOriginalDeviceIdentityCryptoData(() => {});
+  const record = await mintRecord();
+  const original = captureKeys(() => {});
   const altered = vi.spyOn(crypto.subtle, "sign");
   await expect(original.trusted(record)).rejects.toThrow(/method changed/);
   expect(altered).not.toHaveBeenCalled();
@@ -123,9 +127,7 @@ it("refuses a changed sign method before any accepted original signing call", as
 });
 
 it("retires at the final actual verify handoff and drains the entire trusted call before close", async () => {
-  const generated = captureOriginalDeviceIdentityCryptoData(() => {});
-  const record = await generated.mint();
-  await generated.close();
+  const record = await mintRecord();
   let verified = false;
   let armed = true;
   let closing: Promise<void> | undefined;
@@ -135,7 +137,7 @@ it("retires at the final actual verify handoff and drains the entire trusted cal
     verified = true;
     return actual;
   });
-  const original = captureOriginalDeviceIdentityCryptoData(() => {
+  const original = captureKeys(() => {
     if (verified && armed) {
       armed = false;
       queueMicrotask(() => {
@@ -150,47 +152,31 @@ it("retires at the final actual verify handoff and drains the entire trusted cal
     expect(verified).toBe(true);
     expect(closing).toBeDefined();
   } finally {
-    await Promise.allSettled([
-      pending,
-      ...(closing ? [closing] : []),
-      original.close(),
-    ]);
+    await Promise.allSettled([pending, closing, original.close()]);
   }
 });
 
 it("an actual genuine input accessor's reentrant close waits this same reserved public trust call", async () => {
-  const generator = captureOriginalDeviceIdentityCryptoData(() => {});
-  const record = await generator.mint();
-  await generator.close();
-  const original = captureOriginalDeviceIdentityCryptoData(() => {});
+  const record = await mintRecord();
+  const original = captureKeys(() => {});
   let closing: Promise<void> | undefined;
-  let settled = false;
+  let finished = false;
   let observedAtClose: boolean | undefined;
   const input = { ...record };
   Object.defineProperty(input, "publicJwk", {
     enumerable: true,
     get: () => {
       if (!closing)
-        closing = original.close().then(
-          () => {
-            observedAtClose = settled;
-          },
-          () => {
-            observedAtClose = settled;
-          },
-        );
+        closing = settled(original.close(), () => {
+          observedAtClose = finished;
+        });
       return record.publicJwk;
     },
   });
   const pending = original.trusted(input);
-  const observed = pending.then(
-    () => {
-      settled = true;
-    },
-    () => {
-      settled = true;
-    },
-  );
+  const observed = settled(pending, () => {
+    finished = true;
+  });
   try {
     await observed;
     if (!closing)
@@ -199,10 +185,6 @@ it("an actual genuine input accessor's reentrant close waits this same reserved 
     expect(observedAtClose).toBe(true);
     await expect(pending).rejects.toThrow();
   } finally {
-    await Promise.allSettled([
-      observed,
-      ...(closing ? [closing] : []),
-      original.close(),
-    ]);
+    await Promise.allSettled([observed, closing, original.close()]);
   }
 });
