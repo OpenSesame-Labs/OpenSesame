@@ -165,7 +165,7 @@
     "verify:auth-source": "node spec/auth-verification/source/verify.mjs && node --test spec/auth-verification/source/verify.test.mjs spec/auth-verification/source/extended.test.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@env-spec/parser": "0.6.4",
     "@gdp-ts/core": "0.1.0",
     "@hono/node-server": "2.1.13",
@@ -176,8 +176,8 @@
     "@resvg/resvg-js": "2.6.2",
     "@simple-git/argv-parser": "file:patches/vendor/simple-git-argv-parser-2.0.1.tgz",
     "@simplewebauthn/server": "14.2.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
