@@ -16,6 +16,22 @@ function ghostSession(id: string): ClaimSession {
   };
 }
 
+async function storedProject() {
+  const store = new MemoryClaimStore();
+  const eng = new ClaimEngine({
+    pepper: fixtures.pepper,
+    store,
+    clock: () => fixtures.now,
+  });
+  const created = await eng.createClaim({
+    type: "project",
+    targetManifest: { a: 1 },
+  });
+  const current = await store.get(created.session.id);
+  if (!current) throw new Error("claim missing");
+  return { store, id: created.session.id, current };
+}
+
 describe("MemoryClaimStore", () => {
   it("rejects creating a claim whose id already exists", async () => {
     const eng = new ClaimEngine({
@@ -42,44 +58,22 @@ describe("MemoryClaimStore", () => {
   });
 
   it("refuses a swap that changes the immutable manifest digest", async () => {
-    const store = new MemoryClaimStore();
-    const eng = new ClaimEngine({
-      pepper: fixtures.pepper,
-      store,
-      clock: () => fixtures.now,
-    });
-    const created = await eng.createClaim({
-      type: "project",
-      targetManifest: { a: 1 },
-    });
-    const current = await store.get(created.session.id);
-    if (!current) throw new Error("claim missing");
+    const { store, id, current } = await storedProject();
     await expect(
-      store.compareAndSwap(created.session.id, current.version, {
+      store.compareAndSwap(id, current.version, {
         ...current,
         targetManifestDigest: "sha256:tampered",
       }),
     ).rejects.toMatchObject({ code: "IMMUTABLE_FIELD" });
     // The stored row must be untouched.
-    expect((await store.get(created.session.id))?.targetManifestDigest).toBe(
+    expect((await store.get(id))?.targetManifestDigest).toBe(
       current.targetManifestDigest,
     );
   });
 
   it("loses the swap when the expected version is stale", async () => {
-    const store = new MemoryClaimStore();
-    const eng = new ClaimEngine({
-      pepper: fixtures.pepper,
-      store,
-      clock: () => fixtures.now,
-    });
-    const created = await eng.createClaim({
-      type: "project",
-      targetManifest: { a: 1 },
-    });
-    const current = await store.get(created.session.id);
-    if (!current) throw new Error("claim missing");
-    const result = await store.compareAndSwap(created.session.id, 99, {
+    const { store, id, current } = await storedProject();
+    const result = await store.compareAndSwap(id, 99, {
       ...current,
       version: current.version + 1,
     });
