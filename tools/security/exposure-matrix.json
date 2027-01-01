@@ -1387,14 +1387,14 @@
       "3683f817"
     ],
     "packages/app-core/src/lib/magic-link-client.test.ts": [
-      "f5ea9b22",
-      "71b08838",
-      "ec7bb2d4",
-      "31b0cb02",
-      "d47213d1",
-      "46c4806c",
-      "2d8b6524",
-      "65e2ff25"
+      "30fe5fc2",
+      "89157b95",
+      "1fe60e36",
+      "7ffb3e32",
+      "3a938b09",
+      "3bc817c5",
+      "04baccc1",
+      "adbb4fbf"
     ],
     "packages/app-core/src/lib/magic-link-client.ts": [
       "8382f58c",
