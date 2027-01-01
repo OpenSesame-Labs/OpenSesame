@@ -64,11 +64,15 @@ export function touring(goal: string): GuideRuntimeSnapshot {
 export const controller = (initial: Partial<SupportView> = {}) =>
   stubSupportController("/settings/danger", initial);
 
-export function mount(support: SupportController, stack = false) {
+export function mount(
+  support: SupportController,
+  surface: "offer" | "stack" | "gate" = "offer",
+) {
+  const stack = surface === "stack";
   const content = (
     <SupportContext.Provider value={support}>
       {stack && <ToastStack />}
-      <FirstVisitOffer />
+      <FirstVisitOffer gateScreen={surface === "gate"} />
     </SupportContext.Provider>
   );
   return render(stack ? <MemoryRouter>{content}</MemoryRouter> : content);
@@ -76,10 +80,10 @@ export function mount(support: SupportController, stack = false) {
 export function visit(
   route = "/settings/danger",
   initial: Partial<SupportView> = {},
-  stack = false,
+  surface: "offer" | "stack" = "offer",
 ) {
   const stub = stubSupportController(route, initial);
-  const view = mount(stub.support, stack);
+  const view = mount(stub.support, surface);
   settle();
   const set = (patch: Partial<SupportView>) => act(() => stub.set(patch));
   return { ...stub, set, unmount: view.unmount };
@@ -92,13 +96,13 @@ export function settle(delay = firstVisitSeams.delayMs) {
 export const store = (value: string | null) => {
   stored = value;
 };
-export function setupOffers() {
+export function setupOffers({ shell = true } = {}) {
   beforeEach(() => {
     vi.useFakeTimers();
     stored = null;
     seat = document.createElement("div");
     seat.dataset.firstVisitOffer = "shell";
-    document.body.append(seat);
+    if (shell) document.body.append(seat);
     guidanceSeams.read = () => stored;
     guidanceSeams.write = (value) => {
       stored = value;

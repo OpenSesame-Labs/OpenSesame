@@ -240,7 +240,7 @@ describe("the first-visit offer", () => {
 });
 
 describe("declining a first-visit offer", () => {
-  const visitDanger = () => visit(danger, {}, true);
+  const visitDanger = () => visit(danger, {}, "stack");
   const pause = (paused: boolean) =>
     act(() => setSessionTutorialsPaused(paused));
 
@@ -262,13 +262,13 @@ describe("declining a first-visit offer", () => {
     expect(listNotices()).toEqual([]);
     first.unmount();
     forgetSessionAnswers();
-    const again = visit(security, {}, true);
+    const again = visit(security, {}, "stack");
     expect(offered()).toBeNull();
     expect(again.started).toHaveLength(0);
   });
 
   it("never shows a card during a cold resume onto another page", () => {
-    const { set } = visit(danger, { guideReserved: true }, true);
+    const { set } = visit(danger, { guideReserved: true }, "stack");
     expect(offered()).toBeNull();
     set({ route: security });
     settle();
@@ -280,7 +280,7 @@ describe("declining a first-visit offer", () => {
 
   it("pause-all does not supersede a tour this row never asked for", () => {
     const { support, stops } = controller();
-    mount(support, true);
+    mount(support, "stack");
     setSessionTutorialsPaused(true);
     expect(stops.count).toBe(0);
   });
