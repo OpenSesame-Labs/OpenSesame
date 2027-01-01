@@ -7,12 +7,15 @@ import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
-import { SignedXml } from "xml-crypto";
+
 import { z } from "zod";
 import { deferred } from "../../lib/__tests__/deferred.js";
 import { kvSeams } from "../../lib/kv.js";
 import { tlsFetch } from "../../lib/native-s3-backup.test-support.js";
-import { samlCertificate } from "./certificate.test-support.js";
+import {
+  samlCertificate,
+  signSamlElement,
+} from "./certificate.test-support.js";
 import * as receiver from "./post-session.js";
 
 const A = "urn:oasis:names:tc:SAML:2.0:assertion";
@@ -23,30 +26,6 @@ export async function configuredSamlOracle() {
     "CN=Public synthetic configured SAML",
   );
   const certificate = der.toString("base64");
-  function sign(xml: string, id: string) {
-    const signer = new SignedXml({
-      privateKey,
-      signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-      canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
-    });
-    signer.addReference({
-      xpath: `//*[@ID='${id}']`,
-      uri: `#${id}`,
-      transforms: [
-        "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
-        "http://www.w3.org/2001/10/xml-exc-c14n#",
-      ],
-      digestAlgorithm: "http://www.w3.org/2001/04/xmlenc#sha256",
-    });
-    signer.computeSignature(xml, {
-      prefix: "ds",
-      location: {
-        reference: `//*[@ID='${id}']/*[local-name()='Issuer']`,
-        action: "after",
-      },
-    });
-    return signer.getSignedXml();
-  }
   const metadata = `<m:EntityDescriptor xmlns:m="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="urn:configured:idp"><m:IDPSSODescriptor protocolSupportEnumeration="${P}"><m:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>${certificate}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></m:KeyDescriptor><m:NameIDFormat>${FORMAT}</m:NameIDFormat><m:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://idp.example/saml"/></m:IDPSSODescriptor></m:EntityDescriptor>`;
   return {
     metadata,
@@ -59,7 +38,11 @@ export async function configuredSamlOracle() {
           const assertionId = `_${crypto.randomUUID()}`;
           const responseId = `_${crypto.randomUUID()}`;
           const xml = `<p:Response xmlns:p="${P}" xmlns:a="${A}" ID="${responseId}" Version="2.0" IssueInstant="${instant}" Destination="${options.acsUrl}" InResponseTo="${options.requestId}"><a:Issuer>urn:configured:idp</a:Issuer><p:Status><p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></p:Status><a:Assertion ID="${assertionId}" Version="2.0" IssueInstant="${instant}"><a:Issuer>urn:configured:idp</a:Issuer><a:Subject><a:NameID Format="${FORMAT}">synthetic-subject</a:NameID><a:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><a:SubjectConfirmationData Recipient="${options.acsUrl}" InResponseTo="${options.requestId}" NotOnOrAfter="${expiry}"/></a:SubjectConfirmation></a:Subject><a:Conditions NotBefore="${instant}" NotOnOrAfter="${expiry}"><a:AudienceRestriction><a:Audience>urn:configured:sp</a:Audience></a:AudienceRestriction></a:Conditions><a:AuthnStatement AuthnInstant="${instant}" SessionIndex="synthetic-session" SessionNotOnOrAfter="${expiry}"><a:AuthnContext><a:AuthnContextClassRef>urn:configured:context</a:AuthnContextClassRef></a:AuthnContext></a:AuthnStatement></a:Assertion></p:Response>`;
-          let response = sign(sign(xml, assertionId), responseId);
+          let response = signSamlElement(
+            privateKey,
+            signSamlElement(privateKey, xml, assertionId),
+            responseId,
+          );
           if (tamper)
             response = response.replace("synthetic-subject", "foreign-subject");
           return {
