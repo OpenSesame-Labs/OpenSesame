@@ -4,6 +4,7 @@ import {
   isJsonObject,
 } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import type { ParseResult } from "./diagnostics.js";
 import { parseInstancePolicy, parseWorkspaceRestriction } from "./documents.js";
 import {
   FIXTURE_INSTALLATION,
@@ -19,150 +20,84 @@ function json<T>(value: T): JsonObject {
   return parsed;
 }
 
-function diagnostics(result: {
-  ok: boolean;
-  diagnostics?: readonly { code: string; path: string }[];
-}) {
-  return result.ok ? [] : (result.diagnostics ?? []);
+type Parser<T> = (input: JsonObject) => ParseResult<T>;
+
+function roundTrip<T>(parse: Parser<T>, fixture: T) {
+  const result = parse(json(fixture));
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.value).toEqual(fixture);
 }
 
+function diagnostics<T>(result: ParseResult<T>) {
+  expect(result.ok).toBe(false);
+  return result.ok ? [] : result.diagnostics;
+}
+
+function rejectionChecks<T>(parse: Parser<T>, fixture: T) {
+  const check = <P extends JsonObject>(
+    patch: P,
+    expected: { path: string } | { code: string },
+  ) => {
+    const found = diagnostics(parse({ ...json(fixture), ...patch }));
+    expect(found).toContainEqual(expect.objectContaining(expected));
+  };
+  return check;
+}
+
+const { family, managedProhibited } = FIXTURE_POLICIES;
+const conflict = (path: string) =>
+  expect.objectContaining({ code: "CONFLICTING_SETS", path });
+
 describe("parseInstancePolicy", () => {
+  const reject = rejectionChecks(parseInstancePolicy, family);
   it("round-trips the fixture policies", () => {
-    for (const policy of [
-      FIXTURE_POLICIES.family,
-      FIXTURE_POLICIES.managedProhibited,
-    ]) {
-      const result = parseInstancePolicy(json(policy));
-      expect(result.ok).toBe(true);
-      if (result.ok) expect(result.value).toEqual(policy);
-    }
+    roundTrip(parseInstancePolicy, family);
+    roundTrip(parseInstancePolicy, managedProhibited);
   });
 
   it("MODEL-02: an id in two of required/optional/prohibited fails with the later path", () => {
-    const doc = json({
-      ...FIXTURE_POLICIES.family,
-      capabilities: {
-        default: "deny",
-        required: ["identity.federation"],
-        optional: ["connectors.external", "identity.federation"],
-        prohibited: ["connectors.external"],
-      },
-    });
-    const result = parseInstancePolicy(doc);
-    expect(result.ok).toBe(false);
-    const found = diagnostics(result);
-    expect(found).toEqual(
+    const capabilities = {
+      default: "deny",
+      required: ["identity.federation"],
+      optional: ["connectors.external", "identity.federation"],
+      prohibited: ["connectors.external"],
+    };
+    const result = parseInstancePolicy(json({ ...family, capabilities }));
+    expect(diagnostics(result)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          code: "CONFLICTING_SETS",
-          path: "capabilities.optional[1]",
-        }),
-        expect.objectContaining({
-          code: "CONFLICTING_SETS",
-          path: "capabilities.prohibited[0]",
-        }),
+        conflict("capabilities.optional[1]"),
+        conflict("capabilities.prohibited[0]"),
       ]),
     );
   });
 
   it("rejects a non-deny default, a foreign updates block, and unknown fields", () => {
-    const base = json(FIXTURE_POLICIES.family);
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          capabilities: json({
-            ...FIXTURE_POLICIES.family.capabilities,
-            default: "allow",
-          }),
-        }),
-      ).map((d) => d.path),
-    ).toContain("capabilities.default");
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          updates: {
-            unknownCapabilities: "allow",
-            expandedExposure: "require-approval",
-          },
-        }),
-      ).map((d) => d.path),
-    ).toContain("updates.unknownCapabilities");
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          updates: {
-            unknownCapabilities: "deny",
-            expandedExposure: "require-approval",
-            extra: 1,
-          },
-        }),
-      ).map((d) => d.code),
-    ).toContain("UNKNOWN_FIELD");
-    expect(
-      diagnostics(parseInstancePolicy({ ...base, telemetry: true })).map(
-        (d) => d.path,
-      ),
-    ).toContain("telemetry");
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          network: {
-            externalServices: "allow",
-            allowedServiceOrigins: ["https://a", "https://a"],
-          },
-        }),
-      ).map((d) => d.code),
-    ).toContain("DUPLICATE_ID");
+    const capabilities = json({ ...family.capabilities, default: "allow" });
+    reject({ capabilities }, { path: "capabilities.default" });
+    const updates = { ...family.updates, unknownCapabilities: "allow" };
+    reject({ updates }, { path: "updates.unknownCapabilities" });
+    reject(
+      { updates: { ...family.updates, extra: 1 } },
+      { code: "UNKNOWN_FIELD" },
+    );
+    reject({ telemetry: true }, { path: "telemetry" });
+    const network = {
+      externalServices: "allow",
+      allowedServiceOrigins: ["https://a", "https://a"],
+    };
+    reject({ network }, { code: "DUPLICATE_ID" });
   });
 
   it("bounds ids, revisions and list sizes", () => {
-    const base = json(FIXTURE_POLICIES.family);
-    expect(
-      diagnostics(parseInstancePolicy({ ...base, revision: "" })).map(
-        (d) => d.path,
-      ),
-    ).toContain("revision");
-    expect(
-      diagnostics(
-        parseInstancePolicy({ ...base, revision: "r".repeat(65) }),
-      ).map((d) => d.path),
-    ).toContain("revision");
-    expect(
-      diagnostics(parseInstancePolicy({ ...base, instanceId: "bad id" })).map(
-        (d) => d.code,
-      ),
-    ).toContain("INVALID_ID");
+    for (const revision of ["", "r".repeat(65)])
+      reject({ revision }, { path: "revision" });
+    reject({ instanceId: "bad id" }, { code: "INVALID_ID" });
+    const lists = (optional: string[]) => ({
+      capabilities: { default: "deny", required: [], optional, prohibited: [] },
+    });
     const tooMany = Array.from({ length: 257 }, (_, i) => `a.c${i}`);
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          capabilities: {
-            default: "deny",
-            required: [],
-            optional: tooMany,
-            prohibited: [],
-          },
-        }),
-      ).map((d) => d.code),
-    ).toContain("TOO_MANY_ITEMS");
-    expect(
-      diagnostics(
-        parseInstancePolicy({
-          ...base,
-          capabilities: {
-            default: "deny",
-            required: [],
-            optional: ["a.b", "a.b"],
-            prohibited: [],
-          },
-        }),
-      ).map((d) => d.path),
-    ).toContain("capabilities.optional[1]");
+    reject(lists(tooMany), { code: "TOO_MANY_ITEMS" });
+    reject(lists(["a.b", "a.b"]), { path: "capabilities.optional[1]" });
   });
 });
 
@@ -188,27 +123,20 @@ describe("parseWorkspaceRestriction", () => {
 
   it("MODEL-03: allow: null inherits the ceiling; allow: [] permits no optional capability", () => {
     const input = fixtureResolveInput({
-      instancePolicy: FIXTURE_POLICIES.family,
+      instancePolicy: family,
       provenance: "same-origin-deployment",
       installation: FIXTURE_INSTALLATION,
       vaultId: "tomb-1",
     });
-    const inherit = resolveComposition({
-      ...input,
-      workspace: { ...base, allow: null },
-    });
-    const none = resolveComposition({
-      ...input,
-      workspace: { ...base, allow: [] },
-    });
-    expect(inherit.capabilities["connectors.external"]?.permitted).toBe(true);
-    expect(inherit.capabilities["connectors.external"]?.reasons).toEqual([
-      "CONSENT_REQUIRED",
-    ]);
-    expect(none.capabilities["connectors.external"]?.permitted).toBe(false);
-    expect(none.capabilities["connectors.external"]?.reasons).toContain(
-      "DENIED_BY_WORKSPACE",
-    );
+    const resolve = (allow: string[] | null) =>
+      resolveComposition({ ...input, workspace: { ...base, allow } });
+    const inherited = resolve(null).capabilities["connectors.external"];
+    const none = resolve([]);
+    const denied = none.capabilities["connectors.external"];
+    expect(inherited?.permitted).toBe(true);
+    expect(inherited?.reasons).toEqual(["CONSENT_REQUIRED"]);
+    expect(denied?.permitted).toBe(false);
+    expect(denied?.reasons).toContain("DENIED_BY_WORKSPACE");
     expect(none.approvedCapabilities).toEqual([
       "settings.core",
       "vault.passwords",
@@ -221,11 +149,6 @@ describe("parseWorkspaceRestriction", () => {
       allow: ["a.b"],
       prohibited: ["a.b"],
     });
-    expect(diagnostics(result)).toEqual([
-      expect.objectContaining({
-        code: "CONFLICTING_SETS",
-        path: "prohibited[0]",
-      }),
-    ]);
+    expect(diagnostics(result)).toEqual([conflict("prohibited[0]")]);
   });
 });

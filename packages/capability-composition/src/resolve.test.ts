@@ -9,23 +9,26 @@ import {
   fixtureResolveInput,
   fixtureSelection,
 } from "./fixtures.js";
-import type { ResolveInput } from "./resolve-input.js";
 import { explainCapability, resolveComposition } from "./resolve.js";
-import type { CapabilityId, EffectivePlan } from "./types.js";
+import type { ResolveInput } from "./resolve-input.js";
+import type { EffectivePlan } from "./types.js";
 
 const CORE = ["settings.core", "vault.passwords"];
-const NOW = "2026-09-22T00:00:00.000Z";
+const ACCESS = "access.authority";
+const CONNECTORS = "connectors.external";
+const IDENTITY = "identity.federation";
+const ROOTS = [CONNECTORS, IDENTITY];
+const FAMILY = [ACCESS, ...ROOTS, ...CORE];
+const CORE_MODULES = ["settings.core/runtime", "vault.passwords/runtime"];
 
-function optionalIds(plan: EffectivePlan): CapabilityId[] {
-  return Object.values(plan.capabilities)
-    .filter((s) => s.tier === "optional")
-    .map((s) => s.id);
+function optionalStates(plan: EffectivePlan) {
+  return Object.values(plan.capabilities).filter((s) => s.tier === "optional");
 }
 
 /** Resolve once to learn the closure, sign it, resolve again with the receipt. */
 function resolveWithConsent(input: ResolveInput) {
   const first = resolveComposition(input);
-  const receipt = buildConsentReceipt(first, input.catalog, NOW);
+  const receipt = buildConsentReceipt(first, input.catalog, FIXTURE_FACTS.now);
   return { plan: resolveComposition({ ...input, receipt }), receipt };
 }
 
@@ -37,14 +40,15 @@ const familyInput = (overrides: Partial<ResolveInput> = {}): ResolveInput =>
     ...overrides,
   });
 
+function familyPlan(overrides: Partial<ResolveInput> = {}) {
+  return resolveWithConsent(familyInput(overrides)).plan;
+}
+
 describe("resolveComposition", () => {
   it("MODEL-01: no selection and no policy approves only core; every optional is off", () => {
     const plan = resolveComposition(fixtureResolveInput());
     expect(plan.approvedCapabilities).toEqual(CORE);
-    expect(plan.approvedModules).toEqual([
-      "settings.core/runtime",
-      "vault.passwords/runtime",
-    ]);
+    expect(plan.approvedModules).toEqual(CORE_MODULES);
     expect(plan.approvedOperations).toEqual([
       "pages.items.edit",
       "pages.items.list",
@@ -63,11 +67,10 @@ describe("resolveComposition", () => {
     expect(Object.keys(plan.capabilities)).toEqual(
       FIXTURE_CATALOG.capabilities.map((d) => d.id).sort(),
     );
-    for (const id of optionalIds(plan)) {
-      const state = plan.capabilities[id];
-      expect(state?.approved).toBe(false);
-      expect(state?.selected).toBe(false);
-      expect(state?.reasons).toContain("NOT_SELECTED");
+    for (const state of optionalStates(plan)) {
+      expect(state.approved).toBe(false);
+      expect(state.selected).toBe(false);
+      expect(state.reasons).toContain("NOT_SELECTED");
     }
     for (const id of CORE)
       expect(plan.capabilities[id]?.reasons).toEqual(["CORE"]);
@@ -80,27 +83,15 @@ describe("resolveComposition", () => {
 
   it("approves a selected root and its dependency chain once consent covers them", () => {
     const { plan, receipt } = resolveWithConsent(familyInput());
-    expect(plan.approvedCapabilities).toEqual([
-      "access.authority",
-      "connectors.external",
-      "identity.federation",
-      ...CORE,
-    ]);
-    expect(plan.capabilities["access.authority"]?.dependencyOf).toEqual([
+    expect(plan.approvedCapabilities).toEqual(FAMILY);
+    expect(plan.capabilities[ACCESS]?.dependencyOf).toEqual([
       "connectors.external",
     ]);
-    expect(plan.capabilities["access.authority"]?.selected).toBe(false);
-    expect(plan.capabilities["identity.federation"]?.required).toBe(true);
-    expect(plan.capabilities["identity.federation"]?.selected).toBe(true);
-    expect(receipt.roots).toEqual([
-      "connectors.external",
-      "identity.federation",
-    ]);
-    expect(Object.keys(receipt.exposure).sort()).toEqual([
-      "access.authority",
-      "connectors.external",
-      "identity.federation",
-    ]);
+    expect(plan.capabilities[ACCESS]?.selected).toBe(false);
+    expect(plan.capabilities[IDENTITY]?.required).toBe(true);
+    expect(plan.capabilities[IDENTITY]?.selected).toBe(true);
+    expect(receipt.roots).toEqual(ROOTS);
+    expect(Object.keys(receipt.exposure).sort()).toEqual([ACCESS, ...ROOTS]);
     expect(plan.consent.addedRoots).toEqual([]);
     const explanation = explainCapability(plan, "identity.federation");
     expect(explanation.via).toEqual([]);
@@ -113,17 +104,12 @@ describe("resolveComposition", () => {
   it("without a receipt the closure is CONSENT_REQUIRED and listed in the delta", () => {
     const plan = resolveComposition(familyInput());
     expect(plan.approvedCapabilities).toEqual(CORE);
-    expect(plan.capabilities["connectors.external"]?.reasons).toEqual([
+    expect(plan.capabilities[CONNECTORS]?.reasons).toEqual([
       "CONSENT_REQUIRED",
     ]);
-    expect(plan.capabilities["access.authority"]?.reasons).toEqual([
-      "CONSENT_REQUIRED",
-    ]);
-    expect(plan.consent.addedRoots).toEqual([
-      "connectors.external",
-      "identity.federation",
-    ]);
-    expect(plan.consent.addedDependencies).toEqual(["access.authority"]);
+    expect(plan.capabilities[ACCESS]?.reasons).toEqual(["CONSENT_REQUIRED"]);
+    expect(plan.consent.addedRoots).toEqual(ROOTS);
+    expect(plan.consent.addedDependencies).toEqual([ACCESS]);
   });
 
   it("MODEL-04: a selected root whose dependency is prohibited conflicts; neither is approved and no module ships", () => {
@@ -131,14 +117,12 @@ describe("resolveComposition", () => {
       ...FIXTURE_POLICIES.family,
       capabilities: {
         default: "deny" as const,
-        required: ["identity.federation"],
+        required: [IDENTITY],
         optional: ["connectors.external", "vault.passkey-records"],
         prohibited: ["access.authority", "telemetry.external"],
       },
     };
-    const { plan } = resolveWithConsent(
-      familyInput({ instancePolicy: policy }),
-    );
+    const plan = familyPlan({ instancePolicy: policy });
     expect(plan.conflicts).toEqual([
       {
         code: "DEPENDENCY_PROHIBITED",
@@ -147,15 +131,15 @@ describe("resolveComposition", () => {
         message: expect.stringContaining("PROHIBITED_BY_INSTANCE"),
       },
     ]);
-    expect(plan.capabilities["connectors.external"]?.approved).toBe(false);
-    expect(plan.capabilities["connectors.external"]?.reasons).toEqual([
+    expect(plan.capabilities[CONNECTORS]?.approved).toBe(false);
+    expect(plan.capabilities[CONNECTORS]?.reasons).toEqual([
       "DEPENDENCY_CONFLICT",
     ]);
-    expect(plan.capabilities["access.authority"]?.approved).toBe(false);
-    expect(plan.capabilities["access.authority"]?.reasons).toEqual([
+    expect(plan.capabilities[ACCESS]?.approved).toBe(false);
+    expect(plan.capabilities[ACCESS]?.reasons).toEqual([
       "PROHIBITED_BY_INSTANCE",
     ]);
-    expect(plan.capabilities["access.authority"]?.dependencyOf).toEqual([
+    expect(plan.capabilities[ACCESS]?.dependencyOf).toEqual([
       "connectors.external",
     ]);
     expect(plan.approvedModules).not.toContain("connectors.external/runtime");
@@ -255,16 +239,14 @@ describe("resolveComposition", () => {
       acceptedRequired: [],
       selectedOptional: ["vault.passkey-records", "connectors.external"],
     });
-    const { plan } = resolveWithConsent(
-      familyInput({ installation: selection }),
-    );
-    expect(plan.consent.requiredNotAccepted).toEqual(["identity.federation"]);
+    const plan = familyPlan({ installation: selection });
+    expect(plan.consent.requiredNotAccepted).toEqual([IDENTITY]);
     expect(plan.consent.addedRoots).toEqual([]);
     expect(plan.approvedCapabilities).toEqual(CORE);
-    expect(plan.capabilities["identity.federation"]?.reasons).toContain(
+    expect(plan.capabilities[IDENTITY]?.reasons).toContain(
       "REQUIRED_NOT_ACCEPTED",
     );
-    expect(plan.capabilities["identity.federation"]?.approved).toBe(false);
+    expect(plan.capabilities[IDENTITY]?.approved).toBe(false);
     expect(plan.capabilities["vault.passkey-records"]?.reasons).toContain(
       "REQUIRED_NOT_ACCEPTED",
     );
@@ -288,7 +270,7 @@ describe("resolveComposition", () => {
           },
         },
         installation: fixtureSelection({
-          acceptedRequired: ["identity.federation"],
+          acceptedRequired: [IDENTITY],
         }),
       }),
     );
@@ -302,9 +284,9 @@ describe("resolveComposition", () => {
     );
     expect(plan.approvedCapabilities).toEqual(CORE);
     expect(plan.policyValid).toBe(false);
-    for (const id of optionalIds(plan)) {
-      expect(plan.capabilities[id]?.reasons).toContain("POLICY_UNVERIFIED");
-      expect(plan.capabilities[id]?.permitted).toBe(false);
+    for (const state of optionalStates(plan)) {
+      expect(state.reasons).toContain("POLICY_UNVERIFIED");
+      expect(state.permitted).toBe(false);
     }
     expect(plan.network.externalServices).toBe("deny");
     expect(plan.consent.requiredNotAccepted).toEqual([]);
@@ -326,10 +308,8 @@ describe("resolveComposition", () => {
       "vault.passwords",
     ]);
     expect(plan.approvedItemKinds).toEqual(["login", "note", "passkey"]);
-    for (const id of optionalIds(plan))
-      expect(plan.capabilities[id]?.permitted).toBe(
-        plan.capabilities[id]?.distributed,
-      );
+    for (const state of optionalStates(plan))
+      expect(state.permitted).toBe(state.distributed);
   });
 
   it("NETWORK_POLICY_DENIES blocks automatic external egress under a deny network", () => {
@@ -355,6 +335,6 @@ describe("resolveComposition", () => {
         subject: "sharing.drops",
       }),
     ]);
-    expect(plan.capabilities["identity.federation"]?.approved).toBe(true);
+    expect(plan.capabilities[IDENTITY]?.approved).toBe(true);
   });
 });
