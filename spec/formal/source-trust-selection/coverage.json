@@ -5,7 +5,7 @@
   "lock_projection": {
     "root": "opensesame-gateway",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "71cf61e71804e6d0fb5a787ac8854a964d31ce89bb420577141b4f1613f86555"
+    "sha256": "8252dfc4aebb2d67a34ab39e82a6edb53713902956bca0e45fe078db8f0f4939"
   },
   "sources": [
     {
@@ -362,7 +362,7 @@
     },
     {
       "path": "crates/connection-broker/Cargo.toml",
-      "sha256": "8ebfcfdf49476b502a2ea24e6618371f0f36bf5dfa9b0d5e08d2a118df53aeb1"
+      "sha256": "99d0a7d3fd94eb52b39fb1ea7bb7329238499d451d0181413a9166042fd86758"
     },
     {
       "path": "crates/connection-detect/Cargo.toml",
@@ -739,7 +739,7 @@
     "root": "opensesame-gateway",
     "package": "crates/gateway/Cargo.toml",
     "algorithm": "cargo-workspace-projection-v1-sha256",
-    "sha256": "1974076ecfc9be3d241c0bcc4439ba932728abe0841b78e3fba01976171a696e"
+    "sha256": "b635b254516d5d4458a84526f7871757a3b079f9ece9b143ccf69af2bd1835cb"
   },
   "nats": {
     "version": 1,
@@ -748,7 +748,7 @@
     "lock_projection": {
       "root": "opensesame-task-bus",
       "algorithm": "cargo-lock-projection-v1-sha256",
-      "sha256": "e4daf332461ac2395cfd4196f0e90b0ec5d3e8e7787b6d5cefd88b0567333ad6"
+      "sha256": "30d8b3d14f83c26618afddbdbeedceb6751a9ca66f6619464a389bdbcfd2dbb3"
     },
     "sources": [
       {
@@ -1034,7 +1034,7 @@
       "root": "opensesame-task-bus",
       "package": "crates/task-bus/Cargo.toml",
       "algorithm": "cargo-workspace-projection-v1-sha256",
-      "sha256": "3fa4ad9ddeb9125393789d54d666ebe8b39bab64ccc7d97acedea0fdad8dcece"
+      "sha256": "13e4c05c5d848a04fc762d4064d8146094b7a7686de3a344433af4bb7a76cb9c"
     }
   }
 }

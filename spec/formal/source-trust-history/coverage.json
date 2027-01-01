@@ -721,7 +721,7 @@
     },
     {
       "path": "crates/connection-broker/Cargo.toml",
-      "sha256": "8ebfcfdf49476b502a2ea24e6618371f0f36bf5dfa9b0d5e08d2a118df53aeb1"
+      "sha256": "99d0a7d3fd94eb52b39fb1ea7bb7329238499d451d0181413a9166042fd86758"
     },
     {
       "path": "crates/connection-detect/Cargo.toml",
@@ -1225,12 +1225,12 @@
   "lock_projection": {
     "root": "opensesame-cli",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "2cde11f7ab0c47e3d6d88485dd66d269c4006a18aefd11cf24e2d8a235c796ff"
+    "sha256": "5f29c93b2da519a9c866c6ff63b03e793cab01f162fa3c3e246973d37d2af7bf"
   },
   "workspace_projection": {
     "root": "opensesame-cli",
     "package": "apps/cli/Cargo.toml",
     "algorithm": "cargo-workspace-projection-v1-sha256",
-    "sha256": "ac0b51f0bb8203e7eeffdb71ec090ed1da6b8e5826f3e497779e51165c6b1bcd"
+    "sha256": "7ad7654d5b4516418dfa549461487c293b09c221da5e4425b49610178913268d"
   }
 }
