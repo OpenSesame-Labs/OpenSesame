@@ -1,13 +1,11 @@
-import type {
-  BoundaryValue,
-  JsonObject,
-  JsonValue,
-} from "@opensesame/os-domain";
+import type { BoundaryValue, JsonObject } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { deepFreeze, expectSdkError } from "./onepassword-sdk.test-support.js";
 import { readOnePasswordSdkItem } from "./onepassword-sdk-codec.js";
 import { patchOnePasswordSdkItem } from "./onepassword-sdk-write.js";
-import { SecretBackendError, type SecretBackendItemInput } from "./types.js";
+import type { SecretBackendItemInput } from "./types.js";
 
+const expectCode = expectSdkError("updated-secret");
 const vault = "fixture-vault";
 const id = "fixture-item";
 function field(fieldId: string, type: string, title = fieldId): JsonObject {
@@ -79,31 +77,11 @@ function patch(
 ) {
   return patchOnePasswordSdkItem(raw, { ...input(), ...changes }, vault, id);
 }
-function expectCode(operation: () => void, code: SecretBackendError["code"]) {
-  try {
-    operation();
-  } catch (error) {
-    expect(error).toBeInstanceOf(SecretBackendError);
-    if (error instanceof SecretBackendError) {
-      expect(error.code).toBe(code);
-      expect(error.message).not.toContain("updated-secret");
-    }
-    return;
-  }
-  throw new Error("Expected a sanitized native patch failure.");
-}
-function freeze(value: JsonValue): void {
-  if (value !== null && Object(value) === value) {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-}
-
 describe("native 1Password full-item patch", () => {
   it("modifies only editor-owned values in a complete frozen native item", () => {
     const raw = fullItem();
     const before = JSON.stringify(raw);
-    freeze(raw);
+    deepFreeze(raw);
     const result = patch(raw, {
       username: "new-user",
       url: "https://new.invalid",
