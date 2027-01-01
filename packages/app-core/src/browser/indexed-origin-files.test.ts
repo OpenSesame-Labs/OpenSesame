@@ -1,5 +1,5 @@
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { indexedDbAtRestKeys } from "../lib/at-rest/idb-key-store.js";
 import { atRestReady, forgetAtRestKeyForTest } from "../lib/at-rest/key.js";
@@ -16,6 +16,7 @@ import {
 } from "../lib/storage-ownership.js";
 import { openOwnedDatabase, originFiles } from "../ports.js";
 import { createTestHost } from "../test-host.js";
+import { createBrowserOriginFileProvider } from "./origin-file-provider.js";
 
 const key = "tomb/personal/body";
 const name = kv.kvFileName(key);
@@ -26,23 +27,24 @@ async function boot(storage = {}) {
   await atRestReady();
   kv.kvForgetAll();
 }
-beforeEach(async () => {
+async function indexedStorage() {
+  onTestFinished(() => {
+    resumeStorageWritesForTest();
+    kv.kvForgetAll();
+    vi.unstubAllGlobals();
+    forgetAtRestKeyForTest();
+    configureHost(createTestHost());
+  });
   vi.stubGlobal("indexedDB", new IDBFactory());
   await boot();
-});
-afterEach(() => {
-  resumeStorageWritesForTest();
-  kv.kvForgetAll();
-  vi.unstubAllGlobals();
-  forgetAtRestKeyForTest();
-  configureHost(createTestHost());
-});
+}
 async function root() {
   const open = originFiles();
   if (!open) throw new Error("Missing file storage");
   return open();
 }
 it("hydrates only sealed records after restart and a browser storage upgrade", async () => {
+  await indexedStorage();
   await kv.kvSetDurable(key, "private test body");
   expect(kv.kvDurability()).toBe("persistent");
   const file = await (await root()).getFileHandle(name);
@@ -54,10 +56,8 @@ it("hydrates only sealed records after restart and a browser storage upgrade", a
   if (!dbName) throw new Error("Missing storage");
   const db = await request(openOwnedDatabase(dbName, 1));
   const table = db.transaction(STORE).objectStore(STORE);
-  const dump = await Promise.all([
-    request(table.getAllKeys()),
-    request(table.getAll()),
-  ]);
+  const keys = request(table.getAllKeys());
+  const dump = await Promise.all([keys, request(table.getAll())]);
   db.close();
   expect(JSON.stringify(dump)).not.toContain("personal");
   const list = [];
@@ -74,6 +74,7 @@ it("hydrates only sealed records after restart and a browser storage upgrade", a
   await expect(file.getFile()).rejects.toMatchObject({ name: "NotFoundError" });
 });
 it("does not shadow an inaccessible native vault with an empty database", async () => {
+  await indexedStorage();
   vi.stubGlobal("indexedDB", new IDBFactory());
   await boot({ getDirectory: vi.fn().mockRejectedValue(new Error("denied")) });
   await expect(root()).rejects.toThrow("denied");
@@ -84,6 +85,7 @@ it("does not shadow an inaccessible native vault with an empty database", async 
   await expect(root()).rejects.toThrow("restored");
 });
 it("rejects plaintext and stale closes after deletion and recreation", async () => {
+  await indexedStorage();
   await kv.kvSetDurable(key, "original");
   const directory = await root();
   const file = await directory.getFileHandle(name);
@@ -108,13 +110,14 @@ it("rejects plaintext and stale closes after deletion and recreation", async () 
   expect(kv.kvGet(key)).toBe("replacement");
 });
 it("stores binary parts, aborts writes and leaves no database on reset", async () => {
-  const directory = await (await root()).getDirectoryHandle(
+  await indexedStorage();
+  const create = { create: true };
+  const storage = await root();
+  const directory = await storage.getDirectoryHandle(
     FILE_PARTS_DIRECTORY,
-    { create: true },
+    create,
   );
-  const file = await directory.getFileHandle("123456789abcdefg", {
-    create: true,
-  });
+  const file = await directory.getFileHandle("123456789abcdefg", create);
   const stream = await file.createWritable();
   const bytes = new Uint8Array([0, 42, 0]);
   await stream.write(new DataView(bytes.buffer, 1, 1));
@@ -123,9 +126,8 @@ it("stores binary parts, aborts writes and leaves no database on reset", async (
   const aborted = await file.createWritable();
   await aborted.write(new Uint8Array([0]));
   await aborted.abort();
-  expect(new Uint8Array(await (await file.getFile()).arrayBuffer())).toEqual(
-    new Uint8Array([42]),
-  );
+  const data = await (await file.getFile()).arrayBuffer();
+  expect(new Uint8Array(data)).toEqual(new Uint8Array([42]));
   haltStorageWrites();
   await clearDatabases();
   await expect(file.getFile()).rejects.toThrow();
@@ -133,9 +135,40 @@ it("stores binary parts, aborts writes and leaves no database on reset", async (
 });
 
 it("never recreates a database deleted while an old tab is open", async () => {
+  await indexedStorage();
   await kv.kvSetDurable(key, "old");
   const old = await root();
   await clearDatabases();
   await expect(old.getFileHandle(name, { create: true })).rejects.toThrow();
   expect(await indexedDB.databases()).toEqual([]);
+});
+
+function nativeStorage() {
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const getDirectory = vi.fn(async () => ({}));
+  const storage = { getDirectory };
+  vi.stubGlobal("navigator", { storage });
+  const open = createBrowserOriginFileProvider()();
+  if (!open) throw new Error("Missing native storage");
+  return { getDirectory, storage, open };
+}
+
+it("shares only in-flight directory requests and checks ownership on every call", async () => {
+  const { getDirectory, storage, open } = nativeStorage();
+  const batch = Array.from({ length: 32 }, () => open());
+  expect(getDirectory).toHaveBeenCalledTimes(1);
+  storage.getDirectory = vi.fn(async () => ({}));
+  expect(() => open()).toThrow("Original browser storage provider changed");
+  storage.getDirectory = getDirectory;
+  await Promise.all(batch);
+  await open();
+  expect(getDirectory).toHaveBeenCalledTimes(2);
+});
+
+it("retries the next directory request after a shared rejection", async () => {
+  const { getDirectory, open } = nativeStorage();
+  getDirectory.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(Promise.all([open(), open()])).rejects.toThrow("unavailable");
+  await open();
+  expect(getDirectory).toHaveBeenCalledTimes(2);
 });
