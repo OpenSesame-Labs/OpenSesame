@@ -4,11 +4,29 @@ import type { AssemblySpeechTarget } from "./assemblyai-target.js";
 import {
   ASSEMBLY_KEY,
   ASSEMBLY_TEXT,
+  type AssemblyPhase,
   assemblyTlsFixture,
 } from "./assemblyai-tls.test-support.js";
 import { MAX_AI_AUDIO_INPUT_BYTES } from "./media.js";
 import { ownedSpeechAudio } from "./speech-tls.test-support.js";
-const fixtures: Awaited<ReturnType<typeof assemblyTlsFixture>>[] = [];
+
+type Local = Awaited<ReturnType<typeof assemblyTlsFixture>>;
+const fixtures: Local[] = [];
+function infer(local: Local, audio = ownedSpeechAudio(), config = target()) {
+  return inferAssemblyAi(config, audio, local.port, () => {});
+}
+async function rejectedAt(
+  phase: AssemblyPhase,
+  mode: string,
+  expected: AssemblyPhase[],
+) {
+  const local = await fixture();
+  local.state.phase = phase;
+  local.state.mode = mode;
+  await expect(infer(local)).rejects.toThrow();
+  expect(local.records.map((row) => row.phase)).toEqual(expected);
+}
+
 async function fixture(options?: Parameters<typeof assemblyTlsFixture>[0]) {
   const local = await assemblyTlsFixture(options);
   fixtures.push(local);
@@ -74,12 +92,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
       local.port.capture = capture;
       const audio = ownedSpeechAudio();
       const expected = new Uint8Array(audio.bytes);
-      const promise = inferAssemblyAi(
-        target(baseUrl, model, providerId),
-        audio,
-        local.port,
-        () => {},
-      );
+      const promise = infer(local, audio, target(baseUrl, model, providerId));
       audio.bytes.fill(0);
       expect(await promise).toEqual({
         providerId,
@@ -128,11 +141,10 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
       model: "custom-model",
     });
     await expect(
-      inferAssemblyAi(
-        target(local.baseUrl, "custom-model", "byo-ai"),
+      infer(
+        local,
         ownedSpeechAudio(),
-        local.port,
-        () => {},
+        target(local.baseUrl, "custom-model", "byo-ai"),
       ),
     ).resolves.toMatchObject({ answer: ASSEMBLY_TEXT });
     expect(local.records.at(-1)?.path).toBe("/custom/transcript/tenant-job_1");
@@ -151,26 +163,22 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
         bytes.set(audio.bytes);
         audio.bytes = bytes;
       }
-      await expect(
-        inferAssemblyAi(target(), audio, local.port, () => {}),
-      ).resolves.toMatchObject({ answer: ASSEMBLY_TEXT });
+      await expect(infer(local, audio)).resolves.toMatchObject({
+        answer: ASSEMBLY_TEXT,
+      });
       expect(local.records[0]?.body).toEqual(Buffer.from(audio.bytes));
     },
   );
   it("requires the oracle's independently configured exact model", async () => {
     const local = await fixture({ model: "universal-2" });
-    await expect(
-      inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-    ).rejects.toThrow();
+    await expect(infer(local)).rejects.toThrow();
     expect(local.records.map((row) => row.method)).toEqual(["POST", "POST"]);
     expect(local.records[1]?.authenticated).toBe(false);
   });
   it("allows optional nullable model metadata without substituting the saved model", async () => {
     const local = await fixture();
     local.state.mode = "nullable-model";
-    await expect(
-      inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-    ).resolves.toEqual({
+    await expect(infer(local)).resolves.toEqual({
       providerId: "assemblyai",
       model: "universal-3-5-pro",
       answer: ASSEMBLY_TEXT,
@@ -188,13 +196,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
   ])(
     "never treats %s upload as useful transcription or retries creation",
     async (mode) => {
-      const local = await fixture();
-      local.state.phase = "upload";
-      local.state.mode = mode;
-      await expect(
-        inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-      ).rejects.toThrow();
-      expect(local.records.map((row) => row.phase)).toEqual(["upload"]);
+      await rejectedAt("upload", mode, ["upload"]);
     },
   );
   it.each([
@@ -210,9 +212,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
   ])("rejects unsafe opaque handle %s without following it", async (upload) => {
     const local = await fixture();
     local.state.uploadUrl = upload;
-    await expect(
-      inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-    ).rejects.toThrow();
+    await expect(infer(local)).rejects.toThrow();
     expect(local.records.map((row) => row.phase)).toEqual(["upload"]);
   });
   it.each([
@@ -243,12 +243,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
       local.state.mode = mode;
       let message = "";
       try {
-        await inferAssemblyAi(
-          target(),
-          ownedSpeechAudio(),
-          local.port,
-          () => {},
-        );
+        await infer(local);
       } catch (error) {
         message = error instanceof Error ? error.message : "";
       }
@@ -272,32 +267,13 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
   it.each(["provider-error", "wrong-model", "unknown-status", "metadata-echo"])(
     "captures the valid created ID before rejecting %s create metadata, then deletes it",
     async (mode) => {
-      const local = await fixture();
-      local.state.phase = "create";
-      local.state.mode = mode;
-      await expect(
-        inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-      ).rejects.toThrow();
-      expect(local.records.map((row) => row.phase)).toEqual([
-        "upload",
-        "create",
-        "delete",
-      ]);
+      await rejectedAt("create", mode, ["upload", "create", "delete"]);
     },
   );
   it.each(["bad-id", "id-echo", "malformed", "unauthorized"])(
     "does not guess/list/delete a job after %s unknown create outcome",
     async (mode) => {
-      const local = await fixture();
-      local.state.phase = "create";
-      local.state.mode = mode;
-      await expect(
-        inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-      ).rejects.toThrow();
-      expect(local.records.map((row) => row.phase)).toEqual([
-        "upload",
-        "create",
-      ]);
+      await rejectedAt("create", mode, ["upload", "create"]);
     },
   );
   it.each([
@@ -313,9 +289,9 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
       const local = await fixture();
       local.state.phase = "delete";
       local.state.mode = mode;
-      await expect(
-        inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-      ).rejects.toThrow("Remote transcript removal was not confirmed");
+      await expect(infer(local)).rejects.toThrow(
+        "Remote transcript removal was not confirmed",
+      );
       expect(
         local.records.filter((row) => row.phase === "delete"),
       ).toHaveLength(1);
@@ -324,9 +300,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
   it("bounds serial polling to sixty GETs and deletes instead of accepting queued text", async () => {
     const local = await fixture();
     local.state.statuses = ["queued"];
-    await expect(
-      inferAssemblyAi(target(), ownedSpeechAudio(), local.port, () => {}),
-    ).rejects.toThrow("finite polling bound");
+    await expect(infer(local)).rejects.toThrow("finite polling bound");
     expect(local.records.filter((row) => row.phase === "poll")).toHaveLength(
       60,
     );
@@ -350,12 +324,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
   ])("rejects invalid %s target before any HTTP", async (field, value) => {
     const local = await fixture();
     await expect(
-      inferAssemblyAi(
-        { ...target(), [field]: value },
-        ownedSpeechAudio(),
-        local.port,
-        () => {},
-      ),
+      infer(local, ownedSpeechAudio(), { ...target(), [field]: value }),
     ).rejects.toMatchObject({ code: "configuration" });
     expect(local.records).toEqual([]);
   });
@@ -369,9 +338,7 @@ describe("AssemblyAI finite prerecorded protocol over independently owned verifi
         audio.bytes = new Uint8Array(MAX_AI_AUDIO_INPUT_BYTES + 1);
       if (mode === "mime") audio.mimeType = "text/plain";
       if (mode === "magic") audio.bytes.fill(0);
-      await expect(
-        inferAssemblyAi(target(), audio, local.port, () => {}),
-      ).rejects.toThrow();
+      await expect(infer(local, audio)).rejects.toThrow();
       expect(local.records).toEqual([]);
     },
   );
