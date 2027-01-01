@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { fixedGrants } from "./grants.js";
 import { DurableJournal, MemoryCheckpointJournal } from "./journal.js";
 import { DurableResetRunner } from "./runner.js";
-import { grants, run } from "./test-support.js";
+import { grant, grants, run } from "./test-support.js";
 import type { ResetEffects, ResetRun } from "./types.js";
 
 function effects(overrides: Partial<ResetEffects> = {}): ResetEffects {
@@ -21,11 +22,12 @@ function effects(overrides: Partial<ResetEffects> = {}): ResetEffects {
 function runner(
   journal: DurableJournal,
   effects: ResetEffects,
+  provider = grants(),
 ): DurableResetRunner {
   return new DurableResetRunner(
     journal,
     effects,
-    grants(),
+    provider,
     () => new Date("2026-10-27T00:00:01.000Z"),
   );
 }
@@ -157,5 +159,52 @@ describe("runner review regressions", () => {
         (event) => event.type === "candidate.promoted",
       ),
     ).toBe(false);
+  });
+});
+
+function passwordRun() {
+  const current = run();
+  current.recipe.steps = [
+    {
+      id: "password",
+      primitive: "fill-field",
+      ref: "e3",
+      purpose: "new-password",
+    },
+    { id: "submit", primitive: "submit", ref: "e4" },
+  ];
+  return current;
+}
+describe("runner candidate custody ordering", () => {
+  it("durably backs up the method before password-fill intent", async () => {
+    const journal = new DurableJournal(new MemoryCheckpointJournal());
+    const current = passwordRun();
+    current.recipe.steps.push({ id: "verify", primitive: "verify-login" });
+    await runner(journal, effects()).start(current);
+    const types = (await journal.events(current.id)).map((event) =>
+      event.type === "step.intent"
+        ? `${event.type}:${event.stepId}`
+        : event.type,
+    );
+    const backup = types.indexOf("candidate.backed_up");
+    if (backup === -1) throw new Error("Missing candidate backup event");
+    expect(backup).toBeLessThan(types.indexOf("step.intent:password"));
+  });
+
+  it("refuses backup and generation when password production is not granted", async () => {
+    const current = passwordRun();
+    const provider = fixedGrants({
+      "password_reset.browser.drive": grant(),
+    });
+    const fx = effects();
+    await expect(
+      runner(
+        new DurableJournal(new MemoryCheckpointJournal()),
+        fx,
+        provider,
+      ).start(current),
+    ).rejects.toThrow("separately approved");
+    expect(fx.backupCandidate).not.toHaveBeenCalled();
+    expect(fx.execute).not.toHaveBeenCalled();
   });
 });
