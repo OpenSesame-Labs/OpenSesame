@@ -1,11 +1,15 @@
 import { afterEach, expect, it } from "vitest";
 import { aiHttpFixture } from "./protocol.test-support.js";
-import type { ReplicateConnection } from "./replicate-types.js";
 import {
   cancelReplicatePrediction,
   createReplicatePrediction,
   getReplicatePrediction,
 } from "./replicate.js";
+import {
+  type ReplicateConnection,
+  type ReplicateInput,
+  replicatePredictionTarget,
+} from "./replicate-types.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -23,7 +27,27 @@ const connection = (
   apiKey: "replicate-private-token",
 });
 
-it.each([
+async function predictionFixture(handler: Parameters<typeof aiHttpFixture>[0]) {
+  const { baseUrl, transport, requests, close } = await aiHttpFixture(handler);
+  cleanups.push(close);
+  const config = connection(baseUrl);
+  return {
+    requests,
+    create: (input: ReplicateInput, model?: string) =>
+      createReplicatePrediction(
+        model === undefined ? config : connection(baseUrl, model),
+        input,
+        transport,
+        transport.assertCurrent,
+      ),
+    get: (id: string) =>
+      getReplicatePrediction(config, id, transport, transport.assertCurrent),
+    cancel: (id: string) =>
+      cancelReplicatePrediction(config, id, transport, transport.assertCurrent),
+  };
+}
+
+const targets = [
   {
     model: "owner/model",
     path: "/custom/v1/models/owner/model/predictions",
@@ -31,10 +55,11 @@ it.each([
   },
   { model: `owner/model:${version}`, path: "/custom/v1/predictions", version },
   { model: version, path: "/custom/v1/predictions", version },
-])(
+];
+it.each(targets)(
   "creates actual $model predictions with the documented target/body",
   async (target) => {
-    const fixture = await aiHttpFixture((_request, response) => {
+    const fixture = await predictionFixture((_request, response) => {
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
@@ -44,14 +69,8 @@ it.each([
         }),
       );
     });
-    cleanups.push(fixture.close);
     const input = { prompt: "Draw a tree", width: 512, options: { seed: 12 } };
-    const result = await createReplicatePrediction(
-      connection(fixture.baseUrl, target.model),
-      input,
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    );
+    const result = await fixture.create(input, target.model);
     expect(result.output).toEqual(["https://files.example/output.png"]);
     const request = fixture.requests[0];
     expect(request?.path).toBe(target.path);
@@ -68,7 +87,7 @@ it.each([
 );
 
 it("gets and cancels by the retained ID, ignoring server-supplied callback URLs", async () => {
-  const fixture = await aiHttpFixture((request, response) => {
+  const fixture = await predictionFixture((request, response) => {
     response.setHeader("content-type", "application/json");
     response.end(
       JSON.stringify({
@@ -81,20 +100,8 @@ it("gets and cancels by the retained ID, ignoring server-supplied callback URLs"
       }),
     );
   });
-  cleanups.push(fixture.close);
-  const config = connection(fixture.baseUrl);
-  await getReplicatePrediction(
-    config,
-    "prediction-2",
-    fixture.transport,
-    fixture.transport.assertCurrent,
-  );
-  await cancelReplicatePrediction(
-    config,
-    "prediction-2",
-    fixture.transport,
-    fixture.transport.assertCurrent,
-  );
+  await fixture.get("prediction-2");
+  await fixture.cancel("prediction-2");
   expect(
     fixture.requests.map(({ method, path }) => ({ method, path })),
   ).toEqual([
@@ -115,58 +122,30 @@ it.each([
   "https://untrusted.example/model",
   "owner/model?token=secret",
 ])("refuses invalid model target %s before HTTP", async (model) => {
-  const fixture = await aiHttpFixture((_request, response) => response.end());
-  cleanups.push(fixture.close);
-  expect(() =>
-    createReplicatePrediction(
-      connection(fixture.baseUrl, model),
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).toThrow(/owner\/model/);
+  const fixture = await predictionFixture((_request, response) =>
+    response.end(),
+  );
+  expect(() => fixture.create({}, model)).toThrow(/owner\/model/);
   expect(fixture.requests).toEqual([]);
 });
 
 it("rejects traversal IDs and oversized input before sending credentials", async () => {
-  const fixture = await aiHttpFixture((_request, response) => response.end());
-  cleanups.push(fixture.close);
-  const config = connection(fixture.baseUrl);
-  expect(() =>
-    getReplicatePrediction(
-      config,
-      "../another-job",
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).toThrow("Invalid prediction ID");
-  expect(() =>
-    createReplicatePrediction(
-      config,
-      { prompt: "x".repeat(32769) },
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).toThrow(/32 KiB/);
+  const fixture = await predictionFixture((_request, response) =>
+    response.end(),
+  );
+  expect(() => fixture.get("../another-job")).toThrow("Invalid prediction ID");
+  expect(() => fixture.create({ prompt: "x".repeat(32769) })).toThrow(/32 KiB/);
   expect(fixture.requests).toEqual([]);
 });
 
 it.each([401, 403, 429, 500])(
   "does not expose credential-bearing HTTP %s response bodies",
   async (status) => {
-    const fixture = await aiHttpFixture((_request, response) => {
+    const fixture = await predictionFixture((_request, response) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify({ detail: "replicate-private-token" }));
     });
-    cleanups.push(fixture.close);
-    await expect(
-      createReplicatePrediction(
-        connection(fixture.baseUrl),
-        {},
-        fixture.transport,
-        fixture.transport.assertCurrent,
-      ),
-    ).rejects.toThrow(
+    await expect(fixture.create({})).rejects.toThrow(
       status === 401 || status === 403
         ? /refused the credential/
         : /request failed/,
@@ -186,24 +165,18 @@ it.each([
 ])(
   "rejects mismatched IDs, unknown states and credential material",
   async (body) => {
-    const fixture = await aiHttpFixture((_request, response) => {
+    const fixture = await predictionFixture((_request, response) => {
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(body));
     });
-    cleanups.push(fixture.close);
-    await expect(
-      getReplicatePrediction(
-        connection(fixture.baseUrl),
-        "prediction-3",
-        fixture.transport,
-        fixture.transport.assertCurrent,
-      ),
-    ).rejects.toThrow(/invalid prediction|credential material/);
+    await expect(fixture.get("prediction-3")).rejects.toThrow(
+      /invalid prediction|credential material/,
+    );
   },
 );
 
 it("bounds response bytes and rejects redirect-based credential forwarding", async () => {
-  const fixture = await aiHttpFixture((request, response) => {
+  const fixture = await predictionFixture((request, response) => {
     if (request.method === "POST") {
       response.writeHead(302, { location: "/custom/v1/forwarded" });
       response.end();
@@ -218,25 +191,33 @@ it("bounds response bytes and rejects redirect-based credential forwarding", asy
       );
     }
   });
-  cleanups.push(fixture.close);
-  const config = connection(fixture.baseUrl);
-  await expect(
-    createReplicatePrediction(
-      config,
-      {},
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).rejects.toThrow(/Could not reach/);
-  await expect(
-    getReplicatePrediction(
-      config,
-      "prediction-4",
-      fixture.transport,
-      fixture.transport.assertCurrent,
-    ),
-  ).rejects.toThrow(/exceeds/);
+  await expect(fixture.create({})).rejects.toThrow(/Could not reach/);
+  await expect(fixture.get("prediction-4")).rejects.toThrow(/exceeds/);
   expect(fixture.requests.map((r) => r.path)).not.toContain(
     "/custom/v1/forwarded",
   );
 });
+
+it("shares the real owner/model/version path contract between configuration and prediction creation", () => {
+  for (const target of targets) {
+    const path = target.path.slice("/custom/v1/".length);
+    expect(replicatePredictionTarget(target.model)).toEqual(
+      target.version ? { path, version: target.version } : { path },
+    );
+  }
+});
+it.each([
+  "",
+  "owner",
+  "owner/../other",
+  "../model",
+  "https://evil.example/model",
+  "owner/model?token=x",
+  "owner/model#fragment",
+  "owner/model:short",
+])(
+  "refuses a model target outside the closed prediction path grammar: %s",
+  (model) => {
+    expect(() => replicatePredictionTarget(model)).toThrow("Replicate");
+  },
+);
