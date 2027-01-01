@@ -1,7 +1,21 @@
 import type { BoundaryObject } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
+import { hostedModelRequest } from "../hosted-model-protocol.js";
 import { aiConnectionBinding, validateAiConnection } from "./configuration.js";
-import { aiConnectionDraft, aiConnectionPreset } from "./presets.js";
+import { inferAiConnection } from "./inference.js";
+import {
+  aiConnectionDraft,
+  aiConnectionFamilies,
+  aiConnectionPreset,
+} from "./presets.js";
+import {
+  aiConnectionHeaders,
+  aiInferenceAnswer,
+  aiInferenceRequest,
+} from "./protocol.js";
+import { ownedSpeechAudio } from "./speech-tls.test-support.js";
+import { readAiTextStream } from "./stream.js";
+import type { AiConnectionDraft } from "./types.js";
 
 const draft = () => ({
   ...aiConnectionDraft("byo-ai"),
@@ -60,6 +74,9 @@ describe("Azure public target configuration and credential binding", () => {
       expect(() => validateAiConnection(value)).toThrow(/Enter an API key/);
     },
   );
+  const v1 = { api: "v1", credential: "api-key" };
+  const dated = { api: "dated-chat", credential: "api-key" };
+  const apiVersion = "2024-06-01";
   const invalid: [string, BoundaryObject][] = [
     ["foreign OpenAI partner", { providerId: "openai" }],
     ["foreign Anthropic partner", { providerId: "anthropic" }],
@@ -67,42 +84,20 @@ describe("Azure public target configuration and credential binding", () => {
     ["foreign protocol", { family: "anthropic_messages" }],
     ["no authentication", { authentication: "none" }],
     ["deployment route", { model: "deployment/other" }],
-    [
-      "extra target key",
-      { azure: { api: "v1", credential: "api-key", token: "secret-key" } },
-    ],
+    ["extra target key", { azure: { ...v1, token: "secret-key" } }],
     ["missing credential kind", { azure: { api: "v1" } }],
-    [
-      "missing dated version",
-      { azure: { api: "dated-chat", credential: "api-key" } },
-    ],
-    [
-      "v1 dated version",
-      { azure: { api: "v1", apiVersion: "2024-06-01", credential: "api-key" } },
-    ],
+    ["missing dated version", { azure: dated }],
+    ["v1 dated version", { azure: { ...v1, apiVersion } }],
     [
       "dated Responses",
-      {
-        family: "openai_responses",
-        azure: {
-          api: "dated-chat",
-          apiVersion: "2024-06-01",
-          credential: "api-key",
-        },
-      },
+      { family: "openai_responses", azure: { ...dated, apiVersion } },
     ],
     ["secret name", { name: "secret-key" }],
     ["secret endpoint", { baseUrl: "https://models.example/secret-key" }],
     ["secret deployment", { model: "secret-key" }],
     [
       "secret target version",
-      {
-        azure: {
-          api: "dated-chat",
-          apiVersion: "secret-key",
-          credential: "api-key",
-        },
-      },
+      { azure: { ...dated, apiVersion: "secret-key" } },
     ],
   ];
   it.each(invalid)(
@@ -166,3 +161,126 @@ describe("common AI configuration", () => {
     ).toThrow(/public connection/);
   });
 });
+
+const speechDraft: AiConnectionDraft = {
+  providerId: "elevenlabs",
+  name: "Local transcription",
+  family: "elevenlabs_scribe",
+  baseUrl: "https://api.elevenlabs.io/v1",
+  model: "scribe_v2",
+  authentication: "api-key",
+  apiKey: "owned-scribe-configuration-key",
+  tokenParameter: "max_tokens",
+};
+it.each(["elevenlabs", "byo-ai"])(
+  "validates public %s speech through the single shared preset catalog",
+  (providerId) => {
+    const connection = { ...speechDraft, providerId };
+    expect(validateAiConnection(connection)).toEqual(connection);
+    expect(aiConnectionPreset("elevenlabs")).toMatchObject({
+      family: "elevenlabs_scribe",
+      baseUrl: "https://api.elevenlabs.io/v1",
+    });
+    expect(aiConnectionFamilies("byo-ai").map((family) => family.id)).toContain(
+      "elevenlabs_scribe",
+    );
+    const blank = { ...connection, apiKey: "" };
+    expect(validateAiConnection(blank, false).apiKey).toBe("");
+    expect(() => validateAiConnection(blank)).toThrow();
+  },
+);
+it.each([
+  ["providerId", "openai"],
+  ["family", "openai_chat"],
+  ["model", "owner/model"],
+  ["authentication", "none"],
+  ["apiKey", "private\r\nheader"],
+  ["baseUrl", "https://user:password@unowned.example/v1"],
+  ["baseUrl", "https://unowned.example/v1?key=secret"],
+])("rejects incompatible speech configuration field %s", (field, value) => {
+  expect(() =>
+    validateAiConnection({ ...speechDraft, [field]: value }),
+  ).toThrow();
+});
+it.each([
+  { azure: { api: "v1", credential: "api-key" } },
+  {
+    vertex: {
+      project: "project",
+      location: "us-central1",
+      credential: "service-account",
+    },
+  },
+  { bedrock: { region: "us-east-1", credential: "sigv4" } },
+])("does not borrow another protocol's credential format %#", (other) => {
+  expect(() => validateAiConnection({ ...speechDraft, ...other })).toThrow();
+});
+it("binds endpoint/model/family/auth to the existing credential reference", () => {
+  const binding = aiConnectionBinding(speechDraft);
+  for (const change of [
+    { baseUrl: "https://other.example/v1" },
+    { model: "scribe_v1" },
+    { family: "openai_chat" as const },
+    { authentication: "none" as const },
+  ])
+    expect(aiConnectionBinding({ ...speechDraft, ...change })).not.toBe(
+      binding,
+    );
+});
+it("never sends audio through generic chat/header/answer/SSE or text provider parsing", async () => {
+  const input = {
+    model: speechDraft.model,
+    messages: [],
+    media: ownedSpeechAudio(),
+  };
+  expect(() => aiConnectionHeaders(speechDraft)).toThrow("multipart");
+  expect(() => aiInferenceRequest(speechDraft, input)).toThrow("finite");
+  expect(() => aiInferenceAnswer(speechDraft.family, {})).toThrow("finite");
+  expect(() => hostedModelRequest("openai", input)).toThrow();
+  const response = new Response("data: [DONE]\n\n", {
+    headers: { "content-type": "text/event-stream" },
+  });
+  await expect(
+    readAiTextStream(
+      response,
+      speechDraft.family,
+      () => {},
+      () => {},
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("finite");
+  expect(response.body?.locked).toBe(false);
+  await response.body?.cancel();
+});
+const speechInput = (model = "scribe_v2") => ({
+  model,
+  messages: [],
+  media: ownedSpeechAudio(),
+});
+it.each([
+  speechInput("scribe_v1"),
+  {
+    ...speechInput(),
+    messages: [{ role: "user" as const, content: "invent a prompt" }],
+  },
+  { ...speechInput(), maxOutputTokens: 16 },
+  { model: "scribe_v2", messages: [] },
+])(
+  "rejects mismatched or non-audio operation input before HTTP %#",
+  async (input) => {
+    await expect(
+      inferAiConnection(
+        speechDraft,
+        input,
+        {
+          signal: new AbortController().signal,
+          assertCurrent() {},
+          fetch: () => {
+            throw new Error("Must not dispatch");
+          },
+        },
+        () => {},
+      ),
+    ).rejects.toMatchObject({ code: "configuration" });
+  },
+);
