@@ -3,13 +3,26 @@ import {
   type JsonValue,
   isJsonObject,
 } from "@opensesame/os-domain";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { buildConsentReceipt } from "./consent.js";
 import type { ParseResult } from "./diagnostics.js";
-import { parseInstancePolicy, parseWorkspaceRestriction } from "./documents.js";
 import {
-  FIXTURE_INSTALLATION,
+  parseInstallationSelection,
+  parseInstancePolicy,
+  parseVaultSelection,
+  parseWorkspaceRestriction,
+} from "./documents.js";
+import {
+  parseConsentReceipt,
+  parseDistributionContract,
+} from "./documents-runtime.js";
+import {
   FIXTURE_POLICIES,
+  FIXTURE_CATALOG as catalog,
+  FIXTURE_DISTRIBUTION as distribution,
   fixtureResolveInput,
+  FIXTURE_INSTALLATION as installation,
 } from "./fixtures.js";
 import { resolveComposition } from "./resolve.js";
 
@@ -125,7 +138,7 @@ describe("parseWorkspaceRestriction", () => {
     const input = fixtureResolveInput({
       instancePolicy: family,
       provenance: "same-origin-deployment",
-      installation: FIXTURE_INSTALLATION,
+      installation,
       vaultId: "tomb-1",
     });
     const resolve = (allow: string[] | null) =>
@@ -150,5 +163,96 @@ describe("parseWorkspaceRestriction", () => {
       prohibited: ["a.b"],
     });
     expect(diagnostics(result)).toEqual([conflict("prohibited[0]")]);
+  });
+});
+
+function receiptFixture() {
+  const input = fixtureResolveInput({ instancePolicy: family, installation });
+  const plan = resolveComposition(input);
+  return buildConsentReceipt(plan, catalog, "2026-09-22T00:00:00.000Z");
+}
+
+describe("selection, vault, receipt and distribution parsers", () => {
+  it("round-trip their fixtures", () => {
+    roundTrip(parseInstallationSelection, installation);
+    roundTrip(parseDistributionContract, distribution);
+    roundTrip(parseConsentReceipt, receiptFixture());
+    roundTrip(parseVaultSelection, {
+      schemaVersion: 1,
+      kind: "VaultCapabilitySelection",
+      instanceId: "fixture-family",
+      installationId: "fixture-installation",
+      vaultId: "tomb-1",
+      revision: "v1",
+      disabled: ["connectors.external"],
+    });
+  });
+
+  it("rejects a receipt whose digest, roots or exposure are inconsistent", () => {
+    const receipt = receiptFixture();
+    const reject = rejectionChecks(parseConsentReceipt, receipt);
+    const acceptedAt = "2026-09-23T00:00:00.000Z";
+    reject({ acceptedAt }, { code: "INVALID_DIGEST" });
+    const roots = [...receipt.roots, "telemetry.external"];
+    reject({ roots }, { path: `roots[${receipt.roots.length}]` });
+    const exposure = { ...receipt.exposure, "a.b": "nope" };
+    reject({ exposure }, { path: "exposure.a.b" });
+  });
+
+  it("rejects selections with overlapping sets, bad slots and bad choices", () => {
+    const reject = rejectionChecks(parseInstallationSelection, installation);
+    const selectedOptional = ["identity.federation"];
+    reject({ selectedOptional }, { path: "selectedOptional[0]" });
+    const choice = (chosenAlternatives: JsonObject, path: string) =>
+      reject({ chosenAlternatives }, { path });
+    choice({ Transport: "sharing.drops" }, "chosenAlternatives.Transport");
+    choice({ transport: "Sharing" }, "chosenAlternatives.transport");
+    const delivery = { prefetch: "all", offlineCache: "shell-only" };
+    reject({ delivery }, { path: "delivery.prefetch" });
+  });
+
+  it("rejects distribution contracts with malformed workers or modules", () => {
+    const reject = rejectionChecks(parseDistributionContract, distribution);
+    reject({ moduleIds: ["nope"] }, { path: "moduleIds[0]" });
+    const push = { id: "push", scriptPath: "b.js", satisfies: [] };
+    const workerVariants = [{ ...push, scriptPath: "https://x/sw.js" }];
+    reject({ workerVariants }, { path: "workerVariants[0].scriptPath" });
+    const duplicates = [...distribution.workerVariants.map(json), push];
+    reject({ workerVariants: duplicates }, { code: "DUPLICATE_ID" });
+    reject({ basePath: "OpenSesame" }, { path: "basePath" });
+  });
+});
+
+describe("parser fuzz", () => {
+  const parsers = [
+    parseInstancePolicy,
+    parseWorkspaceRestriction,
+    parseInstallationSelection,
+    parseVaultSelection,
+    parseConsentReceipt,
+    parseDistributionContract,
+  ];
+
+  const options = { numRuns: 300, seed: 20260922 };
+  function check(value: JsonValue) {
+    for (const parse of parsers) {
+      const result = parse(value);
+      expect(result.ok === true || result.ok === false).toBe(true);
+      if (!result.ok) expect(result.diagnostics.length).toBeGreaterThan(0);
+    }
+  }
+
+  it("never throws on arbitrary JSON and only fails closed", () => {
+    fc.assert(fc.property(fc.jsonValue(), check), options);
+  });
+
+  it("never throws when fixture-shaped documents are mutated field by field", () => {
+    const fixtures = [family, installation, distribution].map(json);
+    const fixture = fc.constantFrom(...fixtures);
+    const key = fc.string({ minLength: 1, maxLength: 24 });
+    const mutate = fc.property(fixture, key, fc.jsonValue(), (doc, k, v) =>
+      check({ ...doc, [k]: v }),
+    );
+    fc.assert(mutate, options);
   });
 });
