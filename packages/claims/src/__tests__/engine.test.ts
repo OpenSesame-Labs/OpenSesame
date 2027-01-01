@@ -1,5 +1,5 @@
 import { DomainError, fixtures } from "@opensesame/os-domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ClaimEngine,
   type CompleteDecision,
@@ -9,6 +9,10 @@ import {
 
 const fixedClock = () => fixtures.now;
 const both = () => ["ci_project", "ci_resource"];
+
+function expectCode<T>(operation: Promise<T>, code: string) {
+  return expect(operation).rejects.toMatchObject({ code });
+}
 
 function engine(clock?: () => Date, store = new MemoryClaimStore()) {
   return new ClaimEngine({
@@ -20,21 +24,20 @@ function engine(clock?: () => Date, store = new MemoryClaimStore()) {
 
 function bundle(
   targetManifest: CreateClaimInput["targetManifest"],
+  claimId = "x",
 ): CreateClaimInput {
   return {
     type: "resource_bundle",
     targetManifest,
-    items: fixtures.claimItems("x"),
+    items: fixtures.claimItems(claimId),
   };
 }
 
 async function reviewed(
   eng = engine(),
   input: CreateClaimInput = {
-    type: "resource_bundle",
-    targetManifest: { targets: [{ id: "prj_temp_001" }] },
+    ...bundle({ targets: [{ id: "prj_temp_001" }] }, "placeholder"),
     creatorPrincipalId: "prn_creator",
-    items: fixtures.claimItems("placeholder"),
   },
   decision?: CompleteDecision,
 ) {
@@ -79,18 +82,16 @@ describe("ClaimEngine", () => {
       ttlMs: 1000,
     });
     now += 2000;
-    await expect(
-      eng.presentClaim(created.session.id, created.token),
-    ).rejects.toMatchObject({ code: "EXPIRED" });
+    const attempt = eng.presentClaim(created.session.id, created.token);
+    await expectCode(attempt, "EXPIRED");
   });
 
   it("enforces partial claim dependency closure", async () => {
     const { complete } = await reviewed(engine(), bundle({ targets: [] }), {
       acceptedItemIds: ["ci_resource"],
     });
-    await expect(
-      complete("prn_x", { acceptedItemIds: ["ci_resource"] }),
-    ).rejects.toMatchObject({ code: "DEPENDENCY_CLOSURE" });
+    const attempt = complete("prn_x", { acceptedItemIds: ["ci_resource"] });
+    await expectCode(attempt, "DEPENDENCY_CLOSURE");
   });
 
   it("concurrent completion: exactly one winner via version CAS", async () => {
@@ -101,18 +102,14 @@ describe("ClaimEngine", () => {
       complete("prn_a", decision),
       complete("prn_b", decision),
     ]);
-    const winners = results.filter((r) => r.won);
-    const losers = results.filter((r) => !r.won);
-    expect(winners).toHaveLength(1);
-    expect(losers).toHaveLength(1);
-    const winner = winners[0]?.session;
-    const loser = losers[0]?.session;
-    expect(winner?.state).toBe("completed");
-    expect(loser?.state).toBe("completed");
-    expect(winner?.completedByPrincipalId).toBe(
-      results[0].won ? "prn_a" : "prn_b",
-    );
-    expect(loser?.completedByPrincipalId).toBe(winner?.completedByPrincipalId);
+    expect(results.filter((r) => r.won)).toHaveLength(1);
+    expect(results.filter((r) => !r.won)).toHaveLength(1);
+    const completedByPrincipalId = results[0].won ? "prn_a" : "prn_b";
+    for (const { session } of results)
+      expect(session).toMatchObject({
+        state: "completed",
+        completedByPrincipalId,
+      });
     expect((await eng.get(id))?.version).toBeGreaterThanOrEqual(5);
   });
 
@@ -148,18 +145,17 @@ describe("ClaimEngine", () => {
     const finish = () => complete("prn_owner");
 
     // The write of the item rows never lands.
-    const putItems = store.putItems.bind(store);
-    store.putItems = async () => {
-      throw new Error("storage went away");
-    };
+    const write = vi
+      .spyOn(store, "putItems")
+      .mockRejectedValue(new Error("storage went away"));
     await expect(finish()).rejects.toThrow("storage went away");
     const items = await eng.getItems(id);
     expect(items).toHaveLength(2);
     expect(items.every((item) => item.state === "pending")).toBe(true);
-    store.putItems = putItems;
+    write.mockRestore();
     expect((await finish()).won).toBe(true);
-    for (const item of await eng.getItems(id))
-      expect(item.state).toBe("accepted");
+    const settled = await eng.getItems(id);
+    expect(settled.map((item) => item.state)).toEqual(["accepted", "accepted"]);
   });
 
   // Same items, different destination: reporting the recorded completion as this
@@ -169,7 +165,7 @@ describe("ClaimEngine", () => {
     const send = (principalId: string, acceptedItemIds = both()) =>
       complete("prn_same", { acceptedItemIds, destination: { principalId } });
     expect((await send("prn_a")).won).toBe(true);
-    await expect(send("prn_b")).rejects.toMatchObject({ code: "CONFLICT" });
+    await expectCode(send("prn_b"), "CONFLICT");
     expect((await send("prn_a", both().reverse())).won).toBe(true);
   });
 
@@ -181,5 +177,88 @@ describe("ClaimEngine", () => {
     expect(first.won).toBe(true);
     expect(second.won).toBe(true);
     expect(second.session.completedByPrincipalId).toBe("prn_same");
+  });
+});
+
+describe("MemoryClaimStore", () => {
+  const project = (): CreateClaimInput => ({
+    type: "project",
+    targetManifest: { a: 1 },
+  });
+  async function stored(input = project()) {
+    const store = new MemoryClaimStore();
+    const { session } = await engine(fixedClock, store).createClaim(input);
+    const current = await store.get(session.id);
+    if (!current) throw new Error("claim missing");
+    return { store, id: session.id, current };
+  }
+
+  it("rejects creating a claim whose id already exists", async () => {
+    const eng = engine(fixedClock);
+    const input = { ...project(), publicId: "pub_duplicate" };
+    await eng.createClaim(input);
+    await expectCode(eng.createClaim(input), "CONFLICT");
+  });
+
+  it("throws NOT_FOUND when swapping a claim that does not exist", async () => {
+    const store = new MemoryClaimStore();
+    const id = "clm_ghost";
+    const swap = store.compareAndSwap(id, 1, {
+      ...project(),
+      id,
+      state: "pending",
+      tokenDigest: new Uint8Array(0),
+      targetManifestDigest: "sha256:ghost",
+      createdAt: fixtures.now,
+      expiresAt: new Date(fixtures.now.getTime() + 600_000),
+      version: 1,
+    });
+    await expectCode(swap, "NOT_FOUND");
+  });
+
+  it("refuses a swap that changes the immutable manifest digest", async () => {
+    const { store, id, current } = await stored();
+    const swap = store.compareAndSwap(id, current.version, {
+      ...current,
+      targetManifestDigest: "sha256:tampered",
+    });
+    await expectCode(swap, "IMMUTABLE_FIELD");
+    expect(await store.get(id)).toEqual(current);
+  });
+
+  it("loses the swap when the expected version is stale", async () => {
+    const { store, id, current } = await stored();
+    const result = await store.compareAndSwap(id, 99, {
+      ...current,
+      version: current.version + 1,
+    });
+    expect(result.won).toBe(false);
+    expect(result.session.version).toBe(current.version);
+  });
+
+  it("returns an empty item list for unknown claims", async () => {
+    const store = new MemoryClaimStore();
+    expect(await store.getItems("clm_ghost")).toEqual([]);
+  });
+
+  it("round-trips items written through putItems", async () => {
+    const store = new MemoryClaimStore();
+    const items = fixtures.claimItems("clm_items");
+    await store.putItems("clm_items", items);
+    const fetched = await store.getItems("clm_items");
+    expect(fetched.map((item) => item.id)).toEqual(both());
+  });
+
+  it("hands out defensive copies so callers cannot mutate stored rows", async () => {
+    const { store, id, current } = await stored(
+      bundle({ a: 1 }, "placeholder"),
+    );
+    current.state = "revoked";
+    expect((await store.get(id))?.state).toBe("pending");
+    const [first] = await store.getItems(id);
+    if (!first) throw new Error("items missing");
+    first.state = "accepted";
+    const saved = await store.getItems(id);
+    expect(saved[0]?.state).toBe("pending");
   });
 });
