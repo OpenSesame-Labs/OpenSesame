@@ -741,7 +741,7 @@ Formal status: **proved for the model, with exhaustive correspondence over the
 abstract evidence domain and reload sequences of length at most three**. The
 correspondence triggers a trust change by a binding change; client-CA and
 originating-trust changes take the same `trustChanged` branch and stay covered
-by [`listener-rotation.test.ts`](../../packages/control-plane/src/transport/__tests__/listener-rotation.test.ts).
+by [`ingress-listener.test.ts`](../../packages/control-plane/src/transport/__tests__/ingress-listener.test.ts).
 Unproved: certificate parsing and chain verification, `resolveOriginating`
 (forwarded-header decoding and verification), the TLS handshake and session
 resumption settings, socket lifetimes and concurrent requests during a reload,
@@ -764,7 +764,7 @@ originating client and nothing without forwarded evidence) and
 The hook itself is outside the Lean model.
 
 Evidence: Vitest regressions in
-[`listener-rotation.test.ts`](../../packages/control-plane/src/transport/__tests__/listener-rotation.test.ts)
+[`ingress-listener.test.ts`](../../packages/control-plane/src/transport/__tests__/ingress-listener.test.ts)
 (client CA, binding, originating-trust, credential-only reload, stale replay).
 
 ### CLI-WA3: restricted CLI approvals
