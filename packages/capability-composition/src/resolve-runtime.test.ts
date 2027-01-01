@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
+import {
+  familyInput,
+  familyPlan,
+  familyVault,
+  localPlan,
+  personal,
+  resolveWithConsent,
+} from "./__tests__/scenarios.js";
 import { buildCatalog } from "./catalog.js";
-import { buildConsentReceipt, computeConsentDelta } from "./consent.js";
+import { computeConsentDelta } from "./consent.js";
 import {
   FIXTURE_CATALOG,
   FIXTURE_DISTRIBUTION,
   FIXTURE_FACTS,
-  FIXTURE_INSTALLATION,
   FIXTURE_POLICIES,
   fixtureDescriptor,
   fixtureResolveInput,
@@ -29,38 +36,11 @@ function optionalStates(plan: EffectivePlan) {
   return Object.values(plan.capabilities).filter((s) => s.tier === "optional");
 }
 
-/** Resolve once to learn the closure, sign it, resolve again with the receipt. */
-function resolveWithConsent(input: ResolveInput) {
-  const first = resolveComposition(input);
-  const receipt = buildConsentReceipt(first, input.catalog, FIXTURE_FACTS.now);
-  return { plan: resolveComposition({ ...input, receipt }), receipt };
-}
-
-const familyInput = (overrides: Partial<ResolveInput> = {}): ResolveInput =>
-  fixtureResolveInput({
-    instancePolicy: FIXTURE_POLICIES.family,
-    provenance: "same-origin-deployment",
-    installation: FIXTURE_INSTALLATION,
-    ...overrides,
-  });
-
-function familyPlan(overrides: Partial<ResolveInput> = {}) {
-  return resolveWithConsent(familyInput(overrides)).plan;
-}
-
 describe("runtime facts and scopes", () => {
   function vaultPlan(vaultId: string) {
     return familyPlan({
       vaultId: "tomb-1",
-      vault: {
-        schemaVersion: 1,
-        kind: "VaultCapabilitySelection",
-        instanceId: "fixture-family",
-        installationId: "fixture-installation",
-        vaultId,
-        revision: "v1",
-        disabled: [ACCESS],
-      },
+      vault: familyVault([ACCESS], vaultId),
     });
   }
 
@@ -195,14 +175,10 @@ describe("worker selection", () => {
       ],
     };
     function workerPlan(...selectedOptional: string[]) {
-      const installation = fixtureSelection({
-        instanceId: "personal-local",
-        acceptedRequired: [],
-        selectedOptional,
+      return localPlan(personal(...selectedOptional), {
+        catalog,
+        distribution,
       });
-      return resolveWithConsent(
-        fixtureResolveInput({ catalog, distribution, installation }),
-      ).plan;
     }
     const plan = workerPlan("a.push", "a.sync");
     expect(plan.approvedCapabilities).toEqual(CORE);
