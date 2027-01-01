@@ -1,12 +1,17 @@
 import { overlapCast } from "@opensesame/os-domain";
-import { SignJWT } from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import {
   orgAssertionSeams,
   resetOrgAssertionCaches,
 } from "../routes/org-assertion.js";
-import { ISSUER, guest, mintKeys } from "./link-id-token-kit.js";
+import {
+  ISSUER,
+  guest,
+  link,
+  readMe,
+  stubIssuer,
+} from "./link-id-token-kit.js";
 
 describe("claiming a guest principal with an upstream id_token", () => {
   const originalDiscover = orgAssertionSeams.discoverJwksUri;
@@ -18,32 +23,12 @@ describe("claiming a guest principal with an upstream id_token", () => {
   });
 
   it("promotes the same principal when the id_token verifies", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
-
+    const sign = await stubIssuer();
     const { app } = createControlPlane();
     const created = await guest(app);
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "claim-1" })
-      .setIssuer(ISSUER)
-      .setAudience("origin:http://127.0.0.1:8788")
-      .setSubject("alice@upstream")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
+    const token = await sign("alice@upstream");
 
-    const linked = await app.request("/v1/principals/link-identities", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${created.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ idToken: token }),
-    });
+    const linked = await link(app, created.accessToken, token);
     expect(linked.status).toBe(201);
     expect(overlapCast(await linked.json())).toMatchObject({
       principalId: created.principalId,
@@ -54,9 +39,7 @@ describe("claiming a guest principal with an upstream id_token", () => {
       },
     });
 
-    const me = await app.request("/v1/principals/me", {
-      headers: { authorization: `Bearer ${created.accessToken}` },
-    });
+    const me = await readMe(app, created.accessToken);
     expect(overlapCast(await me.json())).toMatchObject({
       id: created.principalId,
       assurance: "verified",
@@ -64,45 +47,20 @@ describe("claiming a guest principal with an upstream id_token", () => {
   });
 
   it("refuses a correctly signed token issued for another client without attaching identity", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
+    const sign = await stubIssuer();
     const { app } = createControlPlane();
     const created = await guest(app);
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "claim-1" })
-      .setIssuer(ISSUER)
-      .setAudience("origin:https://foreign.example")
-      .setSubject("foreign@upstream")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
-    const linked = await app.request("/v1/principals/link-identities", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${created.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ idToken: token }),
+    const token = await sign("foreign@upstream", {
+      audience: "origin:https://foreign.example",
     });
+    const linked = await link(app, created.accessToken, token);
     expect(linked.status).toBe(401);
-    const me = await app.request("/v1/principals/me", {
-      headers: { authorization: `Bearer ${created.accessToken}` },
-    });
+    const me = await readMe(app, created.accessToken);
     expect(overlapCast(await me.json()).assurance).toBe("provisional");
   });
 
   it("accepts a token whose issuer carries a legal trailing slash", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
-
+    const sign = await stubIssuer();
     const { app } = createControlPlane({
       config: {
         port: 0,
@@ -112,36 +70,16 @@ describe("claiming a guest principal with an upstream id_token", () => {
       },
     });
     const created = await guest(app);
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "claim-1" })
-      .setIssuer(`${ISSUER}/`)
-      .setAudience("origin:http://127.0.0.1:8788")
-      .setSubject("slash@upstream")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
+    const token = await sign("slash@upstream", { issuer: `${ISSUER}/` });
 
-    const linked = await app.request("/v1/principals/link-identities", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${created.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ idToken: token }),
-    });
+    const linked = await link(app, created.accessToken, token);
     expect(linked.status).toBe(201);
-    expect(overlapCast(await linked.json()).identity.issuer).toBe(ISSUER);
+    const { identity } = overlapCast(await linked.json());
+    expect(overlapCast(identity).issuer).toBe(ISSUER);
   });
 
   it("promotes the same principal when self-asserted links are off", async () => {
-    const { privateKey, jwks } = await mintKeys();
-    orgAssertionSeams.discoverJwksUri = async () =>
-      "http://127.0.0.1:9090/jwks";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve(Response.json(jwks))),
-    );
-
+    const sign = await stubIssuer();
     const { app } = createControlPlane({
       config: {
         port: 0,
@@ -160,31 +98,15 @@ describe("claiming a guest principal with an upstream id_token", () => {
       },
     });
     const created = await guest(app);
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "claim-1" })
-      .setIssuer("http://127.0.0.1:9090")
-      .setAudience("origin:http://127.0.0.1:8788")
-      .setSubject("alice@upstream")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
+    const token = await sign("alice@upstream");
 
-    const linked = await app.request("/v1/principals/link-identities", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${created.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ idToken: token }),
-    });
+    const linked = await link(app, created.accessToken, token);
     expect(linked.status).toBe(201);
     expect(overlapCast(await linked.json()).principalId).toBe(
       created.principalId,
     );
 
-    const me = await app.request("/v1/principals/me", {
-      headers: { authorization: `Bearer ${created.accessToken}` },
-    });
+    const me = await readMe(app, created.accessToken);
     expect(overlapCast(await me.json())).toMatchObject({
       id: created.principalId,
       assurance: "verified",
@@ -203,14 +125,7 @@ describe("claiming a guest principal with an upstream id_token", () => {
       ).toString("base64url"),
       "sig",
     ].join(".");
-    const linked = await app.request("/v1/principals/link-identities", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${created.accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ idToken: token }),
-    });
+    const linked = await link(app, created.accessToken, token);
     expect(linked.status).toBe(403);
     expect(overlapCast(await linked.json()).error).toBe("untrusted_issuer");
   });
