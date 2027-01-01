@@ -1,8 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "./__tests__/deferred.js";
 import { resyncBackup } from "./backup.js";
-import { readLocalBackupTarget } from "./backup-target-local.js";
+import {
+  readLocalBackupTarget,
+  subscribeLocalBackupTarget,
+} from "./backup-target-local.js";
 import { useGithubBackupProviderFixture } from "./github-app-backup-provider.test-support.js";
 import { createProject, setActiveProject } from "./projects.js";
 import { backupKey, sealTestVault } from "./vault/passkey.test-support.js";
@@ -40,19 +44,32 @@ async function editSecret(value: string) {
   return bodyMark();
 }
 async function confirmed(count: number) {
-  // Observe actual transport confirmations; do not dispatch or advance the poll timer.
-  await vi.waitFor(() => {
-    expect(puts()).toHaveLength(count);
-    expect(
-      fixture.outcomes
-        .filter((row) => row.method === "PUT")
-        .map((row) => row.status),
-    ).toEqual(Array(count).fill(201));
-    expect(readLocalBackupTarget("github")).toMatchObject({
-      status: "ok",
-      lastCommitSha: fixture.head,
-      pendingEvents: 0,
-    });
+  // Subscribe first so a commit between the edit and this check cannot be missed.
+  const committed = deferred();
+  const inspect = () => {
+    const target = readLocalBackupTarget("github");
+    if (puts().length >= count && target?.pendingEvents === 0)
+      committed.resolve();
+  };
+  const unsubscribe = subscribeLocalBackupTarget(inspect);
+  const timeout = setTimeout(committed.resolve, 1000);
+  try {
+    inspect();
+    await committed.promise;
+  } finally {
+    clearTimeout(timeout);
+    unsubscribe();
+  }
+  expect(puts()).toHaveLength(count);
+  expect(
+    fixture.outcomes
+      .filter((row) => row.method === "PUT")
+      .map((row) => row.status),
+  ).toEqual(Array(count).fill(201));
+  expect(readLocalBackupTarget("github")).toMatchObject({
+    status: "ok",
+    lastCommitSha: fixture.head,
+    pendingEvents: 0,
   });
 }
 async function initialize() {
@@ -62,31 +79,17 @@ async function initialize() {
   // Finish the observer's genuine initial read before introducing any mutation.
   // This only observes/delegates the default port; no poll result is supplied.
   const originalDrain = vaultBackupSyncSeams.drainWebhookPending;
-  let resolved = (_count: number) => {};
-  let rejected = (_error: Error) => {};
-  const initialPoll = new Promise<number>((resolve, reject) => {
-    resolved = resolve;
-    rejected = reject;
-  });
+  const initial = deferred<Promise<number>>();
   const poll = vi
     .spyOn(vaultBackupSyncSeams, "drainWebhookPending")
-    .mockImplementation(async () => {
-      try {
-        const count = await originalDrain();
-        resolved(count);
-        return count;
-      } catch (error) {
-        const failure =
-          error instanceof Error
-            ? error
-            : new Error("The initial backup poll failed.", { cause: error });
-        rejected(failure);
-        throw failure;
-      }
+    .mockImplementation(() => {
+      const result = originalDrain();
+      initial.resolve(result);
+      return result;
     });
   try {
     startVaultBackupObserver();
-    expect(await initialPoll).toBe(0);
+    expect(await initial.promise).toBe(0);
   } finally {
     poll.mockRestore();
   }
@@ -115,6 +118,11 @@ async function restoreAndCheck(value: string) {
   expect(fixture.contents?.toString()).not.toContain(value);
   expect(JSON.stringify(fixture.requests)).not.toContain("PRIVATE KEY");
 }
+function savedContents() {
+  const text = fixture.contents?.toString();
+  if (!text) throw new Error("Missing real initial backup");
+  return text;
+}
 async function readUnchangedProvider(text: string) {
   const read = await readSavedGithubBackup("github");
   try {
@@ -138,8 +146,7 @@ it("automatically backs up a same-count secret edit and restores its actual valu
 
 it("queues a second committed edit while the first actual PUT is held, without joining the older ciphertext", async () => {
   await initialize();
-  const original = fixture.contents?.toString();
-  if (!original) throw new Error("Missing real initial backup");
+  const original = savedContents();
   const held = fixture.holdNextWrite();
   try {
     const first = await editSecret("held-first-revision-canary");
@@ -168,37 +175,30 @@ it("queues a second committed edit while the first actual PUT is held, without j
 
 it("waits for the real VFS body write before observing and exporting the edited ciphertext", async () => {
   await initialize();
-  const original = fixture.contents?.toString();
-  if (!original) throw new Error("Missing real initial backup");
+  const original = savedContents();
   const before = bodyMark();
   const key = tombFileKey(vaultStore.getSnapshot().tomb, BODY_PATH);
   const originalWrite = vfsSeams.writeRaw;
-  let arrived = () => {};
-  let release = () => {};
+  const arrival = deferred();
+  const gate = deferred();
   let intercepted = false;
-  const arrival = new Promise<void>((resolve) => {
-    arrived = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
   const write = vi
     .spyOn(vfsSeams, "writeRaw")
     .mockImplementation(async (path, bytes) => {
       if (path === key && !intercepted) {
         intercepted = true;
-        arrived();
-        await gate;
+        arrival.resolve();
+        await gate.promise;
       }
       await originalWrite(path, bytes);
     });
   const saving = editSecret("durably-written-revision-canary");
   try {
-    await arrival;
+    await arrival.promise;
     expect(bodyMark()).toBe(before);
     await readUnchangedProvider(original);
     expect(puts()).toHaveLength(1);
-    release();
+    gate.resolve();
     const mark = await saving;
     await confirmed(2);
     expect(mark).not.toBe(before);
@@ -208,7 +208,7 @@ it("waits for the real VFS body write before observing and exporting the edited 
     write.mockRestore();
     await restoreAndCheck("durably-written-revision-canary");
   } finally {
-    release();
+    gate.resolve();
     await saving;
     write.mockRestore();
   }

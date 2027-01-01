@@ -1,12 +1,18 @@
+import { createPkcePair } from "@opensesame/sdk-browser";
 import type { LocalAuthorizationRequest } from "@opensesame/static-auth";
 import { mintVaultKey } from "@opensesame/vault-core";
 import { vi } from "vitest";
+import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import {
   consumeLocalAccessRequest,
   decideLocalAccessRequest,
 } from "./local-access-requests.js";
 import { configureLocalApplication } from "./local-applications.js";
-import { authenticator, origin } from "./local-authenticator.fixture.js";
+import { authenticator, origin, rpID } from "./local-authenticator.fixture.js";
+import {
+  approveLocalApplication,
+  redeemLocalApplicationCode,
+} from "./local-authorization.js";
 import {
   type LocalDirectoryChange,
   readLocalDirectory,
@@ -105,13 +111,14 @@ export function authorizationConfiguration(
   applicationId: string,
   organizationId: string,
   redirectUri: string,
+  scopes = ["openid", "resource:read", "resource:write"],
 ) {
   return {
     applicationId,
     organizationId,
     redirectUris: [redirectUri],
-    scopes: ["openid", "resource:read", "resource:write"],
-    scopeRoles: ["openid", "resource:read", "resource:write"].map((scope) => ({
+    scopes,
+    scopeRoles: scopes.map((scope) => ({
       scope,
       roles: ["owner" as const],
     })),
@@ -151,4 +158,85 @@ export function directoryActions(currentTomb: () => string) {
     return entry.id;
   }
   return { change, create };
+}
+
+export async function setupAuthorization(
+  profile: "authorization" | "authorization-receipts",
+) {
+  // Real crypto/timers run, but VM wall-clock corrections must not invalidate fixtures.
+  vi.spyOn(Date, "now").mockReturnValue(1788998400000);
+  const tomb = `${profile}-${crypto.randomUUID()}`;
+  unlockTomb(tomb, (await mintVaultKey()).vaultKey);
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("location", { origin, hostname: rpID });
+  vi.stubGlobal("navigator", {
+    credentials: await authenticator(),
+    locks: webLocksDouble(),
+  });
+  const { create, change } = directoryActions(() => tomb);
+  const person = await create("person");
+  const org = await create("organization");
+  const app = await create("application");
+  const addOwner = (principalId: string) =>
+    change({
+      action: "membership",
+      organizationId: org,
+      principalId,
+      role: "owner",
+    });
+  await addOwner(person);
+  if (profile === "authorization")
+    await addOwner(await create("person", "Backup owner"));
+  const pkce = await createPkcePair();
+  const request: LocalAuthorizationRequest = {
+    applicationId: app,
+    redirectUri: "https://rp.example.test/callback",
+    scopes: ["openid", "resource:read"],
+    state: pkce.state,
+    nonce: pkce.nonce,
+    codeChallenge: pkce.codeChallenge,
+    codeChallengeMethod: "S256",
+  };
+  const configuration = () =>
+    authorizationConfiguration(
+      app,
+      org,
+      request.redirectUri,
+      profile === "authorization-receipts"
+        ? ["openid", "resource:read"]
+        : undefined,
+    );
+  await configureLocalApplication(tomb, 0, app, configuration());
+  await enrollLocalPasskey(tomb, person);
+  const session = await signInLocalIdentity(tomb, person);
+  const verifier = pkce.codeVerifier;
+  async function approve() {
+    return approveLocalApplication(
+      tomb,
+      session,
+      request,
+      await consumedApplicationRequest(tomb, session, request),
+    );
+  }
+  function redeem(code: string, codeVerifier = verifier) {
+    return redeemLocalApplicationCode(tomb, {
+      code,
+      codeVerifier,
+      applicationId: app,
+      redirectUri: request.redirectUri,
+    });
+  }
+  return {
+    tomb,
+    person,
+    app,
+    org,
+    request,
+    verifier,
+    session,
+    configuration,
+    change,
+    approve,
+    redeem,
+  };
 }

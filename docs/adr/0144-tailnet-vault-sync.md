@@ -221,7 +221,7 @@ and nothing else in Pages speaks to a daemon.
   snapshot, a folder delete, a lost race, a restore from the trash, an
   unfavourite, a folder rename and an item type uninstall all converge, and
   the drive never holds a name, a note or the PIN wrap.
-- `skew-and-fields.test.ts`, `password-sync.test.ts`, `project-vaults.test.ts`
+- `skew-and-fields.test.ts` (including project vaults), `password-sync.test.ts`
   and `parts.test.ts` (same folder) prove items 13–16 through the store; the
   skew and field cases fail with the stamp disabled. The parts exchanges are
   in the conformance spec and both sides replay them.

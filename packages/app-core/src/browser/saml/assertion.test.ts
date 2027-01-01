@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { SignedXml } from "xml-crypto";
+import { validateSamlAssertion } from "./assertion.js";
+
 import type {
   SamlPendingRequest,
   SamlTimePolicy,
 } from "./assertion-conditions.js";
-import { validateSamlAssertion } from "./assertion.js";
+import { signSamlElement } from "./certificate.test-support.js";
 import { verifySamlXmlSignature } from "./xml-signature.js";
 
 const request: SamlPendingRequest = Object.freeze({
@@ -47,36 +48,16 @@ afterAll(() => {
 });
 
 // Independent XMLcrypto signs real XML; xmldsigjs verifies it. Keys stay in memory.
-function sign(xml: string, target: string): string {
-  const signer = new SignedXml({
-    privateKey,
-    signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-    canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
-  });
-  signer.addReference({
-    xpath: `//*[@ID='${target}']`,
-    uri: `#${target}`,
-    transforms: [
-      "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
-      "http://www.w3.org/2001/10/xml-exc-c14n#",
-    ],
-    digestAlgorithm: "http://www.w3.org/2001/04/xmlenc#sha256",
-  });
-  signer.computeSignature(xml, {
-    prefix: "ds",
-    location: {
-      reference: `//*[@ID='${target}']/*[local-name()='Issuer']`,
-      action: "after",
-    },
-  });
-  return signer.getSignedXml();
-}
 async function signature(
   xml: string,
   coverage: "response" | "assertion" | "both" = "both",
 ) {
-  let signed = coverage === "response" ? xml : sign(xml, "_assertion");
-  if (coverage !== "assertion") signed = sign(signed, "_response");
+  let signed =
+    coverage === "response"
+      ? xml
+      : signSamlElement(privateKey, xml, "_assertion");
+  if (coverage !== "assertion")
+    signed = signSamlElement(privateKey, signed, "_response");
   return verifySamlXmlSignature(signed, [publicKey], {
     signal: new AbortController().signal,
     assertCurrent() {},
@@ -292,7 +273,7 @@ it.each([
 });
 
 it("does not use unsigned response values to override signed bearer request or recipient", async () => {
-  const signedAssertion = sign(base, "_assertion");
+  const signedAssertion = signSamlElement(privateKey, base, "_assertion");
   const tamperedOuter = signedAssertion.replace(
     'Destination="https://vault.example.test/OpenSesame/auth/native-saml"',
     'Destination="https://attacker.invalid/acs"',

@@ -3,13 +3,13 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { fenceLocalSignOut } from "../lib/ambient-auth/generation.js";
+import { clearSession, saveSession } from "../lib/federation.js";
 import {
   advanceFederationSessionGeneration,
   federationSessionGeneration,
   readNativeFederationSession,
 } from "../lib/federation-native-session.js";
 import { readFederationSessionJson } from "../lib/federation-session-store.js";
-import { clearSession, saveSession } from "../lib/federation.js";
 import { identityConnectionDraft } from "../lib/identity-connections-presets.js";
 import { writeIdentityConnection } from "../lib/identity-connections-store.js";
 import * as nativeOwner from "../lib/identity-native-owner.js";
@@ -36,6 +36,7 @@ import {
   configuredSamlOracle,
   configuredSamlTls,
 } from "./saml/configured-runtime.test-support.js";
+
 const releases: (() => void)[] = [];
 let oracle: Awaited<ReturnType<typeof configuredSamlOracle>>;
 beforeEach(async () => {
@@ -215,6 +216,21 @@ it.each([false, true])(
     }
   },
 );
+async function within(pending: Promise<void>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Timed out waiting for SAML transport")),
+      ms,
+    );
+  });
+  try {
+    await Promise.race([pending, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 it("aborts held metadata on original owner withdrawal and closes the physical TLS request", async () => {
   const tls = await configuredSamlTls(oracle.metadata);
   try {
@@ -226,13 +242,20 @@ it("aborts held metadata on original owner withdrawal and closes the physical TL
     );
     const active = beginSavedNativeSaml(id);
     const refusal = expect(active).rejects.toThrow();
-    await vi.waitFor(() => expect(tls.requests).toHaveLength(1));
+    await within(tls.arrived, 1000);
+    expect(tls.requests[0]).toMatchObject({
+      method: "GET",
+      path: "/metadata?tenant=owned",
+    });
+    expect(tls.requests).toHaveLength(1);
     expect(tls.closed()).toBe(false);
     fenceLocalSignOut();
     // Sign-out is checked around each await; vault lock also broadcasts immediate owner cancellation.
     vaultStore.lock();
     await refusal;
-    await vi.waitFor(() => expect(tls.closed()).toBe(true), { timeout: 2000 });
+    await within(tls.disconnected, 2000);
+    expect(tls.requests).toHaveLength(1);
+    expect(tls.closed()).toBe(true);
     expect(readNativeFederationSession()).toBeNull();
   } finally {
     await tls.close();

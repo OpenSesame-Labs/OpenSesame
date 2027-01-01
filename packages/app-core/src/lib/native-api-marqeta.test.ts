@@ -22,7 +22,7 @@ import { paymentFixture } from "./native-payment.test-support.js";
 
 installNativeApiTests();
 
-const { preset, plan } = paymentFixture("marqeta");
+const { preset, plan, basicChanges } = paymentFixture("marqeta");
 
 const application = "owned-application";
 const admin = "owned-admin:separate~secret";
@@ -39,51 +39,48 @@ function parameters(variant: string): NativeApiTarget["parameters"] {
     ? { credential_variant: variant, program_host: "program-api.example.test" }
     : { credential_variant: variant };
 }
-function editRequest(row: typeof preset, change: string) {
-  const verify = row.credential_variants[1].verify;
-  if (change === "write") verify.method = "POST";
-  if (change === "host")
-    verify.url = verify.url.replace("{program_host}", "other.test");
-  if (change === "path") verify.url = verify.url.replace("/users?", "/cards?");
-  if (change === "count")
-    verify.url = verify.url.replace("count=10", "count=100");
-  if (change === "page")
-    verify.url = verify.url.replace("start_index=0", "start_index=1");
-  if (change === "fields")
-    verify.url = verify.url.replace("token%2Cactive", "token%2Cemail");
-  if (change === "body") verify.body = "{}";
-  if (change === "header") verify.headers = { "X-Marqeta-Account": "other" };
-  if (change === "auth-override") verify.header = "X-Key";
-}
-function editCredentials(row: typeof preset, change: string) {
-  if (change === "username") row.basic.username = "{admin_access_token}";
-  if (change === "password") row.basic.password = "";
-  if (change === "optional") row.additional_credentials[0].required = false;
-  if (change === "public-secret") row.additional_credentials[0].secret = false;
-  if (change === "extra-secret")
-    row.additional_credentials.push({
-      ...row.additional_credentials[0],
-      name: "other",
-    });
-  if (change === "bearer") {
-    row.basic = null;
-    row.scheme = "Bearer";
-  }
-}
-function editEnvironment(row: typeof preset, change: string) {
-  if (change === "origin") row.service_urls.push("https://other.test");
-  if (change === "missing-variant") row.credential_variants.pop();
-  if (change === "extra-variant")
-    row.credential_variants.push(row.credential_variants[0]);
-  if (change === "duplicate-variant") row.credential_variants[1].id = "sandbox";
-  if (change === "default-host") row.verify = row.credential_variants[1].verify;
-  if (change === "private-host")
-    row.credential_variants[1].template_params[0].secret = true;
-  if (change === "optional-host")
-    row.credential_variants[1].template_params[0].required = false;
-  if (change === "other-host-field")
-    row.credential_variants[1].template_params[0].name = "other";
-}
+const [sandbox, program] = preset.credential_variants;
+const { verify } = program;
+const variants = (...credential_variants: (typeof program)[]) => ({
+  credential_variants,
+});
+const request = (patch: Partial<typeof verify>) =>
+  variants(sandbox, { ...program, verify: { ...verify, ...patch } });
+const host = (patch: Partial<(typeof program.template_params)[number]>) =>
+  variants(sandbox, {
+    ...program,
+    template_params: [{ ...program.template_params[0], ...patch }],
+  });
+const url = (from: string, to: string) =>
+  request({ url: verify.url.replace(from, to) });
+const {
+  public: publicSecret,
+  extra,
+  ...basic
+} = basicChanges("{admin_access_token}", "other");
+const changes = {
+  write: request({ method: "POST" }),
+  host: url("{program_host}", "other.test"),
+  path: url("/users?", "/cards?"),
+  count: url("count=10", "count=100"),
+  page: url("start_index=0", "start_index=1"),
+  fields: url("token%2Cactive", "token%2Cemail"),
+  body: request({ body: "{}" }),
+  header: request({ headers: { "X-Marqeta-Account": "other" } }),
+  "auth-override": request({ header: "X-Key" }),
+  ...basic,
+  "public-secret": publicSecret,
+  "extra-secret": extra,
+  bearer: { basic: null, scheme: "Bearer" },
+  origin: { service_urls: [...preset.service_urls, "https://other.test"] },
+  "missing-variant": variants(sandbox),
+  "extra-variant": variants(sandbox, program, sandbox),
+  "duplicate-variant": variants(sandbox, { ...program, id: "sandbox" }),
+  "default-host": { verify },
+  "private-host": host({ secret: true }),
+  "optional-host": host({ required: false }),
+  "other-host-field": host({ name: "other" }),
+};
 describe("Marqeta native readonly contract", () => {
   it.each(["sandbox", "program"])(
     "reads only the selected %s origin and refuses an unrelated explicit origin before HTTP",
@@ -201,37 +198,15 @@ describe("Marqeta native readonly contract", () => {
       );
     },
   );
-  it.each([
-    "write",
-    "host",
-    "path",
-    "count",
-    "page",
-    "fields",
-    "body",
-    "header",
-    "auth-override",
-    "username",
-    "password",
-    "optional",
-    "public-secret",
-    "extra-secret",
-    "bearer",
-    "origin",
-    "missing-variant",
-    "extra-variant",
-    "duplicate-variant",
-    "default-host",
-    "private-host",
-    "optional-host",
-    "other-host-field",
-  ])("rejects changed authority: %s", (change) => {
-    const row = structuredClone(preset);
-    editRequest(row, change);
-    editCredentials(row, change);
-    editEnvironment(row, change);
-    expect(plan(row)).toMatchObject({ refused: true, methods: [] });
-  });
+  it.each(Object.entries(changes))(
+    "rejects changed authority: %s",
+    (_, patch) => {
+      expect(plan(structuredClone({ ...preset, ...patch }))).toMatchObject({
+        refused: true,
+        methods: [],
+      });
+    },
+  );
   it("does not invent an admission when the unlisted Marqeta preset is missing", () => {
     expect(plan(null)).toBeUndefined();
   });
