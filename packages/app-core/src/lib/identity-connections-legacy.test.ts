@@ -1,7 +1,5 @@
-import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
-import type { PagePort } from "../ports.js";
 import { createTestHost, memoryStorage } from "../test-host.js";
 import { completeSignIn, loadSession, saveSession } from "./federation.js";
 import { readFederationSessionJson } from "./federation-session-store.js";
@@ -11,6 +9,11 @@ import {
   readInitialIdentityDraft,
   saveIdentityConnection,
 } from "./identity-connections.js";
+import {
+  discovery,
+  identityPage,
+  oidcFixture,
+} from "./identity-connections-session.test-support.js";
 import { kvForgetAll, kvSeams } from "./kv.js";
 import {
   loadSettings,
@@ -34,60 +37,13 @@ const workos = {
 const disk = new Map<string, string>();
 const navigations: string[] = [];
 
-function page(search = ""): PagePort {
-  const port: PagePort = {
-    location: {
-      origin: "https://app.example.com",
-      hostname: "app.example.com",
-      host: "app.example.com",
-      protocol: "https:",
-      pathname: "/",
-      href: `https://app.example.com/${search}`,
-      search,
-      hash: "",
-      assign: (url) => {
-        navigations.push(String(url));
-      },
-      replace: () => {},
-      reload: () => {},
-    },
-    opener: null,
-    isSecureContext: true,
-    visibilityState: "visible",
-    replaceUrl: (href) => {
-      const next = new URL(href, port.location.href);
-      Object.assign(port.location, {
-        href: next.href,
-        search: next.search,
-        pathname: next.pathname,
-        hash: next.hash,
-      });
-    },
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    open: () => null,
-    close: () => {},
-    onVisibilityChange: () => () => {},
-    startDownload: () => {},
-    submitForm: () => {},
-  };
-  return port;
-}
-function discovery() {
-  return {
-    issuer: `${issuer}/`,
-    authorization_endpoint: `${issuer}/authorize`,
-    token_endpoint: `${issuer}/token`,
-    jwks_uri: `${issuer}/jwks`,
-    response_types_supported: ["code"],
-    code_challenge_methods_supported: ["S256"],
-  };
-}
-async function seedLegacy() {
+const page = (search = "") => identityPage(navigations, search);
+const legacyDiscovery = () => ({ ...discovery(issuer), issuer: `${issuer}/` });
+async function seedLegacy(first = legacy, second = workos) {
   const current = loadSettings();
   await saveSettingsDurable({
     ...current,
-    signIn: { ...signInMethods(current), providers: [legacy, workos] },
+    signIn: { ...signInMethods(current), providers: [first, second] },
   });
 }
 beforeEach(async () => {
@@ -103,7 +59,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json(discovery())),
+    vi.fn(async () => Response.json(legacyDiscovery())),
   );
   await seedLegacy();
 });
@@ -122,16 +78,12 @@ it("edits legacy Auth0 into the shared ledger, preserves the other provider, and
     protocol: "oidc",
   });
   expect(listIdentityConnections()).toEqual([]);
-  const { publicKey, privateKey } = await generateKeyPair("ES256");
-  const jwk = await exportJWK(publicKey);
-  const oldToken = await new SignJWT({})
-    .setProtectedHeader({ alg: "ES256", kid: "key1" })
-    .setIssuer(`${issuer}/`)
-    .setAudience("old-client")
-    .setSubject("account-42")
-    .setIssuedAt()
-    .setExpirationTime("10m")
-    .sign(privateKey);
+  const { sign, install } = await oidcFixture(
+    issuer,
+    navigations,
+    "new-client",
+  );
+  const oldToken = await sign("old-client");
   saveSession({
     issuer: `${issuer}/`,
     audience: "old-client",
@@ -159,25 +111,7 @@ it("edits legacy Auth0 into the shared ledger, preserves the other provider, and
     }),
   ]);
   expect(readFederationSessionJson()).toBeNull();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input) => {
-      if (String(input).endsWith("openid-configuration"))
-        return Response.json(discovery());
-      if (String(input).endsWith("/jwks"))
-        return Response.json({ keys: [{ ...jwk, kid: "key1", alg: "ES256" }] });
-      const auth = new URL(navigations.at(-1) ?? "");
-      const token = await new SignJWT({ nonce: auth.searchParams.get("nonce") })
-        .setProtectedHeader({ alg: "ES256", kid: "key1" })
-        .setIssuer(`${issuer}/`)
-        .setAudience("new-client")
-        .setSubject("account-42")
-        .setIssuedAt()
-        .setExpirationTime("10m")
-        .sign(privateKey);
-      return Response.json({ id_token: token });
-    }),
-  );
+  install();
   await beginIdentityConnectionSignIn(saved.connectionId);
   const auth = new URL(navigations.at(-1) ?? "");
   expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
@@ -226,12 +160,8 @@ it("a legacy edit made during discovery wins over the older migration snapshot",
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => {
-      const current = loadSettings();
-      await saveSettingsDurable({
-        ...current,
-        signIn: { ...signInMethods(current), providers: [changed, workos] },
-      });
-      return Response.json(discovery());
+      await seedLegacy(changed);
+      return Response.json(legacyDiscovery());
     }),
   );
   await expect(saveIdentityConnection(draft)).rejects.toThrow(
@@ -242,16 +172,12 @@ it("a legacy edit made during discovery wins over the older migration snapshot",
 });
 
 it("does not select an arbitrary legacy entry or migrate one into a native protocol", async () => {
-  const current = loadSettings();
   const another = {
     ...legacy,
     issuer: "https://second.auth0.com",
     clientId: "second-client",
   };
-  await saveSettingsDurable({
-    ...current,
-    signIn: { ...signInMethods(current), providers: [legacy, another] },
-  });
+  await seedLegacy(legacy, another);
   expect(readInitialIdentityDraft("auth0").clientId).toBe("");
   await expect(
     saveIdentityConnection({

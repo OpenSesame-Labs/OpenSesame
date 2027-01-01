@@ -3,6 +3,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { jwt } from "better-auth/plugins";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { vi } from "vitest";
+import type { PagePort } from "../ports.js";
 import { identityConnectionDraft } from "./identity-connections-presets.js";
 import { identitySessionIssuer } from "./identity-connections-session.js";
 export const email = "identity@example.com";
@@ -102,4 +103,90 @@ export async function supabaseFixture(options: SupabaseFixtureOptions = {}) {
   });
   vi.stubGlobal("fetch", fetchMock);
   return { draft, requests, token };
+}
+
+/** Local page and navigation history for the OIDC redirect flow. */
+export function identityPage(navigation: string[], search = ""): PagePort {
+  const location = Object.assign(new URL(`https://app.example.com/${search}`), {
+    assign: (url: string | URL) => {
+      navigation.push(String(url));
+    },
+    replace: () => {},
+    reload: () => {},
+  });
+  return {
+    location,
+    opener: null,
+    isSecureContext: true,
+    visibilityState: "visible",
+    replaceUrl: (href) => {
+      location.href = new URL(href, location.href).href;
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    open: () => null,
+    close: () => {},
+    onVisibilityChange: () => () => {},
+    startDownload: () => {},
+    submitForm: () => {},
+  };
+}
+export function discovery(issuer: string) {
+  return {
+    issuer,
+    authorization_endpoint: `${issuer}/authorize`,
+    token_endpoint: `${issuer}/token`,
+    jwks_uri: `${issuer}/jwks`,
+    response_types_supported: ["code"],
+    code_challenge_methods_supported: ["S256"],
+  };
+}
+
+export async function oidcFixture(
+  issuer: string,
+  navigation: string[],
+  clientId: string,
+) {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  type IdentityClaims = { email?: string; nonce?: string | null };
+  function sign(audience: string, claims: IdentityClaims = {}) {
+    return new SignJWT(claims)
+      .setProtectedHeader({ alg: "ES256", kid: "key1" })
+      .setIssuer(`${issuer}/`)
+      .setAudience(audience)
+      .setSubject("account-42")
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+  }
+  type Exchange = { fault: "none" | "nonce" | "signature" };
+  const exchange: Exchange = { fault: "none" };
+  function install(email?: string) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).endsWith("openid-configuration"))
+          return Response.json({ ...discovery(issuer), issuer: `${issuer}/` });
+        if (String(url).endsWith("/jwks"))
+          return Response.json({
+            keys: [{ ...jwk, kid: "key1", alg: "ES256" }],
+          });
+        const nonce = new URL(navigation.at(-1) ?? "").searchParams.get(
+          "nonce",
+        );
+        const token = await sign(clientId, {
+          email,
+          nonce: exchange.fault === "nonce" ? "wrong-nonce" : nonce,
+        });
+        const parts = token.split(".");
+        const returnedToken =
+          exchange.fault === "signature"
+            ? `${parts[0]}.${parts[1]}.${parts[2]?.startsWith("a") ? "b" : "a"}${parts[2]?.slice(1)}`
+            : token;
+        return Response.json({ id_token: returnedToken });
+      }),
+    );
+  }
+  return { sign, install, exchange };
 }
