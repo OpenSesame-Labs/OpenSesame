@@ -105,13 +105,10 @@ describe("password reset runtime", () => {
     const loaded = await loadResetConfiguration(command);
     await rm(validated);
     const { config, recipe } = loaded;
-    const context = resetContext(config, recipe, "Bearer agent-capability");
-    const run = {
-      ...context.run,
-      domain: recipe.domain,
-      origin: config.origin,
-    };
-    const effects = await loadResetEffects({ ...context, run, loaded });
+    const context = resetContext(config, recipe, {
+      authorization: "Bearer agent-capability",
+    });
+    const effects = await loadResetEffects({ ...context, loaded });
     expect(effects).toBeTypeOf("object");
     expect(context.agent.headers).toHaveBeenCalledWith(
       "https://runtime.example.test",

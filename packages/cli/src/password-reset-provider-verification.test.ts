@@ -3,111 +3,38 @@ import {
   type SandboxAllocationRequest,
   WasmRelayProvider,
 } from "@opensesame/agent-sandboxes";
-import {
-  type BrowserDriver,
-  CandidateCustody,
-  type ResetRun,
-} from "@opensesame/cua-password-reset";
-import type { PasswordMethod } from "@opensesame/vault-core";
+import type { BrowserDriver } from "@opensesame/cua-password-reset";
 import { describe, expect, it, vi } from "vitest";
 import {
-  BUNDLED_LOCAL_MODULE,
-  type PasswordResetConfiguration,
-} from "./password-reset-config.js";
+  bundledConfig,
+  resetContext,
+  resetRecipe,
+} from "./password-reset-local-fixtures.js";
 import { createLocalPasswordResetEffects } from "./password-reset-local-runtime.js";
 import { createLocalLoginVerifier } from "./password-reset-local-verification.js";
 import type { ResetRuntimeContext } from "./password-reset-runtime.js";
-import type { ResetVault } from "./password-reset-vault.js";
 
 const ORIGIN = "https://account.example.test";
-const METHOD: PasswordMethod = {
-  id: "test",
-  type: "password",
-  generator: {
-    id: "derived",
-    counter: 1,
-    rules: {
-      length: 24,
-      lower: true,
-      upper: true,
-      digits: true,
-      symbols: true,
-      avoidAmbiguous: false,
-      minDigits: 1,
-      minSymbols: 1,
-    },
-  },
-  pepper: true,
-  pepperAt: "end",
-  secret: Buffer.alloc(32, 7).toString("base64"),
-  changedAt: "2026-10-28T00:00:00.000Z",
-};
 
 function context(): ResetRuntimeContext {
-  const recipe = {
-    schemaVersion: 1 as const,
-    review: "approved" as const,
-    domain: "account.example.test",
-    entryPath: "/reset",
-    allowedOrigins: [ORIGIN],
-    verification: {
-      path: "/account",
-      expectedLabel: "Sign out",
-      loginPath: "/login",
-      loginLabel: "Sign in",
+  const config = bundledConfig();
+  const recipe = resetRecipe(ORIGIN);
+  return resetContext(
+    {
+      ...config,
+      origin: ORIGIN,
+      itemId: "item",
+      runtime: { ...config.runtime, provider: "wasm-relay" },
     },
-    steps: [{ id: "open", primitive: "navigate" as const, path: "/reset" }],
-  };
-  const config: PasswordResetConfiguration = {
-    schemaVersion: 1,
-    origin: ORIGIN,
-    itemId: "item",
-    transport: "cdp",
-    recipe: "recipe.json",
-    runtime: {
-      module: BUNDLED_LOCAL_MODULE,
-      maxSteps: 40,
-      provider: "wasm-relay",
+    { ...recipe, steps: recipe.steps.slice(0, 1) },
+    {
+      runId: "run",
+      methodId: "test",
+      pepper: "pepper",
+      authorization: ["Bearer", "test"].join(" "),
+      clientId: "test",
     },
-  };
-  const run: ResetRun = {
-    id: "run",
-    domain: recipe.domain,
-    origin: ORIGIN,
-    itemId: "item",
-    transport: "cdp",
-    grantIds: {},
-    cursor: 0,
-    status: "running",
-    updatedAt: "2026-10-28T00:00:00.000Z",
-    recipe,
-  };
-  // SAFETY: checked at the test boundary: the bundled runtime never reads the vault store.
-  const store = {} as ResetVault["store"];
-  // SAFETY: checked at the test boundary: the bundled runtime reads only the item id and username.
-  const item = {
-    id: "item",
-    username: "person@example.test",
-  } as ResetVault["item"];
-  return {
-    run,
-    candidate: new CandidateCustody(
-      METHOD,
-      () => "pepper",
-      () => {},
-    ),
-    item,
-    store,
-    loaded: { config, directory: "/tmp", recipe },
-    agent: {
-      headers: vi.fn(async () => ({
-        authorization: "Bearer test",
-        "x-opensesame-agent-client": "test",
-        "x-opensesame-agent-audience": "urn:opensesame:agent:mcp-host" as const,
-      })),
-      forget: vi.fn(),
-    },
-  };
+  );
 }
 
 function driver(
@@ -253,62 +180,40 @@ describe("remote password verification isolation", () => {
     expect(allocations).toBe(2);
   });
 
-  it("surfaces cleanup failure and retries the same allocation", async () => {
-    const test = context();
-    const messages: string[] = [];
-    const close = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("secret detail"))
-      .mockResolvedValue(undefined);
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({
-        id,
-        allocate: async (request) => ({
-          provider: "wasm-relay",
-          session: request.session ?? "",
-          browser: driver(false, ""),
-          allowedDomains: [],
-          close,
+  for (const [title, permanent] of [
+    ["surfaces cleanup failure and retries the same allocation", false],
+    ["continues to surface a permanent cleanup failure", true],
+  ] as const) {
+    it(title, async () => {
+      const test = context();
+      const messages: string[] = [];
+      const close = vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error("secret detail"));
+      if (permanent) close.mockRejectedValue(new Error("secret detail"));
+      else close.mockResolvedValue(undefined);
+      const runtime = await createLocalPasswordResetEffects(test, {
+        createProvider: (id) => ({
+          id,
+          allocate: async (request) => ({
+            provider: "wasm-relay",
+            session: request.session ?? "",
+            browser: driver(false, ""),
+            allowedDomains: [],
+            close,
+          }),
         }),
-      }),
-      notify: (message) => messages.push(message),
+        notify: (message) => messages.push(message),
+      });
+      const promote = () => runtime.promoteCandidate(test.run, effect);
+      await expect(promote()).rejects.toThrow("Sandbox cleanup failed");
+      expect(messages.join(" ")).not.toContain("secret detail");
+      if (permanent)
+        await expect(promote()).rejects.toThrow("Sandbox cleanup failed");
+      else await expect(promote()).resolves.toBeUndefined();
+      expect(close).toHaveBeenCalledTimes(2);
     });
-    await expect(runtime.promoteCandidate(test.run, effect)).rejects.toThrow(
-      "Sandbox cleanup failed",
-    );
-    expect(messages.join(" ")).not.toContain("secret detail");
-    await expect(
-      runtime.promoteCandidate(test.run, effect),
-    ).resolves.toBeUndefined();
-    expect(close).toHaveBeenCalledTimes(2);
-  });
-
-  it("continues to surface a permanent cleanup failure", async () => {
-    const test = context();
-    const close = vi.fn(async () => {
-      throw new Error("secret detail");
-    });
-    const runtime = await createLocalPasswordResetEffects(test, {
-      createProvider: (id) => ({
-        id,
-        allocate: async (request) => ({
-          provider: "wasm-relay",
-          session: request.session ?? "",
-          browser: driver(false, ""),
-          allowedDomains: [],
-          close,
-        }),
-      }),
-      notify: () => {},
-    });
-    await expect(runtime.promoteCandidate(test.run, effect)).rejects.toThrow(
-      "Sandbox cleanup failed",
-    );
-    await expect(runtime.promoteCandidate(test.run, effect)).rejects.toThrow(
-      "Sandbox cleanup failed",
-    );
-    expect(close).toHaveBeenCalledTimes(2);
-  });
+  }
 
   it("refuses a provider that reuses the reset session", async () => {
     const test = context();

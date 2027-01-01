@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { ACCOUNT_FACTOR_WORDS } from "@opensesame/app-core/lib/account-factor-words.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import type { JsonObject } from "@opensesame/os-domain";
 import {
   cleanup,
@@ -18,6 +20,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { expectInTray } from "../../../components/tray.test-support.js";
 
 /**
  * The Identity account's rows in Settings › Security (ADR 0140 D10): absent
@@ -28,7 +31,9 @@ import {
 const vault = vi.hoisted(() => ({
   current: { header: { wrap: {}, kdf: {}, unlocks: {} }, guest: false },
 }));
+
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 const originalVaultHooks = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -36,12 +41,14 @@ Object.assign(vaultHooksSeams, {
 });
 
 import { qrSeams } from "../../../components/QrCode.js";
+
 const originalQr = { ...qrSeams };
 Object.assign(qrSeams, {
   QrCode: ({ value }: { value: string }) => <div data-testid="qr">{value}</div>,
 });
 
 import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+
 const originalUnlock = { ...unlockMethodsSeams };
 Object.assign(unlockMethodsSeams, {
   listAvailableUnlockMethods: () => ["password"],
@@ -50,6 +57,7 @@ Object.assign(unlockMethodsSeams, {
 import { deviceIdentitySeams } from "@opensesame/app-core/lib/device-identity.js";
 import { federationSeams } from "@opensesame/app-core/lib/federation.js";
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
+
 const originalIdentity = { ...identitySeams };
 const originalDevice = { ...deviceIdentitySeams };
 const originalFederation = { ...federationSeams };
@@ -63,6 +71,12 @@ const SESSION = {
   accessToken: "at",
   issuerOrigin: "https://id.example",
 };
+
+const reply = (status: number, body: JsonObject) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 type Call = { path: string; method: string; body: string | null };
 
@@ -78,11 +92,6 @@ function unproved(init: RequestInit): boolean {
 function standIn(initial: JsonObject[], enrollable = ["passkey", "totp"]) {
   let factors = [...initial];
   const calls: Call[] = [];
-  const reply = (status: number, body: JsonObject) =>
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { "content-type": "application/json" },
-    });
   identitySeams.identityFetch = async (
     path: string,
     init: RequestInit = {},
@@ -148,6 +157,22 @@ function assertingBrowser() {
   vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
 }
 
+function renderPanel() {
+  return render(
+    <MemoryRouter>
+      <UnlockMethodsPanel />
+    </MemoryRouter>,
+  );
+}
+
+async function addFactor(name: string) {
+  const user = userEvent.setup();
+  renderPanel();
+  await screen.findByText(name, { selector: ".sw__name" });
+  await user.click(row(name).getByRole("button", { name: "Add" }));
+  return user;
+}
+
 function row(name: string) {
   const all = screen.getAllByText(name, { selector: ".sw__name" });
   const container = all[0]?.closest(".sw");
@@ -185,11 +210,7 @@ describe("account rows", () => {
   it("are absent, with no word about them, without an Identity API", () => {
     deviceIdentitySeams.remoteIdentityApi = () => "";
     const api = standIn([]);
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     expect(screen.queryByText("Your account")).toBeNull();
     expect(screen.queryByText(/Account passkey/)).toBeNull();
     expect(api.calls).toEqual([]);
@@ -198,11 +219,7 @@ describe("account rows", () => {
   it("are absent while nobody is signed in", () => {
     identitySeams.currentSession = () => null;
     const api = standIn([]);
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     expect(screen.queryByText("Your account")).toBeNull();
     expect(api.calls).toEqual([]);
   });
@@ -212,11 +229,7 @@ describe("account rows", () => {
       { id: PK1, kind: "passkey", createdAt: "2026-09-20T09:00:00.000Z" },
       { id: "totp", kind: "totp" },
     ]);
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     // The vault's own list is still there.
     expect(screen.getByText("Unlock methods")).toBeTruthy();
     const panel = within(
@@ -238,11 +251,7 @@ describe("account rows", () => {
 
   it("offers no authenticator row where the service makes none", async () => {
     standIn([], ["passkey"]);
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     await screen.findByText("Account passkey", { selector: ".sw__name" });
     expect(screen.queryByText("Account authenticator app")).toBeNull();
   });
@@ -256,11 +265,7 @@ describe("the one sheet", () => {
       { id: PK2, kind: "passkey" },
     ]);
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
+    renderPanel();
     await screen.findByText(/key 4f2a/);
     const first = screen.getByText(/key 4f2a/).closest(".sw");
     if (!(first instanceof HTMLElement)) throw new Error("no row");
@@ -283,18 +288,7 @@ describe("the one sheet", () => {
 
   it("sets up the authenticator app: scan, then a code that matches", async () => {
     const api = standIn([]);
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
-    await screen.findByText("Account authenticator app", {
-      selector: ".sw__name",
-    });
-    await user.click(
-      row("Account authenticator app").getByRole("button", { name: "Add" }),
-    );
+    const user = await addFactor("Account authenticator app");
     expect(await sheet().findByTestId("qr")).toBeTruthy();
     expect(sheet().getByTestId("qr").textContent).toMatch(/^otpauth:\/\/totp/);
     // The base64 seed the service also returned never reaches the page.
@@ -322,19 +316,7 @@ describe("the one sheet", () => {
 
   it("removes a setup closed before a code matched", async () => {
     const api = standIn([]);
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
-    const add = (
-      await screen.findByText("Account authenticator app", {
-        selector: ".sw__name",
-      })
-    ).closest(".sw");
-    if (!(add instanceof HTMLElement)) throw new Error("no row");
-    await user.click(within(add).getByRole("button", { name: "Add" }));
+    const user = await addFactor("Account authenticator app");
     await sheet().findByTestId("qr");
     await user.click(sheet().getByRole("button", { name: "Close" }));
     await waitFor(() =>
@@ -353,20 +335,45 @@ describe("the one sheet", () => {
 
   it("says a browser without passkeys cannot make one, and sends nothing", async () => {
     const api = standIn([]);
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <UnlockMethodsPanel />
-      </MemoryRouter>,
-    );
-    const add = (
-      await screen.findByText("Account passkey", { selector: ".sw__name" })
-    ).closest(".sw");
-    if (!(add instanceof HTMLElement)) throw new Error("no row");
-    await user.click(within(add).getByRole("button", { name: "Add" }));
+    await addFactor("Account passkey");
     expect(
       sheet().getByText("This browser cannot make a passkey"),
     ).toBeTruthy();
     expect(api.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+});
+
+describe("a refused account read", () => {
+  it("is a mark on the panel and a notice in the tray, not a sentence in the page", async () => {
+    identitySeams.identityFetch = async () => {
+      throw new Error("offline");
+    };
+    renderPanel();
+    await screen.findByRole("region", { name: "Your account" });
+    await expectInTray(ACCOUNT_FACTOR_WORDS.unreachable);
+    expect(
+      screen.getByRole("img", { name: ACCOUNT_FACTOR_WORDS.unreachable }),
+    ).toBeTruthy();
+  });
+});
+
+describe("a refused authenticator seed", () => {
+  it("marks the card and trays the refusal, not 'making the seed'", async () => {
+    identitySeams.identityFetch = async (path: string) =>
+      path === "/v1/mfa/factors"
+        ? reply(200, { ok: true, factors: [], enrollable: ["totp"] })
+        : reply(503, { ok: false, error: "unavailable" });
+    await addFactor("Account authenticator app");
+    const notice = await waitFor(() => {
+      const found = listNotices().find(
+        (entry) => entry.id === "security:account-totp:begin",
+      );
+      if (!found) throw new Error("no notice yet");
+      return found;
+    });
+    await expectInTray(notice.body);
+    const dialog = sheet();
+    expect(dialog.getByRole("img", { name: notice.body })).toBeTruthy();
+    expect(dialog.queryByText("Making the seed…")).toBeNull();
   });
 });
