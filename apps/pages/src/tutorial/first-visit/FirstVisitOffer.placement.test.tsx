@@ -1,31 +1,37 @@
 /** @vitest-environment jsdom */
 import {
   forgetSessionAnswers,
-  guidanceSeams,
+  rememberTourAnswered,
+  screenAnsweredThisSession,
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
 import { subscribeToasts } from "@opensesame/app-core/lib/notice-toast.js";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  within,
-} from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mountGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
+import { act, fireEvent, render, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerLegacyShell } from "../../components/legacy-sections.test-support.js";
 import { resetFirstVaultHandoff } from "../first-vault-handoff.js";
 import { enterGate } from "../gate-presence.js";
 import { GateHost } from "../gate-seat.js";
 import { SupportContext } from "../support-context.js";
 import { stubSupportController } from "../support-controller.test-support.js";
 import { FirstVisitOffer, firstVisitSeams } from "./FirstVisitOffer.js";
+import {
+  mount as mountOffer,
+  offered,
+  seat,
+  settle,
+  setupOffers,
+  store,
+  visit,
+} from "./FirstVisitOffer.test-support.js";
 
-// The gate cases below belong to a device that already holds a vault.
-firstVisitSeams.outside = () => false;
-const originalGuidance = { ...guidanceSeams };
 const originalSeams = { ...firstVisitSeams };
-const gate = { holds: () => true };
-let stored: string | null;
+
+function attachShell() {
+  firstVisitSeams.outside = originalSeams.outside;
+  document.body.append(seat);
+}
 
 function host(name: string): HTMLElement {
   const node = document.createElement("div");
@@ -36,39 +42,22 @@ function host(name: string): HTMLElement {
 
 function mount(route: string, gateScreen = false) {
   const controller = stubSupportController(route);
-  const view = render(
-    <SupportContext.Provider value={controller.support}>
-      <FirstVisitOffer gateScreen={gateScreen} />
-    </SupportContext.Provider>,
-  );
-  act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
+  const view = mountOffer(controller.support, gateScreen ? "gate" : "offer");
+  settle();
   return { ...controller, view };
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  stored = null;
-  guidanceSeams.read = () => stored;
-  guidanceSeams.write = (value) => {
-    stored = value;
-  };
-  firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.editing = () => false;
-  firstVisitSeams.useGate = () => gate;
-  setGuidanceMode("offer");
-  forgetSessionAnswers();
+  // Gate scenarios assume the device already holds a vault.
+  firstVisitSeams.outside = () => false;
+});
+afterEach(() => {
+  resetFirstVaultHandoff();
+  for (const item of document.querySelectorAll("[data-first-visit-offer]"))
+    item.remove();
 });
 
-afterEach(() => {
-  cleanup();
-  resetFirstVaultHandoff();
-  for (const item of document.querySelectorAll("[data-first-visit-offer]")) {
-    item.remove();
-  }
-  Object.assign(guidanceSeams, originalGuidance);
-  Object.assign(firstVisitSeams, originalSeams);
-  vi.useRealTimers();
-});
+setupOffers({ shell: false });
 
 it("starts nothing on a gate while no vault is open", () => {
   setGuidanceMode("auto");
@@ -146,7 +135,7 @@ it("waits while a step that holds the screen is drawn, in either mode", () => {
     expect(seat.children, mode).toHaveLength(0);
     expect(started, mode).toHaveLength(0);
     step.remove();
-    act(() => vi.advanceTimersByTime(firstVisitSeams.retryMs + 5));
+    settle(firstVisitSeams.retryMs);
     expect(seat.children.length + started.length, mode).toBe(1);
     view.unmount();
     seat.remove();
@@ -160,7 +149,7 @@ it("waits for a late seat rather than putting a toast over the page", () => {
     mount("/settings/danger");
     expect(toasts).not.toHaveBeenCalled();
     const seat = host("shell");
-    act(() => vi.advanceTimersByTime(firstVisitSeams.retryMs + 5));
+    settle(firstVisitSeams.retryMs);
     expect(seat.textContent).toContain("Tour Settings: Danger");
   } finally {
     stop();
@@ -184,7 +173,7 @@ it("holds a shell offer during a gate and resumes it after the gate leaves", () 
     gateView.unmount();
     leave();
   });
-  act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
+  settle();
   expect(gate.children).toHaveLength(0);
   expect(shell.textContent).toContain("Tour Settings: Danger");
 });
@@ -198,7 +187,7 @@ it("keeps the gate's input mounted while an offer replaces the background shell 
       <FirstVisitOffer />
     </SupportContext.Provider>,
   );
-  act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
+  settle();
   expect(shell.textContent).toContain("Tour Settings: Danger");
   view.rerender(
     <>
@@ -218,7 +207,7 @@ it("keeps the gate's input mounted while an offer replaces the background shell 
   );
   expect(draft).not.toBeNull();
   expect(shell.children).toHaveLength(0);
-  act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
+  settle();
   const seat = document.querySelector<HTMLElement>(
     '[data-first-visit-offer="gate"]',
   );
@@ -243,7 +232,7 @@ it("prefers the current gate's own host over a background screen and the fallbac
       </SupportContext.Provider>
     </GateHost>,
   );
-  act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
+  settle();
   const local = view.container.querySelector<HTMLElement>(
     '.gate-offer-frame__body [data-first-visit-offer=""]',
   );
@@ -254,4 +243,98 @@ it("prefers the current gate's own host over a background screen and the fallbac
   expect(background.children).toHaveLength(0);
   expect(fallback?.children).toHaveLength(0);
   expect(view.getByLabelText("Gate draft")).toHaveProperty("value", "kept");
+});
+
+it("waits for a page host before offering GitHub setup", ({
+  onTestFinished,
+}) => {
+  attachShell();
+  onTestFinished(registerLegacyShell());
+  const detach = mountGuideTarget("connections.github.method", seat);
+  onTestFinished(detach);
+  visit("/settings/connections/github", {}, "stack");
+  expect(offered()).toBeNull();
+  seat.dataset.firstVisitOffer = "github";
+  settle(firstVisitSeams.retryMs);
+  expect(offered()).toBeTruthy();
+});
+
+/**
+ * What a device that never chose a mode gets (ADR 0221): the screen's tour
+ * starts on first visit unless a script drives the browser.
+ */
+describe("the first-visit default", () => {
+  beforeEach(() => {
+    attachShell();
+    // Undo the outer chosen "offer": these cases start from nothing chosen.
+    store(null);
+    firstVisitSeams.driven = () => false;
+  });
+
+  it.each([
+    ["a new device", null],
+    ["an unchosen auto", { mode: "auto", chosen: false }],
+    // Left behind by the build that made tutorials opt-in by default.
+    ["an unchosen off", { mode: "off", chosen: false }],
+  ])("starts the screen's tour itself on %s", (_name, record) => {
+    store(record && JSON.stringify(record));
+    expect(visit().started).toHaveLength(1);
+    expect(offered()).toBeNull();
+  });
+
+  it("starts a new screen’s tour even after a different walkthrough", () => {
+    rememberTourAnswered("vault.item.first");
+    expect(visit().started).toHaveLength(1);
+    expect(offered()).toBeNull();
+  });
+
+  it("does not consume the editor visit while the previous tour is still loading", () => {
+    const { set, started } = visit("/vault", {}, "stack");
+    expect(started).toHaveLength(1);
+    set({ guideReserved: true, route: "/vault/list" });
+    expect(screenAnsweredThisSession("/vault/list")).toBe(false);
+  });
+
+  function openEditor(fresh: boolean) {
+    const form = document.createElement("form");
+    form.dataset.freshAccount = String(fresh);
+    seat.append(form);
+    firstVisitSeams.editing = () => true;
+    return visit("/vault/list", {}, "stack").started;
+  }
+
+  it("starts at the name if the first account opened before the tour", () => {
+    const started = openEditor(true);
+    expect(started).toHaveLength(1);
+    expect(started[0]?.source).toContain('focus "item.editor.name"');
+    expect(started[0]?.source).not.toContain("navigate");
+  });
+
+  it("leaves an account alone once typing has begun", () => {
+    expect(openEditor(false)).toHaveLength(0);
+  });
+
+  it("keeps starting on every new screen when a person chose that", () => {
+    setGuidanceMode("auto");
+    rememberTourAnswered("vault.item.first");
+    expect(visit().started).toHaveLength(1);
+  });
+
+  it("offers instead of starting when a script drives the browser", () => {
+    firstVisitSeams.driven = () => true;
+    expect(visit().started).toHaveLength(0);
+    expect(offered()).not.toBeNull();
+  });
+
+  it("honours a chosen auto even in a driven browser", () => {
+    firstVisitSeams.driven = () => true;
+    setGuidanceMode("auto");
+    expect(visit().started).toHaveLength(1);
+  });
+
+  it("stays quiet when a person chose to be asked first", () => {
+    setGuidanceMode("off");
+    expect(visit().started).toHaveLength(0);
+    expect(offered()).toBeNull();
+  });
 });
