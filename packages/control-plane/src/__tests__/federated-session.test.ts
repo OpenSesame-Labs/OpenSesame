@@ -5,7 +5,12 @@ import {
 } from "@opensesame/mock-upstream-idp/testkit";
 import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createControlPlane } from "../create-app.js";
 import { resetFederatedDiscoveryCache } from "../interactions/federated.js";
+import {
+  PrincipalNotActiveError,
+  adoptSessionWithinCapacity,
+} from "../routes/federated-session.js";
 import type { startServer } from "../server.js";
 import {
   Jar,
@@ -74,6 +79,30 @@ describe("POST /v1/principals/federated-session", () => {
     await upstream.close();
     resetFederatedDiscoveryCache();
   });
+
+  async function providerToken(accountId: string, clientId: string) {
+    const provider = started.ctx.oauth.provider;
+    const client = await provider.Client.find(clientId);
+    // The provider exposes its token model at runtime only.
+    const {
+      AccessToken,
+    }: {
+      AccessToken: new (options: {
+        client: typeof client;
+        accountId: string;
+        scope: string;
+        clientId: string;
+      }) => { exp: number; save(): Promise<string> };
+    } = overlapCast(provider);
+    return new AccessToken({ client, accountId, scope: "openid", clientId });
+  }
+  function exchangeToken(accessToken: string) {
+    return fetch(`${base}/v1/principals/federated-session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accessToken }),
+    });
+  }
 
   function req(jar: Jar, path: string, init: RequestInit = {}) {
     return requestWithCookies(base, jar, path, init);
@@ -195,11 +224,7 @@ describe("POST /v1/principals/federated-session", () => {
     upstream.setSubject(currentSubject);
     const { accessToken, principalId } = await brokeredAccessToken();
 
-    const res = await fetch(`${base}/v1/principals/federated-session`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accessToken }),
-    });
+    const res = await exchangeToken(accessToken);
     expect(res.status).toBe(200);
     const body = overlapCast(await res.json());
     // The SAME principal: no new one is minted, and the id is the one the
@@ -229,24 +254,8 @@ describe("POST /v1/principals/federated-session", () => {
     upstream.setSubject(currentSubject);
     const { accessToken, principalId } = await brokeredAccessToken();
 
-    const first = overlapCast(
-      await (
-        await fetch(`${base}/v1/principals/federated-session`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ accessToken }),
-        })
-      ).json(),
-    );
-    const second = overlapCast(
-      await (
-        await fetch(`${base}/v1/principals/federated-session`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ accessToken }),
-        })
-      ).json(),
-    );
+    const first = overlapCast(await (await exchangeToken(accessToken)).json());
+    const second = overlapCast(await (await exchangeToken(accessToken)).json());
     expect(first.principalId).toBe(principalId);
     expect(second.principalId).toBe(principalId);
     expect(second.accessToken).not.toBe(first.accessToken);
@@ -259,117 +268,74 @@ describe("POST /v1/principals/federated-session", () => {
     }
   }, 30_000);
 
-  it("refuses adoption at the provisional-session ceiling", async () => {
-    currentSubject = `capacity-${randomBytes(4).toString("hex")}`;
-    upstream.setSubject(currentSubject);
-    const { accessToken } = await brokeredAccessToken();
+  async function withCapacity(
+    prefix: string,
+    limit: number,
+    run: () => Promise<void>,
+  ) {
     const added: string[] = [];
     try {
       let index = 0;
       while (
-        (await started.ctx.stores.provisionalSessions.size) < 1024 &&
-        index < 1024
+        (await started.ctx.stores.provisionalSessions.size) < limit &&
+        index < limit
       ) {
-        const id = `ps_capacity_${index}`;
+        const id = `ps_${prefix}_${index}`;
         await started.ctx.stores.provisionalSessions.set(id, {
           id,
           principalId: started.ctx.systemOwnerPrincipalId,
           quotaProfile: "anonymous",
           allowedActions: [],
-          createdAt: new Date(),
-          expiresAt: new Date(Date.now() + 60_000),
+          createdAt:
+            prefix === "expired" ? new Date(Date.now() - 120_000) : new Date(),
+          expiresAt: new Date(
+            Date.now() + (prefix === "expired" ? -60_000 : 60_000),
+          ),
         });
         added.push(id);
         index += 1;
       }
-      const res = await fetch(`${base}/v1/principals/federated-session`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ accessToken }),
-      });
-      expect(res.status).toBe(429);
-      expect(await res.json()).toEqual({ error: "provisional_capacity" });
+      await run();
     } finally {
       for (const id of added)
         await started.ctx.stores.provisionalSessions.delete(id);
     }
+  }
+  it("refuses adoption at the provisional-session ceiling", async () => {
+    currentSubject = `capacity-${randomBytes(4).toString("hex")}`;
+    upstream.setSubject(currentSubject);
+    const { accessToken } = await brokeredAccessToken();
+    await withCapacity("capacity", 1024, async () => {
+      const res = await exchangeToken(accessToken);
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "provisional_capacity" });
+    });
   }, 30_000);
 
   it("admits exactly one of two concurrent exchanges at the capacity boundary", async () => {
     currentSubject = `race-capacity-${randomBytes(4).toString("hex")}`;
     upstream.setSubject(currentSubject);
     const { accessToken } = await brokeredAccessToken();
-    const added: string[] = [];
-    try {
-      let index = 0;
-      while (
-        (await started.ctx.stores.provisionalSessions.size) < 1023 &&
-        index < 1023
-      ) {
-        const id = `ps_race_capacity_${index}`;
-        await started.ctx.stores.provisionalSessions.set(id, {
-          id,
-          principalId: started.ctx.systemOwnerPrincipalId,
-          quotaProfile: "anonymous",
-          allowedActions: [],
-          createdAt: new Date(),
-          expiresAt: new Date(Date.now() + 60_000),
-        });
-        added.push(id);
-        index += 1;
-      }
-      const exchange = () =>
-        fetch(`${base}/v1/principals/federated-session`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ accessToken }),
-        });
+    await withCapacity("race_capacity", 1023, async () => {
+      const exchange = () => exchangeToken(accessToken);
       const [a, b] = await Promise.all([exchange(), exchange()]);
       const statuses = [a.status, b.status].sort();
       expect(statuses).toEqual([200, 429]);
       expect(await started.ctx.stores.provisionalSessions.size).toBe(1024);
       const denied = a.status === 429 ? a : b;
       expect(await denied.json()).toEqual({ error: "provisional_capacity" });
-    } finally {
-      for (const id of added)
-        await started.ctx.stores.provisionalSessions.delete(id);
-    }
+    });
   }, 30_000);
 
   it("prunes expired sessions instead of letting them exhaust capacity", async () => {
     currentSubject = `prune-${randomBytes(4).toString("hex")}`;
     upstream.setSubject(currentSubject);
     const { accessToken, principalId } = await brokeredAccessToken();
-    const added: string[] = [];
-    try {
-      let index = 0;
-      while (
-        (await started.ctx.stores.provisionalSessions.size) < 1024 &&
-        index < 1024
-      ) {
-        const id = `ps_expired_${index}`;
-        await started.ctx.stores.provisionalSessions.set(id, {
-          id,
-          principalId: started.ctx.systemOwnerPrincipalId,
-          quotaProfile: "anonymous",
-          allowedActions: [],
-          createdAt: new Date(Date.now() - 120_000),
-          expiresAt: new Date(Date.now() - 60_000),
-        });
-        added.push(id);
-        index += 1;
-      }
-      const res = await fetch(`${base}/v1/principals/federated-session`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ accessToken }),
-      });
+    await withCapacity("expired", 1024, async () => {
+      const res = await exchangeToken(accessToken);
       expect(res.status).toBe(200);
       expect(overlapCast(await res.json()).principalId).toBe(principalId);
-    } finally {
-      for (const id of added)
-        await started.ctx.stores.provisionalSessions.delete(id);
-    }
+    });
   }, 30_000);
 
   it.each([
@@ -378,11 +344,7 @@ describe("POST /v1/principals/federated-session", () => {
     ["a JWT rather than an opaque access token", "aaa.bbb.ccc"],
     ["something absurdly long", "x".repeat(9000)],
   ])("answers 401 invalid_token for %s", async (_label, accessToken) => {
-    const res = await fetch(`${base}/v1/principals/federated-session`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accessToken }),
-    });
+    const res = await exchangeToken(accessToken);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "invalid_token" });
   });
@@ -439,24 +401,10 @@ describe("POST /v1/principals/federated-session", () => {
       state: "active",
     });
 
-    const provider = started.ctx.oauth.provider;
-    const client = await provider.Client.find(confidentialId);
-    const issued = new provider.AccessToken(
-      overlapCast({
-        client,
-        accountId: principalId,
-        scope: "openid",
-        clientId: confidentialId,
-      }),
-    );
-    const asToken: { save(): Promise<string> } = overlapCast(issued);
-    const value = await asToken.save();
+    const token = await providerToken(principalId, confidentialId);
+    const value = await token.save();
 
-    const res = await fetch(`${base}/v1/principals/federated-session`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accessToken: value }),
-    });
+    const res = await exchangeToken(value);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "invalid_token" });
   }, 30_000);
@@ -469,27 +417,64 @@ describe("POST /v1/principals/federated-session", () => {
     // A real oidc-provider access token for the same principal, saved with an
     // expiry already in the past — the store holds it, and `find` must still
     // refuse it. Nothing about the token is fabricated except its clock.
-    const provider = started.ctx.oauth.provider;
-    const client = await provider.Client.find(RP_CLIENT_ID);
-    const stale = new provider.AccessToken(
-      overlapCast({
-        client,
-        accountId: principalId,
-        scope: "openid",
-        clientId: RP_CLIENT_ID,
-      }),
-    );
-    const staleToken: { exp: number; save(): Promise<string> } =
-      overlapCast(stale);
-    staleToken.exp = Math.floor(Date.now() / 1000) - 60;
-    const value = await staleToken.save();
+    const token = await providerToken(principalId, RP_CLIENT_ID);
+    token.exp = Math.floor(Date.now() / 1000) - 60;
+    const value = await token.save();
 
-    const res = await fetch(`${base}/v1/principals/federated-session`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accessToken: value }),
-    });
+    const res = await exchangeToken(value);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "invalid_token" });
   }, 30_000);
+});
+
+/**
+ * Adoption is the one mint every rebind road shares (federated-session
+ * exchange, collision rebind, email-join adoption), so the owner-state
+ * fence belongs inside it: a caller that read the owner before the mint
+ * cannot see a suspension that lands during it, and a half-promoted
+ * owner (active state, provisional assurance) must be finished before a
+ * session is bound to them — gauntlet round 7 (kimi, cursor).
+ */
+describe("adoptSessionWithinCapacity owner fence", () => {
+  async function seedOwner(
+    id: string,
+    state: "active" | "suspended",
+    assurance: "verified" | "provisional",
+  ) {
+    const { ctx } = createControlPlane();
+    const now = ctx.clock();
+    await ctx.repos.principals.create({
+      id,
+      state,
+      assurance,
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    });
+    return ctx;
+  }
+  it("refuses to mint a session for a suspended principal", async () => {
+    const ctx = await seedOwner("prn_adopt_suspended", "suspended", "verified");
+
+    await expect(
+      adoptSessionWithinCapacity(ctx, "prn_adopt_suspended", "corr-1"),
+    ).rejects.toBeInstanceOf(PrincipalNotActiveError);
+    expect(await ctx.stores.provisionalSessions.size).toBe(0);
+  });
+
+  it("promotes a half-promoted owner before binding the session", async () => {
+    const ctx = await seedOwner("prn_adopt_half", "active", "provisional");
+
+    const adopted = await adoptSessionWithinCapacity(
+      ctx,
+      "prn_adopt_half",
+      "corr-2",
+    );
+
+    expect(adopted.principalId).toBe("prn_adopt_half");
+    expect(await ctx.repos.principals.getById("prn_adopt_half")).toMatchObject({
+      state: "active",
+      assurance: "verified",
+    });
+  });
 });
