@@ -8,6 +8,11 @@ import {
   SyncTargetSchema,
   SyncTargetStatusSchema,
 } from "../index.js";
+import {
+  SyncBlobsPushRequestSchema,
+  SyncBlobsSnapshotResponseSchema,
+  isCiphertextOnlySyncPayload,
+} from "../sync_blobs.js";
 
 const target = {
   id: "sync_target:01J",
@@ -56,24 +61,15 @@ describe("sync-targets contract", () => {
     ]) {
       expect(() => SyncTargetSchema.parse({ ...target, ...leak })).toThrow();
     }
+    const outcome = { ok: true, keys_synced: 0 };
     expect(() =>
       SyncTargetOutcomeSchema.parse({
+        ...outcome,
         target: { ...target, access_token: "at_live" },
-        ok: true,
-        keys_synced: 0,
       }),
     ).toThrow();
-    expect(() =>
-      SyncAllResponseSchema.parse({
-        outcomes: [
-          {
-            target: { ...target, password: "pw" },
-            ok: true,
-            keys_synced: 0,
-          },
-        ],
-      }),
-    ).toThrow();
+    const leaked = { ...outcome, target: { ...target, password: "pw" } };
+    expect(() => SyncAllResponseSchema.parse({ outcomes: [leaked] })).toThrow();
   });
 
   it("allows key_names only on sync request — not values", () => {
@@ -86,5 +82,41 @@ describe("sync-targets contract", () => {
         values: { DATABASE_URL: "secret" },
       }),
     ).toThrow();
+  });
+});
+
+describe("sync_blobs contracts", () => {
+  it("accepts opaque ciphertext blobs", () => {
+    const ok = SyncBlobsPushRequestSchema.parse({
+      blobs: [{ id: "project:p1:note", epoch: 3, ciphertext: [1, 2, 3] }],
+    });
+    expect(ok.blobs).toHaveLength(1);
+    expect(isCiphertextOnlySyncPayload(ok)).toBe(true);
+  });
+
+  it("rejects plaintext and deployment-seal fields", () => {
+    const blob = { id: "a", epoch: 1, ciphertext: [1] };
+    for (const request of [
+      { blobs: [], plaintext: "leak" },
+      { blobs: [{ ...blob, password: "x" }] },
+      { blobs: [blob], deployment_seal: "nope" },
+    ]) {
+      expect(SyncBlobsPushRequestSchema.safeParse(request).success).toBe(false);
+    }
+  });
+
+  it("parses snapshot responses that declare no wrap key", () => {
+    const res = SyncBlobsSnapshotResponseSchema.parse({
+      format: "opensesame-sync-blobs-snapshot",
+      version: 1,
+      project_id: "p1",
+      blobs: [{ id: "a", epoch: 1, ciphertext: [9] }],
+      plaintext: null,
+      note: "ciphertext only",
+      wrap_key: null,
+      deployment_seal_used: false,
+    });
+    expect(res.deployment_seal_used).toBe(false);
+    expect(res.wrap_key).toBeNull();
   });
 });
