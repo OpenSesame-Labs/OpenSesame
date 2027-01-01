@@ -16,70 +16,60 @@ import {
  * was never part of what gets hashed.
  */
 
+const payment = {
+  amount: { currency: "USD", value: "143.72" },
+  payee: { display_name: "Vendor" },
+};
+const dollar = { currency: "USD", value: "1.00" };
+const pan = "4111111111111111";
+type AmountInput = {
+  currency?: string;
+  value?: string | number;
+  pan?: string;
+};
+const acceptsAmount = (fields: AmountInput) =>
+  MonetaryAmountSchema.safeParse({ ...dollar, ...fields }).success;
+
 describe("MonetaryAmountSchema", () => {
   it("accepts a bounded decimal string with an ISO currency", () => {
-    expect(
-      MonetaryAmountSchema.safeParse({ currency: "USD", value: "143.72" })
-        .success,
-    ).toBe(true);
+    expect(acceptsAmount(payment.amount)).toBe(true);
   });
 
   it("refuses a numeric amount that cannot round-trip", () => {
-    expect(
-      MonetaryAmountSchema.safeParse({ currency: "USD", value: 143.72 })
-        .success,
-    ).toBe(false);
+    expect(acceptsAmount({ value: 143.72 })).toBe(false);
   });
 
   const badValues = ["", "-1", "1.234567", "1e3", "143,72", "abc"];
   for (const value of badValues) {
     it(`refuses the value ${JSON.stringify(value)}`, () => {
-      expect(
-        MonetaryAmountSchema.safeParse({ currency: "USD", value }).success,
-      ).toBe(false);
+      expect(acceptsAmount({ value })).toBe(false);
     });
   }
 
   for (const currency of ["usd", "US", "USDT", ""]) {
     it(`refuses the currency ${JSON.stringify(currency)}`, () => {
-      expect(
-        MonetaryAmountSchema.safeParse({ currency, value: "1.00" }).success,
-      ).toBe(false);
+      expect(acceptsAmount({ currency })).toBe(false);
     });
   }
 
   it("refuses an extra member where a PAN could hide", () => {
-    expect(
-      MonetaryAmountSchema.safeParse({
-        currency: "USD",
-        value: "1.00",
-        pan: "4111111111111111",
-      }).success,
-    ).toBe(false);
+    expect(acceptsAmount({ pan })).toBe(false);
   });
 });
 
 describe("TransactionPayeeSchema", () => {
   it("accepts a bounded display name", () => {
-    expect(
-      TransactionPayeeSchema.safeParse({ display_name: "Vendor" }).success,
-    ).toBe(true);
+    expect(TransactionPayeeSchema.safeParse(payment.payee).success).toBe(true);
   });
 
   it("refuses an empty or over-long name and any extra member", () => {
-    expect(TransactionPayeeSchema.safeParse({ display_name: "" }).success).toBe(
-      false,
-    );
-    expect(
-      TransactionPayeeSchema.safeParse({ display_name: "V".repeat(141) })
-        .success,
-    ).toBe(false);
-    expect(
-      TransactionPayeeSchema.safeParse({
-        display_name: "V",
-        cardNumber: "4111111111111111",
-      }).success,
-    ).toBe(false);
+    for (const payee of [
+      { display_name: "" },
+      { display_name: "V".repeat(141) },
+      { display_name: "V", cardNumber: pan },
+    ]) {
+      expect(TransactionPayeeSchema.safeParse(payee).success).toBe(false);
+    }
   });
 });
 
@@ -87,8 +77,7 @@ describe("PaymentInitiationDetailSchema", () => {
   it("accepts a well-formed instruction and keeps RFC 9396 extensions", () => {
     const parsed = PaymentInitiationDetailSchema.parse({
       type: "payment_initiation",
-      amount: { currency: "USD", value: "143.72" },
-      payee: { display_name: "Vendor" },
+      ...payment,
       locations: ["https://bank.example"],
     });
     expect(parsed.type).toBe("payment_initiation");
@@ -97,51 +86,48 @@ describe("PaymentInitiationDetailSchema", () => {
   });
 
   it("refuses a wrong type or a malformed amount", () => {
-    expect(
-      PaymentInitiationDetailSchema.safeParse({
-        type: "claim_resource",
-        amount: { currency: "USD", value: "1.00" },
+    for (const [type, currency] of [
+      ["claim_resource", "USD"],
+      ["payment_initiation", "usd"],
+    ] as const) {
+      const detail = {
+        type,
+        amount: { ...dollar, currency },
         payee: { display_name: "V" },
-      }).success,
-    ).toBe(false);
-    expect(
-      PaymentInitiationDetailSchema.safeParse({
-        type: "payment_initiation",
-        amount: { currency: "usd", value: "1.00" },
-        payee: { display_name: "V" },
-      }).success,
-    ).toBe(false);
+      };
+      expect(PaymentInitiationDetailSchema.safeParse(detail).success).toBe(
+        false,
+      );
+    }
   });
 });
 
 describe("TransactionDisplaySchema", () => {
-  it("accepts a bound display with an amount and payee", () => {
-    expect(
-      TransactionDisplaySchema.safeParse({
-        bindingMessage: "Pay 143.72 USD to Vendor",
-        amount: { currency: "USD", value: "143.72" },
-        payee: { display_name: "Vendor" },
-        operationDigest: `sha256:${"a".repeat(64)}`,
-      }).success,
-    ).toBe(true);
-  });
-
-  it("accepts a non-payment display with no amount", () => {
-    expect(
-      TransactionDisplaySchema.safeParse({
-        bindingMessage: "read on conn_1",
-        operationDigest: `sha256:${"a".repeat(64)}`,
-      }).success,
-    ).toBe(true);
-  });
-
-  it("refuses a display carrying a field that never gets hashed", () => {
-    expect(
-      TransactionDisplaySchema.safeParse({
-        bindingMessage: "Pay 143.72 USD to Vendor",
-        operationDigest: `sha256:${"a".repeat(64)}`,
-        extraCallToAction: "click here",
-      }).success,
-    ).toBe(false);
-  });
+  const bindingMessage = "Pay 143.72 USD to Vendor";
+  const operationDigest = `sha256:${"a".repeat(64)}`;
+  for (const [name, display, valid] of [
+    [
+      "accepts a bound display with an amount and payee",
+      { bindingMessage, ...payment },
+      true,
+    ],
+    [
+      "accepts a non-payment display with no amount",
+      { bindingMessage: "read on conn_1" },
+      true,
+    ],
+    [
+      "refuses a display carrying a field that never gets hashed",
+      { bindingMessage, extraCallToAction: "click here" },
+      false,
+    ],
+  ] as const) {
+    it(name, () => {
+      const result = TransactionDisplaySchema.safeParse({
+        ...display,
+        operationDigest,
+      });
+      expect(result.success).toBe(valid);
+    });
+  }
 });

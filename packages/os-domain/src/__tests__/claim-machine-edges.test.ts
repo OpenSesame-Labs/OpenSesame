@@ -14,6 +14,15 @@ import {
 } from "../index.js";
 import { fixtures } from "./fixtures.js";
 
+const { now } = fixtures;
+const freshClaim = () => fixtures.pendingClaim().session;
+const beforeNow = (ms: number) => new Date(now.getTime() - ms);
+function deniedClaim(decision: Parameters<typeof reviewClaim>[1] = {}) {
+  const presented = presentClaim(freshClaim(), now);
+  const authenticated = authenticateClaim(presented, now);
+  return denyClaim(reviewClaim(authenticated, decision, now), now);
+}
+
 const expectDomainError = (fn: () => void, code: string) => {
   try {
     fn();
@@ -22,133 +31,71 @@ const expectDomainError = (fn: () => void, code: string) => {
     expect(cause).toBeInstanceOf(DomainError);
     if (!(cause instanceof DomainError)) throw cause;
     expect(cause.code).toBe(code);
+    return cause;
   }
 };
 
 describe("claim machine expiry guards", () => {
   it("rejects operations on a session already in the expired state", () => {
-    const expired = expireClaim(fixtures.pendingClaim().session, fixtures.now);
-    expectDomainError(() => presentClaim(expired, fixtures.now), "EXPIRED");
+    const expired = expireClaim(freshClaim(), now);
+    expectDomainError(() => presentClaim(expired, now), "EXPIRED");
   });
 
   it("reports EXPIRED with details when the clock is past expiresAt", () => {
     const { session } = fixtures.pendingClaim({
-      expiresAt: new Date(fixtures.now.getTime() - 1),
+      expiresAt: beforeNow(1),
     });
-    try {
-      presentClaim(session, fixtures.now);
-      expect.unreachable("should have thrown");
-    } catch (cause) {
-      expect(cause).toBeInstanceOf(DomainError);
-      if (!(cause instanceof DomainError)) throw cause;
-      expect(cause.code).toBe("EXPIRED");
-      expect(cause.details).toMatchObject({ id: session.id });
-    }
+    const error = expectDomainError(
+      () => presentClaim(session, now),
+      "EXPIRED",
+    );
+    expect(error.details).toMatchObject({ id: session.id });
   });
 
   it("still reports INVALID_TRANSITION (not EXPIRED) for terminal sessions past TTL", () => {
     let s = fixtures.pendingClaim({
-      expiresAt: new Date(fixtures.now.getTime() - 1),
+      expiresAt: beforeNow(1),
     }).session;
-    s = presentClaim(s, new Date(fixtures.now.getTime() - 5000));
-    s = authenticateClaim(s, new Date(fixtures.now.getTime() - 4000));
-    s = reviewClaim(s, {}, new Date(fixtures.now.getTime() - 3000));
-    const completed = completeClaim(
-      s,
-      "prn_claimer",
-      new Date(fixtures.now.getTime() - 2000),
-    );
-    expectDomainError(
-      () => presentClaim(completed, fixtures.now),
-      "INVALID_TRANSITION",
-    );
+    s = presentClaim(s, beforeNow(5000));
+    s = authenticateClaim(s, beforeNow(4000));
+    s = reviewClaim(s, {}, beforeNow(3000));
+    const completed = completeClaim(s, "prn_claimer", beforeNow(2000));
+    expectDomainError(() => presentClaim(completed, now), "INVALID_TRANSITION");
   });
 });
 
 describe("claim machine transition guards", () => {
   it("rejects completeClaim from any state but reviewed", () => {
-    const pending = fixtures.pendingClaim().session;
-    expectDomainError(
-      () => completeClaim(pending, "prn_x", fixtures.now),
-      "INVALID_TRANSITION",
-    );
-    const presented = presentClaim(
-      fixtures.pendingClaim().session,
-      fixtures.now,
-    );
-    expectDomainError(
-      () => completeClaim(presented, "prn_x", fixtures.now),
-      "INVALID_TRANSITION",
-    );
+    for (const session of [freshClaim(), presentClaim(freshClaim(), now)]) {
+      expectDomainError(
+        () => completeClaim(session, "prn_x", now),
+        "INVALID_TRANSITION",
+      );
+    }
   });
 
-  it("rejects revoke from completed/denied and re-revoke", () => {
-    const denied = denyClaim(
-      reviewClaim(
-        authenticateClaim(
-          presentClaim(fixtures.pendingClaim().session, fixtures.now),
-          fixtures.now,
-        ),
-        {},
-        fixtures.now,
-      ),
-      fixtures.now,
-    );
-    expectDomainError(
-      () => revokeClaim(denied, fixtures.now),
-      "INVALID_TRANSITION",
-    );
-
-    const revoked = revokeClaim(fixtures.pendingClaim().session, fixtures.now);
-    expectDomainError(
-      () => revokeClaim(revoked, fixtures.now),
-      "INVALID_TRANSITION",
-    );
-  });
-
-  it("rejects expire from terminal states and re-expire", () => {
-    const denied = denyClaim(
-      reviewClaim(
-        authenticateClaim(
-          presentClaim(fixtures.pendingClaim().session, fixtures.now),
-          fixtures.now,
-        ),
-        {},
-        fixtures.now,
-      ),
-      fixtures.now,
-    );
-    expectDomainError(
-      () => expireClaim(denied, fixtures.now),
-      "INVALID_TRANSITION",
-    );
-
-    const expired = expireClaim(fixtures.pendingClaim().session, fixtures.now);
-    expectDomainError(
-      () => expireClaim(expired, fixtures.now),
-      "INVALID_TRANSITION",
-    );
-  });
+  for (const [name, transition] of [
+    ["rejects revoke from completed/denied and re-revoke", revokeClaim],
+    ["rejects expire from terminal states and re-expire", expireClaim],
+  ] as const) {
+    it(name, () => {
+      for (const session of [deniedClaim(), transition(freshClaim(), now)]) {
+        expectDomainError(() => transition(session, now), "INVALID_TRANSITION");
+      }
+    });
+  }
 
   it("deny from reviewed stamps completedAt", () => {
-    const reviewed = reviewClaim(
-      authenticateClaim(
-        presentClaim(fixtures.pendingClaim().session, fixtures.now),
-        fixtures.now,
-      ),
-      { acceptedItemIds: [] },
-      fixtures.now,
-    );
-    const denied = denyClaim(reviewed, fixtures.now);
+    const denied = deniedClaim({ acceptedItemIds: [] });
     expect(denied.state).toBe("denied");
-    expect(denied.completedAt).toEqual(fixtures.now);
+    expect(denied.completedAt).toEqual(now);
     expect(denied.reviewDecision).toEqual({ acceptedItemIds: [] });
   });
 
   it("revoke stamps revokedAt and bumps the version", () => {
-    const pending = fixtures.pendingClaim().session;
-    const revoked = revokeClaim(pending, fixtures.now);
-    expect(revoked.revokedAt).toEqual(fixtures.now);
+    const pending = freshClaim();
+    const revoked = revokeClaim(pending, now);
+    expect(revoked.revokedAt).toEqual(now);
     expect(revoked.version).toBe(pending.version + 1);
   });
 
@@ -160,17 +107,17 @@ describe("claim machine transition guards", () => {
 
 describe("maybeExpireClaim", () => {
   it("returns terminal sessions unchanged", () => {
-    const revoked = revokeClaim(fixtures.pendingClaim().session, fixtures.now);
+    const revoked = revokeClaim(freshClaim(), now);
     const result = maybeExpireClaim(
       revoked,
-      () => new Date(fixtures.now.getTime() + 3_600_000),
+      () => new Date(now.getTime() + 3_600_000),
     );
     expect(result).toBe(revoked);
   });
 
   it("returns unexpired sessions unchanged", () => {
     const { session } = fixtures.pendingClaim();
-    expect(maybeExpireClaim(session, () => fixtures.now)).toBe(session);
+    expect(maybeExpireClaim(session, () => now)).toBe(session);
   });
 
   it("expires sessions past their TTL", () => {
