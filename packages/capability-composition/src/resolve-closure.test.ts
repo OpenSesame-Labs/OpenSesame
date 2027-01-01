@@ -7,6 +7,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { fixtureDescriptor } from "./fixtures.js";
+import {
+  BLOCKING_REASONS,
+  CONSENT_ONLY_REASONS,
+  REASON_CODES,
+  sortReasons,
+} from "./reasons.js";
 import type { Axis } from "./resolve-axes.js";
 import { computeClosure } from "./resolve-closure.js";
 import type {
@@ -119,6 +125,29 @@ describe("a blocked dependency: the conflict code, subject and message", () => {
   });
 });
 
+function viaSlot(
+  option: CapabilityId,
+  choice: CapabilityId,
+  blocked: readonly ReasonCode[] = [],
+  dependencies: CapabilityId[] = [],
+) {
+  const descriptors = [
+    descriptor("a.root", { alternatives: [{ slot: "via", oneOf: [option] }] }),
+    descriptor(choice, { dependencies }),
+    ...dependencies.map((id) => descriptor(id)),
+  ];
+  return closure(
+    descriptors,
+    [
+      axis("a.root"),
+      axis(choice, blocked),
+      ...dependencies.map((id) => axis(id)),
+    ],
+    ["a.root"],
+    { via: choice },
+  );
+}
+
 describe("ids the axes do not know", () => {
   it("a dependency is DEPENDENCY_NOT_DISTRIBUTED, a chosen alternative ALTERNATIVE_NOT_ALLOWED", () => {
     const result = closure(
@@ -149,17 +178,7 @@ describe("ids the axes do not know", () => {
   });
 
   it("a blocked chosen alternative is ALTERNATIVE_NOT_ALLOWED whatever blocks it", () => {
-    const result = closure(
-      [
-        descriptor("a.root", {
-          alternatives: [{ slot: "via", oneOf: ["a.alt"] }],
-        }),
-        descriptor("a.alt"),
-      ],
-      [axis("a.root"), axis("a.alt", ["NOT_DISTRIBUTED"])],
-      ["a.root"],
-      { via: "a.alt" },
-    );
+    const result = viaSlot("a.alt", "a.alt", ["NOT_DISTRIBUTED"]);
     expect(result.rootConflicts.get("a.root")?.[0]?.code).toBe(
       "ALTERNATIVE_NOT_ALLOWED",
     );
@@ -202,17 +221,7 @@ describe("alternatives slots", () => {
   });
 
   it("a choice outside the slot's options names slot and root", () => {
-    const result = closure(
-      [
-        descriptor("a.root", {
-          alternatives: [{ slot: "via", oneOf: ["a.one"] }],
-        }),
-        descriptor("a.two"),
-      ],
-      [axis("a.root"), axis("a.two")],
-      ["a.root"],
-      { via: "a.two" },
-    );
+    const result = viaSlot("a.one", "a.two");
     expect(result.rootConflicts.get("a.root")).toEqual([
       {
         code: "ALTERNATIVE_NOT_ALLOWED",
@@ -224,45 +233,39 @@ describe("alternatives slots", () => {
   });
 
   it("a chosen alternative's own dependencies join the closure", () => {
-    const result = closure(
-      [
-        descriptor("a.root", {
-          alternatives: [{ slot: "via", oneOf: ["a.alt"] }],
-        }),
-        descriptor("a.alt", { dependencies: ["a.deep"] }),
-        descriptor("a.deep"),
-      ],
-      [axis("a.root"), axis("a.alt"), axis("a.deep")],
-      ["a.root"],
-      { via: "a.alt" },
-    );
+    const result = viaSlot("a.alt", "a.alt", [], ["a.deep"]);
     expect([...result.members].sort()).toEqual(["a.alt", "a.deep", "a.root"]);
     expect([...(result.dependents.get("a.alt") ?? [])]).toEqual(["a.root"]);
   });
 });
 
 describe("walking", () => {
-  it("follows dependencies transitively", () => {
-    const result = closure(
-      [
-        descriptor("a.root", { dependencies: ["a.mid"] }),
-        descriptor("a.mid", { dependencies: ["a.leaf"] }),
-        descriptor("a.leaf"),
-      ],
-      [axis("a.root"), axis("a.mid"), axis("a.leaf")],
-      ["a.root"],
+  function walk(
+    descriptors: CapabilityDescriptor[],
+    roots: CapabilityId[] = ["a.root"],
+  ) {
+    return closure(
+      descriptors,
+      descriptors.map((d) => axis(d.id)),
+      roots,
     );
+  }
+  it("follows dependencies transitively", () => {
+    const result = walk([
+      descriptor("a.root", { dependencies: ["a.mid"] }),
+      descriptor("a.mid", { dependencies: ["a.leaf"] }),
+      descriptor("a.leaf"),
+    ]);
     expect([...result.members].sort()).toEqual(["a.leaf", "a.mid", "a.root"]);
   });
 
   it("records every dependent of a shared dependency", () => {
-    const result = closure(
+    const result = walk(
       [
         descriptor("a.one", { dependencies: ["a.shared"] }),
         descriptor("a.two", { dependencies: ["a.shared"] }),
         descriptor("a.shared"),
       ],
-      [axis("a.one"), axis("a.two"), axis("a.shared")],
       ["a.one", "a.two"],
     );
     expect([...(result.dependents.get("a.shared") ?? [])].sort()).toEqual([
@@ -272,30 +275,22 @@ describe("walking", () => {
   });
 
   it("a cycle below the root terminates", () => {
-    const result = closure(
-      [
-        descriptor("a.root", { dependencies: ["a.x"] }),
-        descriptor("a.x", { dependencies: ["a.y"] }),
-        descriptor("a.y", { dependencies: ["a.x"] }),
-      ],
-      [axis("a.root"), axis("a.x"), axis("a.y")],
-      ["a.root"],
-    );
+    const result = walk([
+      descriptor("a.root", { dependencies: ["a.x"] }),
+      descriptor("a.x", { dependencies: ["a.y"] }),
+      descriptor("a.y", { dependencies: ["a.x"] }),
+    ]);
     expect([...result.members].sort()).toEqual(["a.root", "a.x", "a.y"]);
   });
 
   it("a cycle back to the root visits the root once, so its conflicts are not repeated", () => {
-    const result = closure(
-      [
-        descriptor("a.root", {
-          dependencies: ["a.x"],
-          alternatives: [{ slot: "via", oneOf: ["a.x"] }],
-        }),
-        descriptor("a.x", { dependencies: ["a.root"] }),
-      ],
-      [axis("a.root"), axis("a.x")],
-      ["a.root"],
-    );
+    const result = walk([
+      descriptor("a.root", {
+        dependencies: ["a.x"],
+        alternatives: [{ slot: "via", oneOf: ["a.x"] }],
+      }),
+      descriptor("a.x", { dependencies: ["a.root"] }),
+    ]);
     expect(result.rootConflicts.get("a.root")).toHaveLength(1);
   });
 
@@ -320,5 +315,51 @@ describe("walking", () => {
     expect([...result.members]).toEqual([]);
     expect([...result.reached].sort()).toEqual(["a.ok", "a.root"]);
     expect([...result.rootConflicts.keys()]).toEqual(["a.root"]);
+  });
+});
+
+/**
+ * The reason vocabulary's sets and order pinned exactly (carried from #470,
+ * whose reason-literal tests let its mutation slice reach 100).
+ */
+describe("reason sets", () => {
+  it("blocking reasons are exactly the ceiling, runtime and network codes", () => {
+    expect([...BLOCKING_REASONS]).toEqual([
+      "NOT_DISTRIBUTED",
+      "POLICY_UNVERIFIED",
+      "PROFILE_MISMATCH",
+      "PROHIBITED_BY_INSTANCE",
+      "NOT_PERMITTED_BY_INSTANCE",
+      "DENIED_BY_WORKSPACE",
+      "DISABLED_IN_VAULT",
+      "UNSUPPORTED_RUNTIME",
+      "NETWORK_POLICY_DENIES",
+      "WORKER_GRAPH_UNAVAILABLE",
+    ]);
+  });
+
+  it("consent-only reasons are consent and restart", () => {
+    expect([...CONSENT_ONLY_REASONS]).toEqual([
+      "CONSENT_REQUIRED",
+      "RESTART_REQUIRED",
+    ]);
+  });
+});
+
+describe("sortReasons", () => {
+  it("puts any order back into vocabulary order and drops repeats", () => {
+    const shuffled = [...REASON_CODES].reverse();
+    expect(sortReasons([...shuffled, ...shuffled])).toEqual([...REASON_CODES]);
+  });
+
+  it("orders a pair by position, not by name", () => {
+    expect(sortReasons(["RESTART_REQUIRED", "CORE"])).toEqual([
+      "CORE",
+      "RESTART_REQUIRED",
+    ]);
+    expect(sortReasons(["NOT_SELECTED", "DISABLED_IN_VAULT"])).toEqual([
+      "DISABLED_IN_VAULT",
+      "NOT_SELECTED",
+    ]);
   });
 });

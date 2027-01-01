@@ -94,15 +94,20 @@ function temporaryProvider() {
   return { provider, provision, onTemporaryAccount };
 }
 
-function failingDriver(deleteStatus = 200) {
+async function refusedDriver(): Promise<BrowserDriver> {
+  throw new Error("driver refused");
+}
+
+function driverFixture(
+  connectDriver: () => Promise<BrowserDriver> = refusedDriver,
+  deleteStatus = 200,
+) {
   const { client, calls } = fakeClient(deleteStatus);
   const { connection, close } = fakeConnection();
   const provider = new CloudflareSandboxProvider({
     client,
     connectCdp: async () => connection,
-    connectDriver: async () => {
-      throw new Error("driver refused");
-    },
+    connectDriver,
   });
   return { provider, calls, close };
 }
@@ -114,7 +119,7 @@ afterEach(() => {
 
 describe("Cloudflare provider lifecycle", () => {
   it("closes an open socket and deletes the session when driver initialization fails", async () => {
-    const { provider, calls, close } = failingDriver();
+    const { provider, calls, close } = driverFixture();
     await expect(allocate(provider)).rejects.toThrow("driver refused");
     expect(close).toHaveBeenCalledOnce();
     expect(calls[1]).toMatch(/^DELETE .*\/sess-9$/u);
@@ -122,13 +127,9 @@ describe("Cloudflare provider lifecycle", () => {
 
   it("bounds initialization and closes the socket before session deletion", async () => {
     vi.useFakeTimers();
-    const { client, calls } = fakeClient();
-    const { connection, close } = fakeConnection();
-    const provider = new CloudflareSandboxProvider({
-      client,
-      connectCdp: async () => connection,
-      connectDriver: () => new Promise<BrowserDriver>(() => undefined),
-    });
+    const { provider, calls, close } = driverFixture(
+      () => new Promise<BrowserDriver>(() => undefined),
+    );
     const pending = allocate(provider);
     const rejected = expect(pending).rejects.toThrow(
       "initialization timed out",
@@ -140,7 +141,7 @@ describe("Cloudflare provider lifecycle", () => {
   });
 
   it("returns the validated session ID when cleanup fails", async () => {
-    const { provider, close } = failingDriver(500);
+    const { provider, close } = driverFixture(refusedDriver, 500);
     const failure = await captureError(() => allocate(provider));
     expect(failure).toBeInstanceOf(CloudflareSessionCleanupError);
     expect(failure).toMatchObject({ sessionId: "sess-9" });
@@ -151,9 +152,8 @@ describe("Cloudflare provider lifecycle", () => {
     const { provider, onTemporaryAccount } = temporaryProvider();
     const failure = await captureError(() => allocate(provider));
     expect(failure).toBeInstanceOf(SandboxClaimRequiredError);
-    // SAFETY: checked immediately above with toBeInstanceOf on the same value.
-    const claim = failure as SandboxClaimRequiredError;
-    expect(claim.verificationUri).toBe(TEMPORARY_ACCOUNT.claimUrl);
+    if (!(failure instanceof SandboxClaimRequiredError)) throw failure;
+    expect(failure.verificationUri).toBe(TEMPORARY_ACCOUNT.claimUrl);
     expect(onTemporaryAccount.mock.calls).toEqual([[TEMPORARY_ACCOUNT]]);
   });
 
@@ -166,16 +166,11 @@ describe("Cloudflare provider lifecycle", () => {
   });
 
   it("attempts session deletion even if closing the browser throws", async () => {
-    const { client, calls } = fakeClient();
-    const { connection } = fakeConnection();
-    const provider = new CloudflareSandboxProvider({
-      client,
-      connectCdp: async () => connection,
-      connectDriver: async () =>
-        fakeDriver(async () => {
-          throw new Error("close failed");
-        }),
-    });
+    const { provider, calls } = driverFixture(async () =>
+      fakeDriver(async () => {
+        throw new Error("close failed");
+      }),
+    );
     const sandbox = await allocate(provider);
     await expect(sandbox.close()).rejects.toThrow("close failed");
     expect(calls[1]).toMatch(/^DELETE .*\/sess-9$/u);
