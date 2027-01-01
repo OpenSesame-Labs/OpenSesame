@@ -1,10 +1,35 @@
 import type { JsonObject, JsonValue } from "@opensesame/os-domain";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import artifacts from "./onepassword-artifacts.json" with { type: "json" };
-import type { OnePasswordSdkClient } from "./onepassword-sdk-loader.js";
 import { createOnePasswordSdkBackend } from "./onepassword-sdk.js";
+import type { OnePasswordSdkClient } from "./onepassword-sdk-loader.js";
 import { secretBackendDraft } from "./presets.js";
 import type { SecretBackendTransport } from "./transport.js";
+
+import { SecretBackendError } from "./types.js";
+
+export function expectSdkError(secret?: string) {
+  return (operation: () => void, code: SecretBackendError["code"]) => {
+    try {
+      operation();
+    } catch (error) {
+      expect(error).toBeInstanceOf(SecretBackendError);
+      if (error instanceof SecretBackendError) {
+        expect(error.code).toBe(code);
+        if (secret !== undefined) expect(error.message).not.toContain(secret);
+      }
+      return;
+    }
+    throw new Error("Expected a sanitized secret-backend failure.");
+  };
+}
+
+export function deepFreeze(value: JsonValue): void {
+  if (value !== null && Object(value) === value) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+}
 
 export function deferred<T>() {
   let resolve = (_value: T) => {};
