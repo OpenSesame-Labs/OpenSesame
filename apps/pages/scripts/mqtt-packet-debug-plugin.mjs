@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 // Those loggers print the password while writing CONNECT and payloads while
 // parsing or writing frames, even when the client logger is disabled.
 const MQTT_BROWSER_SHA256 =
-  "005a663c00ab094c67e2a03b7fd9e062704471241bab0162984a06d5c59ad0b7";
+  "a40456086c1ad93776f19e18585188e3bf2e8b2ab66ab48cf046c711e163638e";
 const LOGGERS = [
   'Yt()("mqtt-packet:writeToStream")',
   'Yt()("mqtt-packet:parser")',

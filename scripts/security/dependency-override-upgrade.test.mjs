@@ -68,19 +68,35 @@ var packageAt = (path) => lock.packages[path];
 test2(
   "Noble consumers resolve compatible reviewed primitive versions",
   async () => {
-    const exact20Consumers = [
+    const exact24Consumers = [
       "node_modules/@scure/bip39/node_modules/@noble/hashes",
       "node_modules/nostr-tools/node_modules/@noble/curves",
       "node_modules/nostr-tools/node_modules/@noble/hashes",
     ];
-    for (const path of exact20Consumers)
-      assert2.equal(packageAt(path)?.version, "2.0.1", path);
+    for (const path of exact24Consumers)
+      assert2.equal(packageAt(path)?.version, "2.4.0", path);
     const bip32 = packageAt("node_modules/@scure/bip32");
     for (const name of ["@noble/curves", "@noble/hashes"]) {
       assert2.equal(bip32.dependencies[name], "2.5.0", name);
       assert2.equal(packageAt(`node_modules/${name}`).version, "2.5.0", name);
     }
-    const postQuantum = packageAt("node_modules/@noble/post-quantum");
+    const age = packageAt("node_modules/age-encryption");
+    assert2.equal(age.dependencies["@noble/post-quantum"], "^0.8.0");
+    const runtimePath = "node_modules/@noble/post-quantum";
+    const runtime = packageAt(runtimePath);
+    assert2.equal(runtime.version, "0.8.2");
+    assert2.deepEqual(runtime.dependencies, {
+      "@noble/curves": "2.5.2",
+      "@noble/hashes": "2.5.1",
+    });
+    for (const [name, version] of Object.entries(runtime.dependencies)) {
+      const nested = packageAt(`${runtimePath}/node_modules/${name}`);
+      assert2.equal(nested?.version, version, name);
+    }
+    // The patched 0.5.x fixture is independent of the runtime used by age.
+    const postQuantum = packageAt("node_modules/noble-post-quantum-patched");
+    assert2.equal(postQuantum.name, "@noble/post-quantum");
+    assert2.equal(postQuantum.version, "0.5.4");
     assert2.equal(
       postQuantum.resolved,
       "file:patches/vendor/noble-post-quantum-0.5.4.tgz",
@@ -89,7 +105,7 @@ test2(
       "@noble/curves": "2.5.0",
       "@noble/hashes": "2.5.0",
     });
-    const { ml_kem768 } = await import("@noble/post-quantum/ml-kem.js");
+    const { ml_kem768 } = await import("noble-post-quantum-patched/ml-kem.js");
     const keys = ml_kem768.keygen();
     const encapsulated = ml_kem768.encapsulate(keys.publicKey);
     assert2.deepEqual(
