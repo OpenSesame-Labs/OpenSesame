@@ -18,17 +18,18 @@ type PopupFixture = {
   >;
 };
 type Outcome =
-  | { value: Awaited<ReturnType<typeof signInLocalBrowser>> }
-  | { error: Error };
+  { value: Awaited<ReturnType<typeof signInLocalBrowser>> } | { error: Error };
 // Captured before any test fakes timers: port delivery is a real event-loop turn.
 const realImmediate = globalThis.setImmediate;
 let browser: EventTarget;
+let transferred: MessagePort | undefined;
 let popup: PopupFixture;
 let target: string;
 let listeners: Map<string, number>;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  transferred = undefined;
   target = "";
   listeners = new Map();
   popup = {
@@ -59,8 +60,16 @@ beforeEach(() => {
   vi.stubGlobal("location", { origin: "https://rp.example.test" });
 });
 afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+  try {
+    expect(vi.getTimerCount()).toBe(0);
+    expect(listeners.get("message")).toBe(0);
+    expect(listeners.get("pagehide")).toBe(0);
+    expect(popup.closed).toBe(true);
+  } finally {
+    transferred?.close();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
 
 async function open() {
@@ -96,13 +105,20 @@ async function connected(version: string | null = "1") {
   const call = popup.postMessage.mock.calls[0];
   const port = call?.[2][0];
   if (!port) throw new Error("Missing transferred port");
+  transferred = port;
   return { ...opened, port, connect: call[0] };
 }
 
-async function acknowledge(port: MessagePort, state: string) {
-  port.postMessage({ type: "connected", state, version: "1" });
+async function acknowledged() {
+  const channel = await connected();
+  channel.port.postMessage({
+    type: "connected",
+    state: channel.request.state,
+    version: "1",
+  });
   for (let turn = 0; turn < 2; turn++)
     await new Promise((resolve) => realImmediate(resolve));
+  return channel;
 }
 
 async function signIn(port: MessagePort, state: string, nonce: string) {
@@ -126,35 +142,23 @@ async function signIn(port: MessagePort, state: string, nonce: string) {
   });
 }
 
-function assertTornDown() {
-  expect(vi.getTimerCount()).toBe(0);
-  expect(listeners.get("message")).toBe(0);
-  expect(listeners.get("pagehide")).toBe(0);
-  expect(popup.closed).toBe(true);
-}
-
-it("rejects promptly when the popup closes before connect", async () => {
-  const { result, settled } = await open();
-  popup.closed = true;
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(settled()).toMatchObject({ error: { message: "popup_closed" } });
-  expect(await result).toMatchObject({ error: { message: "popup_closed" } });
-  assertTornDown();
-});
-
-it("rejects promptly when the popup closes after connect but before the result", async () => {
-  const { result, port, request, settled } = await connected();
-  await acknowledge(port, request.state);
-  popup.closed = true;
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(settled()).toMatchObject({ error: { message: "popup_closed" } });
-  await result;
-  assertTornDown();
-  port.close();
-});
+it.each([
+  ["before connect", false],
+  ["after connect but before the result", true],
+] as const)(
+  "rejects promptly when the popup closes %s",
+  async (_, afterConnect) => {
+    const opened = afterConnect ? await acknowledged() : await open();
+    popup.closed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    const closed = { error: { message: "popup_closed" } };
+    expect(opened.settled()).toMatchObject(closed);
+    expect(await opened.result).toMatchObject(closed);
+  },
+);
 
 it("rejects at the handshake deadline, not at 300 s, when connect goes unanswered", async () => {
-  const { result, port, connect, settled } = await connected();
+  const { result, connect, settled } = await connected();
   expect(connect).toMatchObject({
     type: "opensesame:local:connect",
     version: "1",
@@ -166,8 +170,6 @@ it("rejects at the handshake deadline, not at 300 s, when connect goes unanswere
     error: { message: "local_handshake_timeout" },
   });
   await result;
-  assertTornDown();
-  port.close();
 });
 
 it("refuses a first message that is not the acknowledgement", async () => {
@@ -180,21 +182,16 @@ it("refuses a first message that is not the acknowledgement", async () => {
   expect(await result).toMatchObject({
     error: { message: "invalid_response" },
   });
-  assertTornDown();
-  port.close();
 });
 
 it("signs in after the acknowledgement and clears every timer on close", async () => {
-  const { result, port, request } = await connected();
-  await acknowledge(port, request.state);
+  const { result, port, request } = await acknowledged();
   await signIn(port, request.state, request.nonce);
   const outcome = await result;
   if (!("value" in outcome)) throw outcome.error;
   await vi.advanceTimersByTimeAsync(10_000);
   expect(popup.closed).toBe(false);
   outcome.value.close();
-  assertTornDown();
-  port.close();
 });
 
 it("tolerates an issuer that announces no channel version", async () => {
@@ -205,8 +202,6 @@ it("tolerates an issuer that announces no channel version", async () => {
   const outcome = await result;
   if (!("value" in outcome)) throw outcome.error;
   outcome.value.close();
-  assertTornDown();
-  port.close();
 });
 
 it.each([
@@ -217,21 +212,15 @@ it.each([
   ],
   ["an issuer close", { type: "closed" }, "local_session_closed"],
 ])("clears every timer after %s", async (_name, message, reason) => {
-  const { result, port, request } = await connected();
-  await acknowledge(port, request.state);
+  const { result, port, request } = await acknowledged();
   port.postMessage({ ...message, state: request.state });
   expect(await result).toMatchObject({ error: { message: reason } });
-  assertTornDown();
-  port.close();
 });
 
 it("clears every timer at the overall deadline", async () => {
-  const { result, port, request } = await connected();
-  await acknowledge(port, request.state);
+  const { result } = await acknowledged();
   await vi.advanceTimersByTimeAsync(300_000);
   expect(await result).toMatchObject({
     error: { message: "authorization_expired" },
   });
-  assertTornDown();
-  port.close();
 });

@@ -1,5 +1,5 @@
 import type { BoundaryValue } from "@opensesame/os-domain";
-import { type Mock, afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createLocalAgentKey,
   verifyLocalAgentChallenge,
@@ -12,44 +12,48 @@ import { parseLocalAuthorizationRequest } from "./local-protocol.js";
 
 const origin = "https://issuer.example.test";
 const clientId = "local_00000000-0000-4000-8000-000000000001";
+type Session = Awaited<ReturnType<typeof signInLocalBrowser>>;
+type Outcome = { value: Session } | { error: Error };
 let browser: EventTarget;
-type PopupFixture = {
-  closed: boolean;
-  close: () => void;
-  location: { replace: (url: string) => void };
-  postMessage: Mock<
-    (message: BoundaryValue, origin: string, ports: MessagePort[]) => void
-  >;
-};
-let popup: PopupFixture;
-let target: string;
-let session: Awaited<ReturnType<typeof signInLocalBrowser>> | null;
-beforeEach(() => {
-  target = "";
-  session = null;
-  popup = {
+let transferred: MessagePort | undefined;
+function createPopup() {
+  let replace!: (url: string) => void;
+  const navigation = new Promise<string>((resolve) => {
+    replace = resolve;
+  });
+  return {
     closed: false,
-    close: () => {
-      popup.closed = true;
+    close() {
+      this.closed = true;
     },
-    location: {
-      replace: (url) => {
-        target = url;
-      },
-    },
-    postMessage: vi.fn(),
+    navigation,
+    location: { replace },
+    postMessage:
+      vi.fn<
+        (message: BoundaryValue, origin: string, ports: MessagePort[]) => void
+      >(),
   };
+}
+let popup: ReturnType<typeof createPopup>;
+let target: string;
+let session: Session | null;
+beforeEach(() => {
+  session = null;
+  transferred = undefined;
+  popup = createPopup();
   browser = Object.assign(new EventTarget(), { open: () => popup });
   vi.stubGlobal("window", browser);
   vi.stubGlobal("location", { origin: "https://rp.example.test" });
 });
 afterEach(() => {
+  transferred?.close();
+  if (vi.isFakeTimers()) vi.useRealTimers();
   session?.close();
   browser.dispatchEvent(new Event("pagehide"));
   vi.unstubAllGlobals();
 });
 
-async function readyChannel(agent?: LocalBrowserProfile["agent"]) {
+async function open(agent?: LocalBrowserProfile["agent"]) {
   const profile: LocalBrowserProfile = {
     authorizationEndpoint: `${origin}/identity/authorize`,
     clientId,
@@ -57,19 +61,30 @@ async function readyChannel(agent?: LocalBrowserProfile["agent"]) {
     scopes: ["openid"],
   };
   if (agent) profile.agent = agent;
-  const pending = signInLocalBrowser(profile);
-  const result = pending.then(
-    (value) => ({ value }),
-    (error: Error) => ({ error }),
+  let settled: Outcome | null = null;
+  function finish(outcome: Outcome) {
+    settled = outcome;
+    return outcome;
+  }
+  const result = signInLocalBrowser(profile).then(
+    (value) => finish({ value }),
+    (error: Error) => finish({ error }),
   );
-  await vi.waitFor(() => expect(target).not.toBe(""));
+  target = await popup.navigation;
+  expect(target).not.toBe("");
   const request = parseLocalAuthorizationRequest(new URL(target).search);
-  function ready(source: PopupFixture, from = origin) {
+  return { result, request, settled: () => settled };
+}
+
+async function readyChannel(agent?: LocalBrowserProfile["agent"]) {
+  const opened = await open(agent);
+  const { state } = opened.request;
+  function ready(source: typeof popup, from = origin) {
     browser.dispatchEvent(
       Object.assign(new Event("message"), {
         source,
         origin: from,
-        data: { type: "opensesame:local:ready", state: request.state },
+        data: { type: "opensesame:local:ready", state },
       }),
     );
   }
@@ -79,7 +94,26 @@ async function readyChannel(agent?: LocalBrowserProfile["agent"]) {
   ready(popup);
   const port = popup.postMessage.mock.calls[0]?.[2][0];
   if (!port) throw new Error("Missing transferred port");
-  return { result, port, request };
+  transferred = port;
+  const send = (type: string, data = {}) =>
+    port.postMessage({ type, state, ...data });
+  const code = () => send("code", { code: "c".repeat(43) });
+  const receive = () => {
+    return new Promise<MessageEvent>((resolve) => {
+      port.onmessage = resolve;
+    });
+  };
+  return { ...opened, port, send, code, receive };
+}
+
+const failure = (message: string) => ({ error: { message } });
+
+function stubAgent() {
+  return {
+    principalId: clientId,
+    keyId: "k".repeat(43),
+    signChallenge: vi.fn(),
+  };
 }
 
 it("signs only the configured agent challenge before accepting an agent code", async () => {
@@ -88,7 +122,7 @@ it("signs only the configured agent challenge before accepting an agent code", a
   const sign = vi.fn((challenge) =>
     key.signChallenge(challenge, origin, principalId),
   );
-  const { result, port, request } = await readyChannel({
+  const { result, send, receive } = await readyChannel({
     principalId,
     keyId: key.keyId,
     signChallenge: sign,
@@ -100,42 +134,26 @@ it("signs only the configured agent challenge before accepting an agent code", a
     origin,
     expiresAt: Date.now() + 60_000,
   };
-  const proof = new Promise<MessageEvent>((resolve) => {
-    port.onmessage = resolve;
-  });
-  port.postMessage({
-    type: "agent_challenge",
-    state: request.state,
+  const proof = receive();
+  send("agent_challenge", {
     ...challenge,
     expiresAt: String(challenge.expiresAt),
   });
   const reply = (await proof).data;
   expect(reply.type).toBe("agent_proof");
   await verifyLocalAgentChallenge(reply.proof, challenge, key.publicKey);
-  port.postMessage({
-    type: "agent_verified",
-    state: request.state,
-    id: reply.id,
-  });
-  port.postMessage({ type: "closed", state: request.state });
+  send("agent_verified", { id: reply.id });
+  send("closed");
   expect(await result).toHaveProperty("error");
   expect(sign).toHaveBeenCalledOnce();
-  port.close();
 });
 
 it.each(["principalId", "keyId", "origin", "expiresAt"])(
   "never signs a mismatched agent challenge %s",
   async (field) => {
-    const sign = vi.fn();
-    const agent = {
-      principalId: clientId,
-      keyId: "k".repeat(43),
-      signChallenge: sign,
-    };
-    const { result, port, request } = await readyChannel(agent);
-    port.postMessage({
-      type: "agent_challenge",
-      state: request.state,
+    const agent = stubAgent();
+    const { result, send } = await readyChannel(agent);
+    send("agent_challenge", {
       nonce: "n".repeat(43),
       principalId: clientId,
       keyId: agent.keyId,
@@ -143,24 +161,16 @@ it.each(["principalId", "keyId", "origin", "expiresAt"])(
       expiresAt: String(Date.now() + 60_000),
       [field]: "wrong",
     });
-    expect(await result).toMatchObject({
-      error: { message: "agent_authentication_failed" },
-    });
-    expect(sign).not.toHaveBeenCalled();
-    port.close();
+    expect(await result).toMatchObject(failure("agent_authentication_failed"));
+    expect(agent.signChallenge).not.toHaveBeenCalled();
   },
 );
 
 async function connect() {
-  const { result, port, request } = await readyChannel();
-  const exchange = new Promise<MessageEvent>((resolve) => {
-    port.onmessage = resolve;
-  });
-  port.postMessage({
-    type: "code",
-    state: request.state,
-    code: "c".repeat(43),
-  });
+  const opened = await readyChannel();
+  const { request, code, receive } = opened;
+  const exchange = receive();
+  code();
   const message = await exchange;
   const now = Date.now();
   const identity = {
@@ -175,15 +185,20 @@ async function connect() {
     authTime: String(now),
     expiresAt: String(now + 60_000),
   };
-  return { result, port, identity };
+  return { ...opened, identity };
 }
 
-it("accepts the exact popup/channel only and exposes no code or verifier", async () => {
+async function signedIn() {
   const { result, port, identity } = await connect();
   port.postMessage(identity);
   const outcome = await result;
   if (!("value" in outcome)) throw outcome.error;
   session = outcome.value;
+  return { session, port, identity };
+}
+
+it("accepts the exact popup/channel only and exposes no code or verifier", async () => {
+  const { session, identity } = await signedIn();
   expect(session.identity.subject).toBe(identity.sub);
   expect(Object.keys(session).sort()).toEqual([
     "check",
@@ -193,25 +208,15 @@ it("accepts the exact popup/channel only and exposes no code or verifier", async
   ]);
   expect(target).not.toContain("code_verifier");
   expect(target).not.toContain("access_token");
-  port.close();
 });
 
 it("rejects an authorization code before proving the requested agent", async () => {
-  const sign = vi.fn();
-  const { result, port, request } = await readyChannel({
-    principalId: clientId,
-    keyId: "k".repeat(43),
-    signChallenge: sign,
-  });
-  port.postMessage({
-    type: "code",
-    state: request.state,
-    code: "c".repeat(43),
-  });
+  const agent = stubAgent();
+  const { result, code } = await readyChannel(agent);
+  code();
   expect(await result).toHaveProperty("error");
-  expect(sign).not.toHaveBeenCalled();
+  expect(agent.signChallenge).not.toHaveBeenCalled();
   expect(popup.closed).toBe(true);
-  port.close();
 });
 it.each([
   { issuer: "https://attacker.example.test" },
@@ -230,32 +235,22 @@ it.each([
   port.postMessage({ ...identity, ...patch });
   const outcome = await result;
   expect(outcome).toHaveProperty("error");
-  expect(outcome).toMatchObject({ error: { message: "invalid_identity" } });
+  expect(outcome).toMatchObject(failure("invalid_identity"));
   expect(popup.closed).toBe(true);
-  port.close();
 });
 
 it("reports a stable refusal code without reflecting issuer error bodies", async () => {
-  const { result, port, identity } = await connect();
-  port.postMessage({
-    type: "error",
-    state: identity.state,
+  const { result, send, identity } = await connect();
+  send("error", {
     id: identity.id,
     error: "private provider response sentinel",
   });
-  expect(await result).toMatchObject({
-    error: { message: "authorization_unavailable" },
-  });
+  expect(await result).toMatchObject(failure("authorization_unavailable"));
   expect(popup.closed).toBe(true);
-  port.close();
 });
 
 it("refuses a scope outside consent before sending any request", async () => {
-  const { result, port, identity } = await connect();
-  port.postMessage(identity);
-  const outcome = await result;
-  if (!("value" in outcome)) throw outcome.error;
-  session = outcome.value;
+  const { session, port } = await signedIn();
   const receive = vi.fn();
   port.onmessage = receive;
   await expect(session.check("records:write")).rejects.toThrow(
@@ -263,66 +258,42 @@ it("refuses a scope outside consent before sending any request", async () => {
   );
   expect(receive).not.toHaveBeenCalled();
   expect(popup.closed).toBe(false);
-  port.close();
 });
 
 it.each(["popup_closed", "local_request_timeout"])(
   "fails closed with a stable %s reason",
   async (reason) => {
     vi.useFakeTimers();
-    try {
-      const { result, port } = await connect();
-      if (reason === "popup_closed") popup.closed = true;
-      await vi.advanceTimersByTimeAsync(
-        reason === "local_request_timeout" ? 10_000 : 1000,
-      );
-      expect(await result).toMatchObject({ error: { message: reason } });
-      expect(popup.closed).toBe(true);
-      port.close();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { result } = await connect();
+    if (reason === "popup_closed") popup.closed = true;
+    await vi.advanceTimersByTimeAsync(
+      reason === "local_request_timeout" ? 10_000 : 1000,
+    );
+    expect(await result).toMatchObject(failure(reason));
+    expect(popup.closed).toBe(true);
   },
 );
 
 it("keeps consent usable after a wall-clock correction without extending its lifetime", async () => {
   vi.useFakeTimers();
-  try {
-    const { result, port } = await readyChannel();
-    vi.setSystemTime(Date.now() - 3_600_000);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(popup.closed).toBe(false);
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect(await result).toMatchObject({
-      error: { message: "authorization_expired" },
-    });
-    expect(popup.closed).toBe(true);
-    port.close();
-  } finally {
-    vi.useRealTimers();
-  }
+  const { result } = await readyChannel();
+  vi.setSystemTime(Date.now() - 3_600_000);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(popup.closed).toBe(false);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(await result).toMatchObject(failure("authorization_expired"));
+  expect(popup.closed).toBe(true);
 });
 
 it.each([-3_600_000, 3_600_000])(
   "does not extend an active session when the wall clock changes by %i ms",
   async (correction) => {
     vi.useFakeTimers();
-    try {
-      const { result, port, identity } = await connect();
-      port.postMessage(identity);
-      const outcome = await result;
-      if (!("value" in outcome)) throw outcome.error;
-      session = outcome.value;
-      vi.setSystemTime(Date.now() + correction);
-      // The liveness timer observes expiry on its next one-second tick.
-      await vi.advanceTimersByTimeAsync(correction < 0 ? 61_000 : 1000);
-      expect(popup.closed).toBe(true);
-      await expect(session.check()).rejects.toThrow(
-        "local_session_unavailable",
-      );
-      port.close();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { session } = await signedIn();
+    vi.setSystemTime(Date.now() + correction);
+    // The liveness timer observes expiry on its next one-second tick.
+    await vi.advanceTimersByTimeAsync(correction < 0 ? 61_000 : 1000);
+    expect(popup.closed).toBe(true);
+    await expect(session.check()).rejects.toThrow("local_session_unavailable");
   },
 );
