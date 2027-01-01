@@ -1,4 +1,4 @@
-import { beforeAll, vi } from "vitest";
+import { beforeAll } from "vitest";
 import { base64ToBytes, bytesToBase64 } from "./native-base64.js";
 
 export const EMAIL = "reader@my-project-123.iam.gserviceaccount.com";
@@ -58,22 +58,6 @@ export const draft = (
   credentials: { service_account_json: keyFile },
 });
 
-type Reply = { match: RegExp; body: unknown; status?: number };
-export function routes(...replies: Reply[]) {
-  const calls: { url: string; init: RequestInit | undefined }[] = [];
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const url = String(input);
-    calls.push({ url, init });
-    const reply = replies.find((entry) => entry.match.test(url));
-    if (!reply) throw new Error(`Unexpected request to ${url}`);
-    return new Response(JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  });
-  const assertCurrent = vi.fn();
-  return { fetch, calls, transport: { fetch, assertCurrent } };
-}
 export const token = {
   match: /oauth2\.googleapis\.com\/token$/,
   body: {
