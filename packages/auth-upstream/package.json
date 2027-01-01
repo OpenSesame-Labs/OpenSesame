@@ -30,7 +30,7 @@
     "@opensesame/os-domain": "*",
     "@simplewebauthn/server": "14.2.1",
     "asn1js": "4.1.0",
-    "better-auth": "1.7.32"
+    "better-auth": "1.7.30"
   },
   "devDependencies": {
     "@opensesame/testing": "*",
