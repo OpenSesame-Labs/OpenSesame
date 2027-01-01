@@ -144,3 +144,23 @@ export function rawHandshake(options: {
     });
   });
 }
+
+export function acceptsTls12(port: number, ca: string, client: Issued) {
+  return new Promise<boolean>((resolve) => {
+    const socket = tls.connect({
+      host: "127.0.0.1",
+      port,
+      ca,
+      cert: client.certPem,
+      key: client.keyPem,
+      minVersion: "TLSv1.2",
+      maxVersion: "TLSv1.2",
+    });
+    function finish(accepted: boolean) {
+      socket.destroy();
+      resolve(accepted);
+    }
+    socket.once("secureConnect", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+}
