@@ -4,6 +4,7 @@
  * workspace and vault restriction, a selection and a transport choice.
  */
 import * as fc from "fast-check";
+import { buildConsentReceipt } from "../consent.js";
 import {
   FIXTURE_CATALOG,
   FIXTURE_INSTALLATION,
@@ -11,6 +12,7 @@ import {
   fixtureResolveInput,
   fixtureSelection,
 } from "../fixtures.js";
+import { resolveComposition } from "../resolve.js";
 import type { ResolveInput } from "../resolve-input.js";
 import type {
   CapabilityId,
@@ -80,16 +82,23 @@ const workspaceArb: fc.Arbitrary<WorkspaceCapabilityRestriction | null> =
     { nil: null },
   );
 
-const vaultArb: fc.Arbitrary<VaultCapabilitySelection | null> = fc.option(
-  idSubset.map((disabled) => ({
-    schemaVersion: 1 as const,
-    kind: "VaultCapabilitySelection" as const,
+export function familyVault(
+  disabled: readonly CapabilityId[],
+  vaultId = "tomb-1",
+): VaultCapabilitySelection {
+  return {
+    schemaVersion: 1,
+    kind: "VaultCapabilitySelection",
     instanceId: "fixture-family",
     installationId: FIXTURE_INSTALLATION.installationId,
-    vaultId: "tomb-1",
+    vaultId,
     revision: "v1",
     disabled,
-  })),
+  };
+}
+
+const vaultArb: fc.Arbitrary<VaultCapabilitySelection | null> = fc.option(
+  idSubset.map((disabled) => familyVault(disabled)),
   { nil: null },
 );
 
@@ -105,10 +114,46 @@ export const scenarioArb: fc.Arbitrary<Scenario> = fc.record({
   ),
 });
 
-export function inputOf(s: Scenario): ResolveInput {
-  return fixtureResolveInput({
-    instancePolicy: s.policy,
+/** Resolve once to learn the closure, sign it, resolve again with the receipt. */
+export function resolveWithConsent(input: ResolveInput) {
+  const first = resolveComposition(input);
+  const receipt = buildConsentReceipt(first, input.catalog, NOW);
+  return { plan: resolveComposition({ ...input, receipt }), receipt };
+}
+
+export const familyInput = (
+  overrides: Partial<ResolveInput> = {},
+): ResolveInput =>
+  fixtureResolveInput({
+    instancePolicy: FIXTURE_POLICIES.family,
     provenance: "same-origin-deployment",
+    installation: FIXTURE_INSTALLATION,
+    ...overrides,
+  });
+
+export function familyPlan(overrides: Partial<ResolveInput> = {}) {
+  return resolveWithConsent(familyInput(overrides)).plan;
+}
+
+export function personal(...selectedOptional: string[]) {
+  return fixtureSelection({
+    instanceId: "personal-local",
+    acceptedRequired: [],
+    selectedOptional,
+  });
+}
+
+export function localPlan(
+  installation: ResolveInput["installation"],
+  overrides: Partial<ResolveInput> = {},
+) {
+  return resolveWithConsent(fixtureResolveInput({ installation, ...overrides }))
+    .plan;
+}
+
+export function inputOf(s: Scenario): ResolveInput {
+  return familyInput({
+    instancePolicy: s.policy,
     workspace: s.workspace,
     vault: s.vault,
     vaultId: "tomb-1",
