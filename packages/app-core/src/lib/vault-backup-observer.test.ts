@@ -6,6 +6,7 @@ import {
   readLocalBackupTarget,
   writeLocalBackupTarget,
 } from "./backup-target-local.js";
+import { vaultStore } from "./vault/store.js";
 import {
   publishBackupSyncEvent,
   startVaultBackupObserver,
@@ -17,8 +18,8 @@ import {
   drainBackupWebhooks,
   vaultBackupSyncSeams,
 } from "./vault-backup-sync.js";
-import { vaultStore } from "./vault/store.js";
 
+const target = () => readLocalBackupTarget("github");
 const original = { ...vaultBackupSyncSeams };
 beforeEach(() => {
   stopVaultBackupObserver();
@@ -54,46 +55,44 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+function observeDrain() {
+  return vi.spyOn(vaultBackupSyncSeams, "drainWebhookPending");
+}
 it("observes initial and interval drain rejection without changing previous success or clearing pending work", async () => {
   const failure = new Error("No current App credential");
-  const drain = vi
-    .spyOn(vaultBackupSyncSeams, "drainWebhookPending")
-    .mockRejectedValue(failure);
+  const drain = observeDrain().mockRejectedValue(failure);
   const push = vi.spyOn(vaultBackupSyncSeams, "putContents");
-  const previous = readLocalBackupTarget("github");
+  const previous = target();
   const stop = startVaultBackupObserver();
   await vi.advanceTimersByTimeAsync(0);
   expect(drain).toHaveBeenCalledTimes(1);
-  expect(readLocalBackupTarget("github")).toEqual(previous);
+  expect(target()).toEqual(previous);
   await vi.advanceTimersByTimeAsync(30000);
   expect(drain).toHaveBeenCalledTimes(2);
   expect(push).not.toHaveBeenCalled();
-  expect(readLocalBackupTarget("github")).toEqual(previous);
+  expect(target()).toEqual(previous);
   stop();
   await vi.advanceTimersByTimeAsync(30000);
   expect(drain).toHaveBeenCalledTimes(2);
 });
 it("leaves explicit manual drain failure rejectable", async () => {
   const failure = new Error("Provider rejected branch polling");
-  vi.spyOn(vaultBackupSyncSeams, "drainWebhookPending").mockRejectedValue(
-    failure,
-  );
-  const previous = readLocalBackupTarget("github");
+  observeDrain().mockRejectedValue(failure);
+  const previous = target();
   await expect(drainBackupWebhooks()).rejects.toBe(failure);
-  expect(readLocalBackupTarget("github")).toEqual(previous);
+  expect(target()).toEqual(previous);
 });
 it("continues the normal poll schedule after a refusal without inventing a write", async () => {
-  const drain = vi
-    .spyOn(vaultBackupSyncSeams, "drainWebhookPending")
+  const drain = observeDrain()
     .mockRejectedValueOnce(new Error("temporary refusal"))
     .mockResolvedValue(0);
   const push = vi.spyOn(vaultBackupSyncSeams, "putContents");
-  const previous = readLocalBackupTarget("github");
+  const previous = target();
   startVaultBackupObserver();
   await vi.advanceTimersByTimeAsync(30000);
   expect(drain).toHaveBeenCalledTimes(2);
   expect(push).not.toHaveBeenCalled();
-  expect(readLocalBackupTarget("github")).toEqual(previous);
+  expect(target()).toEqual(previous);
 });
 
 it("notifies manual listeners without duplicating the explicitly owned dispatch", async () => {
@@ -114,12 +113,12 @@ it("notifies manual listeners without duplicating the explicitly owned dispatch"
   const listener = vi.fn();
   const unsubscribe = subscribeBackupSyncEvents(listener);
   try {
-    const before = readLocalBackupTarget("github");
+    const before = target();
     publishBackupSyncEvent("manual");
     await vi.advanceTimersByTimeAsync(0);
     expect(listener).toHaveBeenCalledExactlyOnceWith({ reason: "manual" });
     expect(put).not.toHaveBeenCalled();
-    expect(readLocalBackupTarget("github")).toEqual(before);
+    expect(target()).toEqual(before);
     await vaultBackupObserverSeams.runSync("manual");
     expect(put).toHaveBeenCalledTimes(1);
   } finally {
