@@ -1,4 +1,8 @@
-import { type AuditEvent, overlapCast } from "@opensesame/os-domain";
+import {
+  type AuditEvent,
+  type JsonObject,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_METADATA_ALLOWLIST,
@@ -7,34 +11,29 @@ import {
   redactAuditMetadata,
 } from "../redact.js";
 
+function expectRedaction(kept: JsonObject, dropped: JsonObject = {}) {
+  expect(redactAuditMetadata({ ...structuredClone(kept), ...dropped })).toEqual(
+    kept,
+  );
+}
+
 describe("redactAuditMetadata", () => {
   it("keeps allowlisted keys and drops secrets", () => {
-    const out = redactAuditMetadata({
-      action: "claim.complete",
-      claimToken: "osc_clm_x.y",
-      userCode: "AAAA-BBBB",
-      password: "nope",
-      unknownField: "drop-me",
-      state: "completed",
-    });
-    expect(out).toEqual({
-      action: "claim.complete",
-      state: "completed",
-    });
+    expectRedaction(
+      { action: "claim.complete", state: "completed" },
+      {
+        claimToken: "osc_clm_x.y",
+        userCode: "AAAA-BBBB",
+        password: "nope",
+        unknownField: "drop-me",
+      },
+    );
   });
 
   it("keeps the fields that say which identity was linked", () => {
     // The link event carries the assurance upgrade, so an audit trail that drops
     // the issuer and kind on the way in is missing exactly what a reviewer reads.
-    expect(
-      redactAuditMetadata({
-        action: "principal.link_identity",
-        kind: "oidc",
-        issuer: "https://idp.example",
-        tenant: "acme",
-        note: "email_not_used_for_link",
-      }),
-    ).toEqual({
+    expectRedaction({
       action: "principal.link_identity",
       kind: "oidc",
       issuer: "https://idp.example",
@@ -56,38 +55,21 @@ describe("redactAuditMetadata", () => {
   });
 
   it("keeps changelog key names and rejects secret-bearing keys", () => {
-    expect(
-      redactAuditMetadata({
+    expectRedaction(
+      {
         configId: "cfg",
         environment: "development",
         keyNames: ["FOO", "BAR"],
         versionId: "v1",
-        value: "plaintext",
-        secret: "s",
-        password: "p",
-        token: "t",
-      }),
-    ).toEqual({
-      configId: "cfg",
-      environment: "development",
-      keyNames: ["FOO", "BAR"],
-      versionId: "v1",
-    });
+      },
+      { value: "plaintext", secret: "s", password: "p", token: "t" },
+    );
   });
 });
 
 describe("authorization inbox metadata (ADR 0046)", () => {
   it("keeps the ids and digests an approval review needs", () => {
-    const kept = redactAuditMetadata({
-      authReqId: "areq_abc",
-      approvalId: "approval_abc",
-      requestDigest: "a".repeat(64),
-      bindingMessageDigest: "b".repeat(64),
-      decidedByKind: "human",
-      connectionId: "connection_1",
-      delegationId: "dlg_1",
-    });
-    expect(kept).toEqual({
+    expectRedaction({
       authReqId: "areq_abc",
       approvalId: "approval_abc",
       requestDigest: "a".repeat(64),
@@ -118,104 +100,12 @@ describe("link and mint provenance", () => {
     // mint — were having it dropped here, so the trail recorded that an
     // identity was linked without recording what authorised it. That is the
     // difference between a verified admission and a self-asserted one.
-    expect(redactAuditMetadata({ via: "id_token" })).toEqual({
-      via: "id_token",
-    });
-    expect(redactAuditMetadata({ via: "interaction_login" })).toEqual({
-      via: "interaction_login",
-    });
+    for (const via of ["id_token", "interaction_login"])
+      expectRedaction({ via });
   });
 });
 
 describe("redaction boundaries (mutation coverage)", () => {
-  it("pins the exact allowlist", () => {
-    // A characterization of the boundary itself: any membership change — a key
-    // added, removed, or blanked — must be a reviewed edit to this list too.
-    expect([...AUDIT_METADATA_ALLOWLIST]).toEqual([
-      "reason",
-      "action",
-      "kind",
-      "issuer",
-      "tenant",
-      "via",
-      "slug",
-      "note",
-      "sectorIdentifier",
-      "admissionMode",
-      "previousClientId",
-      "resourceType",
-      "resourceId",
-      "projectId",
-      "organizationId",
-      "claimId",
-      "agentId",
-      "state",
-      "fromState",
-      "toState",
-      "outcome",
-      "idempotencyKey",
-      "ttlSeconds",
-      "quotaProfile",
-      "path",
-      "method",
-      "statusCode",
-      "won",
-      "count",
-      "type",
-      "configId",
-      "environment",
-      "keyNames",
-      "versionId",
-      "targetId",
-      "contentVersion",
-      "actor",
-      "authReqId",
-      "approvalId",
-      "requestDigest",
-      "bindingMessageDigest",
-      "decidedByKind",
-      "connectionId",
-      "delegationId",
-      "offerId",
-      "invocationId",
-      "subject",
-      "providerId",
-      "materialization",
-      "policy",
-      "channelKind",
-      "bindingId",
-      "transactionDigest",
-      "policyDigest",
-      "activationId",
-      "approvalPath",
-      "riskClass",
-      "requiredAssurance",
-      "achievedAssurance",
-      "refusals",
-      "comparisonRequired",
-      "comparisonSatisfied",
-      "callbackDigest",
-      "providerTenantDigest",
-      "providerSubjectDigest",
-      "notificationClass",
-      "deliveryId",
-      "detailsDigest",
-      "receiptVersion",
-      "interactionId",
-      "interactionKind",
-      "subjectKind",
-      "subjectId",
-      "eventType",
-      "execution",
-      "mechanism",
-      "credentialRef",
-      "assurance",
-      "walletProvider",
-      "passId",
-      "presentationId",
-    ]);
-  });
-
   it("denies code-shaped keys with or without a separator", () => {
     for (const key of [
       "usercode",

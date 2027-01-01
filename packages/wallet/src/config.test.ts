@@ -7,6 +7,9 @@ import {
   parseGoogleWalletConfig,
 } from "./config.js";
 
+import { createWalletProvider } from "./index.js";
+import { NullWalletProvider, WalletNotConfiguredError } from "./provider.js";
+
 /**
  * A throwaway keypair, generated here. The suite never touches a real Google
  * service account: a committed key would be a published key, and a test that
@@ -135,19 +138,23 @@ describe("parseGoogleWalletConfig — a complete configuration", () => {
 });
 
 describe("parseGoogleWalletConfig — malformed values", () => {
-  it("refuses a non-numeric issuer id", () => {
-    expect(
-      configError(envWith({ [GOOGLE_WALLET_ENV.issuerId]: "issuer-one" }))
-        .variables,
-    ).toContain(GOOGLE_WALLET_ENV.issuerId);
-  });
-
-  it("refuses an address that is not an email", () => {
-    expect(
-      configError(
-        envWith({ [GOOGLE_WALLET_ENV.serviceAccountEmail]: "not-an-address" }),
-      ).variables,
-    ).toContain(GOOGLE_WALLET_ENV.serviceAccountEmail);
+  const {
+    issuerId,
+    serviceAccountEmail,
+    serviceAccountKeyPem,
+    publicBaseUrl,
+    origins,
+  } = GOOGLE_WALLET_ENV;
+  it.each([
+    ["a non-numeric issuer id", issuerId, "issuer-one"],
+    ["an address that is not an email", serviceAccountEmail, "not-an-address"],
+    [
+      "anything that is not a private key at all",
+      serviceAccountKeyPem,
+      "hunter2",
+    ],
+  ] as const)("refuses %s", (_, field, value) => {
+    expect(configError(envWith({ [field]: value })).variables).toContain(field);
   });
 
   it("refuses a PKCS#1 key by name rather than failing inside JOSE", () => {
@@ -162,57 +169,106 @@ describe("parseGoogleWalletConfig — malformed values", () => {
     expect(error.message).toContain("PKCS#1");
   });
 
-  it("refuses anything that is not a private key at all", () => {
-    expect(
-      configError(
-        envWith({ [GOOGLE_WALLET_ENV.serviceAccountKeyPem]: "hunter2" }),
-      ).variables,
-    ).toContain(GOOGLE_WALLET_ENV.serviceAccountKeyPem);
+  it.each([
+    [
+      "a plaintext public base URL",
+      publicBaseUrl,
+      "http://example.test",
+      "https",
+    ],
+    [
+      "a public base URL carrying credentials",
+      publicBaseUrl,
+      "https://user:pw@example.test",
+      "credentials",
+    ],
+    [
+      "a public base URL carrying a query string",
+      publicBaseUrl,
+      "https://example.test/?debug=1",
+      "no query or fragment",
+    ],
+    [
+      "an origin with a path, which Google would silently ignore",
+      origins,
+      "https://example.test/wallet",
+      "bare origin",
+    ],
+    ["a plaintext origin", origins, "http://example.test", "https"],
+  ] as const)("refuses %s", (_, field, value, message) => {
+    expect(configError(envWith({ [field]: value })).message).toContain(message);
+  });
+});
+
+const NO_CAPABILITIES = {
+  provider: "none",
+  available: false,
+  issue: false,
+  update: false,
+  revoke: false,
+  rotatingBarcode: false,
+};
+const INPUT = {
+  interactionRef: "i_aW50X0FiQ2Q.Op9Xq2KfLmNb",
+  interactionUrl:
+    "https://interactions.example.test/i/i_aW50X0FiQ2Q.Op9Xq2KfLmNb",
+  kind: "device_authorization",
+  title: "Approve terminal login",
+  expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+} as const;
+
+describe("NullWalletProvider", () => {
+  it("reports every capability as absent", () => {
+    expect(new NullWalletProvider().capabilities()).toEqual(NO_CAPABILITIES);
   });
 
-  it("refuses a plaintext public base URL", () => {
-    expect(
-      configError(
-        envWith({ [GOOGLE_WALLET_ENV.publicBaseUrl]: "http://example.test" }),
-      ).message,
-    ).toContain("https");
+  it("refuses to issue rather than returning a link to nowhere", async () => {
+    // The failure mode this exists to prevent: a null provider that returns a
+    // plausible artifact, and a human who finds out it is fake by tapping it.
+    await expect(new NullWalletProvider().issuePass()).rejects.toBeInstanceOf(
+      WalletNotConfiguredError,
+    );
   });
 
-  it("refuses a public base URL carrying credentials", () => {
-    expect(
-      configError(
-        envWith({
-          [GOOGLE_WALLET_ENV.publicBaseUrl]: "https://user:pw@example.test",
-        }),
-      ).message,
-    ).toContain("credentials");
+  it("refuses to update or revoke a pass that was never issued", async () => {
+    const wallet = new NullWalletProvider();
+    await expect(wallet.updatePass()).rejects.toBeInstanceOf(
+      WalletNotConfiguredError,
+    );
+    await expect(wallet.revokePass()).rejects.toBeInstanceOf(
+      WalletNotConfiguredError,
+    );
   });
 
-  it("refuses a public base URL carrying a query string", () => {
-    expect(
-      configError(
-        envWith({
-          [GOOGLE_WALLET_ENV.publicBaseUrl]: "https://example.test/?debug=1",
-        }),
-      ).message,
-    ).toContain("no query or fragment");
+  it("names itself in the error, so a caller can say which wallet is off", async () => {
+    await expect(new NullWalletProvider().issuePass()).rejects.toMatchObject({
+      provider: "none",
+    });
+  });
+});
+
+describe("createWalletProvider", () => {
+  it("yields NullWalletProvider semantics on an unconfigured environment", async () => {
+    const wallet = createWalletProvider({});
+    expect(wallet.capabilities()).toEqual(NO_CAPABILITIES);
+    await expect(wallet.issuePass(INPUT)).rejects.toBeInstanceOf(
+      WalletNotConfiguredError,
+    );
   });
 
-  it("refuses an origin with a path, which Google would silently ignore", () => {
-    expect(
-      configError(
-        envWith({
-          [GOOGLE_WALLET_ENV.origins]: "https://example.test/wallet",
-        }),
-      ).message,
-    ).toContain("bare origin");
+  it("yields the Google provider on a complete environment", () => {
+    const wallet = createWalletProvider(envWith({}));
+    expect(wallet.capabilities().provider).toBe("google");
+    expect(wallet.capabilities().rotatingBarcode).toBe(false);
   });
 
-  it("refuses a plaintext origin", () => {
-    expect(
-      configError(
-        envWith({ [GOOGLE_WALLET_ENV.origins]: "http://example.test" }),
-      ).message,
-    ).toContain("https");
+  it("propagates a half-configured environment instead of falling back", () => {
+    // Falling back to the null provider here would turn a misconfiguration
+    // into a silently wallet-less deployment that nobody notices for weeks.
+    expect(() =>
+      createWalletProvider({
+        [GOOGLE_WALLET_ENV.issuerId]: "3388000000022125777",
+      }),
+    ).toThrow(WalletConfigError);
   });
 });

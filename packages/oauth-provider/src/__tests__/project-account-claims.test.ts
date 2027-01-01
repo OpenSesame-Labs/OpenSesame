@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  type AccountPrincipal,
+  type ProjectAccountClaimsInput,
   RESERVED_PROTOCOL_CLAIMS,
   ReservedClaimError,
   previewAccountClaims,
@@ -18,101 +20,79 @@ const PRINCIPAL = {
 };
 
 describe("projectAccountClaims", () => {
-  it("emits only pairwise sub by default", () => {
-    expect(projectAccountClaims({ pairwiseSub: SUB })).toEqual({ sub: SUB });
-  });
-
-  it("releases name and authoritative email when scopes and mapping allow", () => {
-    expect(
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        scope: "openid profile email",
-        principal: PRINCIPAL,
-        mapping: { allow: ["name", "email", "email_verified"] },
-      }),
-    ).toEqual({
-      sub: SUB,
-      name: "Ada Lovelace",
-      email: "ada@example.test",
-      email_verified: true,
+  type Options = Omit<ProjectAccountClaimsInput, "pairwiseSub">;
+  const profile = { scope: "openid profile", principal: PRINCIPAL };
+  const email = { scope: "openid email" };
+  const directory = ["roles", "groups"];
+  const name = { name: "Ada Lovelace" };
+  type ExpectedClaims = Partial<
+    Pick<AccountPrincipal, "name" | "email" | "roles" | "groups">
+  > & { email_verified?: boolean };
+  function projects(
+    title: string,
+    input: Options,
+    expected: ExpectedClaims = {},
+  ) {
+    it(title, () => {
+      expect(projectAccountClaims({ pairwiseSub: SUB, ...input })).toEqual({
+        sub: SUB,
+        ...expected,
+      });
     });
-  });
+  }
 
-  it("omits untrusted email even when the email scope is granted", () => {
-    expect(
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        scope: "openid email",
-        principal: {
-          email: "ada@untrusted.test",
-          emailVerified: true,
-          emailAuthoritative: false,
-        },
-        mapping: { allow: ["email", "email_verified"] },
-      }),
-    ).toEqual({ sub: SUB });
+  projects("emits only pairwise sub by default", {});
+  projects(
+    "releases name and authoritative email when scopes and mapping allow",
+    {
+      principal: PRINCIPAL,
+      scope: "openid profile email",
+      mapping: { allow: ["name", "email", "email_verified"] },
+    },
+    { ...name, email: "ada@example.test", email_verified: true },
+  );
+  projects("omits untrusted email even when the email scope is granted", {
+    ...email,
+    principal: {
+      email: "ada@untrusted.test",
+      emailVerified: true,
+      emailAuthoritative: false,
+    },
+    mapping: { allow: ["email", "email_verified"] },
   });
-
-  it("omits unverified email", () => {
-    expect(
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        scope: "openid email",
-        principal: {
-          email: "ada@example.test",
-          emailVerified: false,
-        },
-      }),
-    ).toEqual({ sub: SUB });
+  projects("omits unverified email", {
+    ...email,
+    principal: { email: "ada@example.test", emailVerified: false },
   });
-
-  it("omits unrelated org groups and roles", () => {
-    expect(
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        scope: "openid profile",
-        principal: PRINCIPAL,
-        mapping: {
-          allow: ["name", "roles", "groups"],
-          orgId: "org-other",
-        },
-      }),
-    ).toEqual({ sub: SUB, name: "Ada Lovelace" });
-  });
-
-  it("releases directory claims only for the mapped org", () => {
-    expect(
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        scope: "openid",
-        principal: PRINCIPAL,
-        mapping: {
-          allow: ["roles", "groups"],
-          orgId: "org-home",
-        },
-      }),
-    ).toEqual({
-      sub: SUB,
-      roles: ["admin"],
-      groups: ["eng"],
-    });
-  });
+  projects(
+    "omits unrelated org groups and roles",
+    {
+      ...profile,
+      mapping: { allow: ["name", ...directory], orgId: "org-other" },
+    },
+    name,
+  );
+  projects(
+    "releases directory claims only for the mapped org",
+    {
+      scope: "openid",
+      principal: PRINCIPAL,
+      mapping: { allow: directory, orgId: "org-home" },
+    },
+    { roles: ["admin"], groups: ["eng"] },
+  );
 
   it("ADV-16: mapping cannot replace reserved sub or aud", () => {
-    expect(() =>
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        mapping: { claims: { sub: "attacker" } },
-      }),
-    ).toThrow(ReservedClaimError);
-    expect(() =>
-      projectAccountClaims({
-        pairwiseSub: SUB,
-        mapping: { claims: { aud: "https://evil.test" } },
-      }),
-    ).toThrow(ReservedClaimError);
+    for (const [key, value] of [
+      ["sub", "attacker"],
+      ["aud", "https://evil.test"],
+    ] as const) {
+      const mapping = { claims: { [key]: value } };
+      expect(() => projectAccountClaims({ pairwiseSub: SUB, mapping })).toThrow(
+        ReservedClaimError,
+      );
+    }
   });
-
   it("ADV-16: other reserved protocol claims are fenced, not copied", () => {
     const claims = projectAccountClaims({
       pairwiseSub: SUB,
@@ -130,8 +110,7 @@ describe("projectAccountClaims", () => {
   it("preview is the same unsigned projector", () => {
     const input = {
       pairwiseSub: SUB,
-      scope: "openid profile",
-      principal: PRINCIPAL,
+      ...profile,
       mapping: { allow: ["name"] },
     };
     expect(previewAccountClaims(input)).toEqual(projectAccountClaims(input));

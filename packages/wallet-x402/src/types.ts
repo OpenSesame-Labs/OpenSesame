@@ -131,8 +131,8 @@ export type X402AdapterManifest = {
   readonly productionEnabled: false;
   readonly blockedReason: string;
   readonly sdkPins: {
-    readonly core: "@x402/core@2.26.0";
-    readonly evm: "@x402/evm@2.26.0";
+    readonly core: "@x402/core@2.35.0";
+    readonly evm: "@x402/evm@2.35.0";
     readonly protocolVersion: number;
   };
   readonly headers: {

@@ -33,8 +33,12 @@ import { readWalletClaims } from "./evidence.mjs";
  */
 export function runShippedAdapterLive(run, input) {
   const live = run(
-    "npm", [
-      "exec", "-w", "@opensesame/wallet-x402", "--",
+    "npm",
+    [
+      "exec",
+      "-w",
+      "@opensesame/wallet-x402",
+      "--",
       "vitest",
       "run",
       "src/exact-settle.live.test.ts",
@@ -72,7 +76,8 @@ export function runShippedAdapterLive(run, input) {
 /** @param {RunFn} run @param {string} root */
 export function runMandates(run, root) {
   const mandates = run(
-    "npm", ["run", "test", "-w", "@opensesame/wallet-mandates"],
+    "npm",
+    ["run", "test", "-w", "@opensesame/wallet-mandates"],
     root,
   );
   const ok = mandates.exitCode === 0;
@@ -146,7 +151,7 @@ function bumpX402(claims, evidenceRel) {
     status: "local_execution_verified",
     local_execution_verified: true,
     productionEnabled: false,
-    sdkPins: ["@x402/core@2.26.0", "@x402/evm@2.26.0"],
+    sdkPins: ["@x402/core@2.35.0", "@x402/evm@2.35.0"],
     reason:
       "Anvil Exact EIP-3009 via shipped prepareX402Payment/executeX402Payment against EIP3009Mock; productionEnabled remains false",
   };

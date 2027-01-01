@@ -1,14 +1,19 @@
 import { fakeSupportPageContext } from "@opensesame/support-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  deliveredModels,
+  modelExchange,
+  performInference,
+  sendModelOperation,
+} from "./hosted-inference.js";
+import {
   MODEL_TEST_SECRET,
   modelMemoryBackend,
   saveModelFixture,
 } from "./hosted-model.test-support.js";
-import { modelProviderRecord } from "./model-provider.js";
+import { modelProviderRecord, savedModelRequests } from "./model-provider.js";
 import { createSavedModelSupportAgent } from "./saved-model-agent.js";
 
-beforeEach(modelMemoryBackend);
 afterEach(() => vi.restoreAllMocks());
 const record = modelProviderRecord({
   kind: "hosted",
@@ -21,7 +26,11 @@ const request = {
   history: [{ role: "user" as const, text: "private history" }],
   context: fakeSupportPageContext(),
 };
+function modelTransport(fetch = vi.fn<typeof globalThis.fetch>()) {
+  return { fetch, assertCurrent() {} };
+}
 describe("saved model support", () => {
+  beforeEach(modelMemoryBackend);
   it("sends the redacted original question to only the selected model and returns its actual answer", async () => {
     await saveModelFixture("openai");
     await saveModelFixture("anthropic");
@@ -30,10 +39,7 @@ describe("saved model support", () => {
         choices: [{ message: { content: "Click Lock in the sidebar." } }],
       }),
     );
-    const agent = createSavedModelSupportAgent(
-      { fetch, assertCurrent() {} },
-      record,
-    );
+    const agent = createSavedModelSupportAgent(modelTransport(fetch), record);
     expect(agent).not.toBeNull();
     expect(fetch).not.toHaveBeenCalled();
     expect(await agent?.availability()).toEqual({ kind: "ready" });
@@ -58,8 +64,8 @@ describe("saved model support", () => {
       expect(body).not.toContain(privateValue);
   });
   it("requires an explicitly supplied capability transport and exactly one verified selection", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const transport = { fetch, assertCurrent() {} };
+    const transport = modelTransport();
+    const { fetch } = transport;
     expect(createSavedModelSupportAgent(transport, record)).toBeNull();
     await saveModelFixture("openai");
     expect(createSavedModelSupportAgent(undefined, record)).toBeNull();
@@ -69,8 +75,8 @@ describe("saved model support", () => {
   });
   it("refuses unsupported selections and mismatched saved connection identities before HTTP", async () => {
     await saveModelFixture("openai");
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const transport = { fetch, assertCurrent() {} };
+    const transport = modelTransport();
+    const { fetch } = transport;
     const choices = [
       { ...record.inference, provider: "unsupported-provider" },
       { ...record.inference, connectionId: "different-connection" },
@@ -94,10 +100,7 @@ describe("saved model support", () => {
           );
         }),
     );
-    const agent = createSavedModelSupportAgent(
-      { fetch, assertCurrent() {} },
-      record,
-    );
+    const agent = createSavedModelSupportAgent(modelTransport(fetch), record);
     if (!agent) throw new Error("Missing fixture agent");
     const running = agent.run(request, {
       signal: new AbortController().signal,
@@ -124,5 +127,29 @@ describe("saved model support", () => {
     await expect(
       agent?.run(request, { signal: new AbortController().signal }),
     ).rejects.toMatchObject({ code: "AGENT_PROTOCOL_ERROR" });
+  });
+});
+
+describe("synchronous model compatibility", () => {
+  it("refuses execution and never reports delivery, even for a populated operation", () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const operation = {
+      ok: true as const,
+      providerId: "anthropic",
+      operation: "inference",
+      action: { model: "claude" },
+      secrets: { credential: "secret-key" },
+    };
+    expect(modelExchange("anthropic")).toEqual({
+      ok: false,
+      providerId: "anthropic",
+    });
+    expect(performInference("anthropic").ok).toBe(false);
+    expect(sendModelOperation(operation).ok).toBe(false);
+    expect(savedModelRequests([operation]).map((row) => row.ok)).toEqual([
+      false,
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(deliveredModels()).toEqual([]);
   });
 });

@@ -1,7 +1,10 @@
+import { x402Version } from "@x402/core";
 import { describe, expect, it } from "vitest";
+import wallet from "../package.json" with { type: "json" };
 import {
   X402AdapterBlockedError,
   X402InsufficientAvailableError,
+  X402_SDK_PINS,
   assessX402Adapter,
   describeX402Adapter,
   executeX402Payment,
@@ -53,15 +56,13 @@ describe("x402 adapter", () => {
   });
 
   it("blocks prepare/execute/reconcile without a runtime", async () => {
-    await expect(prepareX402Payment()).rejects.toBeInstanceOf(
-      X402AdapterBlockedError,
-    );
-    await expect(executeX402Payment()).rejects.toBeInstanceOf(
-      X402AdapterBlockedError,
-    );
-    await expect(reconcileX402Payment()).rejects.toBeInstanceOf(
-      X402AdapterBlockedError,
-    );
+    for (const action of [
+      prepareX402Payment,
+      executeX402Payment,
+      reconcileX402Payment,
+    ]) {
+      await expect(action()).rejects.toBeInstanceOf(X402AdapterBlockedError);
+    }
   });
 
   it("refuses a loopback userinfo RPC URL", async () => {
@@ -83,5 +84,21 @@ describe("x402 adapter", () => {
         reservation: heldReservation("1"),
       }),
     ).rejects.toBeInstanceOf(X402InsufficientAvailableError);
+  });
+});
+
+describe("x402 SDK pins", () => {
+  it("reports the pinned OSS packages and protocol version", () => {
+    const manifest = describeX402Adapter();
+    expect(manifest.sdkPins).toEqual(X402_SDK_PINS);
+    expect(manifest.sdkPins.core).toBe(
+      `@x402/core@${wallet.dependencies["@x402/core"]}`,
+    );
+    expect(manifest.sdkPins.evm).toBe(
+      `@x402/evm@${wallet.dependencies["@x402/evm"]}`,
+    );
+    expect(manifest.sdkPins.protocolVersion).toBe(x402Version);
+    expect(manifest.productionEnabled).toBe(false);
+    expect(manifest.evidenceStatus).toBe("blocked");
   });
 });
