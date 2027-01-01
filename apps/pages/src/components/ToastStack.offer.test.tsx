@@ -1,5 +1,9 @@
 /** @vitest-environment jsdom */
 import {
+  registerDraftSaver,
+  resetDirtyEdits,
+} from "@opensesame/app-core/lib/dirty-edit.js";
+import {
   type ToastMessage,
   hideToast,
   showToast,
@@ -9,6 +13,7 @@ import {
   clearNotices,
   dismissNotice,
 } from "@opensesame/app-core/lib/notices.js";
+import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import {
   act,
   cleanup,
@@ -19,6 +24,8 @@ import {
 import * as fc from "fast-check";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SupportContext } from "../tutorial/support-context.js";
+import { stubSupportController } from "../tutorial/support-controller.test-support.js";
 import { TOAST_MS, ToastStack, withinLimit } from "./ToastStack.js";
 
 function renderStack(key = false) {
@@ -48,6 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetDirtyEdits();
   clearNotices();
   vi.useRealTimers();
 });
@@ -178,12 +186,7 @@ describe("where the keyboard is left", () => {
 });
 
 describe("the limit, with offers on screen", () => {
-  const echo = (id: string): ToastMessage => ({
-    id,
-    tone: "info",
-    title: id,
-    body: "Done.",
-  });
+  const echo = (id: string): ToastMessage => ({ ...saved, id, title: id });
   const offer = (id: string): ToastMessage => ({ ...echo(id), sticky: true });
   const ids = (toasts: readonly ToastMessage[]) => toasts.map((t) => t.id);
 
@@ -333,4 +336,62 @@ describe("a recommendation's echo", () => {
     expect(screen.getByText("Password reset")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
+});
+
+it("defers an offer while an editor or tutorial needs its controls", () => {
+  vi.useRealTimers();
+  const { support, set } = stubSupportController("/vault");
+  const guide: GuideRuntimeSnapshot = {
+    status: "running",
+    goal: "vault.item.first",
+    index: 0,
+    total: 1,
+    runId: 1,
+    message: null,
+    error: null,
+    tour: {
+      step: 1,
+      count: 1,
+      kind: "narrate",
+      message: "Create an account.",
+      target: null,
+      side: null,
+      action: false,
+      degraded: false,
+      canBack: false,
+    },
+  };
+  render(
+    <MemoryRouter>
+      <SupportContext.Provider value={support}>
+        <ToastStack />
+      </SupportContext.Provider>
+    </MemoryRouter>,
+  );
+  const title = "Back up this vault";
+  show({
+    id: "backup-offer",
+    tone: "info",
+    title,
+    body: "Set up a backup.",
+    sticky: true,
+  });
+  const deferred = () => expect(screen.queryByText(title)).toBeNull();
+  expect(screen.getByText(title)).toBeTruthy();
+  let closeEditor = () => {};
+  act(() => {
+    closeEditor = registerDraftSaver("editor", () => true);
+  });
+  deferred();
+  act(() => {
+    set({ guide });
+    closeEditor();
+  });
+  deferred();
+  act(() => set({ guide: { ...guide, tour: null } }));
+  deferred();
+  act(() => set({ guide: null, guideReserved: true }));
+  deferred();
+  act(() => set({ guideReserved: false }));
+  expect(screen.getByText(title)).toBeTruthy();
 });

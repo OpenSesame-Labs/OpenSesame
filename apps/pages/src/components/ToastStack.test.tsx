@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  registerDraftSaver,
+  resetDirtyEdits,
+} from "@opensesame/app-core/lib/dirty-edit.js";
+import {
   type ToastMessage,
   setDesktopRinging,
   showToast,
@@ -36,8 +40,7 @@ function rule(selector: string): string {
   return css.slice(start, css.indexOf("}", start));
 }
 
-type Made = { title: string; options: NotificationOptions; closed: boolean };
-const made: Made[] = [];
+const made: FakeNotification[] = [];
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
@@ -47,19 +50,15 @@ class FakeNotification {
     public title: string,
     public options: NotificationOptions,
   ) {
-    made.push({ title, options, closed: false });
+    made.push(this);
   }
   close() {
     this.closed = true;
   }
 }
 
-function setHidden(hidden: boolean) {
-  Object.defineProperty(document, "hidden", {
-    configurable: true,
-    get: () => hidden,
-  });
-}
+const setHidden = (hidden: boolean) =>
+  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
 
 function viewport(phone: boolean) {
   const narrow = new FakeMediaQueryList("(max-width: 900px)", phone);
@@ -107,6 +106,16 @@ function arrive(title: string, body = "Something happened.") {
   });
 }
 
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  setDesktopRinging(false);
+  vi.useRealTimers();
+  resetDirtyEdits();
+  clearNotices();
+  vi.unstubAllGlobals();
+});
+
 describe("ToastStack", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -115,14 +124,6 @@ describe("ToastStack", () => {
     FakeNotification.permission = "granted";
     setHidden(false);
     setDesktopRinging(false);
-  });
-
-  afterEach(() => {
-    cleanup();
-    clearNotices();
-    setDesktopRinging(false);
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("is one polite live region, drawn before anything arrives", () => {
@@ -329,4 +330,67 @@ describe("ToastStack", () => {
     arrive("Denied");
     expect(made).toHaveLength(0);
   });
+});
+
+it("keeps persistent tray notices from covering a phone's controls", () => {
+  viewport(true);
+  renderStack();
+  act(() => {
+    appendStatusNotice({
+      id: "recommend.backups",
+      tone: "info",
+      title: "Back up this vault",
+      body: "Set up a backup.",
+      act: { label: "Set up backups", worded: true, run: () => {} },
+    });
+  });
+  expect(screen.queryByText("Back up this vault")).toBeNull();
+  expectInTray("recommend.backups");
+});
+
+function fillQueue(source: "toast" | "tray") {
+  const reset = {
+    id: "reset",
+    tone: "warn" as const,
+    title: "Password reset needs you",
+    body: "Continue the reset.",
+  };
+  for (const id of ["backup", "autofill"]) {
+    const offer = {
+      id,
+      tone: "info" as const,
+      title: `Offer ${id}`,
+      body: "A recommendation.",
+    };
+    if (source === "toast") showToast({ ...offer, sticky: true });
+    else
+      appendStatusNotice({
+        ...offer,
+        act: { label: "Set up", worded: true, run: () => {} },
+      });
+  }
+  if (source === "toast") showToast(reset);
+  else appendStatusNotice(reset);
+}
+
+it("still announces new notices when hidden offers fill the phone stack", () => {
+  viewport(true);
+  renderStack();
+  act(() => fillQueue("tray"));
+  expect(screen.queryByText("Offer backup")).toBeNull();
+  expect(screen.queryByText("Offer autofill")).toBeNull();
+  expect(screen.getByText("Password reset needs you")).toBeTruthy();
+});
+
+it("shows notices during editing even when deferred offers fill the queue", () => {
+  renderStack();
+  let closeEditor = () => {};
+  act(() => {
+    closeEditor = registerDraftSaver("editor", () => true);
+    fillQueue("toast");
+  });
+  expect(screen.queryByText("Offer backup")).toBeNull();
+  expect(screen.getByText("Password reset needs you")).toBeTruthy();
+  act(() => closeEditor());
+  expect(document.querySelectorAll(".toast").length).toBeLessThanOrEqual(2);
 });
