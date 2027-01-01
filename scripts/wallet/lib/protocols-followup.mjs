@@ -151,7 +151,7 @@ function bumpX402(claims, evidenceRel) {
     status: "local_execution_verified",
     local_execution_verified: true,
     productionEnabled: false,
-    sdkPins: ["@x402/core@2.34.0", "@x402/evm@2.34.0"],
+    sdkPins: ["@x402/core@2.35.0", "@x402/evm@2.35.0"],
     reason:
       "Anvil Exact EIP-3009 via shipped prepareX402Payment/executeX402Payment against EIP3009Mock; productionEnabled remains false",
   };

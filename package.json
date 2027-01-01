@@ -185,7 +185,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/coverage-v8": "5.1.2",
     "better-auth": "1.7.30",
-    "cve-lite-cli": "1.49.0",
+    "cve-lite-cli": "1.50.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "handlebars": "4.7.10",
@@ -193,7 +193,7 @@
     "jose": "6.3.1",
     "js-yaml": "file:patches/vendor/js-yaml-3.15.3.tgz",
     "jsdom": "31.3.0",
-    "oidc-provider": "9.16.1",
+    "oidc-provider": "9.16.3",
     "oxlint": "1.98.0",
     "picomatch-v2-patched": "file:patches/vendor/picomatch-2.3.2.tgz",
     "picomatch-v4-patched": "file:patches/vendor/picomatch-4.0.7.tgz",
@@ -320,7 +320,7 @@
     "glob@^11.0.1": "15.0.14",
     "glob@^13.0.1": "15.0.14",
     "glob@^13.0.6": "15.0.14",
-    "viem@^2.48.11": "2.58.14",
+    "viem@^2.48.11": "2.58.15",
     "ws@8.23.1": "8.23.4",
     "@stryker-mutator/core": {
       "minimatch": "11.0.26"

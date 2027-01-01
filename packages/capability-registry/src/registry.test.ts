@@ -26,6 +26,16 @@ const AGENT_SURFACES: readonly AgentSurface[] = [
   "webmcp",
 ];
 
+function* exclusions(surfaces: typeof SURFACES | readonly AgentSurface[]) {
+  for (const capability of CAPABILITIES) {
+    for (const surface of surfaces) {
+      const exclusion = capability.excluded?.[surface];
+      if (exclusion) yield { capability, surface, exclusion };
+    }
+  }
+}
+const catalogs = () => [mcpHostCatalog(), mcpClientCatalog(), webmcpCatalog()];
+
 describe("capability registry shape", () => {
   it("capability ids are unique and dot-namespaced", () => {
     const ids = CAPABILITIES.map((c) => c.id);
@@ -36,32 +46,22 @@ describe("capability registry shape", () => {
   });
 
   it("a surface is never both mapped and excluded", () => {
-    for (const capability of CAPABILITIES) {
-      for (const surface of AGENT_SURFACES) {
-        if (capability.excluded?.[surface]) {
-          expect(
-            capability.surfaces[surface],
-            `${capability.id} maps and excludes ${surface}`,
-          ).toBeNull();
-        }
-      }
+    for (const { capability, surface } of exclusions(AGENT_SURFACES)) {
+      expect(
+        capability.surfaces[surface],
+        `${capability.id} maps and excludes ${surface}`,
+      ).toBeNull();
     }
   });
 
   it("every exclusion cites an ADR file that exists", () => {
-    for (const capability of CAPABILITIES) {
-      for (const surface of SURFACES) {
-        const exclusion = capability.excluded?.[surface];
-        if (!exclusion) {
-          continue;
-        }
-        expect(exclusion.reason.length).toBeGreaterThan(10);
-        const adrPath = join(repoRoot, "docs", "adr", exclusion.adr);
-        expect(
-          existsSync(adrPath),
-          `${capability.id} cites missing ADR ${exclusion.adr}`,
-        ).toBe(true);
-      }
+    for (const { capability, exclusion } of exclusions(SURFACES)) {
+      expect(exclusion.reason.length).toBeGreaterThan(10);
+      const adrPath = join(repoRoot, "docs", "adr", exclusion.adr);
+      expect(
+        existsSync(adrPath),
+        `${capability.id} cites missing ADR ${exclusion.adr}`,
+      ).toBe(true);
     }
   });
 });
@@ -113,9 +113,8 @@ describe("agent-surface parity rules", () => {
   });
 
   it("no agent catalog carries a secret-shaped tool name", () => {
-    expect(() => assertsNoSecretNames(mcpHostCatalog())).not.toThrow();
-    expect(() => assertsNoSecretNames(mcpClientCatalog())).not.toThrow();
-    expect(() => assertsNoSecretNames(webmcpCatalog())).not.toThrow();
+    for (const catalog of catalogs())
+      expect(() => assertsNoSecretNames(catalog)).not.toThrow();
     expect(() => assertsNoSecretNames(["secret_config_read"])).toThrow(
       "secret_tools_forbidden",
     );
@@ -137,9 +136,8 @@ describe("agent-surface parity rules", () => {
     ]) {
       const capability = CAPABILITIES.find((c) => c.id === id);
       expect(capability, `registry lost exclusion entry ${id}`).toBeDefined();
-      expect(capability?.surfaces.mcp_host).toBeNull();
-      expect(capability?.surfaces.mcp_client).toBeNull();
-      expect(capability?.surfaces.webmcp).toBeNull();
+      for (const surface of AGENT_SURFACES)
+        expect(capability?.surfaces[surface]).toBeNull();
       expect(capability?.excluded?.webmcp).toBeDefined();
     }
     expect(exclusionsFor("mcp_host").length).toBeGreaterThanOrEqual(10);
@@ -172,30 +170,21 @@ describe("agent-surface parity rules", () => {
   });
 
   it("no agent catalog names a tool that settles an interaction or mints a proof", () => {
-    for (const catalog of [
-      mcpHostCatalog(),
-      mcpClientCatalog(),
-      webmcpCatalog(),
-    ]) {
+    for (const catalog of catalogs()) {
       expect(() => assertsNoInteractionSettlementTool(catalog)).not.toThrow();
     }
     // The fence bites the shapes the finding names, and leaves the humane
     // "open a ceremony" tools (which settle nothing) alone.
-    expect(INTERACTION_SETTLEMENT_PATTERN.test("approve_interaction")).toBe(
-      true,
-    );
-    expect(INTERACTION_SETTLEMENT_PATTERN.test("mint_approval_proof")).toBe(
-      true,
-    );
+    for (const tool of ["approve_interaction", "mint_approval_proof"])
+      expect(INTERACTION_SETTLEMENT_PATTERN.test(tool)).toBe(true);
     expect(() =>
       assertsNoInteractionSettlementTool(["deny_interaction"]),
     ).toThrow("interaction_settlement_tools_forbidden");
-    expect(
-      INTERACTION_SETTLEMENT_PATTERN.test("opensesame_open_relay_approval"),
-    ).toBe(false);
-    expect(
-      INTERACTION_SETTLEMENT_PATTERN.test("opensesame_open_delegation_claim"),
-    ).toBe(false);
+    for (const tool of [
+      "opensesame_open_relay_approval",
+      "opensesame_open_delegation_claim",
+    ])
+      expect(INTERACTION_SETTLEMENT_PATTERN.test(tool)).toBe(false);
   });
 
   it("in-product guidance ships on WebMCP and stays off headless MCP", () => {
@@ -209,9 +198,8 @@ describe("agent-surface parity rules", () => {
       expect(capability?.kind).toBe("read");
       expect(capability?.surfaces.webmcp).toBe(tool);
       expect(capability?.surfaces.cli).toBeNull();
-      expect(capability?.surfaces.mcp_host).toBeNull();
-      expect(capability?.surfaces.mcp_client).toBeNull();
       for (const surface of ["mcp_host", "mcp_client"] as const) {
+        expect(capability?.surfaces[surface]).toBeNull();
         expect(
           capability?.excluded?.[surface]?.adr,
           `${id} must cite the contextual-support ADR on ${surface}`,
