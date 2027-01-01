@@ -191,3 +191,109 @@ describe("approval review — a request that changed", () => {
     ended(await h.review.load(), /rules for this request changed/);
   });
 });
+
+describe("approval review — refusals in words", () => {
+  const refusal = (error: string, status: number) => json({ error }, status);
+
+  it("treats a comparison mismatch as a security signal, not a form error", async () => {
+    const mismatch = refusal("comparison_mismatch", 409);
+    const h = await loaded({}, challenge(), confirmed(), mismatch);
+    const step = await h.review.approve({ ...APPROVE, comparison: "111111" });
+    expect(step?.alarm).toBe(true);
+    expect(step?.phase.kind).toBe("review");
+    expect(step?.message).toContain("That code doesn't match");
+    expect(step?.message).toContain(
+      "Someone else may have started this request",
+    );
+    expect(step?.message).not.toMatch(/already decided|changed since/);
+  });
+
+  const onLoad = (error: string, status: number, words: RegExp) => async () => {
+    const h = reviewHarness();
+    h.answer(refusal(error, status));
+    ended(await h.review.load(), words);
+  };
+  const changed = /changed since it was shown.*nothing was decided/;
+  it(
+    "says a 409 changed since it was shown, and stops",
+    onLoad("digest_changed", 409, changed),
+  );
+  it(
+    "says a 410 expired, and stops",
+    onLoad("expired", 410, /expired before it was decided/),
+  );
+  it(
+    "says a revoked binding can no longer decide, and stops",
+    onLoad("binding_revoked", 403, /has been revoked/),
+  );
+  it(
+    "says an already-decided request changed nothing",
+    onLoad("request_not_pending", 422, /already decided/),
+  );
+
+  it("says an activation that timed out did not decide anything", async () => {
+    const timeout = refusal("activation_expired", 410);
+    const h = await loaded({}, challenge(), timeout);
+    const step = await h.review.approve(APPROVE);
+    expect(step?.message).toMatch(/authenticator touch took too long/);
+    expect(step?.phase.kind).toBe("review");
+    expect(h.paths().some((path) => path.endsWith("/approve"))).toBe(false);
+  });
+
+  it("reads a refused assertion as the passkey step, not a sign-in", async () => {
+    const failure = refusal("activation_verification_failed", 401);
+    const h = await loaded({}, challenge(), failure);
+    const step = await h.review.approve(APPROVE);
+    expect(step?.message).toMatch(/passkey touch was not accepted/);
+    expect(step?.message).not.toMatch(/Sign in/);
+  });
+
+  it("reads a 403 for more assurance as that, not as someone else's request", async () => {
+    const failure = refusal("assurance_insufficient", 403);
+    const h = await loaded({}, challenge(), confirmed(), failure);
+    const step = await h.review.approve(APPROVE);
+    expect(step?.message).toMatch(/needs more proof/);
+    expect(step?.message).not.toMatch(/not addressed to you/);
+  });
+
+  it("stalls rather than ends when the Identity API cannot be reached", async () => {
+    const h = reviewHarness();
+    h.answer(new TypeError("offline"));
+    const step = await h.review.load();
+    expect(step?.phase.kind).toBe("stalled");
+    expect(step?.message).toMatch(/not reachable/);
+  });
+});
+
+describe("approval review — what never reaches the screen", () => {
+  it("never carries the comparison value back", async () => {
+    const leak = { comparisonValue: SECRET_CODE };
+    const response = json({ ...REQUEST, status: "approved", ...leak });
+    const h = await loaded({}, challenge(leak), confirmed(), response);
+    const step = await h.review.approve(APPROVE);
+    expect(JSON.stringify(step)).not.toContain(SECRET_CODE);
+    expect(JSON.stringify(h.review.phase())).not.toContain(SECRET_CODE);
+  });
+
+  it("drops a bearer or a provider subject that came back with the request", async () => {
+    const h = reviewHarness();
+    const providerSubjectId = "U0FAKESUBJECT";
+    const accessToken = "osc_at_leaked";
+    const request = { ...REQUEST, providerSubjectId, accessToken };
+    h.answer(json(request), json(REQUIREMENT));
+    const seen = JSON.stringify(await h.review.load());
+    expect(seen).toContain("Deploy the billing service");
+    expect(seen).not.toContain(providerSubjectId);
+    expect(seen).not.toContain(accessToken);
+  });
+
+  it("puts nothing but a request id in a path", async () => {
+    const h = await readyToSettle();
+    await h.review.approve(APPROVE);
+    for (const path of h.paths()) {
+      expect(path).not.toContain(SECRET_CODE);
+      expect(path).not.toContain("act_9");
+      expect(path).not.toContain("?");
+    }
+  });
+});
