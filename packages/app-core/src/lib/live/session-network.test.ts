@@ -9,6 +9,7 @@
 
 import type { EffectivePlan } from "@opensesame/capability-composition";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deferred } from "../__tests__/deferred.js";
 import { FakeNet } from "./live-fakes.js";
 import { plan } from "./live-plan.fixture.js";
 import type { Carrier, CarrierFactory } from "./rendezvous.js";
@@ -20,7 +21,7 @@ import {
   liveSeams,
   startHosting,
 } from "./session.js";
-import type { CarrierSpec, LiveTransport } from "./transport.js";
+import { type CarrierSpec, DIRECT_TRANSPORT } from "./transport.js";
 
 const RELAY = "wss://relay.example.com";
 const NTFY = "https://ntfy.example.com";
@@ -46,28 +47,27 @@ function publish(next: EffectivePlan): void {
   for (const listener of [...listeners]) listener();
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const nostr: CarrierSpec = { kind: "nostr", url: RELAY };
+const broadcast: CarrierSpec = { kind: "broadcast", url: "" };
 
-const carriers: CarrierFactory = async (spec: CarrierSpec) => {
+function carrier(spec: CarrierSpec, ready: () => void): Carrier {
   const name = spec.kind === "broadcast" ? "broadcast" : spec.url;
   opened.push(name);
-  const carrier: Carrier = {
+  return {
     post: async () => {},
-    listen: () => () => {},
+    listen: () => {
+      ready();
+      return () => {};
+    },
     close: () => {
       closed.push(name);
     },
   };
-  return carrier;
-};
+}
 
-async function host(specs: CarrierSpec[]) {
-  const transport: LiveTransport = {
-    addresses: [],
-    ice: [],
-    relay: false,
-    carriers: specs,
-  };
+async function host(specs: CarrierSpec[] = [nostr], factory?: CarrierFactory) {
+  const ready = deferred();
+  let pending = specs.length;
   const hosted = await startHosting({
     title: "Team",
     scope: { kind: "vault" },
@@ -75,10 +75,15 @@ async function host(specs: CarrierSpec[]) {
     admission: "invite",
     minutes: 5,
     transport: net.transports(),
-    routes: transport,
-    carriers,
+    routes: { ...DIRECT_TRANSPORT, carriers: specs },
+    carriers:
+      factory ??
+      (async (spec) =>
+        carrier(spec, () => {
+          if (--pending === 0) ready.resolve();
+        })),
   });
-  await settle();
+  if (!factory && currentHost() === hosted) await ready.promise;
   return hosted;
 }
 
@@ -102,16 +107,15 @@ beforeEach(() => {
   });
 });
 
-afterEach(async () => {
+afterEach(() => {
   leaveLive();
   endHosting();
-  await settle();
   Object.assign(liveSeams, originalSeams);
 });
 
 describe("a policy that changes under a running session", () => {
   it("closes a socket carrier when external services are denied, and the session goes on", async () => {
-    const hosted = await host([{ kind: "nostr", url: RELAY }]);
+    const hosted = await host();
     expect(opened).toEqual([RELAY]);
     expect(statuses()).toEqual(["ready"]);
     publish(plan(true, false, deny));
@@ -132,9 +136,9 @@ describe("a policy that changes under a running session", () => {
 
   it("closes only the carriers the policy no longer allows", async () => {
     await host([
-      { kind: "nostr", url: RELAY },
+      nostr,
       { kind: "nats", url: "wss://nats.example.com" },
-      { kind: "broadcast", url: "" },
+      broadcast,
     ]);
     publish(plan(true, false, allow(RELAY)));
     expect(closed).toEqual(["wss://nats.example.com"]);
@@ -142,91 +146,48 @@ describe("a policy that changes under a running session", () => {
   });
 
   it("closes an ntfy stream the policy no longer allows, and leaves BroadcastChannel", async () => {
-    await host([
-      { kind: "ntfy", url: NTFY },
-      { kind: "broadcast", url: "" },
-    ]);
+    await host([{ kind: "ntfy", url: NTFY }, broadcast]);
     publish(plan(true, false, deny));
     expect(closed).toEqual([NTFY]);
     expect(statuses()).toEqual(["blocked", "ready"]);
   });
 
-  it("does not turn a refused carrier's later failure into a connection fault", async () => {
-    let fail: (reason: Error) => void = () => {};
-    const failing: CarrierFactory = () =>
-      new Promise((_resolve, reject) => {
-        fail = reject;
-      });
-    await startHosting({
-      title: "Team",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 5,
-      transport: net.transports(),
-      routes: {
-        addresses: [],
-        ice: [],
-        relay: false,
-        carriers: [{ kind: "nostr", url: RELAY }],
-      },
-      carriers: failing,
-    });
-    await settle();
-    publish(plan(true, false, deny));
-    expect(statuses()).toEqual(["blocked"]);
-    fail(new Error("socket closed"));
-    await settle();
-    expect(statuses()).toEqual(["blocked"]);
-  });
-
   it("does not reopen a closed carrier when the policy allows it again", async () => {
-    await host([{ kind: "nostr", url: RELAY }]);
+    await host();
     publish(plan(true, false, deny));
     publish(plan(true, false, allow()));
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 40));
     expect(opened).toEqual([RELAY]);
     expect(statuses()).toEqual(["blocked"]);
   });
 
-  it("closes one that arrives after the policy withdrew it", async () => {
-    let release: (carrier: Carrier) => void = () => {};
-    const slow: CarrierFactory = (spec) =>
-      new Promise((resolve) => {
-        release = (carrier) => {
-          opened.push(spec.kind === "broadcast" ? "broadcast" : spec.url);
-          resolve(carrier);
-        };
+  for (const [name, fails] of [
+    [
+      "does not turn a refused carrier's later failure into a connection fault",
+      true,
+    ],
+    ["closes one that arrives after the policy withdrew it", false],
+  ] as const) {
+    it(name, async () => {
+      const started = deferred();
+      const release = deferred();
+      const pending = release.promise.then(() => {
+        if (fails) throw new Error("socket closed");
+        return carrier(nostr, () => {});
       });
-    const transport: LiveTransport = {
-      addresses: [],
-      ice: [],
-      relay: false,
-      carriers: [{ kind: "nostr", url: RELAY }],
-    };
-    await startHosting({
-      title: "Team",
-      scope: { kind: "vault" },
-      policy: "read",
-      admission: "invite",
-      minutes: 5,
-      transport: net.transports(),
-      routes: transport,
-      carriers: slow,
+      await host([nostr], () => {
+        started.resolve();
+        return pending;
+      });
+      await started.promise;
+      expect(statuses()).toEqual(["connecting"]);
+      publish(plan(true, false, deny));
+      expect(statuses()).toEqual(["blocked"]);
+      release.resolve();
+      if (fails) await expect(pending).rejects.toThrow("socket closed");
+      else await pending;
+      expect(closed).toEqual(fails ? [] : [RELAY]);
+      expect(statuses()).toEqual(["blocked"]);
     });
-    await settle();
-    expect(statuses()).toEqual(["connecting"]);
-    publish(plan(true, false, deny));
-    expect(statuses()).toEqual(["blocked"]);
-    release({
-      post: async () => {},
-      listen: () => () => {},
-      close: () => {
-        closed.push(RELAY);
-      },
-    });
-    await settle();
-    expect(closed).toEqual([RELAY]);
-    expect(statuses()).toEqual(["blocked"]);
-  });
+  }
 });
