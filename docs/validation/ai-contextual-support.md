@@ -8,8 +8,8 @@ proves, and — the part that matters more — what it does not.
 > Status (2026-10-08): the run, its counts and its build inspection were
 > recorded on 2026-08-31 and were not re-measured. The suites have since grown:
 > `guide-lang` also has `limits.test.ts`; `guide-runtime` also has
-> `tour.test.ts` and `tour-edges.test.ts`; `support-agent` also has
-> `egress-terms.test.ts` and `remote-payload.test.ts`; `webmcp` has six test files against the five
+> `tour.test.ts` and `tour-edges.test.ts`; `support-agent` checks login-method secrets in
+> `egress.test.ts` and also has `remote-payload.test.ts`; `webmcp` has six test files against the five
 > measured (`detect`, `fence.characterization`, `fence`, `index`, `registrar`,
 > `registration-ack`); and `capability-registry` has six against one.
 > The registry suites (`catalog`, `context`, `predicates`) now live in
