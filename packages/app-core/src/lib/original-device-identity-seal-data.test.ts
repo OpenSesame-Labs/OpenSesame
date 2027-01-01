@@ -6,6 +6,11 @@ import {
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, expect, it, vi } from "vitest";
+import {
+  p256JwkThumbprint,
+  trustedDeviceKey,
+} from "./device-identity-trust.js";
+import { captureOriginalDeviceIdentityCryptoData as captureKeys } from "./original-device-identity-crypto-data.js";
 import { captureOriginalDeviceIdentitySealData as captureSeal } from "./original-device-identity-seal-data.js";
 
 function gate() {
@@ -16,17 +21,37 @@ function gate() {
   return { promise, release };
 }
 
-function hold(method: "encrypt" | "decrypt") {
+function hold<Args extends unknown[], Result>(
+  method: (...args: Args) => Promise<Result>,
+) {
   const entered = gate();
   const delivery = gate();
-  const run = crypto.subtle[method].bind(crypto.subtle);
-  vi.spyOn(crypto.subtle, method).mockImplementation(async (...args) => {
-    const actual = await run(...args);
+  async function run(...args: Args) {
+    const actual = await method(...args);
     entered.release();
     await delivery.promise;
     return actual;
-  });
-  return { entered, delivery };
+  }
+  return { entered, delivery, run };
+}
+
+type Gates = {
+  entered: ReturnType<typeof gate>;
+  delivery: ReturnType<typeof gate>;
+};
+async function mutateWhileHeld<T>(
+  pending: Promise<T>,
+  { entered, delivery }: Gates,
+  mutate: () => void,
+) {
+  const observed = pending.catch(() => undefined);
+  try {
+    await entered.promise;
+    mutate();
+  } finally {
+    delivery.release();
+    await observed;
+  }
 }
 
 function settled<T>(pending: Promise<T>, notify: () => void) {
@@ -60,18 +85,14 @@ it("fixed original seals and ordinary VFS seals open each other's exact bound en
 });
 it("owns the submitted plaintext before an accepted original AES encryption awaits", async () => {
   const key = await vaultKey();
-  const { entered, delivery } = hold("encrypt");
+  const held = hold(crypto.subtle.encrypt.bind(crypto.subtle));
+  vi.spyOn(crypto.subtle, "encrypt").mockImplementation(held.run);
   const original = captureSeal(() => {});
   const payload = sample();
   const pending = original.seal(key, payload, binding);
-  const observed = pending.catch(() => undefined);
-  try {
-    await entered.promise;
+  await mutateWhileHeld(pending, held, () => {
     payload.dataB64 = "eHl6";
-  } finally {
-    delivery.release();
-    await observed;
-  }
+  });
   try {
     const seal = await pending;
     expect(await openJson(key, seal, binding)).toEqual(sample());
@@ -84,14 +105,15 @@ it.each(["retire", "method"] as const)(
   async (cut) => {
     const key = await vaultKey();
     const blob = await sealJson(key, sample(), binding);
-    const { entered, delivery } = hold("decrypt");
+    const held = hold(crypto.subtle.decrypt.bind(crypto.subtle));
+    vi.spyOn(crypto.subtle, "decrypt").mockImplementation(held.run);
     const controller = new AbortController();
     const original = captureSeal(() => {
       if (controller.signal.aborted)
         throw new Error("Original operation retired.");
     });
     const run = () => original.open(key, blob, binding);
-    await expectDrained(original, run, entered, delivery, () => {
+    await expectDrained(original, run, held, () => {
       if (cut === "retire") controller.abort();
       else vi.spyOn(crypto.subtle, "encrypt");
     });
@@ -102,8 +124,7 @@ type Original = { close(): Promise<void> };
 async function expectDrained<T>(
   original: Original,
   run: () => Promise<T>,
-  entered: ReturnType<typeof gate>,
-  delivery: ReturnType<typeof gate>,
+  { entered, delivery }: Gates,
   cut: () => void,
 ) {
   const pending = run();
@@ -132,35 +153,21 @@ it.each(["seal", "open"] as const)(
   async (cut) => {
     const key = await vaultKey();
     const blob = await sealJson(key, sample(), binding);
-    let completed = false;
-    let armed = true;
-    let closing: Promise<void> | undefined;
     let decrypted: ArrayBuffer | undefined;
     const method = cut === "seal" ? "encrypt" : "decrypt";
     const run = crypto.subtle[method].bind(crypto.subtle);
     vi.spyOn(crypto.subtle, method).mockImplementation(async (...args) => {
       const actual = await run(...args);
       if (cut === "open") decrypted = actual;
-      completed = true;
+      finish();
       return actual;
     });
-    const original = captureSeal(() => {
-      if (completed && armed) {
-        armed = false;
-        queueMicrotask(() => {
-          closing = original.close();
-          void closing.catch(() => undefined);
-        });
-      }
-    });
+    const { original, finish, check } = finalHandoff(captureSeal);
     const pending =
       cut === "seal"
         ? original.seal(key, sample(), binding)
         : original.open(key, blob, binding);
-    try {
-      await expect(pending).rejects.toThrow();
-      expect(completed).toBe(true);
-      expect(closing).toBeDefined();
+    await check(pending, () => {
       if (cut === "open") {
         if (!decrypted)
           throw new Error("Actual AES decryption was not accepted.");
@@ -168,11 +175,38 @@ it.each(["seal", "open"] as const)(
           true,
         );
       }
+    });
+  },
+);
+
+function finalHandoff<C extends Original>(capture: (check: () => void) => C) {
+  let completed = false;
+  let armed = true;
+  let closing: Promise<void> | undefined;
+  const original = capture(() => {
+    if (completed && armed) {
+      armed = false;
+      queueMicrotask(() => {
+        closing = original.close();
+        void closing.catch(() => undefined);
+      });
+    }
+  });
+  const finish = () => {
+    completed = true;
+  };
+  async function check<T>(pending: Promise<T>, verify?: () => void) {
+    try {
+      await expect(pending).rejects.toThrow();
+      expect(completed).toBe(true);
+      expect(closing).toBeDefined();
+      verify?.();
     } finally {
       await Promise.allSettled([pending, closing, original.close()]);
     }
-  },
-);
+  }
+  return { original, finish, check };
+}
 
 it("a bound plaintext accessor's reentrant close drains its reserved seal call without invoking randomness", async () => {
   const key = await vaultKey();
@@ -207,8 +241,7 @@ function reentrantClose(original: Original) {
     });
     try {
       await observed;
-      if (!closing)
-        throw new Error("Plaintext accessor did not reenter close.");
+      if (!closing) throw new Error("Input accessor did not reenter close.");
       await closing;
       expect(observedAtClose).toBe(true);
       verify?.();
@@ -250,3 +283,99 @@ it.each(["getRandomValues", "encrypt", "decrypt"] as const)(
     await restored.close();
   },
 );
+
+/** Real P-256 generation/signature verification with retained method delivery; no physical or Store claim. */
+async function mintRecord() {
+  const keys = captureKeys(() => {});
+  try {
+    return await keys.mint();
+  } finally {
+    await keys.close();
+  }
+}
+
+it("mints and proves a genuine private/public pair with the original canonical thumbprint", async () => {
+  const original = captureKeys(() => {});
+  try {
+    const record = await original.mint();
+    expect(await p256JwkThumbprint(record.publicJwk)).toBe(record.keyId);
+    expect(await trustedDeviceKey(record)).toEqual(record);
+    expect(await original.trusted(record)).toEqual(record);
+    const wrongId = { ...record, keyId: "x".repeat(43) };
+    expect(await original.trusted(wrongId)).toBeNull();
+    const other = await original.mint();
+    const substituted = { ...record, privateJwkJson: other.privateJwkJson };
+    expect(await original.trusted(substituted)).toBeNull();
+  } finally {
+    await original.close();
+  }
+});
+
+it("owns a submitted record before its accepted SHA-256 await", async () => {
+  const record = await mintRecord();
+  const held = hold(crypto.subtle.digest.bind(crypto.subtle));
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(held.run);
+  const original = captureKeys(() => {});
+  const mutable = { ...structuredClone(record) };
+  const pending = original.trusted(mutable);
+  await mutateWhileHeld(pending, held, () => {
+    mutable.privateJwkJson = "{}";
+  });
+  try {
+    expect(await pending).toEqual(record);
+  } finally {
+    await original.close();
+  }
+});
+
+it.each(["retire", "method"] as const)(
+  "drains accepted actual P-256 before close after original %s changes",
+  async (cut) => {
+    const held = hold(crypto.subtle.generateKey.bind(crypto.subtle));
+    vi.spyOn(crypto.subtle, "generateKey").mockImplementation(held.run);
+    const controller = new AbortController();
+    const original = captureKeys(() => {
+      if (controller.signal.aborted) throw new Error("Original Store retired.");
+    });
+    const mint = () => original.mint();
+    await expectDrained(original, mint, held, () => {
+      if (cut === "retire") controller.abort();
+      else vi.spyOn(crypto.subtle, "exportKey");
+    });
+  },
+);
+
+it("refuses a changed sign method before any accepted original signing call", async () => {
+  const record = await mintRecord();
+  const original = captureKeys(() => {});
+  const altered = vi.spyOn(crypto.subtle, "sign");
+  await expect(original.trusted(record)).rejects.toThrow(/method changed/);
+  expect(altered).not.toHaveBeenCalled();
+  await original.close();
+});
+
+it("retires at the final actual verify handoff and drains the entire trusted call before close", async () => {
+  const record = await mintRecord();
+  const verify = crypto.subtle.verify.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "verify").mockImplementation(async (...args) => {
+    const actual = await verify(...args);
+    finish();
+    return actual;
+  });
+  const { original, finish, check } = finalHandoff(captureKeys);
+  await check(original.trusted(record));
+});
+
+it("an actual genuine input accessor's reentrant close waits this same reserved public trust call", async () => {
+  const record = await mintRecord();
+  const original = captureKeys(() => {});
+  const onAccess = reentrantClose(original);
+  const input = {
+    ...record,
+    get publicJwk() {
+      onAccess.close();
+      return record.publicJwk;
+    },
+  };
+  await onAccess.check(original.trusted(input));
+});
