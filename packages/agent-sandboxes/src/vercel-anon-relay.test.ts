@@ -7,7 +7,9 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function fakeVercelApi() {
+function fakeVercelApi(state: "ready" | "stuck" = "ready") {
+  const id = state === "stuck" ? "dpl_stuck" : "dpl_test";
+  const deployment = { id, url: "opensesame-relay-abc.vercel.app" };
   const calls: string[] = [];
   let deploymentBody = "";
   let uploadAuth = "";
@@ -21,7 +23,7 @@ function fakeVercelApi() {
         claimUrl: "https://vercel.com/claim-deployment?code=x",
         expiresAt: Date.now() + 3_600_000,
       });
-    if (url.includes(".tmp.now"))
+    if (state === "ready" && url.includes(".tmp.now"))
       return new Response("unauthorized", { status: 401 });
     if (url.includes("/v2/files")) {
       uploadAuth = String(
@@ -32,65 +34,35 @@ function fakeVercelApi() {
     if (url.includes("/v13/deployments") && init?.method === "POST") {
       deploymentBody = String(init.body ?? "");
       return Response.json({
-        id: "dpl_test",
-        url: "opensesame-relay-abc.vercel.app",
+        ...deployment,
         alias: ["opensesame-relay-abc-anon.vercel.app"],
       });
     }
-    if (url.includes("/v13/deployments/dpl_test"))
+    if (state === "ready" && url.includes("/v13/deployments/dpl_test"))
       return Response.json({
-        id: "dpl_test",
-        url: "opensesame-relay-abc.vercel.app",
+        ...deployment,
         alias: ["calm-breeze-123.tmp.now"],
       });
     return Response.json({});
   };
   return {
     fetchImpl,
-    calls,
+    deleted: () => calls.some((c) => c.startsWith("DELETE ") && c.includes(id)),
     deploymentBody: () => deploymentBody,
     uploadAuth: () => uploadAuth,
   };
 }
 
-function fakeVercelApiNeverReady() {
-  const calls: string[] = [];
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = String(input);
-    calls.push(`${init?.method ?? "GET"} ${url}`);
-    if (url.includes("/v1/anonymous/projects"))
-      return Response.json({
-        token: "anon-token",
-        projectId: "prj_test",
-        claimUrl: "https://vercel.com/claim-deployment?code=x",
-        expiresAt: Date.now() + 3_600_000,
-      });
-    if (url.includes("/v2/files")) return new Response(null, { status: 200 });
-    if (url.includes("/v13/deployments") && init?.method === "POST")
-      return Response.json({
-        id: "dpl_stuck",
-        url: "opensesame-relay-abc.vercel.app",
-        alias: ["opensesame-relay-abc-anon.vercel.app"],
-      });
-    return Response.json({});
-  };
-  return { fetchImpl, calls };
-}
-
 describe("anonymous Vercel relay deployment", () => {
   it("deletes the deployment when the tmp.now alias never arrives", async () => {
-    const fake = fakeVercelApiNeverReady();
+    const fake = fakeVercelApi("stuck");
     await expect(
       deployAnonymousVercelRelay({
         fetchImpl: fake.fetchImpl,
         readyTimeoutMs: 1,
       }),
     ).rejects.toThrow("tmp.now");
-    expect(
-      fake.calls.some(
-        (c) => c.startsWith("DELETE ") && c.includes("dpl_stuck"),
-      ),
-    ).toBe(true);
+    expect(fake.deleted()).toBe(true);
   });
 
   it("deletes the deployment if a readiness response is malformed", async () => {
@@ -106,9 +78,7 @@ describe("anonymous Vercel relay deployment", () => {
     await expect(
       deployAnonymousVercelRelay({ fetchImpl, readyTimeoutMs: 5_000 }),
     ).rejects.toThrow();
-    expect(
-      fake.calls.some((c) => c.startsWith("DELETE ") && c.includes("dpl_test")),
-    ).toBe(true);
+    expect(fake.deleted()).toBe(true);
   });
 
   it("bootstraps an anonymous project and deploys the relay with no claim step", async () => {
@@ -127,17 +97,12 @@ describe("anonymous Vercel relay deployment", () => {
       })
       .passthrough()
       .parse(JSON.parse(fake.deploymentBody()));
-    expect(body.files.map((f) => f.file)).toContain(
-      ".vercel/output/functions/api/fetch.func/index.js",
-    );
-    expect(body.files.map((f) => f.file)).toContain(
-      ".vercel/output/config.json",
-    );
+    const paths = body.files.map((f) => f.file);
+    expect(paths).toContain(".vercel/output/functions/api/fetch.func/index.js");
+    expect(paths).toContain(".vercel/output/config.json");
     expect(body.env.RELAY_TOKEN).toBe(deployed.relayToken);
     await deployed.close();
-    expect(
-      fake.calls.some((c) => c.startsWith("DELETE ") && c.includes("dpl_test")),
-    ).toBe(true);
+    expect(fake.deleted()).toBe(true);
   });
 
   it("provider allocates with provider id vercel and tears down on close", async () => {

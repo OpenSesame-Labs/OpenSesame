@@ -1,58 +1,27 @@
 /** Independent XML signer and verified TLS oracle; receiver/popup remain explicit unit ports. */
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
-import { X509Certificate, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { X509CertificateGenerator } from "@peculiar/x509";
-import { expect, vi } from "vitest";
+import { vi } from "vitest";
 import { SignedXml } from "xml-crypto";
 import { z } from "zod";
+import { deferred } from "../../lib/__tests__/deferred.js";
 import { kvSeams } from "../../lib/kv.js";
 import { tlsFetch } from "../../lib/native-s3-backup.test-support.js";
+import { samlCertificate } from "./certificate.test-support.js";
 import * as receiver from "./post-session.js";
 
 const A = "urn:oasis:names:tc:SAML:2.0:assertion";
 const P = "urn:oasis:names:tc:SAML:2.0:protocol";
 export const FORMAT = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent";
 export async function configuredSamlOracle() {
-  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const privateKey = pair.privateKey
-    .export({ type: "pkcs8", format: "pem" })
-    .toString();
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  const keys = {
-    privateKey: await crypto.subtle.importKey(
-      "pkcs8",
-      new Uint8Array(pair.privateKey.export({ type: "pkcs8", format: "der" })),
-      algorithm,
-      false,
-      ["sign"],
-    ),
-    publicKey: await crypto.subtle.importKey(
-      "spki",
-      new Uint8Array(pair.publicKey.export({ type: "spki", format: "der" })),
-      algorithm,
-      true,
-      ["verify"],
-    ),
-  };
-  const generated = await X509CertificateGenerator.createSelfSigned(
-    {
-      serialNumber: "01",
-      name: "CN=Public synthetic configured SAML",
-      notBefore: new Date(Date.now() - 60000),
-      notAfter: new Date(Date.now() + 86400000),
-      signingAlgorithm: algorithm,
-      keys,
-    },
-    globalThis.crypto,
+  const { privateKey, der } = await samlCertificate(
+    "CN=Public synthetic configured SAML",
   );
-  const der = Buffer.from(generated.rawData);
-  expect(new X509Certificate(der).verify(pair.publicKey)).toBe(true);
   const certificate = der.toString("base64");
   function sign(xml: string, id: string) {
     const signer = new SignedXml({
@@ -141,6 +110,8 @@ export async function configuredSamlTls(metadata: string) {
       cookie?: string;
       origin?: string;
     }[] = [];
+    const arrived = deferred();
+    const disconnected = deferred();
     let hold = false;
     let closed = false;
     const server = createServer({ key, cert }, (request, response) => {
@@ -152,6 +123,7 @@ export async function configuredSamlTls(metadata: string) {
       });
       request.socket.once("close", () => {
         closed = true;
+        disconnected.resolve();
       });
       if (
         request.url !== "/metadata?tenant=owned" ||
@@ -161,8 +133,10 @@ export async function configuredSamlTls(metadata: string) {
         return;
       }
       response.setHeader("content-type", "application/samlmetadata+xml");
-      if (hold) response.write("<held");
-      else response.end(metadata);
+      if (hold) {
+        response.write("<held");
+        arrived.resolve();
+      } else response.end(metadata);
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -173,6 +147,8 @@ export async function configuredSamlTls(metadata: string) {
       url: `https://localhost:${port}/metadata?tenant=owned`,
       fetch: tlsFetch(cert),
       requests,
+      arrived: arrived.promise,
+      disconnected: disconnected.promise,
       hold() {
         hold = true;
       },
@@ -192,11 +168,7 @@ export async function configuredSamlTls(metadata: string) {
 }
 
 export type SamlSavePhase =
-  | "queue"
-  | "record-stage"
-  | "record-close"
-  | "trust-stage"
-  | "trust-callback";
+  "queue" | "record-stage" | "record-close" | "trust-stage" | "trust-callback";
 /** Exercise publication pauses while unrelated durable work is in flight. */
 export function interleaveSamlSaveWrite(phase: SamlSavePhase) {
   return phase === "record-close"

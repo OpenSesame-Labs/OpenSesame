@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import "reflect-metadata";
-import { X509Certificate, generateKeyPairSync, webcrypto } from "node:crypto";
-import { X509CertificateGenerator } from "@peculiar/x509";
+import { webcrypto } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { SignedXml } from "xml-crypto";
 import {
@@ -20,6 +19,7 @@ import {
   type NativeSamlAdmissionRuntime,
   createNativeSamlAdmissionRuntime,
 } from "./admission.js";
+import { samlCertificate } from "./certificate.test-support.js";
 import * as receiver from "./post-session.js";
 import type { NativeSamlSignInProof } from "./sign-in.js";
 import { beginNativeSamlSignIn, consumeNativeSamlSignIn } from "./sign-in.js";
@@ -88,41 +88,9 @@ let privateKey = "";
 let certificate = "";
 beforeAll(async () => {
   vi.stubGlobal("crypto", webcrypto);
-  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  privateKey = pair.privateKey
-    .export({ type: "pkcs8", format: "pem" })
-    .toString();
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  const keys = {
-    privateKey: await crypto.subtle.importKey(
-      "pkcs8",
-      new Uint8Array(pair.privateKey.export({ type: "pkcs8", format: "der" })),
-      algorithm,
-      false,
-      ["sign"],
-    ),
-    publicKey: await crypto.subtle.importKey(
-      "spki",
-      new Uint8Array(pair.publicKey.export({ type: "spki", format: "der" })),
-      algorithm,
-      true,
-      ["verify"],
-    ),
-  };
-  const generated = await X509CertificateGenerator.createSelfSigned(
-    {
-      serialNumber: "01",
-      name: "CN=Public synthetic admission oracle",
-      notBefore: new Date(Date.now() - 60000),
-      notAfter: new Date(Date.now() + 86400000),
-      signingAlgorithm: algorithm,
-      keys,
-    },
-    crypto,
-  );
-  const der = Buffer.from(generated.rawData);
-  expect(new X509Certificate(der).verify(pair.publicKey)).toBe(true);
-  certificate = der.toString("base64");
+  const fixture = await samlCertificate("CN=Public synthetic admission oracle");
+  privateKey = fixture.privateKey;
+  certificate = fixture.der.toString("base64");
 });
 afterAll(() => {
   privateKey = "";
