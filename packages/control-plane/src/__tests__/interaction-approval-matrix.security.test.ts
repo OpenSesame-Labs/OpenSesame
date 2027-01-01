@@ -10,6 +10,7 @@ import {
   factoryPlane as plane,
 } from "./interaction-factory-helpers.js";
 import {
+  activateInteraction,
   assertionFor,
   beginInteractionActivation,
   completeInteractionActivation,
@@ -37,14 +38,16 @@ function post(token: string, body: JsonObject) {
   };
 }
 
+type Interaction = { ref: string; requestDigest: string };
 let seq = 0;
 async function matrix(cp = plane(), prefix = "matrix") {
   const approver = await principal(cp);
   const requester = await principal(cp);
-  const approverRef = await inboxRefOf(cp, approver);
+  let approverRef: string | undefined;
   const token = approver.accessToken;
 
-  function raise(overrides: JsonObject = {}, owner = requester) {
+  async function raise(overrides: JsonObject = {}, owner = requester) {
+    approverRef ??= await inboxRefOf(cp, approver);
     seedRaiseSubject(cp, owner.principalId, overrides);
     return cp.app.request("/v1/interactions", {
       method: "POST",
@@ -67,19 +70,33 @@ async function matrix(cp = plane(), prefix = "matrix") {
   async function create(overrides?: JsonObject) {
     const response = await raise(overrides);
     expect(response.status).toBe(201);
-    const created: { ref: string; requestDigest: string } =
-      await response.json();
+    const created: Interaction = await response.json();
     const id = resolveInteractionRef(created.ref, cp.ctx.config.claimPepper);
     return { ...created, id: id ?? "" };
   }
   const view = (ref: string) =>
     cp.app.request(`/v1/interactions/${ref}`, { headers: auth(token) });
-  return { cp, approver, requester, raise, create, view };
+  async function activate({ ref, requestDigest }: Interaction) {
+    const credential = await enrolPasskey(cp, approver.principalId);
+    return activateInteraction(cp, token, ref, requestDigest, credential);
+  }
+  function approve(
+    { ref, requestDigest }: Interaction,
+    actor = approver,
+    activationId?: string,
+  ) {
+    return cp.app.request(
+      `/v1/interactions/${ref}/approve`,
+      post(actor.accessToken, { requestDigest, activationId }),
+    );
+  }
+  return { cp, approver, requester, raise, create, view, activate, approve };
 }
 
 async function begin(cp: Plane) {
-  const { approver, create, view } = await matrix(cp);
-  const { ref, requestDigest } = await create();
+  const { approver, create, view, approve } = await matrix(cp);
+  const created = await create();
+  const { ref, requestDigest } = created;
   await view(ref);
   const token = approver.accessToken;
   const credentialId = await enrolPasskey(cp, approver.principalId);
@@ -89,12 +106,13 @@ async function begin(cp: Plane) {
   const assertion = () => assertionFor(challenge, credentialId);
   const complete = (proof = assertion()) =>
     completeInteractionActivation(cp, token, ref, activationId, proof);
-  const approve = () =>
-    cp.app.request(
-      `/v1/interactions/${ref}/approve`,
-      post(token, { requestDigest, activationId }),
-    );
-  return { ref, token, assertion, complete, approve };
+  return {
+    ref,
+    token,
+    assertion,
+    complete,
+    approve: () => approve(created, approver, activationId),
+  };
 }
 
 beforeEach(resetInteractionLinkBudget);
@@ -189,5 +207,96 @@ describe("interaction approval matrix (ADR 0125)", () => {
     expect(await completed.json()).toEqual({
       error: "activation_verification_failed",
     });
+  });
+});
+
+describe("interaction approval matrix rest (ADR 0125)", () => {
+  const setup = () => matrix(plane(), "matrix-rest");
+  it("T-06: the requester cannot approve with the approver's digest", async () => {
+    const { requester, create, approve } = await setup();
+    const approved = await approve(await create(), requester);
+    expect(approved.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("T-05: an activation for A cannot approve B", async () => {
+    const { approver, create, view, activate, approve } = await setup();
+    const a = await create();
+    const subject = {
+      kind: "device_authorization",
+      subjectId: "dev-session-b",
+    };
+    const b = await create({ subject });
+    await view(a.ref);
+    await view(b.ref);
+    const activationId = await activate(a);
+    const approved = await approve(b, approver, activationId);
+    expect(approved.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("T-09: another principal cannot squat a live device subject", async () => {
+    const { cp, raise } = await setup();
+    const squatter = await principal(cp);
+    expect((await raise()).status).toBe(201);
+    expect((await raise({}, squatter)).status).toBe(404);
+  });
+
+  it("T-11: GET during a live activation does not consume the proof", async () => {
+    const { create, view, activate } = await setup();
+    const created = await create();
+    await view(created.ref);
+    await activate(created);
+    const preview = await view(created.ref);
+    expect(preview.status).toBe(200);
+    const { status } = await preview.json();
+    expect(status).not.toBe("consumed");
+    expect(status).not.toBe("approved");
+  });
+
+  it("T-23: a stranger cannot deny another user's interaction", async () => {
+    const { cp, create } = await setup();
+    const stranger = await principal(cp);
+    const { ref } = await create();
+    const denied = await cp.app.request(
+      `/v1/interactions/${ref}/deny`,
+      post(stranger.accessToken, {}),
+    );
+    expect(denied.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("T-40: a session_reauth proof cannot consume a high-risk kind", async () => {
+    const { cp, requester, create } = await setup();
+    const kind = "transaction_authorization";
+    const subject = { kind, subjectId: "txn-legacy" };
+    const { id, ref, requestDigest } = await create({ kind, subject });
+    const row = await cp.ctx.repos.interactions.getById(id);
+    if (!row?.approverPrincipalId) throw new Error("missing row");
+    const now = cp.ctx.clock();
+    await cp.ctx.repos.interactions.updateWithVersion(row.id, row.version, {
+      status: "approved",
+      approverPrincipalId: row.approverPrincipalId,
+      approvalProof: {
+        mechanism: "session_reauth",
+        boundDigest: requestDigest,
+        assurance: "provisional",
+        verifiedAt: now,
+      },
+      decidedAt: now,
+    });
+    const spent = await cp.app.request(`/v1/interactions/${ref}/consume`, {
+      method: "POST",
+      headers: auth(requester.accessToken),
+    });
+    expect(spent.status).toBeGreaterThanOrEqual(400);
+    expect(
+      cp.ctx.stores.ceremonySubjects.getTransaction("txn-legacy")?.state,
+    ).toBe("pending");
+  });
+
+  it("T-42: an unknown subject kind is refused, not stub-succeeded", async () => {
+    const { raise } = await matrix(plane(), "matrix-unknown");
+    const kind = "not_a_kind";
+    const res = await raise({ kind, subject: { kind, subjectId: "x" } });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).not.toBe(201);
   });
 });
