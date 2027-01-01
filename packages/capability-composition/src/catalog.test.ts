@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { buildCatalog, validateCatalog } from "./catalog.js";
 import { MAX_DESCRIPTOR_LIST } from "./catalog-fields.js";
 import { FIXTURE_CATALOG, fixtureDescriptor as cap } from "./fixtures.js";
+import {
+  isCapabilityId,
+  isModuleId,
+  isOpaqueId,
+  moduleCapability,
+  sortIds,
+} from "./ids.js";
 import type { CapabilityCatalog, CapabilityDescriptor } from "./types.js";
 
 type Declared = Omit<CapabilityDescriptor, "exposureDigest">;
@@ -36,11 +43,9 @@ describe("validateCatalog", () => {
     const viaSlot = cap("a.b", {
       alternatives: [{ slot: "t", oneOf: ["a.c"] }],
     });
-    expect(errors(direct, back)).toContain("DEPENDENCY_CYCLE");
-    expect(errors(viaSlot, back)).toContain("DEPENDENCY_CYCLE");
-    expect(errors(cap("a.b", { dependencies: ["a.b"] }))).toContain(
-      "DEPENDENCY_CYCLE",
-    );
+    const self = cap("a.b", { dependencies: ["a.b"] });
+    for (const cycle of [[direct, back], [viaSlot, back], [self]])
+      expect(errors(...cycle)).toContain("DEPENDENCY_CYCLE");
   });
 
   it("MODEL-06: rejects a dependency chain deeper than 16 and accepts one of 16", () => {
@@ -153,5 +158,57 @@ describe("descriptor fields", () => {
     expect(codesAt(atBound).filter((c) => c.startsWith("TOO_MANY"))).toEqual(
       [],
     );
+  });
+});
+
+describe("identifier syntax", () => {
+  it("accepts well-formed capability ids and rejects the rest", () => {
+    expect(isCapabilityId("vault.passwords")).toBe(true);
+    expect(isCapabilityId("enterprise.ca-administration")).toBe(true);
+    expect(isCapabilityId("a.b.c-d")).toBe(true);
+    for (const id of [
+      "Vault.passwords",
+      "vault",
+      "vault.",
+      "vault.-x",
+      "vault..x",
+    ])
+      expect(isCapabilityId(id), id).toBe(false);
+    expect(isCapabilityId(`v.${"a".repeat(63)}`)).toBe(false);
+  });
+
+  it("accepts module ids of the form <capability>/<unit>", () => {
+    expect(isModuleId("connectors.external/section")).toBe(true);
+    expect(isModuleId("agents.webmcp/runtime")).toBe(true);
+    for (const suffix of ["", "/", "/Runtime"])
+      expect(isModuleId("agents.webmcp" + suffix)).toBe(false);
+    expect(isModuleId("/runtime")).toBe(false);
+    expect(moduleCapability("agents.webmcp/runtime")).toBe("agents.webmcp");
+    expect(moduleCapability("nope")).toBeNull();
+  });
+
+  it("bounds opaque ids to 1–128 characters of [A-Za-z0-9._:-]", () => {
+    expect(isOpaqueId("inst_01:abc.def-x")).toBe(true);
+    expect(isOpaqueId("inst/01")).toBe(false);
+    expect(isOpaqueId("")).toBe(false);
+    expect(isOpaqueId("a".repeat(128))).toBe(true);
+    expect(isOpaqueId("a".repeat(129))).toBe(false);
+    expect(isOpaqueId("has space")).toBe(false);
+  });
+
+  it("starts an opaque id with a letter or digit, so no id is a path step or a flag", () => {
+    for (const id of ["0vault", "prj_4f2a"])
+      expect(isOpaqueId(id), id).toBe(true);
+    for (const id of ["..", ".", ".hidden", "-rf", ":scope", "_x"]) {
+      expect(isOpaqueId(id), id).toBe(false);
+    }
+  });
+
+  it("sorts ids uniquely and locale-free", () => {
+    expect(sortIds(["b.x", "a.y", "b.x", "a.b"])).toEqual([
+      "a.b",
+      "a.y",
+      "b.x",
+    ]);
   });
 });
