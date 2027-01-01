@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   recipeMatches,
@@ -5,7 +8,18 @@ import {
   resolveStepRef,
   stepDrift,
 } from "./recipe.js";
+import { FileRecipeStore, MemoryRecipeStore } from "./recipe-store.js";
 import { ORIGIN, observation, run } from "./test-support.js";
+
+function maskedPassword(ref: string) {
+  return {
+    id: "password",
+    primitive: "fill-field" as const,
+    ref,
+    expectedLabel: "[masked password]",
+    purpose: "new-password" as const,
+  };
+}
 
 describe("domain recipes", () => {
   it("matches only the exact domain and allowed origin", () => {
@@ -82,42 +96,30 @@ describe("domain recipes", () => {
   });
 
   it("relocates a recorded masked-password step only when one password field exists", () => {
-    const step = {
-      id: "password",
-      primitive: "fill-field" as const,
-      ref: "e9",
-      expectedLabel: "[masked password]",
-      purpose: "new-password" as const,
+    const step = maskedPassword("e9");
+    const password = {
+      ref: "e19",
+      kind: "password" as const,
+      label: "New password",
     };
     expect(
       resolveStepRef(
         step,
         observation([
           { ref: "e18", kind: "button", label: "Save password" },
-          { ref: "e19", kind: "password", label: "New password" },
+          password,
         ]),
       ),
     ).toBe("e19");
-    expect(
-      resolveStepRef(
-        step,
-        observation([
-          { ref: "e19", kind: "password", label: "New password" },
-          { ref: "e20", kind: "password", label: "Confirm new password" },
-        ]),
-      ),
-    ).toBeNull();
-    // A confirm field without "new" in its label is still ambiguous: both
-    // recorded masked fills would land on the one "New password" field.
-    expect(
-      resolveStepRef(
-        step,
-        observation([
-          { ref: "e19", kind: "password", label: "New password" },
-          { ref: "e20", kind: "password", label: "Confirm password" },
-        ]),
-      ),
-    ).toBeNull();
+    // Both labels make the masked fill ambiguous, even when only one includes "new".
+    for (const label of ["Confirm new password", "Confirm password"]) {
+      expect(
+        resolveStepRef(
+          step,
+          observation([password, { ref: "e20", kind: "password", label }]),
+        ),
+      ).toBeNull();
+    }
     // The stored ref hint does not rescue ambiguity either: after a
     // renumber it may point at the confirm field.
     expect(
@@ -132,13 +134,7 @@ describe("domain recipes", () => {
   });
 
   it("refuses to rebind a generic masked password label", () => {
-    const step = {
-      id: "password",
-      primitive: "fill-field" as const,
-      ref: "e2",
-      expectedLabel: "[masked password]",
-      purpose: "new-password" as const,
-    };
+    const step = maskedPassword("e2");
     const changed = observation([
       { ref: "e3", kind: "password", label: "Current password" },
     ]);
@@ -151,5 +147,27 @@ describe("domain recipes", () => {
         repair: async ({ step }) => ({ ...step, primitive: "submit" }),
       }),
     ).rejects.toThrow("meaning");
+  });
+});
+
+describe("per-domain recipe store", () => {
+  it("keeps independent domains and never replays a candidate implicitly", async () => {
+    const store = new MemoryRecipeStore();
+    const recipe = { ...run().recipe, review: "candidate" as const };
+    await store.put(recipe);
+    expect((await store.get(recipe.domain))?.review).toBe("candidate");
+    expect(await store.get("other.example.test")).toBeUndefined();
+  });
+
+  it("atomically persists a domain recipe", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "cua-recipes-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const store = await FileRecipeStore.open(directory);
+    await store.put(run().recipe);
+    expect(await store.get(run().recipe.domain)).toEqual(run().recipe);
+    expect(
+      (await readdir(directory)).some((name) => name.endsWith(".tmp")),
+    ).toBe(false);
+    expect(await readdir(directory)).toHaveLength(1);
   });
 });
