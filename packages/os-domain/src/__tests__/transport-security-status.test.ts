@@ -22,6 +22,18 @@ function asJson<T>(value: T): JsonValue {
 }
 
 describe("capabilities and status", () => {
+  const proof = (generation: number) =>
+    ({
+      verified: {
+        at: "2026-09-22T09:00:00.000Z",
+        target: "host-tls",
+        generation,
+        accepted_with_certificate: true,
+        rejected_without_certificate: true,
+        fresh_until: "2026-09-22T11:00:00.000Z",
+      },
+    }) as const;
+
   it("browser vault key injection is unsupported by construction and on decode", () => {
     const browser = browserTransportCapabilities();
     expect(browser.browser_vault_key_injection).toHaveProperty("unsupported");
@@ -31,21 +43,19 @@ describe("capabilities and status", () => {
       ok: true,
       value: browser,
     });
-    const forged = { ...browser, browser_vault_key_injection: "supported" };
-    expect(decodeTransportCapabilities("c", asJson(forged)).ok).toBe(false);
-    const external = {
-      ...browser,
-      browser_vault_key_injection: {
-        external_provisioning_required: { reason: "x" },
+    for (const patch of [
+      { browser_vault_key_injection: "supported" },
+      {
+        browser_vault_key_injection: {
+          external_provisioning_required: { reason: "x" },
+        },
       },
-    };
-    expect(decodeTransportCapabilities("c", asJson(external)).ok).toBe(false);
-    expect(
-      decodeTransportCapabilities(
-        "c",
-        asJson({ ...browser, server_enforces_certificate: "false" }),
-      ).ok,
-    ).toBe(false);
+      { server_enforces_certificate: "false" },
+    ]) {
+      expect(
+        decodeTransportCapabilities("c", asJson({ ...browser, ...patch })).ok,
+      ).toBe(false);
+    }
     expect(decodeCapabilityOutcome("o", "Supported").ok).toBe(false);
     expect(
       decodeCapabilityOutcome("o", { unsupported: { reason: "" } }).ok,
@@ -70,31 +80,20 @@ describe("capabilities and status", () => {
     };
     const decoded = decodePeerEvidenceView("v", view);
     expect(decoded.ok && decoded.value.ingress).toBeNull();
-    expect(decodePeerEvidenceView("v", { ...view, verified: true }).ok).toBe(
-      false,
-    );
-    expect(decodePeerEvidenceView("v", { ...view, subject: "CN=x" }).ok).toBe(
-      false,
-    );
-    expect(
-      decodePeerEvidenceView("v", { ...view, trust_generation: "3" }).ok,
-    ).toBe(false);
-    expect(decodePeerEvidenceView("v", { ...view, source: "header" }).ok).toBe(
-      false,
-    );
+    for (const patch of [
+      { verified: true },
+      { subject: "CN=x" },
+      { trust_generation: "3" },
+      { source: "header" },
+    ]) {
+      expect(
+        decodePeerEvidenceView("v", asJson({ ...view, ...patch })).ok,
+      ).toBe(false);
+    }
   });
 
   it("enforcement goes stale on a generation change or after fresh_until", () => {
-    const verified = {
-      verified: {
-        at: "2026-09-22T09:00:00.000Z",
-        target: "host-tls",
-        generation: 3,
-        accepted_with_certificate: true,
-        rejected_without_certificate: true,
-        fresh_until: "2026-09-22T11:00:00.000Z",
-      },
-    } as const;
+    const verified = proof(3);
     expect(enforcementProven(verified)).toBe(true);
     expect(reconcileEnforcement(verified, 3, NOW)).toBe(verified);
     expect(reconcileEnforcement(verified, 4, NOW)).toEqual({
@@ -125,48 +124,20 @@ describe("capabilities and status", () => {
     };
     const decoded = decodeTransportStatusView(asJson(status));
     expect(decoded.ok && decoded.value.observed).toBeNull();
-    expect(
-      decodeTransportStatusView(asJson({ ...status, status: "healthy" })).ok,
-    ).toBe(false);
-    expect(
-      decodeTransportStatusView(asJson({ ...status, credential: "healthy" }))
-        .ok,
-    ).toBe(false);
-    expect(
-      decodeTransportStatusView(
-        asJson({
-          ...status,
-          runtime: { reload_failed: { generation: 1, code: "network error" } },
-        }),
-      ).ok,
-    ).toBe(false);
-    expect(
-      decodeTransportStatusView(
-        asJson({
-          ...status,
-          runtime: {
-            reload_failed: { generation: 1, code: "key_pair_mismatch" },
-          },
-        }),
-      ).ok,
-    ).toBe(true);
-    expect(
-      decodeTransportStatusView(
-        asJson({
-          ...status,
-          enforcement: {
-            verified: {
-              at: "2026-09-22T09:00:00.000Z",
-              target: "host-tls",
-              generation: 1,
-              accepted_with_certificate: true,
-              rejected_without_certificate: true,
-              fresh_until: "2026-09-22T11:00:00.000Z",
-            },
-          },
-        }),
-      ).ok,
-    ).toBe(false);
+    const reloadFailure = (code: string) => ({
+      runtime: { reload_failed: { generation: 1, code } },
+    });
+    for (const [patch, ok] of [
+      [{ status: "healthy" }, false],
+      [{ credential: "healthy" }, false],
+      [reloadFailure("network error"), false],
+      [reloadFailure("key_pair_mismatch"), true],
+      [{ enforcement: proof(1) }, false],
+    ] as const) {
+      expect(
+        decodeTransportStatusView(asJson({ ...status, ...patch })).ok,
+      ).toBe(ok);
+    }
     expect(TRANSPORT_ERROR_CODES).toContain("forwarded_evidence_unverified");
     expect(TRANSPORT_ERROR_CODES).toHaveLength(17);
   });

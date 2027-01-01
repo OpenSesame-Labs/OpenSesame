@@ -11,12 +11,20 @@ import {
   NOW,
   SEED,
   type Scenario,
+  idSubset,
   inputOf,
   scenarioArb,
+  subset,
+  tighten,
 } from "./__tests__/scenarios.js";
 import { buildConsentReceipt } from "./consent.js";
-import { FIXTURE_CATALOG } from "./fixtures.js";
-import { resolveComposition } from "./resolve.js";
+import {
+  FIXTURE_CATALOG,
+  FIXTURE_POLICIES,
+  fixtureResolveInput,
+  fixtureSelection,
+} from "./fixtures.js";
+import { explainCapability, resolveComposition } from "./resolve.js";
 import type { ResolveInput } from "./resolve-input.js";
 import type { CapabilityId } from "./types.js";
 
@@ -36,9 +44,11 @@ function shuffled<T>(items: readonly T[], seed: number): T[] {
   return out;
 }
 
-/** Every list the resolver reads, each permuted by its own offset of `seed`. */
-function permuted(input: ResolveInput, seed: number): ResolveInput {
-  const p = <T>(items: readonly T[], k: number) => shuffled(items, seed + k);
+/** Every list the resolver reads, with stable offsets for `seed`. */
+function permuted(
+  input: ResolveInput,
+  p: <T>(items: readonly T[], offset: number) => T[],
+): ResolveInput {
   const policy = input.instancePolicy;
   const installation = input.installation;
   return {
@@ -128,7 +138,11 @@ describe("order independence over random permutations (MODEL-07, #470)", () => {
     fc.assert(
       fc.property(scenarioArb, fc.integer(), (scenario, seed) => {
         const { input, plan } = consented(scenario);
-        expect(resolveComposition(permuted(input, seed))).toEqual(plan);
+        expect(
+          resolveComposition(
+            permuted(input, (items, offset) => shuffled(items, seed + offset)),
+          ),
+        ).toEqual(plan);
       }),
       { numRuns: 200, seed: SEED },
     );
@@ -176,6 +190,97 @@ describe("the digest follows what the plan approves (#470)", () => {
         }
       }),
       { numRuns: 300, seed: SEED },
+    );
+  });
+});
+
+function reversed<T>(items: readonly T[]): T[] {
+  return [...items].reverse();
+}
+
+describe("MODEL-07: determinism", () => {
+  it("reordering every input list yields an identical plan digest and explanations", () => {
+    const selection = fixtureSelection({
+      selectedOptional: [
+        "connectors.external",
+        "sharing.household",
+        "vault.passkey-records",
+      ],
+      chosenAlternatives: { transport: "sharing.drops" },
+    });
+    const forward = fixtureResolveInput({
+      instancePolicy: FIXTURE_POLICIES.family,
+      installation: selection,
+      workspace: {
+        schemaVersion: 1,
+        kind: "WorkspaceCapabilityRestriction",
+        instanceId: "fixture-family",
+        vaultId: "tomb-1",
+        revision: "w1",
+        allow: [
+          "connectors.external",
+          "access.authority",
+          "identity.federation",
+          "sharing.household",
+          "sharing.drops",
+        ],
+        prohibited: ["telemetry.external", "vault.passkey-records"],
+      },
+      vaultId: "tomb-1",
+    });
+    const first = resolveComposition(forward);
+    const receipt = buildConsentReceipt(first, FIXTURE_CATALOG, NOW);
+    const backward = permuted({ ...forward, receipt }, reversed);
+    const a = resolveComposition({ ...forward, receipt });
+    const b = resolveComposition(backward);
+    expect(a.identity.planDigest).toBe(b.identity.planDigest);
+    expect(a).toEqual(b);
+    expect(a.approvedCapabilities.length).toBeGreaterThan(2);
+    for (const id of Object.keys(a.capabilities)) {
+      expect(explainCapability(a, id)).toEqual(explainCapability(b, id));
+    }
+  });
+});
+
+describe("MODEL-08: restrictions are monotone", () => {
+  it("tightening a policy never grows approvedCapabilities, approvedModules or approvedOperations", () => {
+    fc.assert(
+      fc.property(scenarioArb, idSubset, idSubset, (scenario, drop, deny) => {
+        const {
+          plan: original,
+          input: { receipt },
+        } = consented(scenario);
+        const after = resolveComposition({
+          ...inputOf(tighten(scenario, drop, deny)),
+          receipt,
+        });
+        expect(
+          subset(after.approvedCapabilities, original.approvedCapabilities),
+        ).toBe(true);
+        expect(subset(after.approvedModules, original.approvedModules)).toBe(
+          true,
+        );
+        expect(
+          subset(after.approvedOperations, original.approvedOperations),
+        ).toBe(true);
+        expect(
+          subset(after.approvedItemKinds, original.approvedItemKinds),
+        ).toBe(true);
+        expect(original.approvedCapabilities).toEqual(
+          expect.arrayContaining(["settings.core", "vault.passwords"]),
+        );
+      }),
+      { numRuns: 400, seed: SEED },
+    );
+  });
+
+  it("the plan digest is a pure function of the input", () => {
+    fc.assert(
+      fc.property(scenarioArb, (scenario) => {
+        const input = inputOf(scenario);
+        expect(resolveComposition(input)).toEqual(resolveComposition(input));
+      }),
+      { numRuns: 100, seed: SEED },
     );
   });
 });
