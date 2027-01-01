@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { SignedXml } from "xml-crypto";
+import { validateSamlAssertion } from "./assertion.js";
+
 import type { SamlPendingRequest } from "./assertion-conditions.js";
 import { claimNativeSamlAssertion } from "./assertion-replay.js";
-import { validateSamlAssertion } from "./assertion.js";
+import { signSamlElement } from "./certificate.test-support.js";
 import {
   type NativeSamlSignInOptions,
   type NativeSamlSignInProof,
@@ -38,30 +39,6 @@ afterAll(() => {
   privateKey = "";
   vi.unstubAllGlobals();
 });
-function sign(xml: string, id: string): string {
-  const signer = new SignedXml({
-    privateKey,
-    signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-    canonicalizationAlgorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
-  });
-  signer.addReference({
-    xpath: `//*[@ID='${id}']`,
-    uri: `#${id}`,
-    transforms: [
-      "http://www.w3.org/2000/09/xmldsig#enveloped-signature",
-      "http://www.w3.org/2001/10/xml-exc-c14n#",
-    ],
-    digestAlgorithm: "http://www.w3.org/2001/04/xmlenc#sha256",
-  });
-  signer.computeSignature(xml, {
-    prefix: "ds",
-    location: {
-      reference: `//*[@ID='${id}']/*[local-name()='Issuer']`,
-      action: "after",
-    },
-  });
-  return signer.getSignedXml();
-}
 async function claims(id: string, issuer = "urn:replay:idp", now = Date.now()) {
   const request: SamlPendingRequest = {
     requestId: `_${crypto.randomUUID()}`,
@@ -79,7 +56,11 @@ async function claims(id: string, issuer = "urn:replay:idp", now = Date.now()) {
   const responseId = `_${crypto.randomUUID()}`;
   const xml = `<p:Response xmlns:p="${P}" xmlns:a="${A}" ID="${responseId}" Version="2.0" IssueInstant="${time}" Destination="${request.acsUrl}" InResponseTo="${request.requestId}"><a:Issuer>${issuer}</a:Issuer><p:Status><p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></p:Status><a:Assertion ID="${id}" Version="2.0" IssueInstant="${time}"><a:Issuer>${issuer}</a:Issuer><a:Subject><a:NameID Format="${FORMAT}">synthetic-subject</a:NameID><a:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><a:SubjectConfirmationData Recipient="${request.acsUrl}" InResponseTo="${request.requestId}" NotOnOrAfter="${expiry}"/></a:SubjectConfirmation></a:Subject><a:Conditions NotBefore="${time}" NotOnOrAfter="${expiry}"><a:AudienceRestriction><a:Audience>${request.audience}</a:Audience></a:AudienceRestriction></a:Conditions><a:AuthnStatement AuthnInstant="${time}" SessionIndex="synthetic-session" SessionNotOnOrAfter="${expiry}"><a:AuthnContext><a:AuthnContextClassRef>urn:replay:context</a:AuthnContextClassRef></a:AuthnContext></a:AuthnStatement></a:Assertion></p:Response>`;
   const proof = await verifySamlXmlSignature(
-    sign(sign(xml, id), responseId),
+    signSamlElement(
+      privateKey,
+      signSamlElement(privateKey, xml, id),
+      responseId,
+    ),
     [anchor],
     { signal: new AbortController().signal, assertCurrent() {} },
   );

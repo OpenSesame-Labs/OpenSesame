@@ -1,5 +1,13 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   backupSeams,
   branchForEnvironment,
@@ -30,17 +38,48 @@ import { vaultBackupSyncSeams } from "./vault-backup-sync.js";
 const originalSync = { ...vaultBackupSyncSeams };
 const originalBackup = { ...backupSeams };
 
+function resetSeams() {
+  Object.assign(vaultBackupSyncSeams, originalSync);
+  Object.assign(backupSeams, originalBackup);
+}
 beforeEach(() => {
   clearLocalBackupTarget();
-  Object.assign(vaultBackupSyncSeams, originalSync);
-  Object.assign(backupSeams, originalBackup);
+  resetSeams();
 });
+afterEach(resetSeams);
 
-afterEach(() => {
-  Object.assign(vaultBackupSyncSeams, originalSync);
-  Object.assign(backupSeams, originalBackup);
+function captureEvents() {
+  const events: string[] = [];
+  onTestFinished(
+    subscribeBackupSyncEvents((event) => events.push(event.reason)),
+  );
+  return events;
+}
+
+function mockSync(commitSha: string, envelope: string) {
+  Object.assign(vaultBackupSyncSeams, {
+    sealedEnvelopeJson: () => envelope,
+    putContents: vi.fn(async () => ({ commitSha })),
+  });
+}
+const repository = { owner: "acme", repo: "vault" };
+const installation = { ...repository, installationId: "777" };
+const row = (over: Partial<LocalBackupTarget>): LocalBackupTarget => ({
+  kind: "github_app",
+  providerId: "github",
+  connectionId: null,
+  integrationId: "",
+  ...installation,
+  branch: "main",
+  enabled: true,
+  status: "ready",
+  lastCommitSha: null,
+  lastSyncedAt: "2026-01-01T00:00:00Z",
+  lastError: null,
+  config: null,
+  pendingEvents: 1,
+  ...over,
 });
-
 describe("githubBackupReturnTo", () => {
   it("points GitHub App redirects back at this origin's settings route", () => {
     expect(githubBackupReturnTo()).toBe(`${window.location.origin}/settings`);
@@ -52,40 +91,26 @@ describe("browser-local backup target", () => {
     // Gauntlet round 4 (kimi): the storage warning read rows[0] only, so a
     // healthy second target never withdrew a warning that claimed there was
     // "no copy anywhere else yet".
-    const row = (over: Partial<LocalBackupTarget>): LocalBackupTarget => ({
-      kind: "github_app",
-      providerId: "github",
-      connectionId: null,
-      integrationId: "",
-      installationId: "777",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "ready",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: "offline",
-      config: null,
-      pendingEvents: 3,
-      ...over,
-    });
-    writeLocalBackupTarget(row({}));
-    expect(hasWorkingBackupTarget()).toBe(false);
-    // Enabled but never synced, then failing/behind: still not working.
-    writeLocalBackupTarget(row({ lastError: null, pendingEvents: 0 }));
-    expect(hasWorkingBackupTarget()).toBe(false);
-    writeLocalBackupTarget(
-      row({ lastSyncedAt: "2026-01-01T00:00:00Z", pendingEvents: 0 }),
-    );
-    expect(hasWorkingBackupTarget()).toBe(false);
+    const offline = (over: Partial<LocalBackupTarget>) =>
+      row({
+        lastSyncedAt: null,
+        lastError: "offline",
+        pendingEvents: 3,
+        ...over,
+      });
+    for (const over of [
+      {},
+      { lastError: null, pendingEvents: 0 },
+      { lastSyncedAt: "2026-01-01T00:00:00Z", pendingEvents: 0 },
+    ]) {
+      writeLocalBackupTarget(offline(over));
+      expect(hasWorkingBackupTarget()).toBe(false);
+    }
     writeLocalBackupTarget(
       row({
         kind: "git_remote",
         providerId: "git_remote",
         connectionId: "conn_2",
-        lastError: null,
-        lastSyncedAt: "2026-01-01T00:00:00Z",
         pendingEvents: 0,
       }),
     );
@@ -93,24 +118,6 @@ describe("browser-local backup target", () => {
   });
 
   it("tells a healthy target that is merely behind from one that never kept anything", () => {
-    const row = (over: Partial<LocalBackupTarget>): LocalBackupTarget => ({
-      kind: "github_app",
-      providerId: "github",
-      connectionId: null,
-      integrationId: "",
-      installationId: "777",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled: true,
-      status: "ready",
-      lastCommitSha: null,
-      lastSyncedAt: "2026-01-01T00:00:00Z",
-      lastError: null,
-      config: null,
-      pendingEvents: 1,
-      ...over,
-    });
     // Synced before, error-free, events queued: behind, not broken.
     writeLocalBackupTarget(row({}));
     expect(hasWorkingBackupTarget()).toBe(false);
@@ -131,12 +138,14 @@ describe("browser-local backup target", () => {
     expect(newestWorkingBackupSync()).toBe("2026-02-01T00:00:00Z");
     writeLocalBackupTarget(row({ pendingEvents: 1 }));
     // Never synced, failing, or switched off is not catching up.
-    writeLocalBackupTarget(row({ lastSyncedAt: null }));
-    expect(hasCatchingUpBackupTarget()).toBe(false);
-    writeLocalBackupTarget(row({ lastError: "offline" }));
-    expect(hasCatchingUpBackupTarget()).toBe(false);
-    writeLocalBackupTarget(row({ enabled: false }));
-    expect(hasCatchingUpBackupTarget()).toBe(false);
+    for (const over of [
+      { lastSyncedAt: null },
+      { lastError: "offline" },
+      { enabled: false },
+    ]) {
+      writeLocalBackupTarget(row(over));
+      expect(hasCatchingUpBackupTarget()).toBe(false);
+    }
     // Caught up is working, and no longer catching up.
     writeLocalBackupTarget(row({ pendingEvents: 0 }));
     expect(hasWorkingBackupTarget()).toBe(true);
@@ -144,15 +153,8 @@ describe("browser-local backup target", () => {
   });
 
   it("saves a GitHub repository disabled and preserves the switch when edited", async () => {
-    const events: string[] = [];
-    const stop = subscribeBackupSyncEvents((event) =>
-      events.push(event.reason),
-    );
-    const saved = await putBackupTarget({
-      installationId: "777",
-      owner: "acme",
-      repo: "vault",
-    });
+    const events = captureEvents();
+    const saved = await putBackupTarget({ ...installation });
     expect(saved.enabled).toBe(false);
     expect(events).not.toContain("configured");
     await setBackupTargetEnabled(true, "github");
@@ -161,14 +163,11 @@ describe("browser-local backup target", () => {
     expect((await putBackupTarget({ repo: "other-vault" })).enabled).toBe(
       false,
     );
-    stop();
   });
 
   it("removes the App's backup configuration when the App is removed", async () => {
     await putBackupTarget({
-      installationId: "777",
-      owner: "acme",
-      repo: "vault",
+      ...installation,
       enabled: true,
     });
     forgetLocalGithubApp();
@@ -177,8 +176,7 @@ describe("browser-local backup target", () => {
       kind: "git_remote",
       providerId: "github",
       connectionId: "conn_1",
-      owner: "acme",
-      repo: "vault",
+      ...repository,
     });
     forgetLocalGithubApp();
     expect((await getBackupStatus("github")).target?.kind).toBe("git_remote");
@@ -224,42 +222,26 @@ describe("browser-local backup target", () => {
   });
 
   it("publishes configured when a repo is bound while enabled", async () => {
-    const events: string[] = [];
-    const stop = subscribeBackupSyncEvents((event) => {
-      events.push(event.reason);
-    });
-    Object.assign(vaultBackupSyncSeams, {
-      sealedEnvelopeJson: () => '{"format":"opensesame-offline-backup"}',
-      putContents: vi.fn(async () => ({ commitSha: "abc" })),
-    });
+    const events = captureEvents();
+    mockSync("abc", '{"format":"opensesame-offline-backup"}');
     await putBackupTarget({
       installationId: "9",
-      owner: "acme",
-      repo: "vault",
+      ...repository,
       enabled: true,
     });
     expect(events).toContain("configured");
-    stop();
   });
 
   it("publishes enabled when backup is turned back on", async () => {
-    Object.assign(vaultBackupSyncSeams, {
-      sealedEnvelopeJson: () => "{}",
-      putContents: vi.fn(async () => ({ commitSha: "def" })),
-    });
+    mockSync("def", "{}");
     await putBackupTarget({
       installationId: "9",
-      owner: "acme",
-      repo: "vault",
+      ...repository,
       enabled: false,
     });
-    const events: string[] = [];
-    const stop = subscribeBackupSyncEvents((event) => {
-      events.push(event.reason);
-    });
+    const events = captureEvents();
     await setBackupTargetEnabled(true);
     expect(events).toContain("enabled");
-    stop();
   });
 
   it("manual resync invokes the backup seam", async () => {
@@ -270,38 +252,34 @@ describe("browser-local backup target", () => {
   });
 
   it("maps remotes and environments to owner/repo/branch", () => {
-    expect(
-      ownerRepoFromRemote("https://github.com/acme/opensesame-passwords.git"),
-    ).toEqual({
-      owner: "acme",
-      repo: "opensesame-passwords",
-    });
-    expect(ownerRepoFromRemote("acme/opensesame-passwords")).toEqual({
-      owner: "acme",
-      repo: "opensesame-passwords",
-    });
+    for (const remote of [
+      "https://github.com/acme/opensesame-passwords.git",
+      "acme/opensesame-passwords",
+    ]) {
+      expect(ownerRepoFromRemote(remote)).toEqual({
+        owner: "acme",
+        repo: "opensesame-passwords",
+      });
+    }
     expect(ownerRepoFromRemote("https://github.com/acme")).toBeNull();
     expect(branchForEnvironment("production")).toBe("env/production");
     expect(branchForEnvironment("development")).toBe("env/development");
   });
 
   it("rejects remotes with query, fragment, or whitespace", () => {
-    expect(ownerRepoFromRemote("https://github.com/acme/repo")).toEqual({
-      owner: "acme",
-      repo: "repo",
-    });
-    expect(ownerRepoFromRemote("https://github.com/acme/repo.git")).toEqual({
-      owner: "acme",
-      repo: "repo",
-    });
-    expect(
-      ownerRepoFromRemote("https://github.com/acme/repo?tab=readme"),
-    ).toBeNull();
-    expect(
-      ownerRepoFromRemote("https://github.com/acme/repo#readme"),
-    ).toBeNull();
-    expect(ownerRepoFromRemote("https://github.com/acme/re po")).toBeNull();
-    expect(ownerRepoFromRemote("https://github.com/ac me/repo")).toBeNull();
+    for (const suffix of ["", ".git"]) {
+      expect(
+        ownerRepoFromRemote("https://github.com/acme/repo" + suffix),
+      ).toEqual({ owner: "acme", repo: "repo" });
+    }
+    for (const path of [
+      "acme/repo?tab=readme",
+      "acme/repo#readme",
+      "acme/re po",
+      "ac me/repo",
+    ]) {
+      expect(ownerRepoFromRemote("https://github.com/" + path)).toBeNull();
+    }
     expect(branchForEnvironment("development")).toBe("env/development");
   });
 
@@ -324,17 +302,10 @@ describe("browser-local backup target", () => {
 
 describe("backup sync event bus", () => {
   it("notifies subscribers for webhook nudges", () => {
-    const seen: string[] = [];
-    const stop = subscribeBackupSyncEvents((event) => {
-      seen.push(event.reason);
-    });
-    Object.assign(vaultBackupSyncSeams, {
-      sealedEnvelopeJson: () => "{}",
-      putContents: vi.fn(async () => ({ commitSha: "w" })),
-    });
+    const seen = captureEvents();
+    mockSync("w", "{}");
     // No target → runSync no-ops after publish
     publishBackupSyncEvent("webhook");
     expect(seen).toEqual(["webhook"]);
-    stop();
   });
 });
