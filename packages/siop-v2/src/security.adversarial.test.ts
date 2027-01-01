@@ -62,7 +62,7 @@ async function rejectHeader(alg: "none" | "HS256") {
 
 function replaceClaim<T>(
   idToken: string,
-  name: "sub_jwk" | "i_am_siop",
+  name: "sub_jwk" | "i_am_siop" | "sub",
   value: T,
 ) {
   const [h, p, s] = idToken.split(".");
@@ -170,5 +170,35 @@ describe("security adversarial — Self-Issued ID Token", () => {
     const { input } = await tokenInput();
     const token = await buildSelfIssuedIdToken(input);
     await refused(replaceClaim(token, "i_am_siop", true), "issuer_mismatch");
+  });
+});
+
+describe("adversarial ID Token cases", () => {
+  it("refuses alg none before signature verify", () => rejectHeader("none"));
+  it(
+    "refuses signature when signing key does not match sub_jwk",
+    rejectWrongKey,
+  );
+  it("refuses wrong aud and wrong nonce", async () => {
+    const { input } = await tokenInput();
+    const nonce = "expected-nonce";
+    const token = await buildSelfIssuedIdToken({ ...input, nonce });
+    await refused(token, "audience_mismatch", {
+      expectedAudience: "https://other.example/cb",
+      expectedNonce: nonce,
+    });
+    await refused(token, "nonce_mismatch", { expectedNonce: "wrong-nonce" });
+  });
+  it("refuses multi-entry aud arrays", rejectMultipleAudiences);
+  it("refuses private d in sub_jwk", rejectPrivateKey);
+  it("refuses expired tokens", async () => {
+    const { input } = await tokenInput();
+    await rejectExpired(input);
+  });
+  it("refuses thumbprint mismatch when sub is altered", async () => {
+    const { input } = await tokenInput();
+    const token = await buildSelfIssuedIdToken(input);
+    const subject = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    await refused(replaceClaim(token, "sub", subject), "subject_mismatch");
   });
 });

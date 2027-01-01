@@ -151,9 +151,9 @@ npm run --dir packages/siop-v2 exec vitest run --coverage --coverage.provider=v8
 | Lines | **90.45%** (360/398) |
 
 Well above the 50% per-package lines floor. Property coverage lives in
-`request.property.test.ts` (fast-check); adversarial coverage in
-`security.adversarial.test.ts` and `token.adversarial.test.ts`; fragment
-contract coverage in `response.test.ts`. Identity hosted bridge PACT lives in
+`request.property.test.ts` (fast-check). The adversarial cases live in
+`security.adversarial.test.ts` and the fragment contract tests in
+`response.test.ts`. Identity hosted bridge PACT lives in
 `packages/control-plane/src/__tests__/siop-bridge.pact.test.ts`
 (`npm run verify:siop`). -w @opensesame/control-plane
 
