@@ -13,10 +13,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const workflowDir = join(root, ".github/workflows");
 export const { parse } = createRequire(import.meta.url)("yaml");
 
-// Reviewed 2026-12-23: v5.6.2 (Dependabot #3106); tag SHA checked against
-// refs/tags/v5.6.2 on github.com/jdx/mise-action.
+// Reviewed 2027-01-01: v5.7.0 (Dependabot #4424); tag SHA checked against
+// refs/tags/v5.7.0 on github.com/jdx/mise-action.
 export const miseUses =
-  "jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01";
+  "jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28";
 
 export function workflows() {
   return readdirSync(workflowDir)
