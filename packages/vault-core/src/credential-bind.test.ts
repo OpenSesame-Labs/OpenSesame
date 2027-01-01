@@ -5,6 +5,12 @@ import {
   manualPassword,
   newPasswordMethod,
 } from "./account.js";
+import {
+  type CredentialItem,
+  createCredential,
+  resolveAccounts,
+  unboundCredentials,
+} from "./credential.js";
 import { bindCredential, unbindCredential } from "./credential-bind.js";
 import {
   credentialField,
@@ -12,12 +18,6 @@ import {
   credentialSubtitle,
 } from "./credential-read.js";
 import { splitAccount } from "./credential-split.js";
-import {
-  type CredentialItem,
-  createCredential,
-  resolveAccounts,
-  unboundCredentials,
-} from "./credential.js";
 import { readItemField } from "./item-types.js";
 import { type VaultItem, createItem, itemSubtitle } from "./model.js";
 
@@ -70,30 +70,19 @@ describe("binding", () => {
 
   it("refuses a missing credential, a missing or trashed account, a trashed credential", () => {
     const base = [unbound, account("a")];
-    expect(bindCredential(base, "nope", "a", T1)).toEqual({
-      ok: false,
-      refusal: "missing-credential",
-    });
-    expect(bindCredential(base, "p1", "nope", T1)).toEqual({
-      ok: false,
-      refusal: "missing-account",
-    });
-    expect(
-      bindCredential(
-        [unbound, { ...account("a"), deletedAt: T1 }],
-        "p1",
-        "a",
-        T2,
-      ),
-    ).toEqual({ ok: false, refusal: "missing-account" });
-    expect(
-      bindCredential(
-        [{ ...unbound, deletedAt: T1 }, account("a")],
-        "p1",
-        "a",
-        T2,
-      ),
-    ).toEqual({ ok: false, refusal: "trashed" });
+    const trashedAccount = [unbound, { ...account("a"), deletedAt: T1 }];
+    const trashedPassword = [{ ...unbound, deletedAt: T1 }, account("a")];
+    for (const [items, credentialId, accountId, time, refusal] of [
+      [base, "nope", "a", T1, "missing-credential"],
+      [base, "p1", "nope", T1, "missing-account"],
+      [trashedAccount, "p1", "a", T2, "missing-account"],
+      [trashedPassword, "p1", "a", T2, "trashed"],
+    ] as const) {
+      expect(bindCredential(items, credentialId, accountId, time)).toEqual({
+        ok: false,
+        refusal,
+      });
+    }
   });
 
   it("refuses a password an earlier pepper sealed: it opens only on its own account", () => {
@@ -158,13 +147,11 @@ describe("binding", () => {
 });
 
 describe("what a credential shows", () => {
+  const keyItem = (value: string, owner: string | null = null, id = "k") =>
+    createCredential(apiKey(id, "X-Api-Key", value), "K", owner, T0);
+
   it("names its type and detail in the list, and never a value", () => {
-    const key = createCredential(
-      apiKey("k", "X-Api-Key", "SECRET-VALUE"),
-      "K",
-      "a",
-      T0,
-    );
+    const key = keyItem("SECRET-VALUE", "a");
     expect(itemSubtitle(key)).toBe("API key · X-Api-Key");
     expect(credentialSubtitle(key)).not.toContain("SECRET-VALUE");
     expect(credentialSearchText(key).join(" ")).not.toContain("SECRET-VALUE");
@@ -175,21 +162,11 @@ describe("what a credential shows", () => {
   });
 
   it("reads the fields its type declares", () => {
-    const key = createCredential(
-      apiKey("k", "X-Api-Key", "VALUE"),
-      "K",
-      null,
-      T0,
-    );
+    const key = keyItem("VALUE");
     expect(credentialField(key, "apiKey")).toBe("VALUE");
     expect(credentialField(key, "header")).toBe("X-Api-Key");
     expect(credentialField(key, "other")).toBeUndefined();
-    const empty = createCredential(
-      apiKey("k2", "X-Api-Key", ""),
-      "K",
-      null,
-      T0,
-    );
+    const empty = keyItem("", null, "k2");
     expect(credentialField(empty, "apiKey")).toBeUndefined();
     const pw = createCredential(newPasswordMethod("p", T0), "P", null, T0);
     expect(

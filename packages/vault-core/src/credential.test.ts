@@ -4,7 +4,6 @@ import {
   type LoginMethod,
   manualPassword,
 } from "./account.js";
-import { extractEmbeddedMethods, splitAccount } from "./credential-split.js";
 import {
   boundCredentialName,
   boundCredentials,
@@ -15,6 +14,7 @@ import {
   loginMethodTypeOf,
   resolveAccounts,
 } from "./credential.js";
+import { extractEmbeddedMethods, splitAccount } from "./credential-split.js";
 import { itemTypeId } from "./item-types.js";
 import { type VaultItem, createItem } from "./model.js";
 
@@ -39,13 +39,37 @@ const token = (id: string): LoginMethod => ({
   token: "t1",
   expiresAt: "2027-01-31T00:00:00Z",
 });
-const password = (id: string, secret = "pw"): LoginMethod =>
+const password = (id = "a:p", secret = "pw"): LoginMethod =>
   manualPassword(id, secret, T0);
 
-function methodsOf(items: readonly VaultItem[], id: string): string[] {
-  const found = resolveAccounts(items).find((item) => item.id === id);
+function billing(changes: Partial<AccountItem> = {}) {
+  return {
+    ...account("a", changes.name),
+    ...changes,
+    methods: changes.methods ?? [password()],
+  };
+}
+const split = (methods = [password()]) =>
+  splitAccount([], billing({ methods }), T1);
+
+const byId = (items: readonly VaultItem[], id: string) =>
+  items.find((item) => item.id === id);
+const ids = (items: readonly VaultItem[]) => items.map((item) => item.id);
+
+function resolved(items: readonly VaultItem[]) {
+  const found = byId(resolveAccounts(items), "a");
   if (found?.kind !== "account") throw new Error("no account");
-  return found.methods.map((method) => method.id);
+  return found;
+}
+
+const methodsOf = (items: readonly VaultItem[]) =>
+  resolved(items).methods.map((method) => method.id);
+
+function removeKey() {
+  const items = split([password(), apiKey("a:k")]);
+  const editing = resolved(items);
+  const methods = editing.methods.filter((method) => method.id !== "a:k");
+  return splitAccount(items, { ...editing, methods }, T2);
 }
 
 describe("credential types", () => {
@@ -69,34 +93,14 @@ describe("credential types", () => {
 
 describe("listedItems", () => {
   it("does not draw a bound password beside its account", () => {
-    const items = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p")] },
-      T1,
-    );
+    const items = split();
     expect(items.some((item) => item.kind === "credential")).toBe(true);
-    expect(listedItems(items).map((item) => item.id)).toEqual(["a"]);
+    expect(ids(listedItems(items))).toEqual(["a"]);
   });
 
   it("keeps an unbound password and a method removed into the trash", () => {
     const spare = createCredential(password("own"), "Spare", null, T0);
-    const bound = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p"), apiKey("a:k")] },
-      T1,
-    );
-    const resolved = resolveAccounts(bound);
-    const editing = resolved.find((item) => item.id === "a");
-    if (editing?.kind !== "account") throw new Error("fixture");
-    const removed = splitAccount(
-      bound,
-      {
-        ...editing,
-        methods: editing.methods.filter((method) => method.id !== "a:k"),
-      },
-      T2,
-    );
-    expect(listedItems([...removed, spare]).map((item) => item.id)).toEqual([
+    expect(ids(listedItems([...removeKey(), spare]))).toEqual([
       "a",
       "a:k",
       "own",
@@ -106,25 +110,21 @@ describe("listedItems", () => {
 
 describe("splitAccount and resolveAccounts", () => {
   it("keeps methods as credentials bound to the account, in order", () => {
-    const methods = [password("a:p"), apiKey("a:k"), token("a:t")];
-    const items = splitAccount([], { ...account("a"), methods }, T1);
-    const raw = items.find((item) => item.id === "a");
+    const methods = [password(), apiKey("a:k"), token("a:t")];
+    const items = split(methods);
+    const raw = byId(items, "a");
     expect(raw?.kind === "account" && raw.methods).toEqual([]);
-    expect(boundCredentials(items, "a").map((c) => c.id)).toEqual([
-      "a:p",
-      "a:k",
-      "a:t",
-    ]);
-    expect(methodsOf(items, "a")).toEqual(["a:p", "a:k", "a:t"]);
+    expect(ids(boundCredentials(items, "a"))).toEqual(["a:p", "a:k", "a:t"]);
+    expect(methodsOf(items)).toEqual(["a:p", "a:k", "a:t"]);
     expect(
       items.filter((item) => item.kind === "credential").map((c) => c.name),
     ).toEqual(["Billing · Password", "Billing · API key", "Billing · Token"]);
   });
 
   it("numbers the credentials of a type an account holds several of", () => {
-    const methods = [apiKey("a:1", "X-A"), apiKey("a:2", "X-B")];
-    const [first, second] = methods;
-    if (!first || !second) throw new Error("fixture");
+    const first = apiKey("a:1", "X-A");
+    const second = apiKey("a:2", "X-B");
+    const methods = [first, second];
     expect(boundCredentialName("Billing", first, methods)).toBe(
       "Billing · API key 1",
     );
@@ -135,57 +135,31 @@ describe("splitAccount and resolveAccounts", () => {
   });
 
   it("puts a removed method in the trash, restorable, and leaves the others", () => {
-    const methods = [password("a:p"), apiKey("a:k")];
-    const first = splitAccount([], { ...account("a"), methods }, T1);
-    const resolved = resolveAccounts(first);
-    const editing = resolved.find((item) => item.id === "a");
-    if (editing?.kind !== "account") throw new Error("fixture");
-    const next = splitAccount(
-      first,
-      { ...editing, methods: editing.methods.filter((m) => m.id !== "a:k") },
-      T2,
-    );
-    const gone = next.find((item) => item.id === "a:k");
+    const next = removeKey();
+    const gone = byId(next, "a:k");
     expect(gone).toMatchObject({ deletedAt: T2, accountId: "a" });
-    expect(methodsOf(next, "a")).toEqual(["a:p"]);
+    expect(methodsOf(next)).toEqual(["a:p"]);
   });
 
+  const edit = (items: VaultItem[], changes: Partial<AccountItem>) =>
+    splitAccount(items, billing(changes), T2);
+
   it("removing the last method leaves an account with none", () => {
-    const first = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p")] },
-      T1,
-    );
-    const next = splitAccount(first, { ...account("a"), methods: [] }, T2);
-    expect(methodsOf(next, "a")).toEqual([]);
-    expect(next.find((item) => item.id === "a:p")?.deletedAt).toBe(T2);
+    const next = edit(split(), { methods: [] });
+    expect(methodsOf(next)).toEqual([]);
+    expect(byId(next, "a:p")?.deletedAt).toBe(T2);
   });
 
   it("does not touch a credential whose method did not change", () => {
-    const methods = [password("a:p")];
-    const first = splitAccount([], { ...account("a"), methods }, T1);
-    const again = splitAccount(first, { ...account("a"), methods }, T2);
-    expect(again.find((item) => item.id === "a:p")).toBe(
-      first.find((item) => item.id === "a:p"),
-    );
+    const methods = [password()];
+    const first = split(methods);
+    const again = edit(first, { methods });
+    expect(byId(again, "a:p")).toBe(byId(first, "a:p"));
   });
 
   it("follows the account's name and folder", () => {
-    const first = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p")] },
-      T1,
-    );
-    const next = splitAccount(
-      first,
-      {
-        ...account("a", "Renamed"),
-        folderId: "f",
-        methods: [password("a:p")],
-      },
-      T2,
-    );
-    expect(next.find((item) => item.id === "a:p")).toMatchObject({
+    const next = edit(split(), { name: "Renamed", folderId: "f" });
+    expect(byId(next, "a:p")).toMatchObject({
       name: "Renamed · Password",
       folderId: "f",
       updatedAt: T2,
@@ -193,48 +167,35 @@ describe("splitAccount and resolveAccounts", () => {
   });
 
   it("carries a trashed account's state to its credentials", () => {
-    const first = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p")] },
-      T1,
-    );
-    const next = splitAccount(
-      first,
-      { ...account("a"), deletedAt: T2, methods: [password("a:p")] },
-      T2,
-    );
-    expect(next.find((item) => item.id === "a:p")?.deletedAt).toBe(T2);
+    const next = edit(split(), { deletedAt: T2 });
+    expect(byId(next, "a:p")?.deletedAt).toBe(T2);
   });
 
   it("memoizes a resolved list and never mutates its input", () => {
-    const items = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p")] },
-      T1,
-    );
+    const items = split();
     const frozen = JSON.stringify(items);
     expect(resolveAccounts(items)).toBe(resolveAccounts(items));
     expect(JSON.stringify(items)).toBe(frozen);
   });
 
   it("reads an account whose credential was trashed as without it", () => {
-    const items = splitAccount(
-      [],
-      { ...account("a"), methods: [password("a:p"), token("a:t")] },
-      T1,
-    ).map((item) => (item.id === "a:t" ? { ...item, deletedAt: T2 } : item));
-    expect(methodsOf(items, "a")).toEqual(["a:p"]);
+    const items = split([password(), token("a:t")]).map((item) =>
+      item.id === "a:t" ? { ...item, deletedAt: T2 } : item,
+    );
+    expect(methodsOf(items)).toEqual(["a:p"]);
   });
 });
 
 describe("extractEmbeddedMethods", () => {
+  const embedded = (updatedAt: string, ...methods: LoginMethod[]) => ({
+    ...account("a", "Billing", updatedAt),
+    methods,
+  });
+
   it("moves every method of an account into a credential with its id and times", () => {
-    const embedded: AccountItem = {
-      ...account("a", "Billing", T1),
-      methods: [password("a:password"), apiKey("a:key")],
-    };
-    const out = extractEmbeddedMethods([embedded]);
-    expect(out.map((item) => item.id)).toEqual(["a", "a:password", "a:key"]);
+    const source = embedded(T1, password("a:password"), apiKey("a:key"));
+    const out = extractEmbeddedMethods([source]);
+    expect(ids(out)).toEqual(["a", "a:password", "a:key"]);
     expect(out[0]?.kind === "account" && out[0].methods).toEqual([]);
     expect(out[1]).toMatchObject({
       kind: "credential",
@@ -246,43 +207,35 @@ describe("extractEmbeddedMethods", () => {
   });
 
   it("is idempotent, and is the same on every device", () => {
-    const embedded: AccountItem = {
-      ...account("a", "Billing", T1),
-      methods: [password("a:password"), token("a:t")],
-    };
-    const once = extractEmbeddedMethods([embedded]);
+    const source = embedded(T1, password("a:password"), token("a:t"));
+    const once = extractEmbeddedMethods([source]);
     expect(extractEmbeddedMethods(once)).toEqual(once);
-    expect(extractEmbeddedMethods([structuredClone(embedded)])).toEqual(once);
+    expect(extractEmbeddedMethods([structuredClone(source)])).toEqual(once);
   });
 
-  it("keeps a credential that changed after the account did", () => {
-    const stale: AccountItem = {
-      ...account("a", "Billing", T0),
-      methods: [password("a:password", "old")],
-    };
-    const fresher = {
-      ...createCredential(password("a:password", "new"), "x", "a", T0),
-      updatedAt: T2,
-    };
-    const out = extractEmbeddedMethods([stale, fresher]);
-    const kept = out.find((item) => item.id === "a:password");
-    expect(kept?.kind === "credential" && kept.method).toMatchObject({
-      secret: "new",
+  const single = (secret: string) => password("a:password", secret);
+  const standalone = (secret: string) =>
+    createCredential(single(secret), "x", "a", T0);
+  for (const [title, setup] of [
+    [
+      "keeps a credential that changed after the account did",
+      () => [
+        embedded(T0, single("old")),
+        { ...standalone("new"), updatedAt: T2 },
+      ],
+    ],
+    [
+      "takes an embedded method over an older credential",
+      () => [standalone("old"), embedded(T2, single("new"))],
+    ],
+  ] as const) {
+    it(title, () => {
+      const kept = byId(extractEmbeddedMethods(setup()), "a:password");
+      expect(kept?.kind === "credential" && kept.method).toMatchObject({
+        secret: "new",
+      });
     });
-  });
-
-  it("takes an embedded method over an older credential", () => {
-    const stale = createCredential(password("a:password", "old"), "x", "a", T0);
-    const fresh: AccountItem = {
-      ...account("a", "Billing", T2),
-      methods: [password("a:password", "new")],
-    };
-    const out = extractEmbeddedMethods([stale, fresh]);
-    const kept = out.find((item) => item.id === "a:password");
-    expect(kept?.kind === "credential" && kept.method).toMatchObject({
-      secret: "new",
-    });
-  });
+  }
 
   it("leaves a list with nothing embedded as it is", () => {
     const items = [account("a"), createCredential(password("p"), "P", null)];
