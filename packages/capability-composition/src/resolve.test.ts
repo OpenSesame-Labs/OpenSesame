@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   familyInput,
   familyPlan,
+  familyVault,
   localPlan,
   personal,
   resolveWithConsent,
+  splitWorkerPlan,
 } from "./__tests__/scenarios.js";
+import { computeConsentDelta } from "./consent.js";
 import {
   FIXTURE_CATALOG,
   FIXTURE_DISTRIBUTION,
@@ -89,10 +92,8 @@ describe("resolveComposition", () => {
     const { plan, receipt } = resolveWithConsent(familyInput());
     expect(plan.approvedCapabilities).toEqual(FAMILY);
     const { [ACCESS]: dependency, [IDENTITY]: root } = plan.capabilities;
-    expect(dependency).toMatchObject({
-      dependencyOf: [CONNECTORS],
-      selected: false,
-    });
+    expect(dependency?.dependencyOf).toEqual([CONNECTORS]);
+    expect(dependency?.selected).toBe(false);
     expect(root).toMatchObject({ required: true, selected: true });
     expect(receipt.roots).toEqual(ROOTS);
     expect(Object.keys(receipt.exposure).sort()).toEqual([ACCESS, ...ROOTS]);
@@ -191,9 +192,8 @@ describe("resolveComposition", () => {
       ...FIXTURE_FACTS,
       environments: [...FIXTURE_FACTS.environments, "shared-worker" as const],
     };
-    expect(localPlan(installation, { facts }).capabilities[AI]?.approved).toBe(
-      true,
-    );
+    const hosted = localPlan(installation, { facts });
+    expect(hosted.capabilities[AI]?.approved).toBe(true);
   });
 
   it("MODEL-10: a declined required root refuses the join and widens nothing", () => {
@@ -228,9 +228,10 @@ describe("resolveComposition", () => {
   });
 
   it("policyValid:false yields a core-only plan with POLICY_UNVERIFIED on every optional capability", () => {
-    const { plan } = resolveWithConsent(
-      familyInput({ policyValid: false, provenance: "invitation-unverified" }),
-    );
+    const plan = familyPlan({
+      policyValid: false,
+      provenance: "invitation-unverified",
+    });
     expect(plan.approvedCapabilities).toEqual(CORE);
     expect(plan.policyValid).toBe(false);
     for (const state of optionalStates(plan)) {
@@ -255,22 +256,138 @@ describe("resolveComposition", () => {
   });
 
   it("NETWORK_POLICY_DENIES blocks automatic external egress under a deny network", () => {
-    const policy = {
+    const instancePolicy = {
       ...FIXTURE_POLICIES.family,
       network: { externalServices: "deny" as const, allowedServiceOrigins: [] },
     };
-    const selection = fixtureSelection({
+    const installation = fixtureSelection({
       selectedOptional: [HOUSEHOLD, DROPS],
       chosenAlternatives: { transport: DROPS },
     });
-    const plan = familyPlan({
-      instancePolicy: policy,
-      installation: selection,
-    });
+    const plan = familyPlan({ instancePolicy, installation });
     expect(plan.capabilities[DROPS]?.reasons).toEqual([
       "NETWORK_POLICY_DENIES",
     ]);
     expectAlternative(plan, DROPS);
     expect(plan.capabilities[IDENTITY]?.approved).toBe(true);
+  });
+});
+
+describe("runtime facts and scopes", () => {
+  function vaultPlan(vaultId: string) {
+    const vault = familyVault([ACCESS], vaultId);
+    return familyPlan({ vaultId: "tomb-1", vault });
+  }
+
+  it("a vault disable narrows the installation and never widens it", () => {
+    const plan = vaultPlan("tomb-1");
+    expect(plan.capabilities[ACCESS]?.reasons).toEqual(["DISABLED_IN_VAULT"]);
+    expect(plan.conflicts[0]?.code).toBe("DEPENDENCY_NOT_PERMITTED");
+    expect(plan.approvedCapabilities).toEqual([IDENTITY, ...CORE]);
+  });
+
+  it("a vault selection written for another tomb binds nothing of this one's", () => {
+    // Ignoring a foreign restriction could widen the active session.
+    const plan = vaultPlan("tomb-2");
+    expect(plan.capabilities[IDENTITY]?.reasons).toContain("DISABLED_IN_VAULT");
+    expect(plan.approvedCapabilities).toEqual(CORE);
+  });
+
+  it("RESTART_REQUIRED marks a no-longer-approved capability whose module was evaluated", () => {
+    const facts = {
+      ...FIXTURE_FACTS,
+      cleanRealm: false,
+      evaluatedModuleIds: ["telemetry.external/runtime"],
+    };
+    const plan = resolveComposition(fixtureResolveInput({ facts }));
+    expect(plan.capabilities["telemetry.external"]).toMatchObject({
+      restartRequired: true,
+      reasons: ["NOT_SELECTED", "RESTART_REQUIRED"],
+    });
+  });
+
+  it("a selection for another installation or instance is ignored with PROFILE_MISMATCH", () => {
+    const input = familyInput({ installationId: "someone-else" });
+    const plan = resolveComposition(input);
+    const state = plan.capabilities[CONNECTORS];
+    expect(plan.approvedCapabilities).toEqual(CORE);
+    expect(state?.selected).toBe(false);
+    expect(state?.reasons).toContain("PROFILE_MISMATCH");
+  });
+
+  it("managed-invalid-revision: a selection accepted against a superseded policy revision approves nothing optional", () => {
+    const revision = "family-r2";
+    const instancePolicy = { ...FIXTURE_POLICIES.family, revision };
+    const { plan: current, receipt } = resolveWithConsent(familyInput());
+    expect(current.approvedCapabilities).toEqual(FAMILY);
+    const plan = resolveComposition(familyInput({ instancePolicy, receipt }));
+    expect(plan.approvedCapabilities).toEqual(CORE);
+    expect(plan.approvedModules).toEqual(CORE_MODULES);
+    expect(current.approvedCapabilities).toEqual(
+      expect.arrayContaining([...plan.approvedCapabilities]),
+    );
+    for (const state of optionalStates(plan)) {
+      expect(state).toMatchObject({ approved: false, permitted: false });
+      expect(state.reasons).toContain("PROFILE_MISMATCH");
+    }
+    for (const id of ROOTS) expect(plan.capabilities[id]?.selected).toBe(true);
+    expect(plan.consent.addedRoots).toEqual(ROOTS);
+    expect(plan.consent.requiredNotAccepted).toEqual([IDENTITY]);
+    const delta = computeConsentDelta(plan, FIXTURE_CATALOG, receipt);
+    expect(delta).toEqual(plan.consent);
+    const installation = fixtureSelection({ basePolicyRevision: revision });
+    const refreshed = familyPlan({ instancePolicy, installation });
+    expect(refreshed.approvedCapabilities).toEqual(FAMILY);
+  });
+
+  it("explainCapability fails closed for an unknown id", () => {
+    const plan = resolveComposition(fixtureResolveInput());
+    const explanation = explainCapability(plan, "never.declared");
+    expect(explanation.state.approved).toBe(false);
+    expect(explanation.state.reasons).toEqual(["NOT_DISTRIBUTED"]);
+  });
+});
+
+describe("worker selection", () => {
+  const PUSH = "notifications.web-push";
+  const UNAVAILABLE = "WORKER_GRAPH_UNAVAILABLE";
+  const pushSelection = () => fixtureSelection({ selectedOptional: [PUSH] });
+
+  it("picks the single variant satisfying every approved constraint", () => {
+    const plan = familyPlan({ installation: pushSelection() });
+    expect(plan.requiredWorkerVariant).toBe("push");
+    expect(plan.approvedModules).toContain("notifications.web-push/worker");
+    expect(plan.capabilities[PUSH]?.approved).toBe(true);
+  });
+
+  it("WORKER_GRAPH_UNAVAILABLE: without a satisfying variant the capability is not approved", () => {
+    const workerVariants = FIXTURE_DISTRIBUTION.workerVariants.filter(
+      (v) => v.id !== "push",
+    );
+    const distribution = { ...FIXTURE_DISTRIBUTION, workerVariants };
+    const installation = pushSelection();
+    const plan = familyPlan({ installation, distribution });
+    expect(plan.capabilities[PUSH]).toMatchObject({
+      approved: false,
+      reasons: [UNAVAILABLE],
+    });
+    expect(plan.conflicts).toMatchObject([
+      { code: UNAVAILABLE, capability: PUSH, subject: "push" },
+    ]);
+    expect(plan.requiredWorkerVariant).toBeNull();
+    const facts = { ...FIXTURE_FACTS, serviceWorkerAvailable: false };
+    const noWorkers = familyPlan({ installation, facts });
+    expect(noWorkers.capabilities[PUSH]?.approved).toBe(false);
+  });
+
+  it("WORKER_GRAPH_UNAVAILABLE: constraints no single variant serves together drop both capabilities", () => {
+    const plan = splitWorkerPlan("a.push", "a.sync");
+    expect(plan.approvedCapabilities).toEqual(CORE);
+    expect(plan.requiredWorkerVariant).toBeNull();
+    const codes = plan.conflicts.map((c) => c.code);
+    expect(codes).toEqual([UNAVAILABLE, UNAVAILABLE]);
+    expect(plan.capabilities["a.push"]?.reasons).toEqual([UNAVAILABLE]);
+    const one = splitWorkerPlan("a.sync");
+    expect(one.requiredWorkerVariant).toBe("sync");
   });
 });
