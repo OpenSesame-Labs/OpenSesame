@@ -1,5 +1,6 @@
-import * as activityLog from "@opensesame/app-core/lib/activity-log.js";
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import type { ActivityEvent } from "@opensesame/app-core/lib/activity-log.js";
+import * as activityLog from "@opensesame/app-core/lib/activity-log.js";
 import { defaultPrefs } from "@opensesame/app-core/lib/vault/prefs.js";
 import type { VaultState } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
@@ -8,27 +9,29 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setRailCursor } from "../../components/rail-cursor.js";
 import { commitToConsumer, liveSearch } from "../../lib/command-bar/search.js";
 import { standInPrompt } from "../../lib/command-bar/search.test-support.js";
 import { LISTING_PAGE_SIZE } from "../../lib/listing-page.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { ActivitySection } from "../../sections/ActivitySection.js";
-import { resetActivityListing } from "../../sections/activity/activity-listing.js";
+import * as listing from "../../sections/activity/activity-listing.js";
+import { useActivityEvents } from "../../sections/activity/use-activity.js";
 import { ActivityTree } from "./ActivityTree.js";
 
 const originalVault = vaultHooksSeams.useVault;
 
-function unlocked(): VaultState {
+function unlocked(tomb = "personal"): VaultState {
   return {
     status: "unlocked",
-    tomb: "personal",
+    tomb,
     guest: false,
     header: null,
     items: [],
@@ -45,32 +48,27 @@ function unlocked(): VaultState {
 const EVENTS: ActivityEvent[] = Array.from({ length: 30 }, (_, index) => {
   const settings = index % 3 === 0;
   return {
-    id: `event-${index}`,
+    ...event(`event-${index}`),
     occurredAt: new Date(Date.UTC(2026, 8, 1, 10, 0, 30 - index)).toISOString(),
     category: settings ? "settings" : "vault",
     type: settings ? "settings.updated" : "vault.unlocked",
     summary: `${settings ? "Settings updated" : "Vault unlocked"} ${String(index).padStart(2, "0")}`,
-    outcome: "info",
-    targetType: null,
-    targetId: null,
-    metadata: {},
   };
 });
 
-let prompt = standInPrompt();
-
-beforeEach(() => {
+let prompt: ReturnType<typeof standInPrompt>;
+function prepareActivity() {
   prompt = standInPrompt();
-  vaultHooksSeams.useVault = unlocked;
+  onTestFinished(prompt.stop);
+  vaultHooksSeams.useVault = () => unlocked();
   vi.spyOn(activityLog, "listActivityEvents").mockResolvedValue(EVENTS);
-});
+}
 
 afterEach(() => {
   cleanup();
-  prompt.stop();
   vi.restoreAllMocks();
   vaultHooksSeams.useVault = originalVault;
-  resetActivityListing();
+  listing.resetActivityListing();
   setRailCursor(null);
 });
 
@@ -85,6 +83,7 @@ function FollowLink() {
 }
 
 function renderActivity(path = "/activity") {
+  prepareActivity();
   return render(
     <MemoryRouter initialEntries={[path]}>
       <FollowLink />
@@ -112,6 +111,12 @@ function railLeaves(): string[] {
 
 function pageRows(): HTMLElement[] {
   return within(screen.getByRole("main")).queryAllByRole("listitem");
+}
+
+async function searchMissing() {
+  act(() => prompt.type("/? no such event"));
+  const main = within(screen.getByRole("main"));
+  expect(await main.findByText("No matching activity")).toBeTruthy();
 }
 
 it("lists the first page under the rail row and loads n more, like every subtree", async () => {
@@ -147,12 +152,7 @@ it("searches the log with /, narrowing the rail with the page", async () => {
     true,
   );
 
-  act(() => prompt.type("/? no such event"));
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("main")).getByText("No matching activity"),
-    ).toBeTruthy(),
-  );
+  await searchMissing();
   expect(
     within(screen.getByRole("navigation", { name: "Rail" })).getByText(
       "No matching activity",
@@ -179,12 +179,7 @@ it("Enter in the prompt lands the keyboard on the first event, and stays in the 
   const field = document.createElement("input");
   document.body.append(field);
   field.focus();
-  act(() => prompt.type("/? no such event"));
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("main")).getByText("No matching activity"),
-    ).toBeTruthy(),
-  );
+  await searchMissing();
   expect(commitToConsumer()).toBe("seen");
   expect(document.activeElement).toBe(field);
   field.remove();
@@ -262,6 +257,7 @@ it("an unknown event says it is not in this log", async () => {
 });
 
 it("says so while locked, without reading the log", async () => {
+  prepareActivity();
   vaultHooksSeams.useVault = () => ({ ...unlocked(), status: "locked" });
   render(
     <MemoryRouter initialEntries={["/activity"]}>
@@ -270,4 +266,129 @@ it("says so while locked, without reading the log", async () => {
   );
   expect(screen.getByText("Locked")).toBeTruthy();
   expect(activityLog.listActivityEvents).not.toHaveBeenCalled();
+});
+
+function event(
+  id: string,
+  summary = id,
+  extra: Partial<ActivityEvent> = {},
+): ActivityEvent {
+  return {
+    id,
+    summary,
+    occurredAt: "2026-09-01T10:00:00.000Z",
+    category: "vault",
+    type: "vault.unlocked",
+    outcome: "info",
+    targetType: null,
+    targetId: null,
+    metadata: {},
+    ...extra,
+  };
+}
+
+function readAcrossVaults(first: Promise<ActivityEvent[]>) {
+  const second = deferred<ActivityEvent[]>();
+  vi.spyOn(activityLog, "listActivityEvents").mockImplementation((tomb) => {
+    if (tomb === "vault-a") return first;
+    if (tomb === "vault-b") return second.promise;
+    throw new Error("Unexpected vault");
+  });
+  let current = "vault-a";
+  vaultHooksSeams.useVault = () => unlocked(current);
+  const { result, rerender } = renderHook(useActivityEvents);
+  const ids = () => result.current.events?.map((row) => row.id);
+  function switchVault() {
+    current = "vault-b";
+    rerender();
+  }
+  async function finishSecond() {
+    await act(async () => second.resolve([event("b-1")]));
+    await waitFor(() => expect(ids()).toEqual(["b-1"]));
+  }
+  return { result, ids, switchVault, finishSecond };
+}
+
+it("a slow read from the vault before a switch never lands on the new one", async () => {
+  const first = deferred<ActivityEvent[]>();
+  const log = readAcrossVaults(first.promise);
+  expect(log.result.current.events).toBeNull();
+  log.switchVault();
+  await log.finishSecond();
+  await act(async () => first.resolve([event("a-1")]));
+  expect(log.result.current.tomb).toBe("vault-b");
+  expect(log.ids()).toEqual(["b-1"]);
+  expect(log.result.current.busy).toBe(false);
+});
+
+it("shows nothing from the previous vault while the new one's read is pending", async () => {
+  const log = readAcrossVaults(Promise.resolve([event("a-1")]));
+  await waitFor(() => expect(log.ids()).toEqual(["a-1"]));
+  log.switchVault();
+  expect(log.result.current.tomb).toBe("vault-b");
+  expect(log.result.current.events).toBeNull();
+  await log.finishSecond();
+});
+
+describe("activity listing", () => {
+  it("searches what the row shows, case-insensitively, in log order", () => {
+    const events = [
+      event("a", "Vault unlocked"),
+      event("b", "Settings updated", {
+        category: "settings",
+        type: "settings.updated",
+      }),
+      event("c", "Connection created", {
+        category: "connection",
+        type: "connection.created",
+        targetId: "conn-42",
+      }),
+    ];
+    const ids = (query: string) =>
+      listing.filterActivity(events, query).map((row) => row.id);
+    expect(ids("")).toEqual(["a", "b", "c"]);
+    expect(ids("  SETTINGS ")).toEqual(["b"]);
+    expect(ids("conn-42")).toEqual(["c"]);
+    expect(listing.filterActivity(events, "nothing")).toEqual([]);
+  });
+
+  it("links a row to that event's details", () => {
+    expect(listing.activityHref("a b")).toBe("/activity/a%20b");
+    expect(listing.activityIdFromPath("/activity/a%20b")).toBe("a b");
+    expect(listing.activityIdFromPath("/activity")).toBeNull();
+    expect(listing.activityIdFromPath("/activity/a/b")).toBeNull();
+    expect(listing.activityRowId("a b")).toBe("activity-a b");
+    expect(listing.activityIdFromHash("#activity-a%20b")).toBe("a b");
+    expect(listing.activityIdFromHash("#activity-")).toBeNull();
+    expect(listing.activityIdFromHash("#log")).toBeNull();
+  });
+
+  it("pages by the shared step, and a new search starts at one page", () => {
+    expect(listing.activityListing("t").limit).toBe(LISTING_PAGE_SIZE);
+    listing.showMoreActivity("t");
+    expect(listing.activityListing("t").limit).toBe(LISTING_PAGE_SIZE * 2);
+    listing.setActivityQuery("t", "Vault");
+    const page = { tomb: "t", query: "vault", limit: LISTING_PAGE_SIZE };
+    expect(listing.activityListing("t")).toEqual(page);
+  });
+
+  it("grows to reveal a deep-linked row and never shrinks for one", () => {
+    listing.revealActivity("t", LISTING_PAGE_SIZE * 2 + 1);
+    expect(listing.activityListing("t").limit).toBe(LISTING_PAGE_SIZE * 3);
+    listing.revealActivity("t", 0);
+    expect(listing.activityListing("t").limit).toBe(LISTING_PAGE_SIZE * 3);
+  });
+
+  it("belongs to one tomb: another reads the defaults, stably", () => {
+    listing.setActivityQuery("personal", "vault");
+    listing.showMoreActivity("personal");
+    const other = listing.activityListing("project");
+    expect(other).toEqual({
+      tomb: "project",
+      query: "",
+      limit: LISTING_PAGE_SIZE,
+    });
+    expect(listing.activityListing("project")).toBe(other);
+    expect(listing.activityListing("personal").query).toBe("vault");
+  });
 });
