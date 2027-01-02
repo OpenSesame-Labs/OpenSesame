@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type SupportAgentPort,
   SupportError,
   type SupportRequest,
   type SupportRunOptions,
@@ -15,6 +16,8 @@ import {
   fakeAgentReplanning,
   fakeSupportPageContext,
 } from "./fake.js";
+import { createSupportSession } from "./session.js";
+import { supportVocabulary } from "./turn.js";
 
 function ask(question: string): SupportRequest {
   return { question, history: [], context: fakeSupportPageContext() };
@@ -174,5 +177,156 @@ describe("fakeSupportPageContext", () => {
       "nav.connections",
     );
     expect(first.state.map((fact) => fact.id)).toContain("vault.unlocked");
+  });
+});
+
+const QUESTION = "How do I add a connection?";
+
+function sessionFor(port: SupportAgentPort) {
+  const context = fakeSupportPageContext();
+  const vocabulary = supportVocabulary(context);
+  return createSupportSession({ port, vocabulary, readContext: () => context });
+}
+
+const answering = (answer = "Open Connections.") =>
+  createFakeSupportAgent({ fallback: { match: /.*/, answer } });
+
+async function asked(port: SupportAgentPort, question = QUESTION) {
+  const session = sessionFor(port);
+  await session.ask(question);
+  return session;
+}
+
+// Wait for the port to receive each question before cancelling or replying.
+function gatedSession() {
+  const replies: ((answer: string) => void)[] = [];
+  let started: () => void;
+  const session = sessionFor({
+    availability: async () => ({ kind: "ready" }),
+    destroy() {},
+    run: () =>
+      new Promise((resolve) => {
+        const empty = { guide: null, suggestedQuestions: [] };
+        replies.push((answer) => resolve({ ...empty, answer }));
+        started();
+      }),
+  });
+  async function begin(question: string) {
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const done = session.ask(question);
+    await ready;
+    return { done };
+  }
+  const texts = () => session.messages().map((m) => m.text);
+  return { session, begin, replies, texts };
+}
+
+async function failure(port: SupportAgentPort, error: string) {
+  const session = await asked(port);
+  expect(session.snapshot()).toMatchObject({ status: "error", error });
+  expect(session.messages()).toHaveLength(1);
+}
+
+function guided(instruction: string) {
+  const guide = `guide/1\ngoal "connection.create"\n${instruction}`;
+  return asked(fakeAgentAnswering("Open Connections.", guide));
+}
+
+describe("createSupportSession", () => {
+  it("records the question and the answer in order", async () => {
+    const answer = "Open Connections from the sidebar.";
+    const session = await asked(answering(answer));
+    expect(session.messages()).toEqual([
+      { role: "user", text: QUESTION },
+      { role: "assistant", text: answer },
+    ]);
+    expect(session.snapshot()).toMatchObject({ status: "idle", error: null });
+  });
+  it("ignores an empty question", async () => {
+    const agent = createFakeSupportAgent({});
+    const session = await asked(agent, "   ");
+    expect(session.messages()).toEqual([]);
+    expect(agent.calls()).toHaveLength(0);
+  });
+  it("discards a superseded answer that arrives late", async () => {
+    const { session, begin, replies, texts } = gatedSession();
+    const first = await begin("one");
+    expect(replies).toHaveLength(1);
+    const second = await begin("two");
+    expect(replies).toHaveLength(2);
+    replies[1]?.("second answer");
+    await second.done;
+    replies[0]?.("first answer");
+    await first.done;
+    expect(texts()).toEqual(["one", "two", "second answer"]);
+    expect(session.snapshot().status).toBe("idle");
+  });
+  it("drops the answer to a cancelled ask", async () => {
+    const { session, begin, replies, texts } = gatedSession();
+    const pending = await begin("one");
+    session.cancel();
+    replies[0]?.("too late");
+    await pending.done;
+    expect(texts()).toEqual(["one"]);
+    expect(session.snapshot().status).toBe("idle");
+  });
+
+  it("reports an unavailable agent without inventing an answer", async () => {
+    const agent = fakeAgentAlwaysUnavailable("model_not_downloaded");
+    await failure(agent, "AGENT_UNAVAILABLE");
+  });
+  it("surfaces a transport failure as a code, not as prose", async () => {
+    const error = "AGENT_PROTOCOL_ERROR";
+    await failure(fakeAgentFailing(error), error);
+  });
+  it("clears the transcript without dropping the provider session", async () => {
+    const agent = answering();
+    const session = await asked(agent);
+    session.clear();
+    expect(session.messages()).toEqual([]);
+    expect(agent.destroyed()).toBe(false);
+    expect(session.snapshot().status).toBe("idle");
+  });
+  it("empties the transcript and destroys the port on destroy", async () => {
+    const agent = answering();
+    const session = await asked(agent);
+    expect(session.messages()).toHaveLength(2);
+    session.destroy();
+    expect(session.messages()).toEqual([]);
+    expect(agent.destroyed()).toBe(true);
+    expect(session.snapshot().status).toBe("destroyed");
+    await session.ask("still there?");
+    expect(session.messages()).toEqual([]);
+    expect(session.snapshot().error).toBe("AGENT_UNAVAILABLE");
+  });
+  it("publishes snapshots until the subscriber unsubscribes", async () => {
+    const seen: string[] = [];
+    const session = sessionFor(answering());
+    const unsubscribe = session.subscribe(({ status }) => seen.push(status));
+    await session.ask(QUESTION);
+    const afterFirst = seen.length;
+    expect(afterFirst).toBeGreaterThan(0);
+    expect(seen).toContain("asking");
+    unsubscribe();
+    await session.ask("And how do I remove one?");
+    expect(seen).toHaveLength(afterFirst);
+  });
+
+  it("carries a compiled program through to the snapshot", async () => {
+    const session = await guided(
+      'focus "nav.connections" "Open Connections to begin." side=right',
+    );
+    expect(session.snapshot().program?.goal).toBe("connection.create");
+    expect(session.snapshot().guideError).toBeNull();
+  });
+  it("keeps the answer when the guide fails to compile", async () => {
+    const session = await guided('click "#x"');
+    expect(session.messages().at(-1)?.text).toBe("Open Connections.");
+    expect(session.snapshot().program).toBeNull();
+    expect(session.snapshot().guideError?.codes).toContain(
+      "unknown_instruction",
+    );
   });
 });

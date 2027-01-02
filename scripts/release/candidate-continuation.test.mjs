@@ -1,36 +1,21 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import * as fixtures from "./candidate.test.fixtures.mjs";
 import { verifyReceipt, writeReceipt } from "./lib/candidate-evidence.mjs";
 import { POLICY, context } from "./lib/candidate-policy.mjs";
 import { verifyPromotion } from "./lib/candidate-publication.mjs";
 import { selectDev } from "./lib/candidate-selection.mjs";
 import { Candidates } from "./lib/candidate-service.mjs";
 
-const source = "a".repeat(40);
-const control = "b".repeat(40);
-const checksum = "1".repeat(64);
-const candidate = {
-  source_sha: source,
-  candidate_id: `${source}-100-1`,
-  run_id: "100",
-  run_attempt: "1",
-  artifact_id: "200",
-  artifact_digest: checksum,
-  payload_digest: checksum,
-};
+const { checksum, control, temporary } = fixtures;
+const candidate = fixtures.candidateIdentity();
+
 const DEV = ".github/workflows/dev-nightly-qualify.yml";
 const WEEKLY = ".github/workflows/release-weekly-qualify.yml";
 const file = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), "utf8");
-
-async function temporary(t) {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-continuation-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  return directory;
-}
 
 /** The context a continuation really gets: GitHub's own event, not a stub. */
 async function continuation(directory, workflow, runId) {
