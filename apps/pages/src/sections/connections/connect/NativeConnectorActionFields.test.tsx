@@ -1,20 +1,22 @@
 /** @vitest-environment jsdom */
+import { deferred } from "@opensesame/app-core/lib/__tests__/deferred.js";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { NativeConnectorActions } from "./NativeConnectorActions.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
 import type { SafeActionResult } from "./native-connector-ui.js";
 import {
+  nativeSummaryProps,
   nativeUiController,
-  nativeUiDescriptor,
+  nativeUiProps,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
 
 afterEach(cleanup);
 it("retains a selected resource for repeat reads, clears only secret inputs, and masks every fresh secret result", async () => {
-  const view = nativeUiView();
-  const controller = nativeUiController(view);
+  const props = nativeSummaryProps();
+  const { controller, descriptor } = props;
   controller.invoke.mockResolvedValue({
     label: "Secret returned",
     items: [
@@ -25,7 +27,6 @@ it("retains a selected resource for repeat reads, clears only secret inputs, and
       },
     ],
   });
-  const descriptor = nativeUiDescriptor();
   descriptor.actions = [
     {
       id: "provider.secret.read",
@@ -58,16 +59,7 @@ it("retains a selected resource for repeat reads, clears only secret inputs, and
       resultOrigins: [],
     },
   ];
-  const rendered = render(
-    <NativeConnectorSummary
-      descriptor={descriptor}
-      controller={controller}
-      view={view}
-      onFlash={vi.fn()}
-      onChanged={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  const rendered = render(<NativeConnectorSummary {...props} />);
   await userEvent.click(
     screen.getByText("Read secret", { selector: "summary" }),
   );
@@ -127,24 +119,10 @@ it.each([
 ])(
   "ends the actual caller on %s and ignores an uncancellable late result",
   async (replacement) => {
-    const view = nativeUiView();
-    const descriptor = nativeUiDescriptor();
-    const controller = nativeUiController(view);
-    let finish: (value: SafeActionResult) => void = () => {};
-    controller.invoke.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const props = {
-      descriptor,
-      view,
-      controller,
-      disabled: false,
-      onFlash: vi.fn(),
-      onChanged: vi.fn(),
-    };
+    const props = { ...nativeUiProps(nativeUiView()), disabled: false };
+    const { view, descriptor, controller } = props;
+    const result = deferred<SafeActionResult>();
+    controller.invoke.mockImplementation(() => result.promise);
     const ui = render(<NativeConnectorActions {...props} />);
     await userEvent.click(
       screen.getByText("Read Algolia indexes", { selector: "summary" }),
@@ -184,7 +162,7 @@ it.each([
       );
     expect(signal?.aborted).toBe(true);
     await act(async () => {
-      finish({
+      result.resolve({
         label: "Late private result",
         items: [{ id: "late", label: "Private", secretValue: "late-secret" }],
       });
@@ -198,22 +176,12 @@ it.each([
 );
 
 it("reports an active provider error named AbortError rather than hiding it as owner withdrawal", async () => {
-  const view = nativeUiView();
-  const controller = nativeUiController(view);
+  const props = nativeUiProps(nativeUiView());
+  const { controller, onChanged, onFlash, view } = props;
   const error = new Error("The provider request failed while still active.");
   error.name = "AbortError";
   controller.invoke.mockRejectedValue(error);
-  const onFlash = vi.fn();
-  const onChanged = vi.fn();
-  render(
-    <NativeConnectorActions
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={controller}
-      onFlash={onFlash}
-      onChanged={onChanged}
-    />,
-  );
+  render(<NativeConnectorActions {...props} />);
   await userEvent.click(
     screen.getByText("Read Algolia indexes", { selector: "summary" }),
   );

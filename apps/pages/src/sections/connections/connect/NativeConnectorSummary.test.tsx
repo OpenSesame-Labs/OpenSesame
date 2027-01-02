@@ -2,11 +2,12 @@
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { useScopedState } from "../use-scoped-state.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
 import { NativeMcpTools } from "./NativeMcpTools.js";
 import {
+  nativeSummaryProps,
   nativeUiController,
   nativeUiDescriptor,
   nativeUiView,
@@ -14,18 +15,15 @@ import {
 
 afterEach(cleanup);
 
-it("distinguishes validated access from returned account identity and provider-managed permissions", () => {
-  const view = nativeUiView();
-  render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={nativeUiController(view)}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
+async function readIndexes() {
+  await userEvent.click(
+    screen.getByText("Read Algolia indexes", { selector: "summary" }),
   );
+  await press("Read Algolia indexes");
+}
+
+it("distinguishes validated access from returned account identity and provider-managed permissions", () => {
+  render(<NativeConnectorSummary {...nativeSummaryProps()} />);
   expect(
     screen.getByRole("img", { name: "Algolia access verified" }),
   ).toBeTruthy();
@@ -40,32 +38,17 @@ it("distinguishes validated access from returned account identity and provider-m
 });
 
 it("refreshes the status immediately when an actual operation requires reauthorization", async () => {
-  const view = nativeUiView();
-  const controller = nativeUiController(view);
+  const props = nativeSummaryProps();
+  const { controller, view } = props;
   controller.invoke.mockImplementation(async () => {
     view.status = "reauthorize";
     view.grants[0].needsReauth = true;
     throw new Error("Algolia refused this authorization.");
   });
-  const onChanged = vi.fn();
-  render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={controller}
-      onChanged={onChanged}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
-  await userEvent.click(
-    screen.getByText("Read Algolia indexes", { selector: "summary" }),
-  );
-  await userEvent.click(
-    screen.getByRole("button", { name: "Read Algolia indexes" }),
-  );
+  render(<NativeConnectorSummary {...props} />);
+  await readIndexes();
   await waitFor(() =>
-    expect(onChanged).toHaveBeenCalledWith(
+    expect(props.onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ status: "reauthorize" }),
     ),
   );
@@ -82,8 +65,8 @@ it("refreshes the status immediately when an actual operation requires reauthori
 });
 
 it("renders only typed summaries and provider-allowlisted safe result links", async () => {
-  const view = nativeUiView();
-  const controller = nativeUiController(view);
+  const props = nativeSummaryProps();
+  const { controller } = props;
   controller.invoke.mockResolvedValue({
     label: "Algolia indexes",
     items: [
@@ -105,22 +88,8 @@ it("renders only typed summaries and provider-allowlisted safe result links", as
       { id: "4", label: "Unsafe protocol", url: "javascript:alert(1)" },
     ],
   });
-  const rendered = render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
-  await userEvent.click(
-    screen.getByText("Read Algolia indexes", { selector: "summary" }),
-  );
-  await userEvent.click(
-    screen.getByRole("button", { name: "Read Algolia indexes" }),
-  );
+  const rendered = render(<NativeConnectorSummary {...props} />);
+  await readIndexes();
   await waitFor(() =>
     expect(
       screen.getByRole("link", { name: "<script>text only</script>" }),
@@ -136,8 +105,8 @@ it("renders only typed summaries and provider-allowlisted safe result links", as
 });
 
 it("requires provider cleanup before removal and keeps failures recoverable", async () => {
-  const view = nativeUiView();
-  const controller = nativeUiController(view);
+  const props = nativeSummaryProps();
+  const { controller, view } = props;
   controller.remove.mockImplementation(async () => {
     view.status = "cleanup";
     view.recovery = [
@@ -150,31 +119,16 @@ it("requires provider cleanup before removal and keeps failures recoverable", as
     ];
     throw new Error("Provider cleanup could not finish.");
   });
-  const onRemoved = vi.fn();
-  const onChanged = vi.fn();
-  render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={controller}
-      onChanged={onChanged}
-      onFlash={vi.fn()}
-      onRemoved={onRemoved}
-    />,
-  );
-  await userEvent.click(
-    screen.getByRole("button", { name: "Remove connector" }),
-  );
+  render(<NativeConnectorSummary {...props} />);
+  await press("Remove connector");
   expect(controller.remove).not.toHaveBeenCalled();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Confirm remove connector" }),
-  );
+  await press("Confirm remove connector");
   await waitFor(() =>
-    expect(onChanged).toHaveBeenCalledWith(
+    expect(props.onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ status: "cleanup" }),
     ),
   );
-  expect(onRemoved).not.toHaveBeenCalled();
+  expect(props.onRemoved).not.toHaveBeenCalled();
   expect(
     await screen.findByRole("img", {
       name: "Provider cleanup could not finish.",
@@ -185,16 +139,7 @@ it("requires provider cleanup before removal and keeps failures recoverable", as
 it("does not advertise completion or permit use for an unverified record", () => {
   const view = nativeUiView();
   view.verifiedAt = null;
-  render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={nativeUiController(view)}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  render(<NativeConnectorSummary {...nativeSummaryProps(view)} />);
   expect(
     screen.queryByRole("img", { name: "Algolia access verified" }),
   ).toBeNull();
@@ -227,16 +172,7 @@ it("describes a previously validated local configuration without claiming provid
       scopeGroups: [],
     },
   ];
-  render(
-    <NativeConnectorSummary
-      descriptor={descriptor}
-      view={view}
-      controller={nativeUiController(view)}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  render(<NativeConnectorSummary {...nativeSummaryProps(view, descriptor)} />);
   expect(
     screen.getByRole("img", { name: "Local configuration needs validation" }),
   ).toBeTruthy();
@@ -278,37 +214,18 @@ it("uses provider-owned actors and displays granted scopes rather than selected 
       ],
     },
   ];
-  const controller = nativeUiController(view);
-  render(
-    <NativeConnectorSummary
-      descriptor={descriptor}
-      view={view}
-      controller={controller}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  const props = nativeSummaryProps(view, descriptor);
+  render(<NativeConnectorSummary {...props} />);
   expect(screen.getByText("channels:history")).toBeTruthy();
   expect(screen.queryByText("chat:write")).toBeNull();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Authorize Slack bot permissions" }),
+  await press("Authorize Slack bot permissions");
+  await waitFor(() =>
+    expect(props.controller.authorize).toHaveBeenCalledWith("bot"),
   );
-  await waitFor(() => expect(controller.authorize).toHaveBeenCalledWith("bot"));
 });
 
 it("reports a missing expiry as unknown without inferring an unlimited token lifetime", () => {
-  const view = nativeUiView();
-  const result = render(
-    <NativeConnectorSummary
-      descriptor={nativeUiDescriptor()}
-      view={view}
-      controller={nativeUiController(view)}
-      onChanged={vi.fn()}
-      onFlash={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  const result = render(<NativeConnectorSummary {...nativeSummaryProps()} />);
   expect(screen.getByText("Not reported by the provider")).toBeTruthy();
   expect(result.container.textContent).not.toMatch(
     /never expires|long-lived|renews itself/i,
@@ -381,10 +298,7 @@ it("keeps a failed verification on the page when another action is retried", asy
     .mockResolvedValueOnce({ label: "Algolia indexes", items: [] });
   controller.verify.mockRejectedValueOnce(new Error("Verify failed."));
   render(<Page controller={controller} />);
-  await userEvent.click(
-    screen.getByText("Read Algolia indexes", { selector: "summary" }),
-  );
-  await press("Read Algolia indexes");
+  await readIndexes();
   await waitFor(() => expect(header()).toBe("Read failed."));
   await press("Verify Algolia access");
   await waitFor(() => expect(header()).toBe("Verify failed."));
