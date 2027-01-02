@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "vitest";
+import { onTestFinished, test } from "vitest";
 import {
   dropCaption,
   dropNote,
@@ -207,6 +207,7 @@ test("galleryIntro names the shas, the subject and each profile", () => {
 
 test("writeReadme and writeJourney emit the gallery files", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "round8-sheets-"));
+  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { sheets } = dropSheets(
     WALKS,
     capturedWith(() => dropMeasure("x")),

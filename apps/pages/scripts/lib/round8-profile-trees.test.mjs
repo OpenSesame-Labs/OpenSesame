@@ -1,66 +1,118 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { test } from "vitest";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { dependencyRoot } from "./dependency-root.mjs";
 import { listNodeModules, mirrorNodeModules } from "./round8-profile-trees.mjs";
 
 function tempRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "round8-trees-"));
-}
-
-function writeJson(root, file, value) {
-  const target = path.join(root, file);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, JSON.stringify(value));
-}
-
-/** The workspace sources a worktree has before anything is installed. */
-function sources(root) {
-  writeJson(root, "apps/pages/package.json", { name: "@opensesame/pages" });
-  writeJson(root, "packages/app-core/package.json", {
-    name: "@opensesame/app-core",
-    exports: { "./*.js": "./src/*.ts" },
-  });
-  fs.mkdirSync(path.join(root, "packages/app-core/src"), { recursive: true });
-  fs.writeFileSync(path.join(root, "packages/app-core/src/host.ts"), "");
+  const root = fs.mkdtempSync(join(tmpdir(), "round8-trees-"));
+  onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
   return root;
 }
 
-/** vite installed at `at` (a node_modules directory under `root`). */
-function installVite(root, at) {
-  writeJson(root, `${at}/vite/package.json`, {
-    name: "vite",
-    main: "index.js",
+function write(root, file, text = "") {
+  const target = join(root, file);
+  fs.mkdirSync(dirname(target), { recursive: true });
+  fs.writeFileSync(target, text);
+  return target;
+}
+const writeJson = (root, file, value) =>
+  write(root, file, JSON.stringify(value));
+
+function install(root, at, name, manifest, source = "export {};\n") {
+  const dir = join(root, at, name);
+  writeJson(dir, "package.json", { name, ...manifest });
+  write(dir, manifest.main ?? "index.js", source);
+  return fs.realpathSync(dir);
+}
+
+describe("the copy of a dependency a workspace member resolves", () => {
+  const name = "@scope/curves";
+  const current = { version: "2.4.0" };
+  function workspace() {
+    const root = tempRoot();
+    const member = writeJson(root, "packages/core/package.json", {
+      name: "core",
+    });
+    const resolve = (pkg = name) =>
+      fs.realpathSync(dependencyRoot(member, pkg));
+    const hoist = (manifest) => install(root, "node_modules", name, manifest);
+    return { root, member, resolve, hoist };
+  }
+
+  test("is the member's own copy in an isolated layout", () => {
+    const { root, resolve, hoist } = workspace();
+    hoist({ version: "2.0.1" });
+    const own = install(root, "packages/core/node_modules", name, current);
+    expect(resolve()).toBe(own);
   });
-  fs.writeFileSync(path.join(root, at, "vite/index.js"), "");
+  test("is the hoisted copy when the member has none of its own", () => {
+    const { resolve, hoist } = workspace();
+    const dir = hoist(current);
+    expect(resolve()).toBe(dir);
+  });
+  test("is found through exports that do not publish package.json", () => {
+    const { resolve, hoist } = workspace();
+    const dir = hoist({
+      type: "module",
+      exports: { ".": "./index.js", "./nist.js": "./nist.js" },
+    });
+    expect(resolve()).toBe(dir);
+  });
+  test("is the package root when the entry sits in a subdirectory", () => {
+    const { root, resolve } = workspace();
+    const dir = install(root, "node_modules", "plain", {
+      main: "dist/esm/index.js",
+    });
+    writeJson(dir, "dist/esm/package.json", { type: "module" });
+    expect(resolve("plain")).toBe(dir);
+  });
+  test("refuses a dependency the member cannot resolve", () => {
+    const { member } = workspace();
+    expect(() => dependencyRoot(member, "absent")).toThrow();
+  });
+});
+
+const hoisted = "node_modules";
+const isolated = "apps/pages/node_modules";
+const core = "packages/app-core";
+function sources() {
+  const root = tempRoot();
+  writeJson(root, "apps/pages/package.json", { name: "@opensesame/pages" });
+  writeJson(root, `${core}/package.json`, {
+    name: "@opensesame/app-core",
+    exports: { "./*.js": "./src/*.ts" },
+  });
+  write(root, `${core}/src/host.ts`);
+  return root;
 }
 
-/** app-core linked into `at`, relatively, as a workspace install links it. */
-function linkAppCore(root, at) {
-  const scope = path.join(root, at, "@opensesame");
+function withVite(at = hoisted) {
+  const root = sources();
+  install(root, at, "vite", { main: "index.js" }, "");
+  return root;
+}
+
+// A relative workspace link follows the copy. An absolute one escapes it.
+function linkedTree(at, absolute = false) {
+  const root = withVite(at);
+  const scope = join(root, at, "@opensesame");
   fs.mkdirSync(scope, { recursive: true });
+  const target = join(root, core);
   fs.symlinkSync(
-    path.relative(scope, path.join(root, "packages/app-core")),
-    path.join(scope, "app-core"),
+    absolute ? target : relative(scope, target),
+    join(scope, "app-core"),
   );
+  return root;
 }
-
-const resolvesInside = (root) =>
-  fs.realpathSync(path.join(root, "packages/app-core"));
 
 test("listNodeModules finds the outer node_modules only", () => {
   const root = tempRoot();
-  fs.mkdirSync(path.join(root, "apps/pages/node_modules"), {
-    recursive: true,
-  });
-  fs.mkdirSync(
-    path.join(root, "packages/one/node_modules/inner/node_modules"),
-    {
-      recursive: true,
-    },
-  );
-  const found = listNodeModules(root).map((abs) => path.relative(root, abs));
+  for (const dir of [isolated, "packages/one/node_modules/inner/node_modules"])
+    fs.mkdirSync(join(root, dir), { recursive: true });
+  const found = listNodeModules(root).map((abs) => relative(root, abs));
   assert.deepEqual(found.sort(), [
     "apps/pages/node_modules",
     "packages/one/node_modules",
@@ -68,55 +120,38 @@ test("listNodeModules finds the outer node_modules only", () => {
 });
 
 test("a tree whose pages already resolve vite inside it is left alone", () => {
-  const from = sources(tempRoot());
-  const to = sources(tempRoot());
-  installVite(to, "node_modules");
-  installVite(from, "node_modules");
-  fs.writeFileSync(path.join(from, "node_modules/vite/extra.js"), "");
+  const from = withVite();
+  const to = withVite();
+  write(from, "node_modules/vite/extra.js");
   mirrorNodeModules(from, to);
-  assert.deepEqual(fs.readdirSync(path.join(to, "node_modules/vite")).sort(), [
+  assert.deepEqual(fs.readdirSync(join(to, "node_modules/vite")).sort(), [
     "index.js",
     "package.json",
   ]);
 });
 
-test("a hoisted install mirrors, and app-core resolves inside the copy", () => {
-  const from = sources(tempRoot());
-  installVite(from, "node_modules");
-  linkAppCore(from, "node_modules");
-  const to = sources(tempRoot());
-  mirrorNodeModules(from, to);
-  assert.ok(fs.existsSync(path.join(to, "node_modules/vite/package.json")));
+function mirror(at, link) {
+  const to = sources();
+  mirrorNodeModules(linkedTree(at), to);
   assert.equal(
-    fs.realpathSync(path.join(to, "node_modules/@opensesame/app-core")),
-    resolvesInside(to),
+    fs.realpathSync(join(to, link)),
+    fs.realpathSync(join(to, core)),
   );
+  return to;
+}
+
+test("a hoisted install mirrors, and app-core resolves inside the copy", () => {
+  const to = mirror(hoisted, "node_modules/@opensesame/app-core");
+  assert.ok(fs.existsSync(join(to, "node_modules/vite/package.json")));
 });
 
 test("an isolated install mirrors the member's own node_modules too", () => {
-  const from = sources(tempRoot());
-  installVite(from, "apps/pages/node_modules");
-  linkAppCore(from, "apps/pages/node_modules");
-  const to = sources(tempRoot());
-  mirrorNodeModules(from, to);
-  assert.equal(
-    fs.realpathSync(
-      path.join(to, "apps/pages/node_modules/@opensesame/app-core"),
-    ),
-    resolvesInside(to),
-  );
+  mirror(isolated, "apps/pages/node_modules/@opensesame/app-core");
 });
 
 test("a workspace package that resolves outside the copy is refused", () => {
-  const from = sources(tempRoot());
-  installVite(from, "node_modules");
-  const scope = path.join(from, "node_modules/@opensesame");
-  fs.mkdirSync(scope, { recursive: true });
-  fs.symlinkSync(
-    path.join(from, "packages/app-core"),
-    path.join(scope, "app-core"),
-  );
-  const to = sources(tempRoot());
+  const from = linkedTree(hoisted, true);
+  const to = sources();
   assert.throws(
     () => mirrorNodeModules(from, to),
     /workspace packages must resolve inside/,
