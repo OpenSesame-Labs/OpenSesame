@@ -1,49 +1,39 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockAgentHeaders } from "./agent-headers-fixture.js";
-import { resetFetchForTests, setFetchForTests } from "./host-api.js";
-import { freezeHandler, resultSchema } from "./receipt-outcome-fixture.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  holdHostRequest,
+  mockHost,
+  useHandlerFixture,
+} from "./handler-harness.js";
+import { setFetchForTests } from "./host-api.js";
 import { getTaskContext, setTaskContext } from "./task-context.js";
 
 describe("task_invoke freeze handling", () => {
-  const originalHost = process.env.OPENSESAME_HOST_API;
+  const run = useHandlerFixture({ requireErrorFlag: true });
+  const freeze = (n?: number) =>
+    run("task_invoke", {
+      operation: "read",
+      resource: "r1",
+      audience: "https://api.example.test",
+      arguments: n === undefined ? {} : { n },
+    });
 
   beforeEach(() => {
-    process.env.OPENSESAME_HOST_API = "http://127.0.0.1:8787";
-    mockAgentHeaders();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    resetFetchForTests();
-    setTaskContext(null);
-    if (originalHost === undefined) delete process.env.OPENSESAME_HOST_API;
-    else process.env.OPENSESAME_HOST_API = originalHost;
+    setTaskContext({ taskRunId: "t-1", stateVersion: 1 });
   });
 
   it("does not project the private frozen intent into model output or context", async () => {
-    setTaskContext({ taskRunId: "t-1", stateVersion: 1 });
-    setFetchForTests(
-      async () =>
-        new Response(
-          JSON.stringify({
-            intent_id: "i-1",
-            intent_digest: "sha256:abc",
-            task_state_version: 1,
-            canonical_arguments: {},
-            receipt_id: "receipt:018fbd8a-1e78-7a3c-9c24-1ebd832b8dcb",
-            intent: { nonce: "private-frozen-nonce" },
-          }),
-          { status: 201, headers: { "content-type": "application/json" } },
-        ),
+    mockHost(
+      {
+        intent_id: "i-1",
+        intent_digest: "sha256:abc",
+        task_state_version: 1,
+        canonical_arguments: {},
+        receipt_id: "receipt:018fbd8a-1e78-7a3c-9c24-1ebd832b8dcb",
+        intent: { nonce: "private-frozen-nonce" },
+      },
+      201,
     );
-    const result = resultSchema.parse(
-      await freezeHandler()({
-        operation: "read",
-        resource: "r1",
-        audience: "https://api.example.test",
-        arguments: {},
-      }),
-    );
+    const result = await freeze();
     expect(result.isError).toBe(false);
     expect(JSON.stringify(result)).not.toContain("private-frozen-nonce");
     expect(JSON.stringify(getTaskContext())).not.toContain(
@@ -67,27 +57,17 @@ describe("task_invoke freeze handling", () => {
         reservedReceiptId: "018fbd8a-1e78-7a3c-9c24-1ebd832b8dcb",
       },
     });
-    setFetchForTests(
-      async () =>
-        new Response(
-          JSON.stringify({
-            intent_id: "i-1",
-            intent_digest: "sha256:abc",
-            task_state_version: 2,
-            canonical_arguments: {},
-            receipt_id: "not-a-uuid",
-          }),
-          { status: 201, headers: { "content-type": "application/json" } },
-        ),
+    mockHost(
+      {
+        intent_id: "i-1",
+        intent_digest: "sha256:abc",
+        task_state_version: 2,
+        canonical_arguments: {},
+        receipt_id: "not-a-uuid",
+      },
+      201,
     );
-    const result = resultSchema.parse(
-      await freezeHandler()({
-        operation: "read",
-        resource: "r1",
-        audience: "https://api.example.test",
-        arguments: {},
-      }),
-    );
+    const result = await freeze();
     expect(result.isError).toBe(false);
     expect(getTaskContext()?.pendingInvocationRecovery).toMatchObject({
       intentId: "i-old",
@@ -98,7 +78,6 @@ describe("task_invoke freeze handling", () => {
   });
 
   it("keeps the frozen intent when canonical arguments exceed 2^53", async () => {
-    setTaskContext({ taskRunId: "t-1", stateVersion: 1 });
     const sent: string[] = [];
     setFetchForTests(async (_input, init) => {
       sent.push(String(init?.body ?? ""));
@@ -107,14 +86,7 @@ describe("task_invoke freeze handling", () => {
         { status: 201, headers: { "content-type": "application/json" } },
       );
     });
-    const result = resultSchema.parse(
-      await freezeHandler()({
-        operation: "read",
-        resource: "r1",
-        audience: "https://api.example.test",
-        arguments: { n: 9007199254740992 },
-      }),
-    );
+    const result = await freeze(9007199254740992);
     expect(sent[0]).toContain('"n":9007199254740992');
     expect(result.isError).toBe(false);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual({
@@ -153,47 +125,25 @@ describe("task_invoke freeze handling", () => {
           status: 200,
         }),
     );
-    const result = resultSchema.parse(
-      await freezeHandler()({
-        operation: "read",
-        resource: "r1",
-        audience: "https://api.example.test",
-        arguments: {},
-      }),
-    );
+    const result = await freeze();
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result)).not.toContain("private-frozen-nonce");
     expect(getTaskContext()?.frozenIntent).toBeUndefined();
   });
 
   it("does not restore an old task after a delayed freeze response", async () => {
-    setTaskContext({ taskRunId: "t-1", stateVersion: 1 });
-    let release: (response: Response) => void = (_response) => {
-      throw new Error("freeze was not sent");
-    };
-    let sent = false;
-    setFetchForTests(
-      () =>
-        new Promise<Response>((resolve) => {
-          release = resolve;
-          sent = true;
-        }),
-    );
-    const pending = freezeHandler()({
-      operation: "read",
-      resource: "r1",
-      audience: "https://api.example.test",
-      arguments: {},
-    });
-    await vi.waitFor(() => expect(sent).toBe(true));
+    const sent = holdHostRequest();
+    const pending = freeze();
+    const release = await sent;
+    expect(release).toBeTypeOf("function");
     setTaskContext({ taskRunId: "t-2", stateVersion: 2 });
     release(
-      new Response(
-        JSON.stringify({ intent_id: "i-1", intent_digest: "sha256:abc" }),
-        { status: 201, headers: { "content-type": "application/json" } },
+      Response.json(
+        { intent_id: "i-1", intent_digest: "sha256:abc" },
+        { status: 201 },
       ),
     );
-    const result = resultSchema.parse(await pending);
+    const result = await pending;
     expect(result.isError).toBe(true);
     expect(getTaskContext()).toEqual({ taskRunId: "t-2", stateVersion: 2 });
   });
