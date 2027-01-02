@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { accountSeams } from "../../lib/account.js";
 import {
   TUTORIAL_AREAS,
@@ -13,11 +13,7 @@ import { registerGuidePredicates } from "./predicates.js";
 import { GUIDE_OVERLAY_ROUTES, guideRouteWithin } from "./routes.js";
 import { resetGuidePredicatesForTest } from "./state.js";
 
-let revoke = () => {};
-beforeAll(() => {
-  revoke = registerTutorialRealm();
-});
-afterAll(() => revoke());
+beforeAll(registerTutorialRealm);
 
 describe("the tutorial library", () => {
   it("gives every live tutorial exactly one home", () => {

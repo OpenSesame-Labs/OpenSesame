@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { mergedGuideTargets } from "./catalog.js";
 import { GATE_GOALS } from "./gate-goals.js";
 import { HELP_TOPICS, guideGoal } from "./goals.js";
@@ -11,11 +11,7 @@ import * as state from "./state.js";
  * it holds each tour to the one thing it can: a tour is offered at a route,
  * and every control it points at is declared for that route.
  */
-let revoke = () => {};
-beforeAll(() => {
-  revoke = registerTutorialRealm();
-});
-afterAll(() => revoke());
+beforeAll(registerTutorialRealm);
 
 const POINTING = /^(?:focus|hint|annotate|wait target) "([^"]+)"/;
 

@@ -10,7 +10,7 @@ import {
   isGuideSemanticId,
 } from "@opensesame/guide-lang";
 import { isFunction, isTypeofObject } from "@opensesame/os-domain";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   AUTHORED_GUIDE_TARGETS,
@@ -31,6 +31,7 @@ import { GUIDE_PREDICATES, registerGuidePredicates } from "./predicates.js";
 import { isKnownGuideRoute, mergedGuideRoutes } from "./routes.js";
 import { guidePredicateIds } from "./state.js";
 import {
+  clearMountedGuideTargets,
   describeGuideTargets,
   duplicateGuideTargetMounts,
   guideTargetIds,
@@ -89,12 +90,10 @@ const CAPABILITY_IDS = new Set(CAPABILITIES.map((capability) => capability.id));
 
 // Every optional partition, registered the way its module registers it, so
 // the live registries below are the ones a full plan draws.
-let revokeRealm = () => {};
 beforeAll(() => {
   registerGuidePredicates();
-  revokeRealm = registerTutorialRealm();
+  return registerTutorialRealm();
 });
-afterAll(() => revokeRealm());
 
 describe("the target catalog", () => {
   it("names every control with a semantic id, unique and within budget", () => {
@@ -263,6 +262,8 @@ describe("the authored guides", () => {
 });
 
 describe("mount bookkeeping", () => {
+  afterEach(clearMountedGuideTargets);
+
   it("records no duplicate for an ordinary mount and unmount", () => {
     // Attached, because a React ref only ever hands the registry an element
     // that is already in the document — the effect runs after mount.

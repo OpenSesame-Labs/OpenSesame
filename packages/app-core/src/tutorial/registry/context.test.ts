@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
+import { CAPABILITIES } from "@opensesame/capability-registry";
 import {
   SUPPORT_LIMITS,
   sanitizeSupportRequest,
   supportVocabulary,
 } from "@opensesame/support-agent";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { registerContributionForTest } from "../../lib/contributions.js";
 import {
   noteWebMcpAccepted,
@@ -12,30 +13,35 @@ import {
   noteWebMcpRegistered,
   resetWebMcpRegistrationForTests,
 } from "../../webmcp/registration.js";
-import { buildSupportPageContext } from "./context.js";
+import { capabilitiesForContext } from "./capability-context.js";
+import { type PageContextInput, buildSupportPageContext } from "./context.js";
 import { registerTutorialRealm } from "./optional-tutorials.test-support.js";
 import { GUIDE_PREDICATES } from "./predicates.js";
-import { guideRouteWithin, mergedGuideRoutes } from "./routes.js";
+import {
+  guideRouteWithin,
+  isKnownGuideRoute,
+  mergedGuideRoutes,
+} from "./routes.js";
 import { declareGuidePredicate, resetGuidePredicatesForTest } from "./state.js";
 
 // Connections, Identity and their routes are contributions; these facts
 // only exist on a deployment whose plan approved those capabilities.
-let revokeRealm = () => {};
-beforeAll(() => {
-  revokeRealm = registerTutorialRealm();
-});
-afterAll(() => revokeRealm());
+beforeAll(registerTutorialRealm);
 
-const BASE = {
-  pageId: "pages",
-  hostReachable: true,
-  identityReachable: true,
-} as const;
+function pageContext(overrides: Partial<PageContextInput> = {}) {
+  return buildSupportPageContext({
+    pageId: "pages",
+    route: "/vault",
+    hostReachable: true,
+    identityReachable: true,
+    ...overrides,
+  });
+}
 
 describe("the route a model is told it is on", () => {
   it("passes a registered route through unchanged", () => {
     for (const route of mergedGuideRoutes()) {
-      const context = buildSupportPageContext({ ...BASE, route: route.id });
+      const context = pageContext({ route: route.id });
       expect(context.route).toBe(route.id);
       expect(context.routes.map((entry) => entry.id)).toContain(route.id);
     }
@@ -57,17 +63,16 @@ describe("the route a model is told it is on", () => {
       "vault",
     ];
     for (const route of hostile) {
-      const context = buildSupportPageContext({ ...BASE, route });
+      const context = pageContext({ route });
       expect(context.route, `${route} survived`).toBe("/vault");
     }
   });
 
   it("scopes targets and goals to the corrected route, not the supplied one", () => {
-    const corrected = buildSupportPageContext({
-      ...BASE,
+    const corrected = pageContext({
       route: "/admin/secrets",
     });
-    const vault = buildSupportPageContext({ ...BASE, route: "/vault" });
+    const vault = pageContext();
     expect(corrected.targets.map((target) => target.id)).toEqual(
       vault.targets.map((target) => target.id),
     );
@@ -127,19 +132,15 @@ describe("an authored list that outgrows its model budget", () => {
         read: () => true,
       });
     }
-    expect(() =>
-      buildSupportPageContext({ ...BASE, route: "/vault" }),
-    ).toThrowError(/support_context_budget_exceeded:state/);
+    expect(pageContext).toThrowError(/support_context_budget_exceeded:state/);
   });
 
   it("stays within budget with the registry as authored", () => {
-    expect(() =>
-      buildSupportPageContext({ ...BASE, route: "/vault" }),
-    ).not.toThrow();
+    expect(pageContext).not.toThrow();
   });
 
   it("retains every contributed route through egress and guide validation", () => {
-    const context = buildSupportPageContext({ ...BASE, route: "/vault" });
+    const context = pageContext();
     const expected = mergedGuideRoutes().map((route) => route.id);
     const sanitized = sanitizeSupportRequest({
       question: "Where can I go?",
@@ -162,9 +163,9 @@ describe("an authored list that outgrows its model budget", () => {
       }),
     );
     try {
-      expect(() =>
-        buildSupportPageContext({ ...BASE, route: "/vault" }),
-      ).toThrowError(/support_context_budget_exceeded:routes/);
+      expect(pageContext).toThrowError(
+        /support_context_budget_exceeded:routes/,
+      );
     } finally {
       for (const revoke of revokes) revoke();
     }
@@ -173,8 +174,7 @@ describe("an authored list that outgrows its model budget", () => {
 
 describe("the written help a model is shown", () => {
   it("is retrieved for the question, best match first, with its prose", () => {
-    const context = buildSupportPageContext({
-      ...BASE,
+    const context = pageContext({
       route: "/identity",
       question: "how do I add a user?",
     });
@@ -187,63 +187,123 @@ describe("the written help a model is shown", () => {
   });
 
   it("is empty without a question, and says nothing about a blank one", () => {
-    expect(buildSupportPageContext({ ...BASE, route: "/vault" }).help).toEqual(
-      [],
-    );
-    expect(
-      buildSupportPageContext({ ...BASE, route: "/vault", question: "  " })
-        .help,
-    ).toEqual([]);
+    expect(pageContext().help).toEqual([]);
+    expect(pageContext({ question: "  " }).help).toEqual([]);
   });
 });
 
 describe("the tools a model is told this page implements", () => {
   afterEach(resetWebMcpRegistrationForTests);
 
+  const status = {
+    name: "opensesame_status",
+    description: "Vault status.",
+    scope: "boot",
+  } as const;
+  const health = {
+    name: "opensesame_health",
+    description: "Plane health.",
+    scope: "boot",
+  } as const;
+
   it("come from the registration store, with whether the browser exposes them", () => {
-    expect(buildSupportPageContext({ ...BASE, route: "/vault" }).tools).toEqual(
-      [],
-    );
-    noteWebMcpRegistered("document", "boot", [
+    expect(pageContext().tools).toEqual([]);
+    noteWebMcpRegistered("document", "boot", [status, health]);
+    noteWebMcpFailure({ name: "opensesame_health", reason: "refused" });
+    noteWebMcpAccepted("opensesame_status");
+    expect(pageContext().tools).toEqual([
       {
         name: "opensesame_status",
         description: "Vault status.",
-        scope: "boot",
+        exposed: true,
       },
       {
         name: "opensesame_health",
         description: "Plane health.",
-        scope: "boot",
+        exposed: false,
       },
     ]);
-    noteWebMcpFailure({ name: "opensesame_health", reason: "refused" });
-    noteWebMcpAccepted("opensesame_status");
-    expect(buildSupportPageContext({ ...BASE, route: "/vault" }).tools).toEqual(
-      [
-        {
-          name: "opensesame_status",
-          description: "Vault status.",
-          exposed: true,
-        },
-        {
-          name: "opensesame_health",
-          description: "Plane health.",
-          exposed: false,
-        },
-      ],
-    );
   });
 
   it("report a browser without a model context as implemented but unexposed", () => {
-    noteWebMcpRegistered(null, "boot", [
-      {
-        name: "opensesame_status",
-        description: "Vault status.",
-        scope: "boot",
-      },
-    ]);
+    noteWebMcpRegistered(null, "boot", [status]);
+    expect(pageContext().tools[0]?.exposed).toBe(false);
+  });
+});
+
+describe("authored route-scoped capability context", () => {
+  const ids = (route: string) =>
+    capabilitiesForContext(CAPABILITIES, route, []).map((item) => item.id);
+
+  it("retains every PWA capability somewhere without raising the per-page budget", () => {
+    const seen = new Set<string>();
+    for (const route of mergedGuideRoutes()) {
+      const capabilities = ids(route.id);
+      expect(capabilities.length).toBeLessThanOrEqual(
+        SUPPORT_LIMITS.maxCapabilities,
+      );
+      for (const id of capabilities) seen.add(id);
+    }
+    expect([...seen].sort()).toEqual(
+      CAPABILITIES.filter((item) => item.surfaces.pwa !== null)
+        .map((item) => item.id)
+        .sort(),
+    );
+  });
+
+  it("places browser pairing and identity verification on their relevant routes", () => {
+    expect(ids("/settings/features")).toContain("browser.pairing.begin");
+    expect(ids("/settings/features")).toContain(
+      "browser.identity.authenticate",
+    );
+    expect(ids("/connections")).toContain("browser.identity.authenticate");
+    expect(ids("/vault")).not.toContain("browser.identity.authenticate");
+    expect(ids("/vault")).not.toContain("browser.pairing.begin");
+    expect(ids("/access-review")).not.toContain("tasks.list");
+  });
+
+  it("does not let unrelated registry growth fill another route's model context", () => {
+    const unrelated = CAPABILITIES.find(
+      (item) => item.id === "browser.identity.authenticate",
+    );
+    expect(unrelated).toBeDefined();
+    if (!unrelated) throw new Error("Missing verification regression fixture");
+    const extended = [
+      ...CAPABILITIES,
+      ...Array.from({ length: 100 }, () => unrelated),
+    ];
+    expect(capabilitiesForContext(extended, "/vault", [])).toEqual(
+      capabilitiesForContext(CAPABILITIES, "/vault", []),
+    );
+  });
+
+  it("admits off-route capabilities when authored help answers that question", () => {
+    const context = pageContext({
+      hostReachable: false,
+      identityReachable: false,
+      question: "How do I pair this browser with the local host?",
+    });
+    expect(context.help.some((entry) => entry.goal === "browser.pair")).toBe(
+      true,
+    );
     expect(
-      buildSupportPageContext({ ...BASE, route: "/vault" }).tools[0]?.exposed,
-    ).toBe(false);
+      context.capabilities.find(
+        (entry) => entry.id === "browser.pairing.begin",
+      ),
+    ).toMatchObject({ available: false });
+    expect(context.capabilities.length).toBeLessThanOrEqual(
+      SUPPORT_LIMITS.maxCapabilities,
+    );
+  });
+
+  it("fails on an unscoped addition instead of silently dropping it", () => {
+    const base = CAPABILITIES.find((item) => item.surfaces.pwa !== null);
+    if (!base) throw new Error("Missing PWA fixture");
+    expect(() =>
+      capabilitiesForContext([{ ...base, id: "new.unscoped" }], "/vault", []),
+    ).toThrow("support_capability_scope_missing:new.unscoped");
+    expect(
+      mergedGuideRoutes().every((route) => isKnownGuideRoute(route.id)),
+    ).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { tutorialStartsFrom } from "./areas.js";
 import {
   FIRST_VISIT_TOURS,
@@ -10,11 +10,7 @@ import { registerTutorialRealm } from "./optional-tutorials.test-support.js";
 import { mergedGuideRoutes } from "./routes.js";
 import * as state from "./state.js";
 
-let revoke = () => {};
-beforeAll(() => {
-  revoke = registerTutorialRealm();
-});
-afterAll(() => revoke());
+beforeAll(registerTutorialRealm);
 
 describe("first-visit tours", () => {
   it("names only tutorials that exist", () => {
