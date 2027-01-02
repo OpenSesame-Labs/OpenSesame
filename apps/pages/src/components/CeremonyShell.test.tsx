@@ -1,12 +1,19 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { type ComponentProps, createRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { CeremonySheet } from "./CeremonySheet.js";
 import { CeremonyShell } from "./CeremonyShell.js";
 
 afterEach(cleanup);
 
-function renderShell(over: Partial<Parameters<typeof CeremonyShell>[0]> = {}) {
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+function alternative(id: string, label: string, body: string) {
+  return { id, label, icon: null, render: () => <p>{body}</p> };
+}
+
+function renderShell(over: Partial<ComponentProps<typeof CeremonyShell>> = {}) {
   return render(
     <CeremonyShell
       ok
@@ -18,18 +25,8 @@ function renderShell(over: Partial<Parameters<typeof CeremonyShell>[0]> = {}) {
       ]}
       primary={{ label: "Re-probe", onClick: () => {} }}
       alts={[
-        {
-          id: "one",
-          label: "First alternative",
-          icon: null,
-          render: () => <p>first body</p>,
-        },
-        {
-          id: "two",
-          label: "Second alternative",
-          icon: null,
-          render: () => <p>second body</p>,
-        },
+        alternative("one", "First alternative", "first body"),
+        alternative("two", "Second alternative", "second body"),
       ]}
       {...over}
     />,
@@ -37,18 +34,21 @@ function renderShell(over: Partial<Parameters<typeof CeremonyShell>[0]> = {}) {
 }
 
 describe("CeremonyShell", () => {
+  function openFirst() {
+    const view = renderShell();
+    const row = button(/First alternative/);
+    fireEvent.click(row);
+    return { row, container: view.container };
+  }
+
   it("states what was found, with its facts", () => {
     renderShell();
-    expect(screen.getByText("Reachable")).toBeTruthy();
-    expect(screen.getByText("127.0.0.1:18787")).toBeTruthy();
-    expect(screen.getByText("Round trip")).toBeTruthy();
-    expect(screen.getByText("12 ms")).toBeTruthy();
+    for (const text of ["Reachable", "127.0.0.1:18787", "Round trip", "12 ms"])
+      expect(screen.getByText(text)).toBeTruthy();
   });
 
   it("renders facts as direct dt/dd children of the list", () => {
-    // `.found dl` is a two-column grid over direct children, and it is shared
-    // with the machine ceremony's card. A wrapper element per pair would
-    // silently collapse both layouts into one column.
+    // Wrapping a pair would break the two-column grid shared with the machine card.
     const { container } = renderShell();
     const list = container.querySelector("dl");
     const tags = [...(list?.children ?? [])].map((node) => node.tagName);
@@ -62,37 +62,27 @@ describe("CeremonyShell", () => {
   });
 
   it("expands an alternative in place", () => {
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: /First alternative/ }));
+    openFirst();
     expect(screen.getByText("first body")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: /First alternative/ })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
+    const row = button(/First alternative/);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("shows one alternative at a time", () => {
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: /First alternative/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Second alternative/ }));
-    // Two open sets of controls is the three-buttons-side-by-side problem the
-    // ceremony shape exists to remove.
+    openFirst();
+    fireEvent.click(button(/Second alternative/));
     expect(screen.queryByText("first body")).toBeNull();
     expect(screen.getByText("second body")).toBeTruthy();
   });
 
   it("closes an open alternative when its row is clicked again", () => {
-    renderShell();
-    const row = screen.getByRole("button", { name: /First alternative/ });
-    fireEvent.click(row);
+    const { row } = openFirst();
     fireEvent.click(row);
     expect(screen.queryByText("first body")).toBeNull();
   });
 
   it("never renders a link — a ceremony that navigates has given up", () => {
-    const { container } = renderShell();
-    fireEvent.click(screen.getByRole("button", { name: /First alternative/ }));
+    const { container } = openFirst();
     expect(container.querySelector("a")).toBeNull();
   });
 
@@ -103,12 +93,10 @@ describe("CeremonyShell", () => {
 
   it("disables the primary while it is busy, and says so", () => {
     const onClick = vi.fn();
-    renderShell({
-      primary: { label: "Probing…", onClick, busy: true },
-    });
-    const button = screen.getByRole("button", { name: "Probing…" });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(button);
+    renderShell({ primary: { label: "Probing…", onClick, busy: true } });
+    const busy = button("Probing…");
+    expect(busy.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(busy);
     expect(onClick).not.toHaveBeenCalled();
   });
 
@@ -117,19 +105,16 @@ describe("CeremonyShell", () => {
     renderShell({
       secondary: { label: "Continue as guest", onClick: onSecond },
     });
-    // Demoting a daily path into a disclosure costs a click on the path most
-    // people take. Two genuine front doors stay peers.
-    fireEvent.click(screen.getByRole("button", { name: "Continue as guest" }));
+    fireEvent.click(button("Continue as guest"));
     expect(onSecond).toHaveBeenCalledTimes(1);
   });
 
   it("draws the primary as the .go square with its verb beside it, never a text slab", () => {
     const { container } = renderShell();
-    const key = screen.getByRole("button", { name: "Re-probe" });
+    const key = button("Re-probe");
     expect(key.className).toBe("go");
     expect(key.getAttribute("title")).toBe("Re-probe");
-    // The face is a glyph; the words sit beside it, hidden from the reader
-    // that already heard them as the key's name.
+    // The reader already heard the verb as the key's name.
     expect(key.textContent).toBe("");
     const verb = container.querySelector(".go-verb");
     expect(verb?.textContent).toBe("Re-probe");
@@ -145,7 +130,7 @@ describe("CeremonyShell", () => {
     });
     expect(container.querySelector(".found--ask")).toBeTruthy();
     expect(container.querySelector(".found--attn")).toBeNull();
-    const key = screen.getByRole("button", { name: "Delete vault" });
+    const key = button("Delete vault");
     expect(key.className).toBe("go");
     expect(key.querySelector("svg")).toBeTruthy();
     expect(container.querySelector("[class*='--danger']")).toBeNull();
@@ -157,7 +142,7 @@ describe("CeremonyShell", () => {
       primary: { label: "Download", onClick: () => {} },
       secondary: { label: "Copy link", onClick: more },
     });
-    const key = screen.getByRole("button", { name: "Copy link" });
+    const key = button("Copy link");
     expect(key.className).toBe("icon-btn");
     expect(key.textContent).toBe("");
     fireEvent.click(key);
@@ -165,24 +150,109 @@ describe("CeremonyShell", () => {
   });
 
   it("keeps the words on a key whose words are the thing chosen", () => {
+    const choice = { choice: true, onClick: () => {} };
     renderShell({
-      primary: { label: "Recovery key", choice: true, onClick: () => {} },
-      secondary: {
-        label: "Continue as guest",
-        choice: true,
-        onClick: () => {},
-      },
+      primary: { ...choice, label: "Recovery key" },
+      secondary: { ...choice, label: "Continue as guest" },
     });
-    const road = screen.getByRole("button", { name: "Continue as guest" });
+    const road = button("Continue as guest");
     expect(road.className).toBe("btn choice");
     expect(road.textContent).toBe("Continue as guest");
-    expect(screen.getByRole("button", { name: "Recovery key" }).className).toBe(
-      "btn btn--primary choice",
-    );
+    expect(button("Recovery key").className).toBe("btn btn--primary choice");
   });
 
   it("drops the or-rule when there are no alternatives", () => {
     const { container } = renderShell({ alts: [] });
     expect(container.querySelector(".or")).toBeNull();
+  });
+});
+
+describe("CeremonySheet", () => {
+  const defaults = { title: "Sheet", mark: null };
+  const closeKeys = () => screen.getAllByRole("button", { name: "Close" });
+  const iconKey = (keys = closeKeys()) =>
+    keys.find((key) => key.classList.contains("icon-btn"));
+  const fieldLabel = "Return code";
+
+  type SheetProps = ComponentProps<typeof CeremonySheet>;
+  function renderSheet(props: Partial<SheetProps> = {}) {
+    const sheet = { ...defaults, children: <p>card</p>, ...props };
+    const onClose = vi.fn();
+    render(<CeremonySheet {...sheet} onClose={onClose} />);
+    return onClose;
+  }
+
+  it("frames a ceremony as a named dialog", () => {
+    renderSheet({
+      title: "Turn on travel mode",
+      mark: <span>mark</span>,
+      children: <p>the card</p>,
+    });
+    const dialog = screen.getByRole("dialog", { name: "Turn on travel mode" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(screen.getByText("the card")).toBeTruthy();
+  });
+
+  it("carries no caption: nothing under the title, no foot", () => {
+    renderSheet();
+    expect(document.querySelector(".sheet__head p")).toBeNull();
+    expect(document.querySelector(".sheet__foot")).toBeNull();
+  });
+
+  it("closes from the close key, the scrim and Escape, and takes focus in", () => {
+    const onClose = renderSheet();
+    const close = closeKeys();
+    expect(document.activeElement).toBe(iconKey(close));
+    for (const key of close) fireEvent.click(key);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  function openWithFocus(attached: boolean) {
+    const field = createRef<HTMLInputElement>();
+    const ref = attached ? field : undefined;
+    renderSheet({
+      initialFocus: field,
+      children: <input aria-label={fieldLabel} ref={ref} />,
+    });
+  }
+
+  it("lands on the field it was asked to, when that field is drawn", () => {
+    openWithFocus(true);
+    expect(document.activeElement).toBe(screen.getByLabelText(fieldLabel));
+  });
+
+  it("falls back to the close key when the requested field is not drawn", () => {
+    openWithFocus(false);
+    const close = iconKey();
+    expect(close).toBeTruthy();
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("keeps focus in the field being typed in when its parent re-renders", () => {
+    // The parent hands a new onClose on every render, as a panel's does.
+    function Harness() {
+      const [text, setText] = useState("");
+      return (
+        <CeremonySheet {...defaults} onClose={() => setText("")}>
+          <input
+            aria-label={fieldLabel}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </CeremonySheet>
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByLabelText(fieldLabel);
+    field.focus();
+    for (const value of ["A", "AB"])
+      fireEvent.change(field, { target: { value } });
+    expect(document.activeElement).toBe(field);
+    if (!(field instanceof HTMLInputElement)) {
+      throw new Error("Return code is not an input");
+    }
+    expect(field.value).toBe("AB");
   });
 });
