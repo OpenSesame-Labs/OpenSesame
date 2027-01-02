@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
+import { CONNECTIONS_TARGETS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { stubScreen } from "../../lib/use-narrow.test-support.js";
+import { declareTutorialForTest } from "../../modules/tutorial-test-realm.js";
 import {
   appendNode,
   bindTarget,
@@ -11,6 +14,28 @@ import {
   visualViewport,
 } from "./geometry.test-support.js";
 import { useCoachLayout } from "./use-coach-layout.js";
+
+const editStep = {
+  kind: "point",
+  target: "item.edit",
+  side: "top",
+  message: "Edit",
+  step: 1,
+  count: 3,
+  action: true,
+  degraded: false,
+  canBack: false,
+} satisfies GuideTourView;
+
+function layout(
+  button: HTMLButtonElement,
+  card: HTMLDivElement,
+  step: GuideTourView & { target: string } = editStep,
+) {
+  bindTarget(step.target, button);
+  const ref = { current: card };
+  return renderHook(() => useCoachLayout(1, step, ref, false));
+}
 
 it("probes and places through one coordinate story when pinch zoom offsets the visual viewport", () => {
   const frame = manualFrames();
@@ -30,20 +55,7 @@ it("probes and places through one coordinate story when pinch zoom offsets the v
   onTestFinished(() => {
     document.elementsFromPoint = prior;
   });
-  bindTarget("item.edit", button);
-  const ref = { current: card };
-  const tour = {
-    kind: "point",
-    target: "item.edit",
-    side: "top",
-    message: "Edit",
-    step: 1,
-    count: 3,
-    action: true,
-    degraded: false,
-    canBack: false,
-  } satisfies GuideTourView;
-  const { result } = renderHook(() => useCoachLayout(1, tour, ref, false));
+  const { result } = layout(button, card);
 
   frame();
 
@@ -95,11 +107,8 @@ it("reveals a clipped target after a resize without following later scrolling", 
 function phoneButton(top: number, revealAfter = 1, step = "step") {
   vi.stubGlobal("innerWidth", 320);
   vi.stubGlobal("innerHeight", 568);
-  const target = scrollTarget("button", {
-    top,
-    revealTop: 200,
-    revealAfter,
-  });
+  const box = { top, revealTop: 200, revealAfter };
+  const target = scrollTarget("button", box);
   return { ...target, ...trackRect(target.node, step) };
 }
 
@@ -154,14 +163,11 @@ it("switches semantic recovery targets even when their bounds are identical", as
   edit.setAttribute("data-guide-pepper-recovery", "edit");
   const unbindEdit = bindTarget("item.edit", edit);
   const tour = {
-    kind: "point",
+    ...editStep,
     target: "item.editor.save",
-    side: "top",
     message: "Save",
     step: 6,
     count: 8,
-    action: true,
-    degraded: false,
     canBack: true,
   } satisfies GuideTourView;
   const card = { current: null };
@@ -184,30 +190,24 @@ it("switches semantic recovery targets even when their bounds are identical", as
     unbindSave = bindTarget("item.editor.save", save);
     unbindOptions = bindTarget("editor.password-options", options);
   });
-  await waitFor(() =>
-    expect(result.current.target).toBe("editor.password-options"),
-  );
+  const expectTarget = (id: string) =>
+    waitFor(() => expect(result.current.target).toBe(id));
+  await expectTarget("editor.password-options");
   act(() => {
     bindTarget("editor.pepper-options", pepper);
   });
-  await waitFor(() =>
-    expect(result.current.target).toBe("editor.pepper-options"),
-  );
+  await expectTarget("editor.pepper-options");
   act(() => save.removeAttribute("data-guide-pepper-recovery"));
-  await waitFor(() => expect(result.current.target).toBe("item.editor.save"));
+  await expectTarget("item.editor.save");
   unmount();
   unbindSave();
   unbindOptions();
   const generate = makeTarget();
   generate.setAttribute("data-guide-pepper-recovery", "generate");
   bindTarget("editor.generate-password", generate);
+  const generateStep = { ...tour, target: "editor.generate-password" };
   const generation = renderHook(() =>
-    useCoachLayout(
-      2,
-      { ...tour, target: "editor.generate-password" },
-      card,
-      true,
-    ),
+    useCoachLayout(2, generateStep, card, true),
   );
   expect(generation.result.current.target).toBe("editor.pepper-options");
   act(() => generate.removeAttribute("data-guide-pepper-recovery"));
@@ -296,3 +296,101 @@ it.each([
     expect(scroll).toHaveBeenCalledTimes(2);
   },
 );
+
+/** Declare connector targets only for the two phone layout cases. */
+async function phoneFrames() {
+  onTestFinished(
+    await declareTutorialForTest("connectors.external", {
+      targets: CONNECTIONS_TARGETS,
+    }),
+  );
+  vi.stubGlobal("innerWidth", 390);
+  vi.stubGlobal("innerHeight", 844);
+  stubScreen({ narrow: true, coarse: false });
+  return manualFrames();
+}
+
+it("publishes how far up a bottom-docked card reaches, and only while it is there", async () => {
+  const frame = await phoneFrames();
+  const button = appendNode("button");
+  let top = 60;
+  button.getBoundingClientRect = () => new DOMRect(20, top, 44, 44);
+  const card = appendNode("div");
+  card.getBoundingClientRect = () => new DOMRect(0, 700, 374, 80);
+  const { result, unmount } = layout(button, card);
+  const published = () =>
+    document.documentElement.style.getPropertyValue("--coach-dock-end");
+
+  // The toast stack needs the bottom card’s height to keep its keys visible.
+  frame();
+  expect(result.current.placement).toEqual({ kind: "dock", edge: "bottom" });
+  expect(published()).toBe("80px");
+
+  // A top-docked card leaves the full bottom edge available.
+  top = 760;
+  frame();
+  expect(result.current.placement).toEqual({ kind: "dock", edge: "top" });
+  expect(published()).toBe("");
+
+  // Back at the bottom edge, and the value leaves with the card.
+  top = 60;
+  frame();
+  expect(published()).toBe("80px");
+  unmount();
+  expect(published()).toBe("");
+});
+
+it("keeps a connector's button clear once the person scrolls to it", async () => {
+  const frame = await phoneFrames();
+  const form = appendNode("form");
+  const field = document.createElement("input");
+  const button = document.createElement("button");
+  form.append(field, button);
+  const card = appendNode("div");
+  let fieldTop = -200;
+  let buttonTop = 420;
+  field.getBoundingClientRect = () => new DOMRect(16, fieldTop, 358, 44);
+  button.getBoundingClientRect = () => new DOMRect(16, buttonTop, 44, 44);
+  card.getBoundingClientRect = () => new DOMRect(8, 627, 374, 209);
+  field.focus();
+  const { result, unmount } = layout(button, card, {
+    ...editStep,
+    target: "connections.connect.commit",
+    message: "Connect",
+    step: 4,
+    count: 5,
+  });
+  const at = (nextField: number, nextButton: number) => {
+    fieldTop = nextField;
+    buttonTop = nextButton;
+    frame();
+    const { placement, hole } = result.current;
+    return [placement?.kind === "dock" && placement.edge, hole && hole.top + 6];
+  };
+
+  // The step opens on the button, but the caret is in a field above the screen.
+  expect(at(-200, 420)).toEqual(["bottom", null]);
+  expect(at(370, 1260)).toEqual(["bottom", 370]);
+  // At the end of the page the button is where the card was.
+  expect(at(-178, 712)).toEqual(["top", 712]);
+  expect(at(370, 1260)).toEqual(["bottom", 370]);
+  // A field left on screen by the scroll does not hold the card over it.
+  expect(at(100, 712)).toEqual(["top", 712]);
+  // Typing takes the card off the field again.
+  field.value = "a";
+  expect(at(100, 712)).toEqual(["bottom", 100]);
+  // Scrolling away and back still counts as leaving the field.
+  at(140, 752);
+  expect(at(100, 712)).toEqual(["top", 712]);
+  // Closing the on-screen keyboard brings the button back without a scroll.
+  vi.stubGlobal("innerHeight", 480);
+  field.value = "ab";
+  expect(at(100, 712)).toEqual(["bottom", 100]);
+  vi.stubGlobal("innerHeight", 844);
+  expect(at(100, 712)).toEqual(["top", 712]);
+  // A short form shows both: the card goes above them, not over the button.
+  field.value = "abc";
+  expect(at(320, 712)).toEqual(["top", 320]);
+
+  unmount();
+});
