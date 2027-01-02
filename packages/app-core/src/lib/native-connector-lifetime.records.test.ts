@@ -1,6 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { deviceProviderRevokers } from "./device-connectors.js";
-import * as kv from "./kv.js";
+import {
+  deferred,
+  diskBackend,
+  installStorageHooks,
+} from "./kv.entry-lifecycle.test-support.js";
 import {
   type NativeProviderCleanup,
   registerNativeProviderCleanup,
@@ -12,147 +16,166 @@ import {
   emptyNativeRuntime,
 } from "./native-connector-schema.js";
 import {
+  loadNativeConnectorRecord,
   readNativeConnector,
   saveNativeConnector,
 } from "./native-connector-store.js";
+import type { NativeConnectorView } from "./native-connector-view.js";
 
-const disposers: (() => void)[] = [];
-const providerId = "cleanup-lifetime";
-const fingerprint = "b".repeat(64);
-async function saveFixture(): Promise<string> {
-  const connectionId = "lifetime-connection";
-  await saveNativeConnector(
-    {
-      connectionId,
-      configuration: {
-        version: 1,
-        providerId,
-        method: "api-key",
-        displayName: "Lifetime fixture",
-        icon: "",
-        parameters: {},
-        requestedScopes: {},
-        targetIds: {},
-        fingerprint,
-      },
-      runtime: {
-        ...emptyNativeRuntime(),
-        verifiedAt: 100,
-        grants: [
-          {
-            actor: "app",
-            label: "Fixture key",
-            permissionState: "unknown",
-            grantedScopes: [],
-            expiresAt: null,
-            needsReauth: false,
-          },
-        ],
-      },
-      privateState: {
-        ...emptyNativePrivate(),
-        credentials: { api_key: "private-lifetime-key" },
-        verification: { fingerprint, verifiedAt: 100, kind: "provider" },
-        grants: {
-          app: {
-            providerId,
-            actor: "app",
-            kind: "api-key",
-            fingerprint,
-            accessToken: "private-lifetime-key",
-            expiresAt: null,
-            scopes: null,
-          },
-        },
-      },
-    },
-    { publicParameters: [], privateCredentials: ["api_key"] },
-  );
-  return connectionId;
+const defaults = {
+  version: 1 as const,
+  icon: "",
+  parameters: {},
+  requestedScopes: {},
+  targetIds: {},
+};
+const binding = { providerId: "cleanup-lifetime", fingerprint: "b".repeat(64) };
+const { providerId, fingerprint } = binding;
+const classification = {
+  publicParameters: [],
+  privateCredentials: ["api_key"],
+};
+const id = "lifetime-connection";
+
+installStorageHooks();
+beforeEach(() => {
+  diskBackend();
+});
+
+function register(prepare?: NativeProviderCleanup["prepare"]) {
+  const cleanup = vi.fn(async () => "local-credential-forgotten" as const);
+  const release = registerNativeProviderCleanup(providerId, {
+    classification: () => classification,
+    cleanup,
+    prepare,
+  });
+
+  return { release, cleanup };
 }
-function adapter(): NativeProviderCleanup {
-  return {
-    classification: () => ({
-      publicParameters: [],
-      privateCredentials: ["api_key"],
-    }),
-    cleanup: vi.fn(async () => "local-credential-forgotten" as const),
+
+async function registerFixture(prepare?: NativeProviderCleanup["prepare"]) {
+  const method = "api-key" as const;
+  const displayName = "Lifetime fixture";
+  const accessToken = "private-lifetime-key";
+  const actor = "app";
+  const verifiedAt = 100;
+  const configuration = { ...defaults, ...binding, displayName, method };
+  const runtime = emptyNativeRuntime();
+  runtime.verifiedAt = verifiedAt;
+  runtime.grants.push({
+    actor,
+    label: "Fixture key",
+    permissionState: "unknown",
+    grantedScopes: [],
+    expiresAt: null,
+    needsReauth: false,
+  });
+  const privateState = emptyNativePrivate();
+  privateState.credentials = { api_key: accessToken };
+  privateState.verification = { fingerprint, verifiedAt, kind: "provider" };
+  privateState.grants.app = {
+    ...binding,
+    actor,
+    kind: method,
+    accessToken,
+    expiresAt: null,
+    scopes: null,
+  };
+  await saveNativeConnector(
+    { connectionId: id, configuration, runtime, privateState },
+    classification,
+  );
+  const old = register(prepare);
+  let release = old.release;
+  onTestFinished(() => release());
+  return function replace() {
+    old.release();
+    const fresh = register();
+    release = fresh.release;
+    return async (
+      pending: Promise<NativeConnectorView | boolean | void>,
+      reason = "runtime changed",
+    ) => {
+      await expect(pending).rejects.toThrow(reason);
+      expect(fresh.cleanup).not.toHaveBeenCalled();
+      expect(old.cleanup).not.toHaveBeenCalled();
+      expect(readNativeConnector(id)?.status).toBe("connected");
+    };
   };
 }
-beforeEach(() => {
-  kv.kvForgetAll();
-  const memory = new Map<string, string>();
-  vi.spyOn(kv.kvSeams, "kvGet").mockImplementation(
-    (key) => memory.get(key) ?? null,
-  );
-  vi.spyOn(kv.kvSeams, "kvSetDurable").mockImplementation(
-    async (key, value) => {
-      memory.set(key, value);
-    },
-  );
-});
-afterEach(() => {
-  for (const dispose of disposers.splice(0).reverse()) dispose();
-  vi.restoreAllMocks();
-});
 
 it.each(["retry", "remove"] as const)(
   "refuses %s queued under a replaced cleanup runtime",
   async (action) => {
-    const id = await saveFixture();
-    const old = adapter();
-    const releaseOld = registerNativeProviderCleanup(providerId, old);
+    const replace = await registerFixture();
     const pending =
       action === "retry"
         ? retryNativeConnectorCleanup(id)
         : removeNativeConnectorWithCleanup(id);
-    releaseOld();
-    const fresh = adapter();
-    disposers.push(registerNativeProviderCleanup(providerId, fresh));
-    await expect(pending).rejects.toThrow("runtime changed");
-    expect(fresh.cleanup).not.toHaveBeenCalled();
-    expect(old.cleanup).not.toHaveBeenCalled();
-    expect(readNativeConnector(id)?.status).toBe("connected");
+    const expectRefusal = replace();
+    await expectRefusal(pending);
   },
 );
 
 it("a retained old revoker cannot borrow a newly registered provider cleanup", async () => {
-  const id = await saveFixture();
-  const old = adapter();
-  const releaseOld = registerNativeProviderCleanup(providerId, old);
+  const replace = await registerFixture();
   const revoke = deviceProviderRevokers[providerId];
   if (!revoke) throw new Error("Missing revoker fixture");
-  releaseOld();
-  const fresh = adapter();
-  disposers.push(registerNativeProviderCleanup(providerId, fresh));
-  await expect(revoke(id)).rejects.toThrow("runtime changed");
-  expect(fresh.cleanup).not.toHaveBeenCalled();
-  expect(readNativeConnector(id)?.status).toBe("connected");
+  const expectRefusal = replace();
+  await expectRefusal(revoke(id));
 });
 
 it("refuses completion when its provider runtime changes while prepare awaits", async () => {
-  const id = await saveFixture();
-  let started = () => {};
-  const entered = new Promise<void>((resolve) => {
-    started = resolve;
+  const entered = deferred();
+  const resume = deferred();
+  const replace = await registerFixture(async () => {
+    entered.resolve();
+    await resume.promise;
   });
-  let complete = () => {};
-  const pendingPrepare = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
-  const old = adapter();
-  old.prepare = async () => {
-    started();
-    await pendingPrepare;
-  };
-  const releaseOld = registerNativeProviderCleanup(providerId, old);
   const pending = retryNativeConnectorCleanup(id);
-  await entered;
-  releaseOld();
-  const fresh = adapter();
-  disposers.push(registerNativeProviderCleanup(providerId, fresh));
-  complete();
-  await expect(pending).rejects.toThrow("Provider cleanup failed");
-  expect(fresh.cleanup).not.toHaveBeenCalled();
-  expect(readNativeConnector(id)?.status).toBe("connected");
+  await entered.promise;
+  const expectRefusal = replace();
+  resume.resolve();
+  await expectRefusal(pending, "Provider cleanup failed");
 });
+
+it.each(["revoke", "configure"] as const)(
+  "does not discharge %s as a local registration",
+  async (kind) => {
+    const providerId = "cleanup-example";
+    const binding = { providerId, fingerprint: "c".repeat(64) };
+    const configuration = {
+      ...defaults,
+      ...binding,
+      method: "oauth" as const,
+      displayName: "Cleanup example",
+    };
+    const classification = { publicParameters: [], privateCredentials: [] };
+    const connectionId = "local-registration-test";
+    const privateState = emptyNativePrivate();
+    privateState.recovery.push({
+      id: "unresolved",
+      kind,
+      ...binding,
+      actor: "user",
+      targetId: providerId,
+    });
+    const runtime = emptyNativeRuntime();
+    const saved = await saveNativeConnector(
+      { connectionId, configuration, runtime, privateState },
+      classification,
+    );
+    onTestFinished(
+      registerNativeProviderCleanup(providerId, {
+        classification: () => classification,
+        cleanup: async () => "local-registration-forgotten",
+      }),
+    );
+    const pending = retryNativeConnectorCleanup(saved.connectionId);
+    await expect(pending).rejects.toThrow("Provider cleanup failed");
+    const record = loadNativeConnectorRecord(saved.connectionId);
+    expect(record?.privateState.recovery.map((entry) => entry.id)).toEqual([
+      "unresolved",
+    ]);
+  },
+);
