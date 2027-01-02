@@ -4,18 +4,22 @@
  * does not go out ends the seat instead of counting the guest in.
  */
 import { overlapCast } from "@opensesame/os-domain";
-import { type VaultItem, createItem } from "@opensesame/vault-core";
+import {
+  type VaultItem,
+  createItem,
+  manualPassword,
+} from "@opensesame/vault-core";
 import { afterEach, describe, expect, it } from "vitest";
+import { pepperedAccount, plainAccount } from "../account.test-support.js";
 import { LiveGuest } from "./guest.js";
 import { LiveHost } from "./host.js";
 import { settle } from "./live-clock.fixture.js";
 import { FakeNet } from "./live-fakes.js";
 import type { Catalog } from "./messages.js";
-import { CATALOG_BUDGET, vaultCatalog } from "./vault-share.js";
+import { CATALOG_BUDGET, vaultCatalog, vaultField } from "./vault-share.js";
 
 function items(count: number, fields: number, text: string, label = "Field") {
-  const made: VaultItem[] = [];
-  for (let at = 0; at < count; at += 1) {
+  return Array.from({ length: count }, (_, at) => {
     const item = createItem("account", `Item ${at}`);
     item.fields = Array.from({ length: fields }, (_, field) => ({
       id: `f${field}`,
@@ -23,14 +27,13 @@ function items(count: number, fields: number, text: string, label = "Field") {
       value: text,
       hidden: false,
     }));
-    made.push(item);
-  }
-  return made;
+    return item;
+  });
 }
 
-function catalogOf(held: readonly VaultItem[]): Catalog {
+function catalogOf(held: readonly VaultItem[], title = "Team"): Catalog {
   return vaultCatalog({
-    title: "Team",
+    title,
     policy: "read",
     expiresAt: 1,
     scope: { kind: "vault" },
@@ -70,29 +73,9 @@ describe("a catalog at the limits", () => {
 
   it("is worked out once for a vault as it stands", () => {
     const held = items(3, 4, "x");
-    const first = vaultCatalog({
-      title: "T",
-      policy: "read",
-      expiresAt: 1,
-      scope: { kind: "vault" },
-      items: () => held,
-    });
-    const again = vaultCatalog({
-      title: "T",
-      policy: "read",
-      expiresAt: 1,
-      scope: { kind: "vault" },
-      items: () => held,
-    });
-    expect(again).toBe(first);
-    const changed = vaultCatalog({
-      title: "T",
-      policy: "read",
-      expiresAt: 1,
-      scope: { kind: "vault" },
-      items: () => [...held],
-    });
-    expect(changed).not.toBe(first);
+    const first = catalogOf(held, "T");
+    expect(catalogOf(held, "T")).toBe(first);
+    expect(catalogOf([...held], "T")).not.toBe(first);
   });
 
   it("leaves out the last items only when names alone do not fit", () => {
@@ -104,6 +87,104 @@ describe("a catalog at the limits", () => {
     expect(catalog.items.map((item) => item.name)).toEqual(
       Array.from({ length: catalog.items.length }, (_, at) => `Item ${at}`),
     );
+  });
+});
+
+/**
+ * The concealed PIN. A space and lowercase letters keep it out of every random
+ * item id (hex and hyphens only), so "the wire never carries it" cannot fail on
+ * an id that happens to hold four zeros.
+ */
+const PIN = "pin 0000";
+
+function vault() {
+  const github = plainAccount("GitHub", "hunter2", {
+    username: "octo",
+    totp: "JBSWY3DPEHPK3PXP",
+  });
+  github.notes = "recovery: 1234";
+  github.fields = [
+    { id: "pin", name: "PIN", value: PIN, hidden: true },
+    { id: "team", name: "Team", value: "design", hidden: false },
+  ];
+  const bank = plainAccount("Bank", "s3cret");
+  const gone = plainAccount("Deleted", "old");
+  gone.deletedAt = new Date().toISOString();
+  return { items: [github, bank, gone], github, bank };
+}
+
+describe("the catalog", () => {
+  it("carries names and unconcealed fields, and nothing concealed", () => {
+    const { items } = vault();
+    const catalog = catalogOf(items);
+    expect(catalog.items.map((item) => item.name)).toEqual(["GitHub", "Bank"]);
+    const wire = JSON.stringify(catalog);
+    for (const secret of [
+      "hunter2",
+      "s3cret",
+      "recovery: 1234",
+      PIN,
+      "old",
+      "JBSWY3DPEHPK3PXP",
+    ])
+      expect(wire).not.toContain(secret);
+    const github = catalog.items[0]?.fields ?? [];
+    const field = (key: string) => github.find((entry) => entry.key === key);
+    for (const [key, value] of [
+      ["username", "octo"],
+      ["custom:team", "design"],
+    ])
+      expect(field(key)?.value, key).toBe(value);
+    for (const key of ["password", "notes"])
+      expect(field(key)?.concealed, key).toBe(true);
+  });
+
+  it("offers no password for an account with a pepper slot, nor one an older version sealed", async () => {
+    const peppered = pepperedAccount("Vaulted", "the-peppered-password", "-2");
+    peppered.username = "ada";
+    const catalog = catalogOf([peppered]);
+    const keys = catalog.items[0]?.fields.map((field) => field.key) ?? [];
+    expect(keys).toContain("username");
+    expect(keys).not.toContain("password");
+    const wire = JSON.stringify(catalog);
+    expect(wire).not.toContain("the-peppered-password");
+    expect(wire).not.toContain("ctB64");
+    const read = vaultField({
+      scope: { kind: "vault" },
+      items: () => [peppered],
+    });
+    expect(await read(peppered.id, "password")).toBeNull();
+  });
+
+  it("reaches only the chosen items", () => {
+    const { items, bank } = vault();
+    const catalog = vaultCatalog({
+      title: "One",
+      policy: "use",
+      expiresAt: 1,
+      scope: { kind: "items", ids: [bank.id] },
+      items: () => items,
+    });
+    expect(catalog.items.map((item) => item.name)).toEqual(["Bank"]);
+  });
+});
+
+describe("a field on request", () => {
+  it("answers from the vault as it stands, inside the scope only", async () => {
+    const { items, github, bank } = vault();
+    const scope = { kind: "items" as const, ids: [github.id] };
+    const read = vaultField({ scope, items: () => items });
+    for (const [id, key, value] of [
+      [github.id, "password", "hunter2"],
+      [github.id, "custom:pin", PIN],
+      [bank.id, "password", null],
+      [github.id, "nope", null],
+    ] as const)
+      expect(await read(id, key), key).toBe(value);
+    github.methods = [
+      manualPassword(`${github.id}:password`, "rotated", github.createdAt),
+    ];
+    expect(await read(github.id, "password")).toBe("rotated");
   });
 });
 
