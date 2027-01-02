@@ -44,18 +44,35 @@ import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 
 const LocalFile = File;
-const closes: (() => Promise<void>)[] = [];
-declareConnectionsTutorial();
-afterEach(async () => {
-  cleanup();
-  for (const close of closes.splice(0).reverse()) await close();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+type Close = () => Promise<void> | void;
+const closes: Close[] = [];
+
+export function closeAfterTest(close: Close) {
+  closes.push(close);
+}
+
+/** Only full settings pages bind the Connections tutorial targets. */
+export function installProviderUI({ tutorial = false } = {}) {
+  if (tutorial) declareConnectionsTutorial();
+  afterEach(async () => {
+    cleanup();
+    for (const close of closes.splice(0).reverse()) await close();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+}
+
 export function field(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label, { exact: true }), {
     target: { value },
   });
+}
+export function expectCleared(...labels: string[]) {
+  for (const label of labels)
+    expect(screen.getByLabelText(label, { exact: true }), label).toHaveProperty(
+      "value",
+      "",
+    );
 }
 export function button(name: string) {
   return screen.getByRole("button", { name });
@@ -145,18 +162,28 @@ export function providerUrl(providerId: string, url: string) {
     ? "https://operator.example/custom/runtime"
     : url;
 }
-export function openSpeechVault() {
+function installUploadFiles() {
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
+}
+
+export function openSpeechVault() {
+  installUploadFiles();
   return openVault();
 }
-export async function setup(providerId = "elevenlabs") {
+
+export async function installUploadRealm() {
   // Native Request needs a coherent HTTP realm; uploads retain actual DOM files.
   const form = await new Response("x=y", {
     headers: { "content-type": "application/x-www-form-urlencoded" },
   }).formData();
   vi.stubGlobal("FormData", form.constructor);
-  const vault = await openSpeechVault();
+  installUploadFiles();
+}
+
+export async function setup(providerId = "elevenlabs") {
+  await installUploadRealm();
+  const vault = await openVault();
   const http = bindFixture(
     await speechTlsFixture(
       providerUrl(providerId, "https://api.elevenlabs.io/v1"),

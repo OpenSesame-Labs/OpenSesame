@@ -1,53 +1,37 @@
 /** @vitest-environment jsdom */
-import { webcrypto } from "node:crypto";
 import {
   BEDROCK_CREDENTIAL,
   bedrockFixture,
 } from "@opensesame/app-core/lib/ai-connections/bedrock-http.test-support.js";
 import { performSavedAiInference } from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import { readAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
-import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import { approvedPlan } from "@opensesame/app-core/lib/capabilities/__tests__/plan-fixtures.js";
 import { describeCapability } from "@opensesame/app-core/lib/capabilities/catalog.js";
 import { createEgressPort } from "@opensesame/app-core/lib/capabilities/egress.js";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "@opensesame/app-core/lib/device-connector-records.js";
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import {
-  kvFlush,
-  kvForgetAll,
-  kvHydrate,
-} from "@opensesame/app-core/lib/kv.js";
-import {
-  runtimeFixture,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
-import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createActivation } from "../../../modules/activation.js";
 import { bindAiConnectionRuntime } from "../../../modules/connectors.external/ai-connection-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
 import { AiConnectionPanels } from "./AiConnectionPanels.js";
 
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const close of closes.splice(0).reverse()) await close();
-});
+import {
+  bindFixture,
+  button,
+  closeAfterTest,
+  cold,
+  expectCleared,
+  field,
+  installProviderUI,
+  openVault,
+} from "./provider-ui.test-support.js";
+
+installProviderUI();
 function mount(providerId: string, id?: string) {
   return render(
     <AiConnectionPanels
@@ -56,11 +40,6 @@ function mount(providerId: string, id?: string) {
       onFlash={() => {}}
     />,
   );
-}
-function field(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label, { exact: true }), {
-    target: { value },
-  });
 }
 const credentialLabels = [
   "AWS access key ID",
@@ -79,12 +58,8 @@ function writeOnlyEmpty() {
   }
 }
 async function setup(providerId = "aws-bedrock", withSession = true) {
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  const http = await bedrockFixture(withSession, true);
-  closes.push(vault.close, http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
+  const vault = await openVault();
+  const http = bindFixture(await bedrockFixture(withSession, true));
   const user = userEvent.setup();
   mount(providerId);
   if (providerId === "byo-ai")
@@ -101,18 +76,6 @@ async function setup(providerId = "aws-bedrock", withSession = true) {
   credentials(withSession);
   return { vault, http, user };
 }
-async function cold() {
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
-}
 it.each([
   ["aws-bedrock", true],
   ["aws-bedrock", false],
@@ -126,16 +89,12 @@ it.each([
       "readOnly",
       provider === "aws-bedrock",
     );
-    await f.user.click(
-      screen.getByRole("button", { name: "Test AI connection" }),
-    );
+    await f.user.click(button("Test AI connection"));
     await waitFor(() =>
       expect(screen.getByLabelText("Model inference verified")).toBeTruthy(),
     );
     expect(readDeviceRows()).toEqual([]);
-    await f.user.click(
-      screen.getByRole("button", { name: "Save AI connection" }),
-    );
+    await f.user.click(button("Save AI connection"));
     await screen.findByRole("region", { name: "Model inference" });
     const id = readDeviceRows()[0]?.connectionId;
     if (!id) throw new Error("Missing actual saved Bedrock connection.");
@@ -153,7 +112,7 @@ it.each([
     mount(provider, id);
     writeOnlyEmpty();
     field("Prompt", "Mounted actual Bedrock question.");
-    await f.user.click(screen.getByRole("button", { name: "Send prompt" }));
+    await f.user.click(button("Send prompt"));
     await waitFor(() =>
       expect(screen.getByLabelText("Model answer").textContent).toBe(
         "Exact Bedrock answer.",
@@ -168,9 +127,7 @@ it.each([
       { role: "user", content: [{ text: "Mounted actual Bedrock question." }] },
     ]);
     field("Model ID", "amazon.nova-pro-v1:0");
-    expect(
-      screen.getByRole("button", { name: "Save AI connection" }),
-    ).toHaveProperty("disabled", true);
+    expect(button("Save AI connection")).toHaveProperty("disabled", true);
     expect(f.http.records).toHaveLength(3);
   },
 );
@@ -182,9 +139,7 @@ it("changes region through the common typed hook, clears write-only credentials 
     "https://bedrock-runtime.us-west-2.amazonaws.com/",
   );
   writeOnlyEmpty();
-  expect(
-    screen.getByRole("button", { name: "Save AI connection" }),
-  ).toHaveProperty("disabled", true);
+  expect(button("Save AI connection")).toHaveProperty("disabled", true);
   credentials();
   await act(async () => vaultStore.lock());
   writeOnlyEmpty();
@@ -199,10 +154,7 @@ it("clears AWS credentials before the common BYO form can switch to an API-key f
   );
   for (const label of credentialLabels)
     expect(screen.queryByLabelText(label)).toBeNull();
-  expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("API key");
   expect(f.http.records).toHaveLength(0);
 });
 
@@ -235,15 +187,13 @@ it("retains the actual approved PWA AI egress policy and captured carrier for si
   });
   const ctx = { ...createTestContext().ctx, egress };
   const activation = createActivation(ctx, "connectors.external");
-  closes.push(async () => activation.dispose());
+  closeAfterTest(() => activation.dispose());
   bindNativeRuntime(ctx, activation);
   bindAiConnectionRuntime(ctx, activation);
   const ambient = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("No ambient fallback"));
-  await f.user.click(
-    screen.getByRole("button", { name: "Save AI connection" }),
-  );
+  await f.user.click(button("Save AI connection"));
   await screen.findByRole("region", { name: "Model inference" });
   const id = readDeviceRows()[0]?.connectionId;
   if (!id) throw new Error("Missing real saved Bedrock connection.");
@@ -273,24 +223,19 @@ it.each(["AWS access key ID", "AWS secret access key"])(
     const f = await setup();
     field(label, "");
     for (const name of ["Test AI connection", "Save AI connection"])
-      expect(screen.getByRole("button", { name })).toHaveProperty(
-        "disabled",
-        true,
-      );
+      expect(button(name)).toHaveProperty("disabled", true);
     expect(f.http.records).toHaveLength(0);
   },
 );
 
 it("physically cancels a held finite Converse answer when its mounted workspace unmounts", async () => {
   const f = await setup();
-  await f.user.click(
-    screen.getByRole("button", { name: "Save AI connection" }),
-  );
+  await f.user.click(button("Save AI connection"));
   await screen.findByRole("region", { name: "Model inference" });
   f.http.setMode("held");
   const count = f.http.records.length;
   field("Prompt", "Hold this original mounted request.");
-  await f.user.click(screen.getByRole("button", { name: "Send prompt" }));
+  await f.user.click(button("Send prompt"));
   await waitFor(() => expect(f.http.records).toHaveLength(count + 1));
   cleanup();
   await waitFor(
