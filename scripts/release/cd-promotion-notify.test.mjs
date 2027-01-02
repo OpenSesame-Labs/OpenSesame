@@ -64,16 +64,25 @@ test("build_full_profile failure maps to the job label even when build succeeded
   assert.match(annotationCommand(message), /Build full install profile dist/);
 });
 
-test("notify writes an annotation and comments on the commit", async () => {
+function notification(extra = {}, status) {
   const lines = [];
-  let posted = null;
-  const message = await notifyPromotionFailure(env(), {
-    emit: (line) => lines.push(line),
-    fetch: async (url, options) => {
-      posted = { url: String(url), options };
-      return { ok: true, status: 201 };
-    },
-  });
+  const posts = [];
+  const notify = () =>
+    notifyPromotionFailure(env(extra), {
+      emit: (line) => lines.push(line),
+      fetch: async (url, options) => {
+        if (!status) throw new Error("Unexpected GitHub comment");
+        posts.push({ url: String(url), options });
+        return { ok: status === 201, status };
+      },
+    });
+  return { lines, posts, notify };
+}
+
+test("notify writes an annotation and comments on the commit", async () => {
+  const { lines, posts, notify } = notification({}, 201);
+  const message = await notify();
+  const posted = posts.at(-1);
   assert.match(lines[0], /^::error title=CD promotion blocked::/);
   assert.match(lines[0], /Preview deploy smoke/);
   assert.equal(
@@ -89,38 +98,21 @@ test("notify writes an annotation and comments on the commit", async () => {
 });
 
 test("dry run annotates and does not call GitHub", async () => {
-  const lines = [];
-  await notifyPromotionFailure(env({ CD_NOTIFY_DRY_RUN: "1", GH_TOKEN: "" }), {
-    emit: (line) => lines.push(line),
-    fetch: async () => {
-      throw new Error("dry run must not post");
-    },
+  const { lines, notify } = notification({
+    CD_NOTIFY_DRY_RUN: "1",
+    GH_TOKEN: "",
   });
+  await notify();
   assert.match(lines[0], /Failed gate/);
 });
 
 test("a missing token still annotates, then fails the comment", async () => {
-  const lines = [];
-  await assert.rejects(
-    () =>
-      notifyPromotionFailure(env({ GH_TOKEN: "", GITHUB_TOKEN: "" }), {
-        emit: (line) => lines.push(line),
-        fetch: async () => {
-          throw new Error("must not post without a token");
-        },
-      }),
-    /GH_TOKEN or GITHUB_TOKEN is required/,
-  );
+  const { lines, notify } = notification({ GH_TOKEN: "", GITHUB_TOKEN: "" });
+  await assert.rejects(notify, /GH_TOKEN or GITHUB_TOKEN is required/);
   assert.match(lines[0], /::error title=CD promotion blocked::/);
 });
 
 test("comment HTTP failures name the status and the contents permission", async () => {
-  await assert.rejects(
-    () =>
-      notifyPromotionFailure(env(), {
-        emit: () => {},
-        fetch: async () => ({ ok: false, status: 403 }),
-      }),
-    /HTTP 403 \(contents: write is required\)/,
-  );
+  const { notify } = notification({}, 403);
+  await assert.rejects(notify, /HTTP 403 \(contents: write is required\)/);
 });
