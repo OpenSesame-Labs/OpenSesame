@@ -94,25 +94,21 @@ function installEngine(agent: FakeSupportAgent): void {
   });
 }
 
-function renderBar(withSupport: boolean) {
+function renderBar(withSupport = false) {
   const bar = <CommandBar />;
-  return render(
-    <MemoryRouter initialEntries={["/vault"]}>
-      {withSupport ? (
-        <SupportProvider>
-          <SupportSlotProvider>
-            {bar}
-            <SupportLauncher />
-          </SupportSlotProvider>
-        </SupportProvider>
-      ) : (
-        bar
-      )}
-    </MemoryRouter>,
+  const content = withSupport ? (
+    <SupportProvider>
+      <SupportSlotProvider>
+        {bar}
+        <SupportLauncher />
+      </SupportSlotProvider>
+    </SupportProvider>
+  ) : (
+    bar
   );
+  render(<MemoryRouter initialEntries={["/vault"]}>{content}</MemoryRouter>);
 }
 
-/** The bar beside the address it navigates, and a way out of the section. */
 /** The command field, narrowed by a check rather than an assertion. */
 function commandField(): HTMLInputElement {
   const field = screen.getByRole("combobox", { name: "Command" });
@@ -122,18 +118,36 @@ function commandField(): HTMLInputElement {
   return field;
 }
 
+/** The address the bar navigates to. */
 function Where() {
   const { pathname, search } = useLocation();
   return <output data-testid="where">{`${pathname}${search}`}</output>;
 }
 
-function renderBarAt(path: string) {
-  return render(
+function renderBarAt(path = "/vault") {
+  render(
     <MemoryRouter initialEntries={[path]}>
       <CommandBar />
       <Where />
       <Link to="/settings">elsewhere</Link>
     </MemoryRouter>,
+  );
+}
+
+function setup(mount: () => void = renderBar) {
+  const user = userEvent.setup();
+  mount();
+  return { user, field: commandField() };
+}
+
+async function expectNoMatch() {
+  const status = await screen.findByRole("status");
+  expect(status.textContent).toContain("No match");
+}
+
+function expectStatus(text: string) {
+  return waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain(text),
   );
 }
 
@@ -146,30 +160,21 @@ afterEach(() => {
 });
 
 describe("CommandBar — command or ask", () => {
+  const question = "where are my connections?{Enter}";
   it("parses commands and does not ask while no model is on", async () => {
     installEngine(fakeAgentAnswering("Connections live under the rail."));
-    const user = userEvent.setup();
-    renderBar(true);
-    const field = screen.getByRole("combobox", { name: "Command" });
+    const { user, field } = setup(() => renderBar(true));
     expect(field.getAttribute("placeholder")).toBe(
       "Type a command or /help for keyboard and voice",
     );
-    await user.type(field, "where are my connections?{Enter}");
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "No match",
-    );
+    await user.type(field, question);
+    await expectNoMatch();
     expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull();
     await user.clear(field);
     await user.type(field, "go to vault{Enter}");
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain("Opened /vault"),
-    );
+    await expectStatus("Opened /vault");
     await user.type(field, "search router{Enter}");
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "Searching for “router”",
-      ),
-    );
+    await expectStatus("Searching for “router”");
   });
 
   it("searches for words that are no command but name an item", async () => {
@@ -178,7 +183,7 @@ describe("CommandBar — command or ask", () => {
     Object.assign(vaultHooksSeams, {
       useVault: () => ({ items, status: "unlocked" }),
     });
-    renderBar(false);
+    renderBar();
     await userEvent.type(commandField(), "github{Enter}");
     expect(await screen.findByText("Searching for “github”")).toBeTruthy();
     await userEvent.type(commandField(), "is github down?{Enter}");
@@ -189,10 +194,8 @@ describe("CommandBar — command or ask", () => {
   it("hands a sentence no verb claims to Support as a question", async () => {
     enableAsk();
     installEngine(fakeAgentAnswering("Connections live under the rail."));
-    const user = userEvent.setup();
-    renderBar(true);
-    const field = screen.getByRole("combobox", { name: "Command" });
-    await user.type(field, "where are my connections?{Enter}");
+    const { user, field } = setup(() => renderBar(true));
+    await user.type(field, question);
     const sheet = () => screen.getByRole("dialog", { name: "Support" });
     // The question lands in the transcript, the field is spent, and the bar
     // does not also print a "no match" beside an answer that is on its way.
@@ -207,14 +210,12 @@ describe("CommandBar — command or ask", () => {
   it("keeps the honest no-match where Support cannot answer", async () => {
     enableAsk();
     installEngine(fakeAgentAlwaysUnavailable());
-    const user = userEvent.setup();
-    renderBar(true);
-    const field = screen.getByRole("combobox", { name: "Command" });
+    const { user, field } = setup(() => renderBar(true));
     // Support reports its absence once opened; a closed sheet has not yet.
     await user.click(screen.getByRole("button", { name: "Support" }));
     await screen.findByRole("dialog", { name: "Support" });
     await user.keyboard("{Escape}");
-    await user.type(field, "where are my connections?{Enter}");
+    await user.type(field, question);
     expect(await screen.findByRole("status")).toHaveProperty(
       "textContent",
       expect.stringContaining("No match"),
@@ -222,9 +223,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("searches in the field: the words stay, nothing opens over it, Esc empties it", async () => {
-    const user = userEvent.setup();
-    renderBar(false);
-    const field = commandField();
+    const { user, field } = setup();
     await user.type(field, "/? bank");
     expect(liveSearch()).toBe("bank");
     await user.keyboard("{Enter}");
@@ -272,9 +271,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("a commit that stays in its section does not carry the words into the next", async () => {
-    const user = userEvent.setup();
-    renderBarAt("/vault");
-    const field = commandField();
+    const { user, field } = setup(renderBarAt);
     await user.type(field, "/? bank{Enter}");
     expect(screen.getByTestId("where").textContent).toBe("/vault?f=all");
     await user.click(screen.getByRole("link", { name: "elsewhere" }));
@@ -283,9 +280,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("Escape during an IME composition cancels the composition, not the search", async () => {
-    const user = userEvent.setup();
-    renderBarAt("/vault");
-    const field = commandField();
+    const { user, field } = setup(renderBarAt);
     await user.type(field, "/? ba");
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
     expect(field.value).toBe("/? ba");
@@ -295,9 +290,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("opens a local command guide, stages examples and returns focus without running them", async () => {
-    const user = userEvent.setup();
-    renderBarAt("/vault");
-    const field = commandField();
+    const { user, field } = setup(renderBarAt);
     await user.click(screen.getByRole("button", { name: "Command guide" }));
     const close = screen.getByRole("button", { name: "Close command guide" });
     expect(screen.getByText(/Voice input is unavailable/)).toBeTruthy();
@@ -316,9 +309,8 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("Run is not offered for a search with no words yet", async () => {
-    const user = userEvent.setup();
-    renderBarAt("/vault");
-    await user.type(screen.getByRole("combobox", { name: "Command" }), "/? ");
+    const { user, field } = setup(renderBarAt);
+    await user.type(field, "/? ");
     const run = screen.getByRole("button", { name: "Run command" });
     expect(run).toHaveProperty("disabled", true);
     await user.keyboard("a");
@@ -326,9 +318,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("words typed for one section do not follow a person into another", async () => {
-    const user = userEvent.setup();
-    renderBarAt("/vault");
-    const field = commandField();
+    const { user, field } = setup(renderBarAt);
     await user.type(field, "/? bank");
     await user.click(screen.getByRole("link", { name: "elsewhere" }));
     expect(field.value).toBe("");
@@ -336,9 +326,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("a bare /? is still help, and is not a search", async () => {
-    const user = userEvent.setup();
-    renderBar(false);
-    const field = screen.getByRole("combobox", { name: "Command" });
+    const { user, field } = setup();
     await user.type(field, "/?");
     expect(liveSearch()).toBeNull();
   });
@@ -350,17 +338,13 @@ describe("CommandBar — command or ask", () => {
         status: "unlocked",
       }),
     });
-    const user = userEvent.setup();
-    renderBar(false);
-    const field = screen.getByRole("combobox", { name: "Command" });
+    const { user, field } = setup();
     await user.type(field, "/");
     const list = await screen.findByRole("listbox", { name: "Commands" });
     expect(list.textContent).toContain("/vault");
     expect(list.textContent).not.toContain("s3cret-value");
     await user.keyboard("{Enter}");
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain("Opened /vault"),
-    );
+    await expectStatus("Opened /vault");
     // Search has no list of names to pick: the listing narrows as it is typed.
     await user.type(field, "/? gi");
     expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull();
@@ -368,9 +352,7 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("dismisses command status on Escape and on the dismiss key", async () => {
-    const user = userEvent.setup();
-    renderBar(false);
-    const field = screen.getByRole("combobox", { name: "Command" });
+    const { user, field } = setup();
     await user.type(field, "/vault{Enter}");
     await screen.findByRole("status");
     await user.keyboard("{Escape}");
@@ -385,12 +367,8 @@ describe("CommandBar — command or ask", () => {
   });
 
   it("still runs commands, and still shrugs, with no Support mounted", async () => {
-    const user = userEvent.setup();
-    renderBar(false);
-    const field = screen.getByRole("combobox", { name: "Command" });
-    await user.type(field, "where are my connections?{Enter}");
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "No match",
-    );
+    const { user, field } = setup();
+    await user.type(field, question);
+    await expectNoMatch();
   });
 });

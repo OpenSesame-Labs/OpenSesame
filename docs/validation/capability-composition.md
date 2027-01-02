@@ -23,7 +23,7 @@ by something other than the thing that produced them.
 
 | Layer | Question | Method | Where |
 |---|---|---|---|
-| 1. Source and imports | Can this code even reach that code? | classification rules over every source file; import-boundary assertions | `apps/pages/src/lib/capabilities/classification*.ts` + `classification.test.ts`; `packages/app-core/src/lib/capabilities/openfeature-defaults.test.ts` |
+| 1. Source and imports | Can this code even reach that code? | classification rules over every source file; import-boundary assertions | `apps/pages/src/lib/capabilities/classification*.ts` + `classification.test.ts`; `packages/app-core/src/lib/capabilities/openfeature.test.ts` |
 | 2. Emitted output | Is the implementation in the artifact at all? | the build's own graph, then an independent re-derivation from `dist/` on disk | `apps/pages/scripts/capability-compose-plugin.mjs`, `apps/pages/scripts/verify-capability-graph.mjs` |
 | 3. Network and cache | Did anything get fetched or stored that should not have been? | destination classification before the socket; cache-name ownership; recorded requests | `packages/app-core/src/lib/capabilities/egress.ts` + `egress.test.ts`; `apps/pages/src/sw/cleanup.test.ts` |
 | 4. Execution and registration | Did the module evaluate, and did its contributions appear? | lease and generation fencing; evaluated-module facts; registry reads | `loader.test.ts`, `registry.test.ts`, `store.test.ts`, `authority.test.ts` (all in `packages/app-core/src/lib/capabilities/`) |

@@ -2,6 +2,7 @@
  * Shared fixtures for the `cd-preview-smoke*.test.mjs` files: the test
  * runner, fake registry and Pages responses, and a manual clock.
  */
+import assert from "node:assert/strict";
 import { test as nodeTest } from "node:test";
 
 // Vitest collects calls named test. test:ci-promotion runs these files with
@@ -58,11 +59,27 @@ export function page(
   return jsonResponse(status, body);
 }
 
-export function manualClock() {
+export async function noSleep() {
+  throw new Error("sleep");
+}
+
+export function cliRunner(calls = [], output = `${version}\n`) {
+  return async (command, args) => {
+    calls.push([command, args]);
+    if (command === "npm" && args[0] === "view") throw new Error("view");
+    return viewResult(command === "npm" ? "" : output);
+  };
+}
+
+export function manualClock(checkDelay) {
+  const slept = [];
   let time = 0;
   return {
+    slept,
     now: () => time,
     sleep: async (ms) => {
+      checkDelay?.(ms);
+      slept.push(ms);
       time += ms;
     },
   };
@@ -77,3 +94,7 @@ export const oneRetry = {
   SMOKE_REGISTRY_DEADLINE_MS: "10000",
   SMOKE_REGISTRY_POLL_MS: "10000",
 };
+
+export function retryClock() {
+  return manualClock((ms) => assert.equal(ms, 10_000));
+}

@@ -10,15 +10,50 @@ import type {
   LocalModelCreateOptions,
   LocalModelSession,
 } from "../../tutorial/agents/prompt-api/detect.js";
+import { deferred } from "../__tests__/deferred.js";
+import { generateObject as browserGenerateObject } from "./browser-generate-object.js";
 import { generateObject } from "./interpret-generate-object.js";
 import { createPromptLanguageModel } from "./prompt-model.js";
 import { appCommandSchema } from "./schema.js";
 
 const generators = [sdkGenerateObject, generateObject];
-const strictHelp = z.strictObject({ action: z.literal("help") });
+const showHelp = {
+  schema: appCommandSchema,
+  prompt: "Show command help",
+  maxRetries: 0,
+} as const;
+const help = {
+  schema: z.strictObject({ action: z.literal("help") }),
+  prompt: "Return command help",
+  maxRetries: 0,
+} as const;
 const unexpectedFetch = vi.fn(async () => {
   throw new Error("The browser Prompt API must not fetch a remote model");
 });
+
+function observeModel(source: LanguageModelV2) {
+  const reads: string[] = [];
+  const model: LanguageModelV2 = {
+    ...source,
+    get specificationVersion() {
+      reads.push("specificationVersion");
+      return source.specificationVersion;
+    },
+    get provider() {
+      reads.push("provider");
+      return source.provider;
+    },
+    get modelId() {
+      reads.push("modelId");
+      return source.modelId;
+    },
+    doGenerate(call) {
+      expect(this).toBe(model);
+      return source.doGenerate(call);
+    },
+  };
+  return { model, reads };
+}
 
 function promptFixture(reply: LocalModelSession["prompt"]) {
   const prompts: string[] = [];
@@ -73,12 +108,7 @@ describe("explicit browser model facade", () => {
   it("keeps the official SDK result and actual Prompt API adapter behavior", async () => {
     for (const generate of generators) {
       const fixture = promptFixture(async () => '{"action":"help"}');
-      const result = await generate({
-        model: fixture.model,
-        schema: appCommandSchema,
-        prompt: "Show command help",
-        maxRetries: 0,
-      });
+      const result = await generate({ ...showHelp, model: fixture.model });
       expect(result.object).toEqual({ action: "help" });
       expect(fixture.prompts).toHaveLength(1);
       expect(fixture.prompts[0]).toContain("Show command help");
@@ -96,38 +126,14 @@ describe("explicit browser model facade", () => {
     const accessTraces: string[][] = [];
     for (const generate of generators) {
       const fixture = promptFixture(async () => '{"action":"help"}');
-      const reads: string[] = [];
-      const model: LanguageModelV2 = {
-        ...fixture.model,
-        get specificationVersion() {
-          reads.push("specificationVersion");
-          return fixture.model.specificationVersion;
-        },
-        get provider() {
-          reads.push("provider");
-          return fixture.model.provider;
-        },
-        get modelId() {
-          reads.push("modelId");
-          return fixture.model.modelId;
-        },
-        doGenerate(call) {
-          expect(this).toBe(model);
-          return fixture.model.doGenerate(call);
-        },
-      };
+      const { model, reads } = observeModel(fixture.model);
       Object.defineProperty(model, "notForInspection", {
         enumerable: true,
         get() {
           throw new Error("Unrelated model fields must not be inspected");
         },
       });
-      const result = await generate({
-        model,
-        schema: appCommandSchema,
-        prompt: "Show command help",
-        maxRetries: 0,
-      });
+      const result = await generate({ ...showHelp, model });
       expect(result.object).toEqual({ action: "help" });
       accessTraces.push(reads);
     }
@@ -145,12 +151,7 @@ describe("explicit browser model facade", () => {
       for (const generate of generators) {
         const fixture = promptFixture(async () => reply);
         const error = await rejection(
-          generate({
-            model: fixture.model,
-            schema: strictHelp,
-            prompt: "Return command help",
-            maxRetries: 0,
-          }),
+          generate({ ...help, model: fixture.model }),
         );
         expect(error).toBeInstanceOf(NoObjectGeneratedError);
         expect(fixture.prompts).toHaveLength(1);
@@ -167,14 +168,9 @@ describe("explicit browser model facade", () => {
       const fixture = promptFixture(async () => {
         throw failure;
       });
-      await expect(
-        generate({
-          model: fixture.model,
-          schema: strictHelp,
-          prompt: "Return command help",
-          maxRetries: 0,
-        }),
-      ).rejects.toBe(failure);
+      await expect(generate({ ...help, model: fixture.model })).rejects.toBe(
+        failure,
+      );
       expect(fixture.prompts).toHaveLength(1);
     }
   });
@@ -190,11 +186,9 @@ describe("explicit browser model facade", () => {
       controller.abort(reason);
       await expect(
         generate({
+          ...help,
           model: fixture.model,
-          schema: strictHelp,
-          prompt: "Return command help",
           abortSignal: controller.signal,
-          maxRetries: 0,
         }),
       ).rejects.toBe(reason);
       expect(fixture.prompts).toHaveLength(1);
@@ -205,28 +199,23 @@ describe("explicit browser model facade", () => {
 
   it("forwards in-flight cancellation to the actual Prompt API session", async () => {
     for (const generate of generators) {
-      let markStarted = () => {};
-      const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-      });
+      const started = deferred();
       const fixture = promptFixture(
         (_input, { signal }) =>
           new Promise<string>((_resolve, reject) => {
             signal.addEventListener("abort", () => reject(signal.reason), {
               once: true,
             });
-            markStarted();
+            started.resolve();
           }),
       );
       const controller = new AbortController();
       const pending = generate({
+        ...help,
         model: fixture.model,
-        schema: strictHelp,
-        prompt: "Return command help",
         abortSignal: controller.signal,
-        maxRetries: 0,
       });
-      await started;
+      await started.promise;
       const reason = new DOMException("Fixture was cancelled", "AbortError");
       controller.abort(reason);
       await expect(pending).rejects.toBe(reason);
@@ -241,12 +230,7 @@ describe("explicit browser model facade", () => {
     });
     vi.stubGlobal("AI_SDK_DEFAULT_PROVIDER", { languageModel });
     await expect(
-      generateObject({
-        model: "remote/default-model",
-        schema: strictHelp,
-        prompt: "Return command help",
-        maxRetries: 0,
-      }),
+      generateObject({ ...help, model: "remote/default-model" }),
     ).rejects.toThrow("An explicit browser language-model object is required.");
     expect(languageModel).not.toHaveBeenCalled();
   });
@@ -254,12 +238,96 @@ describe("explicit browser model facade", () => {
   it("refuses string models when no global provider is configured", async () => {
     vi.stubGlobal("AI_SDK_DEFAULT_PROVIDER", undefined);
     await expect(
-      generateObject({
-        model: "remote/default-model",
-        schema: strictHelp,
-        prompt: "Return command help",
-        maxRetries: 0,
-      }),
+      generateObject({ ...help, model: "remote/default-model" }),
     ).rejects.toThrow("An explicit browser language-model object is required.");
+  });
+});
+
+function browserFixture(text: string, failure?: Error) {
+  const calls: Parameters<LanguageModelV2["doGenerate"]>[0][] = [];
+  const observed = observeModel({
+    specificationVersion: "v2",
+    provider: "opensesame.fixture",
+    modelId: "browser-fixture",
+    supportedUrls: {},
+    async doGenerate(options) {
+      calls.push(options);
+      if (failure) throw failure;
+      return {
+        content: [{ type: "text", text }],
+        finishReason: "stop",
+        usage: {
+          inputTokens: undefined,
+          outputTokens: undefined,
+          totalTokens: undefined,
+        },
+        warnings: [],
+      };
+    },
+    async doStream() {
+      throw new Error("not used");
+    },
+  });
+  return { calls, ...observed };
+}
+
+describe("the production Prompt API generateObject boundary", () => {
+  type HelpOptions = typeof help & {
+    model: LanguageModelV2;
+    abortSignal?: AbortSignal;
+  };
+  const browserGenerators = [
+    (options: HelpOptions) => sdkGenerateObject(options),
+    (options: HelpOptions) => browserGenerateObject(options),
+  ];
+
+  it("matches successful object validation and required model metadata", async () => {
+    const traces: string[][] = [];
+    for (const generate of browserGenerators) {
+      const { calls, model, reads } = browserFixture('{"action":"help"}');
+      const result = await generate({ ...help, model });
+      expect(result.object).toEqual({ action: "help" });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        prompt: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "Return command help" }],
+          },
+        ],
+      });
+      traces.push(reads);
+    }
+    expect(new Set(traces[1])).toEqual(new Set(traces[0]));
+    expect(traces[1]).toEqual(["specificationVersion", "provider", "modelId"]);
+  });
+
+  it.each([
+    "not JSON",
+    '{"action":"unknown"}',
+    '{"action":"help","unexpected":true}',
+  ])("matches the SDK refusal for %s", async (text) => {
+    const errors: Error[] = [];
+    for (const generate of browserGenerators) {
+      const { model } = browserFixture(text);
+      errors.push(
+        await rejection(generate({ ...help, model }).then(() => undefined)),
+      );
+    }
+    expect(errors[1]?.name).toBe(errors[0]?.name);
+    expect(errors[1]?.message).toBe(errors[0]?.message);
+  });
+
+  it("preserves provider failure identity and the original abort signal", async () => {
+    const failure = new Error("Prompt provider failed");
+    const controller = new AbortController();
+    for (const generate of browserGenerators) {
+      const { calls, model } = browserFixture("", failure);
+      await expect(
+        generate({ ...help, model, abortSignal: controller.signal }),
+      ).rejects.toBe(failure);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ abortSignal: controller.signal });
+    }
   });
 });

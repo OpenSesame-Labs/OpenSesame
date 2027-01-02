@@ -5,16 +5,20 @@ import {
   releaseIdFromManifest,
   shellEntry,
 } from "./release.js";
+import { MAIN_CSS, MAIN_JS } from "./test-fixtures.js";
 import { workerVariantFromBoundary } from "./variant.js";
+
+const entry = (url: string, revision: string | null = null) => ({
+  url,
+  revision,
+});
+
+const shell = entry("index.html", "0123abcd");
+const main = entry(MAIN_JS);
 
 describe("release id", () => {
   it("is the shell's revision when the manifest has one", () => {
-    expect(
-      releaseIdFromManifest([
-        { url: "assets/main-abc.js", revision: null },
-        { url: "index.html", revision: "0123abcd" },
-      ]),
-    ).toBe("0123abcd");
+    expect(releaseIdFromManifest([main, shell])).toBe("0123abcd");
   });
 
   it("falls back to a manifest hash without a shell revision", () => {
@@ -26,17 +30,15 @@ describe("release id", () => {
   });
 
   it("refuses a revision that could break the cache-name grammar", () => {
-    expect(
-      releaseIdFromManifest([{ url: "index.html", revision: "a:b" }]),
-    ).toMatch(/^dev-/);
+    expect(releaseIdFromManifest([entry("index.html", "a:b")])).toMatch(
+      /^dev-/,
+    );
   });
 
   it("is stable for the same manifest and differs across builds", () => {
-    const a = releaseIdFromManifest([{ url: "assets/a-1.js", revision: null }]);
-    const b = releaseIdFromManifest([{ url: "assets/a-2.js", revision: null }]);
-    expect(a).toBe(
-      releaseIdFromManifest([{ url: "assets/a-1.js", revision: null }]),
-    );
+    const a = releaseIdFromManifest([entry("assets/a-1.js")]);
+    const b = releaseIdFromManifest([entry("assets/a-2.js")]);
+    expect(a).toBe(releaseIdFromManifest([entry("assets/a-1.js")]));
     expect(a).not.toBe(b);
   });
 });
@@ -46,39 +48,26 @@ describe("manifest narrowing", () => {
     expect(
       manifestFromBoundary([
         "index.html",
-        { url: "a.js", revision: "r" },
+        entry("a.js", "r"),
         { url: "b.js" },
         { revision: "x" },
         7,
         null,
       ]),
-    ).toEqual([
-      "index.html",
-      { url: "a.js", revision: "r" },
-      { url: "b.js", revision: null },
-    ]);
+    ).toEqual(["index.html", entry("a.js", "r"), entry("b.js")]);
     expect(manifestFromBoundary(undefined)).toEqual([]);
     expect(manifestFromBoundary({ url: "index.html" })).toEqual([]);
   });
 
   it("finds the shell in either entry form", () => {
     expect(shellEntry(["index.html"])).toBe("index.html");
-    expect(shellEntry([{ url: "index.html", revision: "r" }])).toBe(
-      "index.html",
-    );
-    expect(shellEntry([{ url: "auth/redirect.html", revision: "r" }])).toBe(
-      null,
-    );
+    expect(shellEntry([entry("index.html", "r")])).toBe("index.html");
+    expect(shellEntry([entry("auth/redirect.html", "r")])).toBe(null);
   });
 });
 
 describe("the manifest a built worker carries", () => {
-  const files = [
-    { url: "index.html", revision: "0123abcd" },
-    { url: "assets/main-abc.js", revision: null },
-    { url: "assets/main-abc.css", revision: null },
-    { url: "themes.json", revision: "aaaa" },
-  ];
+  const files = [shell, main, entry(MAIN_CSS), entry("themes.json", "aaaa")];
 
   it("names the shell and each script, and still changes with any other file", () => {
     const { manifest } = workerManifest(files);

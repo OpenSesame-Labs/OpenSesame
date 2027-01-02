@@ -20,93 +20,72 @@ const MANAGED = {
 beforeEach(() => resetDouble(MANAGED));
 afterEach(cleanup);
 
-function focusable(): HTMLElement[] {
-  return [
-    ...document.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), [tabindex='-1']",
-    ),
-  ];
+function renderGate() {
+  const open = vi.fn();
+  render(<RequirementsGate onOpenSetup={open} />);
+  return open;
 }
+
+const accept = "Accept required features";
+const decline = "Decline required features";
+const reviewFeatures = "Review features";
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const focusable = "button:not([disabled]), [tabindex='-1']";
+const approved = () => double.getSnapshot().plan?.approvedCapabilities;
 
 describe("MODEL-10 — required roots need an explicit yes", () => {
   it("lists the managed instance's required roots on the gate and offers accept, decline and review", () => {
-    render(<RequirementsGate onOpenSetup={vi.fn()} />);
+    renderGate();
     const panel = screen.getByTestId("installation-requirements");
     expect(panel.textContent).toContain("acme requires");
     expect(panel.textContent).toContain("Household sharing");
-    expect(
-      screen.getByRole("button", { name: "Accept required features" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Decline required features" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Review features" }),
-    ).toBeTruthy();
+    expect(button(accept)).toBeTruthy();
+    expect(button(decline)).toBeTruthy();
+    expect(button(reviewFeatures)).toBeTruthy();
   });
 
   it("declining on the gate writes nothing and enables nothing", () => {
-    const open = vi.fn();
-    render(<RequirementsGate onOpenSetup={open} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Decline required features" }),
-    );
+    const open = renderGate();
+    fireEvent.click(button(decline));
     expect(screen.queryByTestId("installation-requirements")).toBeNull();
     expect(open).not.toHaveBeenCalled();
     expect(double.commits).toHaveLength(0);
-    expect(double.getSnapshot().plan?.approvedCapabilities).not.toContain(
-      "sharing.household",
-    );
+    expect(approved()).not.toContain("sharing.household");
   });
 
   it("accepting on the gate is the entry action into setup's join road", () => {
-    const open = vi.fn();
-    render(<RequirementsGate onOpenSetup={open} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Accept required features" }),
-    );
+    const open = renderGate();
+    fireEvent.click(button(accept));
     expect(open).toHaveBeenCalledWith(true);
-    fireEvent.click(screen.getByRole("button", { name: "Review features" }));
+    fireEvent.click(button(reviewFeatures));
     expect(open).toHaveBeenCalledWith(false);
   });
 
   it("renders nothing when nothing is owed", () => {
     resetDouble();
-    render(<RequirementsGate onOpenSetup={vi.fn()} />);
+    renderGate();
     expect(screen.queryByTestId("installation-requirements")).toBeNull();
   });
 
   it("declining inside setup leaves the local path: nothing enabled, nothing committed", () => {
     render(<CapabilitySetup join />);
     expect(screen.getByTestId("installation-requirements")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Decline required features" }),
-    );
+    fireEvent.click(button(decline));
     expect(screen.queryByTestId("installation-requirements")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /^Use only the basics/ }),
-    ).toBeTruthy();
+    expect(button(/^Use only the basics/)).toBeTruthy();
     expect(double.commits).toHaveLength(0);
-    expect(
-      double
-        .getSnapshot()
-        .plan?.approvedCapabilities.filter((id) => id.startsWith("sharing.")),
-    ).toEqual([]);
+    expect(approved()?.filter((id) => id.startsWith("sharing."))).toEqual([]);
   });
 
   it("accepting inside setup ticks the required roots and reviews before any commit", () => {
     render(<CapabilitySetup join />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Accept required features" }),
-    );
+    fireEvent.click(button(accept));
     const household = screen
       .getByTestId("capability-card-sharing.household")
       .querySelector(".capcard__pick");
     expect(household?.getAttribute("aria-pressed")).toBe("true");
     expect(double.commits).toHaveLength(0);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save on this device" }),
-    );
+    fireEvent.click(button("Save on this device"));
     expect(screen.getByTestId("capability-review").textContent).toContain(
       "Household sharing",
     );
@@ -114,9 +93,7 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
 
   it("offers Join only while acceptance is owed, and never on a personal-local device", () => {
     render(<CapabilitySetup />);
-    expect(
-      screen.getByRole("button", { name: /^Join an organization/ }),
-    ).toBeTruthy();
+    expect(button(/^Join an organization/)).toBeTruthy();
     cleanup();
     resetDouble();
     render(<CapabilitySetup />);
@@ -130,29 +107,23 @@ describe("SURFACE-10 — keyboard", () => {
   it("Tab reaches every card control, Escape closes the review, focus lands on the first road", () => {
     resetDouble();
     render(<CapabilitySetup />);
-    const first = screen.getByRole("button", {
-      name: /^Use only the basics/,
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Choose features/ }));
+    const first = button(/^Use only the basics/);
+    fireEvent.click(button(/^Choose features/));
     fireEvent.click(screen.getByTestId("purpose-card-custom"));
     // Every enabled card control is a real button in document order — what
     // Tab walks — and none is hidden behind a tabindex.
-    const controls = focusable();
+    const controls = [...document.querySelectorAll<HTMLElement>(focusable)];
     expect(controls.length).toBeGreaterThan(20);
     for (const control of controls) {
       control.focus();
       expect(document.activeElement).toBe(control);
     }
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save on this device" }),
-    );
+    fireEvent.click(button("Save on this device"));
     const review = screen.getByTestId("capability-review");
     expect(document.activeElement).toBe(review);
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.queryByTestId("capability-review")).toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: /^Use only the basics/ }),
-    );
+    expect(document.activeElement).toBe(button(/^Use only the basics/));
     expect(document.activeElement).not.toBe(first);
   });
 });

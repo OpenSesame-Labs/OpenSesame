@@ -4,6 +4,7 @@ import {
   distTags,
   jsonResponse,
   manualClock,
+  noSleep,
   packumentDoc,
   registryReadKind,
   test,
@@ -95,9 +96,6 @@ test("opensesame --version must exit 0 and report the resolved version", () => {
 
 test("waitForPublishedVersion accepts only the exact version", async () => {
   const urls = [];
-  const noSleep = async () => {
-    throw new Error("sleep");
-  };
   const seen = await waitForPublishedVersion(version, {
     fetch: async (url) => {
       urls.push(String(url));
@@ -115,49 +113,34 @@ test("waitForPublishedVersion accepts only the exact version", async () => {
     urls[0],
     /@opensesame-labs%2fcli\/0\.0\.0-alpha\.4\?_cd_wait=[0-9a-z]+-[0-9a-z]+$/u,
   );
-  await assert.rejects(
-    () =>
-      waitForPublishedVersion(version, {
-        fetch: async () => versionDoc("0.0.0-alpha.40"),
-        sleep: noSleep,
-        deadlineMs: 0,
-        pollMs: DEFAULT_REGISTRY_POLL_MS,
-      }),
-    /returned 0\.0\.0-alpha\.40 != 0\.0\.0-alpha\.4/,
-  );
-  await assert.rejects(
-    () =>
-      waitForPublishedVersion(version, {
-        fetch: async () => versionDoc("", 404),
-        sleep: noSleep,
-        deadlineMs: 0,
-        pollMs: DEFAULT_REGISTRY_POLL_MS,
-      }),
-    /HTTP 404/,
-  );
-  await assert.rejects(
-    () =>
-      waitForPublishedVersion(version, {
-        fetch: async () => versionDoc(`  ${version}`),
-        sleep: noSleep,
-        deadlineMs: 0,
-        pollMs: DEFAULT_REGISTRY_POLL_MS,
-      }),
-    /!= 0\.0\.0-alpha\.4/,
-  );
+  for (const [response, error] of [
+    [
+      versionDoc("0.0.0-alpha.40"),
+      /returned 0\.0\.0-alpha\.40 != 0\.0\.0-alpha\.4/,
+    ],
+    [versionDoc("", 404), /HTTP 404/],
+    [versionDoc(`  ${version}`), /!= 0\.0\.0-alpha\.4/],
+  ]) {
+    await assert.rejects(
+      () =>
+        waitForPublishedVersion(version, {
+          fetch: async () => response,
+          sleep: noSleep,
+          deadlineMs: 0,
+          pollMs: DEFAULT_REGISTRY_POLL_MS,
+        }),
+      error,
+    );
+  }
 });
 
 test("exact version polls use a fresh monotonic cache-bust query", async () => {
-  const clock = manualClock();
   const queries = [];
   const before = registryPollNonceToken(0);
   await waitForPublishedVersion(version, {
-    now: clock.now,
+    ...manualClock(),
     deadlineMs: 5_000,
     pollMs: 2_500,
-    sleep: async (ms) => {
-      await clock.sleep(ms);
-    },
     fetch: async (url) => {
       const href = String(url);
       const kind = registryReadKind(href);
@@ -184,16 +167,11 @@ test("exact version polls use a fresh monotonic cache-bust query", async () => {
 test("waitForPublishedVersion polls until the packument lists the version", async () => {
   const clock = manualClock();
   const kinds = [];
-  const slept = [];
   let packumentReads = 0;
   const seen = await waitForPublishedVersion(version, {
-    now: clock.now,
+    ...clock,
     deadlineMs: 5_000,
     pollMs: 2_500,
-    sleep: async (ms) => {
-      slept.push(ms);
-      await clock.sleep(ms);
-    },
     fetch: async (url) => {
       const kind = registryReadKind(url);
       kinds.push(kind);
@@ -212,7 +190,7 @@ test("waitForPublishedVersion polls until the packument lists the version", asyn
   });
   assert.equal(seen, version);
   assert.equal(packumentReads, 3);
-  assert.deepEqual(slept, [2_500, 2_500]);
+  assert.deepEqual(clock.slept, [2_500, 2_500]);
   assert.equal(clock.now(), 5_000);
   assert.deepEqual(kinds, [
     "version",
@@ -227,16 +205,11 @@ test("waitForPublishedVersion polls until the packument lists the version", asyn
 
 test("waitForPublishedVersion polls until a dist-tag lists the version", async () => {
   const clock = manualClock();
-  const slept = [];
   let tagReads = 0;
   const seen = await waitForPublishedVersion(version, {
-    now: clock.now,
+    ...clock,
     deadlineMs: 5_000,
     pollMs: 2_500,
-    sleep: async (ms) => {
-      slept.push(ms);
-      await clock.sleep(ms);
-    },
     fetch: async (url) => {
       const kind = registryReadKind(url);
       if (kind === "version") return versionDoc(version);
@@ -254,7 +227,7 @@ test("waitForPublishedVersion polls until a dist-tag lists the version", async (
   });
   assert.equal(seen, version);
   assert.equal(tagReads, 3);
-  assert.deepEqual(slept, [2_500, 2_500]);
+  assert.deepEqual(clock.slept, [2_500, 2_500]);
   assert.equal(clock.now(), 5_000);
 });
 
@@ -269,9 +242,7 @@ test("waitForPublishedVersion succeeds when version, packument, and dist-tags ag
       if (kind === "packument") return packumentDoc(version);
       return distTags();
     },
-    sleep: async () => {
-      throw new Error("sleep");
-    },
+    sleep: noSleep,
     deadlineMs: 0,
     pollMs: DEFAULT_REGISTRY_POLL_MS,
   });

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { FEATURE_BINDING_CATEGORIES } from "../../sections/connections/shared.js";
+import { catalogProviders } from "../connector-catalog.js";
+import { getBundledProviders } from "../embedded-catalog.js";
 import { planWith } from "./__tests__/plan-with.js";
 import {
   CAPABILITY_CATALOG,
@@ -12,7 +15,6 @@ import {
   dependentsOf,
   featureById,
   featureOf,
-  featureState,
   heldOutside,
   isSwitchable,
   neededBy,
@@ -20,107 +22,172 @@ import {
   switchFeature,
   withdrawnAlwaysOn,
 } from "./features.js";
+import {
+  BUILT_IN_INTEGRATIONS,
+  INTEGRATIONS,
+  type IntegrationId,
+} from "./integrations.js";
+
+function sectionRules(sections: typeof FEATURES | typeof INTEGRATIONS) {
+  it("names every section once", () => {
+    for (const key of ["id", "title"] as const) {
+      const values = sections.map((row) => row[key]);
+      expect(new Set(values).size).toBe(values.length);
+    }
+  });
+  it("names only always-on capabilities as what a section is backed by (ADR 0142)", () => {
+    for (const section of sections)
+      for (const id of section.backedBy ?? [])
+        expect(coreCapabilityIds(), `${section.id}: ${id}`).toContain(id);
+  });
+}
 
 describe("FEATURES", () => {
   it("rolls every optional capability into exactly one feature, and nothing always-on", () => {
-    const owners = new Map<string, string>();
-    for (const feature of FEATURES) {
-      for (const id of feature.capabilities) {
-        expect(owners.has(id), `${id} in two features`).toBe(false);
-        owners.set(id, feature.id);
-      }
+    const ids = FEATURES.flatMap((feature) => feature.capabilities);
+    const seen = new Set<string>();
+    for (const id of ids) {
+      expect(seen.has(id), `${id} in two features`).toBe(false);
+      seen.add(id);
     }
-    expect([...owners.keys()].sort()).toEqual(optionalCapabilityIds().sort());
+    expect(ids.sort()).toEqual(optionalCapabilityIds().sort());
     for (const id of coreCapabilityIds()) expect(featureOf(id)).toBeNull();
   });
 
-  it("names every section once", () => {
-    const titles = FEATURES.map((feature) => feature.title);
-    expect(new Set(titles).size).toBe(titles.length);
-  });
+  sectionRules(FEATURES);
 
   it("is always something to switch: a section with nothing optional is an integration", () => {
-    for (const feature of FEATURES) {
+    for (const feature of FEATURES)
       expect(feature.capabilities.length, feature.id).toBeGreaterThan(0);
-    }
     for (const id of ["backup.git-remote", "identity.site-broker"]) {
       expect(coreCapabilityIds(), id).toContain(id);
       expect(featureOf(id), id).toBeNull();
     }
   });
 
-  it("names only always-on capabilities as what a section is backed by (ADR 0142)", () => {
-    for (const feature of FEATURES) {
-      for (const id of feature.backedBy ?? []) {
-        expect(coreCapabilityIds(), `${feature.id}: ${id}`).toContain(id);
-      }
-    }
-  });
-
   it("switches Connections, Access, Identity and item types (ADR 0153)", () => {
-    expect(featureById("connections").capabilities).toEqual([
-      "connectors.external",
-    ]);
-    expect(featureById("access").capabilities).toEqual(["access.authority"]);
-    expect(featureById("identity").capabilities).toEqual([
+    const switches = (id: FeatureId, ...capabilities: string[]) => {
+      const feature = featureById(id);
+      expect(feature.capabilities).toEqual(capabilities);
+      expect(isSwitchable(feature), id).toBe(true);
+    };
+    switches("connections", "connectors.external");
+    switches("access", "access.authority");
+    switches(
+      "identity",
       "identity.local-iam",
       "identity.siop",
       "identity.federation",
       "identity.ambient-sso",
-    ]);
-    expect(featureById("item-types").capabilities).toEqual([
+    );
+    switches(
+      "item-types",
       "vault.derived-records",
       "vault.passkey-records",
       "vault.certificate-records",
-    ]);
-    for (const id of [
-      "connections",
-      "access",
-      "identity",
-      "item-types",
-    ] as const) {
-      expect(isSwitchable(featureById(id)), id).toBe(true);
-    }
+    );
   });
+
+  const excluding = (approved: string[], ...ids: string[]) =>
+    planWith(approved, new Map(ids.map((id) => [id, { distributed: false }])));
 
   it("does not offer a switch for a capability the distribution excludes", () => {
     const networking = featureById("networking");
     expect(isSwitchable(networking)).toBe(true);
-    const excluded = planWith(
-      [],
-      new Map([
-        ["networking.tailnet", { distributed: false }],
-        ["networking.tailnet-devices", { distributed: false }],
-      ]),
-    );
+    const hidden = ["networking.tailnet", "networking.tailnet-devices"];
+    const excluded = excluding([], ...hidden);
     expect(isSwitchable(networking, excluded)).toBe(false);
   });
 
   it("keeps a switch for an already approved capability", () => {
-    const approved = planWith(
-      ["connectors.external"],
-      new Map([["connectors.external", { distributed: false }]]),
-    );
+    const approved = excluding(["connectors.external"], "connectors.external");
     expect(isSwitchable(featureById("connections"), approved)).toBe(true);
   });
 });
 
-describe("featureState", () => {
-  it("is on when any capability behind it runs, complete when all do", () => {
-    const ai = featureById("ai");
-    const partial = featureState(ai, planWith(["agents.webmcp"]));
-    expect(partial.on).toBe(true);
-    expect(partial.complete).toBe(false);
-    expect(featureState(ai, planWith([])).on).toBe(false);
-    expect(featureState(ai, planWith(ai.capabilities)).complete).toBe(true);
+describe("INTEGRATIONS", () => {
+  sectionRules(INTEGRATIONS);
+  const homes = INTEGRATIONS.flatMap((entry) => entry.providerCategories);
+  const section = (id: IntegrationId) =>
+    INTEGRATIONS.find((entry) => entry.id === id);
+  it("gives every offered connector family one section while removing legacy local storage", () => {
+    expect(new Set(homes).size).toBe(homes.length);
+    const bound = INTEGRATIONS.flatMap((entry) =>
+      entry.id === "services" ? [] : entry.providerCategories,
+    );
+    const offered = FEATURE_BINDING_CATEGORIES.filter(
+      (id) => id !== "local_storage",
+    );
+    expect(bound.sort()).toEqual(offered.sort());
+    expect(homes).not.toContain("local_storage");
   });
 
-  it("offers nothing a plan does not distribute or permit", () => {
-    const plan = planWith(
-      [],
-      new Map([["wallet.spending", { permitted: false }]]),
-    );
-    expect(featureState(featureById("payments"), plan).available).toEqual([]);
+  it("is no feature flag: a connector is configured by reference", () => {
+    for (const entry of INTEGRATIONS)
+      expect(entry, entry.id).not.toHaveProperty("capabilities");
+    for (const feature of FEATURES)
+      expect(feature, feature.id).not.toHaveProperty("providerCategories");
+  });
+
+  it("extends the feature it shares an id with, under the same name", () => {
+    for (const entry of INTEGRATIONS) {
+      const shared = FEATURES.find((feature) => feature.id === entry.id);
+      expect(entry.extendsFeature, entry.id).toBe(shared?.id);
+      if (shared !== undefined) {
+        expect(entry.title, entry.id).toBe(featureById(shared.id).title);
+      }
+    }
+  });
+
+  it("leaves the built-in functions with no feature section at all (ADR 0142)", () => {
+    expect([...BUILT_IN_INTEGRATIONS].sort()).toEqual([
+      "backups",
+      "cloud-secret-storage",
+      "encryption",
+      "password-managers",
+      "services",
+    ]);
+    const ids = FEATURES.map((feature) => feature.id);
+    for (const id of BUILT_IN_INTEGRATIONS) expect(ids, id).not.toContain(id);
+  });
+
+  it("gives the finite native business/API categories a Services home without exposing internal categories", () => {
+    const services = section("services");
+    const categories = services?.providerCategories;
+    expect(categories).toEqual([
+      "developer",
+      "productivity",
+      "communication",
+      "storage",
+      "crm",
+    ]);
+    expect(services).not.toHaveProperty("extendsFeature");
+    for (const category of categories ?? [])
+      expect(FEATURE_BINDING_CATEGORIES).not.toContain(category);
+    const bundled = ["linear", "vercel"];
+    const more = ["microsoft", "slack", "sentry", "box", "hubspot"];
+    for (const [providers, expected] of [
+      [getBundledProviders(), bundled],
+      [catalogProviders(), [...bundled, ...more]],
+    ] as const) {
+      const ids = providers
+        .filter((row) => categories?.includes(row.category))
+        .map((row) => row.id);
+      expect(ids).toEqual(expect.arrayContaining([...expected]));
+    }
+    for (const category of ["custom", "testing", "local_storage"])
+      expect(homes).not.toContain(category);
+  });
+
+  it("puts git providers under Backups and AI provider connections under AI", () => {
+    for (const [id, categories] of [
+      ["backups", ["backup_recovery"]],
+      ["ai", ["agent_harnesses", "ai_model_provider"]],
+      ["password-reset", ["cua_runtime"]],
+    ] as const)
+      expect(section(id)?.providerCategories).toEqual(categories);
+    for (const entry of INTEGRATIONS)
+      expect(entry).not.toHaveProperty("models");
   });
 });
 

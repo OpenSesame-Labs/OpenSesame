@@ -4,12 +4,132 @@ import {
   assertGrokSignedRevisionRange,
   parseSignatureLogLine,
 } from "../dev/grok-commit-guard.mjs";
+import {
+  assertCommitAgentAttribution,
+  commitClaimsGrok,
+  grokVerifiedReplayAttribution,
+  recognizedAgentId,
+} from "./agent-commit-attribution.mjs";
 import { readWorkflow } from "./ci-checkout.test-support.mjs";
 import { grokCoAuthorTrailer } from "./grok-commit-identity.mjs";
+import { assertPrAgentAttribution } from "./pr-agent-attribution.mjs";
 import { assertPrGrokCommits } from "./pr-grok-commits.mjs";
 import { loadPrIntroducedCommits } from "./pr-introduced-commits.mjs";
 
 const head = "a".repeat(40);
+const pr = () => ({ head: { sha: head } });
+const author = (name, email) => ({ name, email });
+const claude = author("Claude", "noreply@anthropic.com");
+const claudeFix = "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+const tyler = author(
+  "Tyler Kendrick",
+  "145080887+Tyler-R-Kendrick@users.noreply.github.com",
+);
+const cursor = author(
+  "cursor[bot]",
+  "206951365+cursor[bot]@users.noreply.github.com",
+);
+const dependabot = author(
+  "dependabot[bot]",
+  "49699333+dependabot[bot]@users.noreply.github.com",
+);
+const human = (name = "human") => author(name, "human@example.com");
+const replay = (subject = "fix") => `${subject}\n\n${grokCoAuthorTrailer()}`;
+
+function commit(
+  author,
+  message = "subject",
+  { verified = true, sha = head } = {},
+) {
+  return {
+    sha,
+    commit: { author: { ...author }, message, verification: { verified } },
+  };
+}
+const check = (entry) => () => assertCommitAgentAttribution(entry);
+const review =
+  (...entries) =>
+  () =>
+    assertPrAgentAttribution(pr(), entries, head);
+
+describe("recognizedAgentId", () => {
+  it("accepts Claude author and session", () => {
+    const message =
+      "fix\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_x";
+    expect(recognizedAgentId(commit(claude, message))).toBe("claude");
+    expect(
+      recognizedAgentId(commit(author("agent", claude.email), "fix")),
+    ).toBe("claude");
+  });
+  it("accepts Tyler", () => {
+    expect(recognizedAgentId(commit(tyler))).toBe("tyler");
+  });
+  it("accepts Grok co-author on cursor replay", () => {
+    const entry = commit(cursor, replay());
+    expect(recognizedAgentId(entry)).toBe("grok");
+    expect(grokVerifiedReplayAttribution(entry)).toBe(true);
+  });
+  it("accepts Dependabot on its own identity, by email and not by name", () => {
+    const bump = commit(
+      dependabot,
+      "build(deps): bump zod from 4.6.6 to 4.6.7",
+    );
+    expect(recognizedAgentId(bump)).toBe("dependabot");
+    expect(check(bump)).not.toThrow();
+    expect(recognizedAgentId(commit(human(dependabot.name)))).toBeUndefined();
+  });
+});
+
+describe("assertCommitAgentAttribution", () => {
+  const missingProof = /Grok attribution requires Grok Build proof/;
+  it("rejects commits without attribution", () => {
+    expect(check(commit(human("random")))).toThrow(
+      /Agent attribution required/,
+    );
+  });
+  it("rejects false Grok claims without proof", () => {
+    expect(check(commit(human(), replay("oops")))).toThrow(missingProof);
+  });
+  it("accepts a verified replay under Tyler's account, and not an unverified one", () => {
+    const message = replay();
+    expect(check(commit(tyler, message))).not.toThrow();
+    expect(check(commit(human(tyler.name), message))).toThrow(missingProof);
+    expect(check(commit(tyler, message, { verified: false }))).toThrow(
+      missingProof,
+    );
+  });
+  it("accepts Grok claim with chunk-run proof", () => {
+    const message = `${replay()}\n\nGrok-Build: work/grok-logs/slice.log`;
+    expect(check(commit(human(), message))).not.toThrow();
+  });
+});
+
+describe("assertPrAgentAttribution", () => {
+  it("ignores main-only commits that pulls/commits would list", () => {
+    const merge = commit(human("merge"), "subject", { sha: "b".repeat(40) });
+    const introduced = () => commit(claude, claudeFix);
+    expect(review(merge, introduced())).toThrow(/Agent attribution required/);
+    expect(review(introduced())).not.toThrow();
+  });
+  it("lets a Dependabot pull request pass from its own branch once verified", () => {
+    const bump = (verified) =>
+      commit(dependabot, "build(deps): bump", { verified });
+    expect(review(bump(true))).not.toThrow();
+    expect(review(bump(false))).toThrow(/Verified signatures required/);
+  });
+  it("rejects unsigned introduced commits", () => {
+    const unsigned = commit(claude, "subject", { verified: false });
+    expect(review(unsigned)).toThrow(/Verified signatures required/);
+  });
+});
+
+describe("commitClaimsGrok", () => {
+  it("detects trailer without requiring other agents to claim Grok", () => {
+    const claudeOnly = commit(claude);
+    expect(commitClaimsGrok(claudeOnly)).toBe(false);
+    expect(recognizedAgentId(claudeOnly)).toBe("claude");
+  });
+});
 
 describe("loadPrIntroducedCommits", () => {
   it("uses compare baseRef...head", () => {
@@ -37,30 +157,13 @@ describe("assertPrGrokCommits (compat)", () => {
   it.each([
     [
       "accepts verified Grok replay with co-author trailer",
-      "cursor[bot]",
-      "206951365+cursor[bot]@users.noreply.github.com",
-      `headline\n\n${grokCoAuthorTrailer()}`,
+      cursor,
+      replay("headline"),
     ],
-    [
-      "accepts Claude without Grok trailer",
-      "Claude",
-      "noreply@anthropic.com",
-      "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
-    ],
-  ])("%s", (_, name, email, message) => {
-    const commits = [
-      {
-        sha: head,
-        commit: {
-          author: { name, email },
-          message,
-          verification: { verified: true },
-        },
-      },
-    ];
-    expect(() =>
-      assertPrGrokCommits({ head: { sha: head } }, commits, head),
-    ).not.toThrow();
+    ["accepts Claude without Grok trailer", claude, claudeFix],
+  ])("%s", (_, author, message) => {
+    const commits = [commit(author, message)];
+    expect(() => assertPrGrokCommits(pr(), commits, head)).not.toThrow();
   });
 });
 
@@ -70,7 +173,7 @@ describe("ci-grok-commits workflow", () => {
     workflow: { jobs },
   } = readWorkflow("ci-grok-commits");
 
-  it("pins setup-node to the published v5.0.0 commit", () => {
+  it("pins setup-node to the published v7.2.0 commit", () => {
     expect(workflow).toContain(
       "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
     );
