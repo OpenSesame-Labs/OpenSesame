@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { FEATURES } from "../../lib/capabilities/features.js";
 import { INTEGRATIONS } from "../../lib/capabilities/integrations.js";
 import { tutorialLibrary } from "./areas.js";
@@ -12,11 +12,7 @@ import {
 import { registerTutorialRealm } from "./optional-tutorials.test-support.js";
 import { isKnownGuideRoute } from "./routes.js";
 
-let revoke = () => {};
-beforeAll(() => {
-  revoke = registerTutorialRealm();
-});
-afterAll(() => revoke());
+beforeAll(registerTutorialRealm);
 
 /**
  * Settings › Features holds the switches and Settings › Integrations the third
