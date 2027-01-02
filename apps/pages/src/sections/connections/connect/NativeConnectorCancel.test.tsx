@@ -8,8 +8,11 @@ import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
 import type { NativeAuthorizationTicket } from "./native-connector-controller.js";
 import {
+  nativeSummaryProps,
   nativeUiController,
   nativeUiDescriptor,
+  nativeUiProps,
+  nativeUiSigninDescriptor,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
 
@@ -30,37 +33,22 @@ function form(
 }
 
 function signInDescriptor() {
-  const descriptor = nativeUiDescriptor();
-  descriptor.methods = [
-    {
-      id: "oauth",
-      label: "Sign in",
-      authorizeFirst: true,
-      available: true,
-      fields: [],
-      scopeGroups: [],
-    },
-  ];
+  const descriptor = nativeUiSigninDescriptor();
+  descriptor.methods = descriptor.methods.filter(
+    (method) => method.id === "oauth",
+  );
   return descriptor;
 }
 
 it("cancels the pending provider sign-in from its originating form and allows another attempt", async () => {
-  const controller = nativeUiController();
+  const props = nativeUiProps(undefined, signInDescriptor());
+  const { controller, onChanged, onFlash } = props;
   const done = deferred<ReturnType<typeof nativeUiView>>();
   controller.connect.mockImplementation(() => done.promise);
   controller.cancelAuthorization.mockImplementation(() =>
     done.reject(new Error("Sign-in cancelled")),
   );
-  const onFlash = vi.fn();
-  const onChanged = vi.fn();
-  render(
-    <NativeConnectorForm
-      descriptor={signInDescriptor()}
-      controller={controller}
-      onFlash={onFlash}
-      onChanged={onChanged}
-    />,
-  );
+  render(<NativeConnectorForm {...props} />);
   expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull();
   await userEvent.click(button("Sign in to Algolia"));
   expect(button("Sign in to Algolia")).toHaveProperty("disabled", true);
@@ -80,40 +68,26 @@ it("cancels the pending provider sign-in from its originating form and allows an
 });
 
 it("cancels consent renewal without offering cancellation for a separate access check", async () => {
-  const view = renewalView();
-  const controller = nativeUiController(view);
+  const props = nativeSummaryProps(renewalView(), signInDescriptor());
+  const { view, controller } = props;
   const done = deferred<void>();
   controller.authorize.mockImplementation(() => done.promise);
   controller.cancelAuthorization.mockImplementation(() =>
     done.reject(new Error("Sign-in cancelled")),
   );
-  render(
-    <NativeConnectorSummary
-      descriptor={signInDescriptor()}
-      controller={controller}
-      view={view}
-      onFlash={vi.fn()}
-      onChanged={vi.fn()}
-      onRemoved={vi.fn()}
-    />,
-  );
+  render(<NativeConnectorSummary {...props} />);
   await userEvent.click(button("Authorize Algolia"));
   await userEvent.click(button("Cancel sign-in"));
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull(),
   );
   expect(controller.cancelAuthorization).toHaveBeenCalledOnce();
-  let finish: ((value: ReturnType<typeof nativeUiView>) => void) | undefined;
-  controller.verify.mockImplementation(
-    () =>
-      new Promise((done) => {
-        finish = done;
-      }),
-  );
+  const verification = deferred<typeof view>();
+  controller.verify.mockImplementation(() => verification.promise);
   await userEvent.click(button("Verify Algolia access"));
   expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull();
   expect(controller.remove).not.toHaveBeenCalled();
-  finish?.(view);
+  verification.resolve(view);
   await waitFor(() =>
     expect(button("Verify Algolia access")).toHaveProperty("disabled", false),
   );

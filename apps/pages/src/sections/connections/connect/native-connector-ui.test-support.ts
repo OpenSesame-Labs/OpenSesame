@@ -129,6 +129,21 @@ export function nativeUiController(view = nativeUiView()) {
   return controller;
 }
 
+export function nativeUiProps<V extends NativeConnectorView | undefined>(
+  view: V,
+  descriptor = nativeUiDescriptor(),
+) {
+  const controller = nativeUiController(view);
+  return { view, descriptor, controller, onChanged: vi.fn(), onFlash: vi.fn() };
+}
+
+export function nativeSummaryProps(
+  view = nativeUiView(),
+  descriptor = nativeUiDescriptor(),
+) {
+  return { ...nativeUiProps(view, descriptor), onRemoved: vi.fn() };
+}
+
 export function nativeUiBrowserView(
   id: string,
   profile: NativeBrowserOAuthProfile,
