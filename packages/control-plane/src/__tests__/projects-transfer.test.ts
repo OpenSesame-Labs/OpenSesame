@@ -1,15 +1,15 @@
-import { overlapCast } from "@opensesame/os-domain";
+import { type JsonObject, overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { createControlPlane } from "../create-app.js";
+import { z } from "zod";
+import {
+  type App,
+  provisional,
+  createTestControlPlane as setup,
+} from "./control-plane-fixture.js";
+import { identified } from "./organization-tenant-fixture.js";
 
-type App = ReturnType<typeof createControlPlane>["app"];
-
-async function principal(app: App, subject: string | null) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  const created = overlapCast(await res.json());
+async function principal(app: App, subject: string | null = null) {
+  const created = await provisional(app);
   const headers = {
     authorization: `Bearer ${created.accessToken}`,
     "content-type": "application/json",
@@ -27,16 +27,23 @@ async function principal(app: App, subject: string | null) {
     });
     expect(linked.status).toBe(201);
   }
-  return { id: String(created.principalId), headers };
+  const auth = { authorization: headers.authorization };
+  return { id: z.string().parse(created.principalId), headers, auth };
 }
 
-function setup() {
-  return createControlPlane({
-    config: {
-      port: 0,
-      publicUrl: "http://127.0.0.1:8788",
-      issuer: "http://127.0.0.1:8788",
-    },
+function ensurePersonal(app: App, actor: Caller, key: string) {
+  return app.request("/v1/projects/personal/ensure", {
+    method: "POST",
+    headers: { ...actor.headers, "idempotency-key": key },
+    body: "{}",
+  });
+}
+
+function create(app: App, actor: Caller, key: string, body: JsonObject) {
+  return app.request("/v1/projects", {
+    method: "POST",
+    headers: { ...actor.headers, "idempotency-key": key },
+    body: JSON.stringify(body),
   });
 }
 
@@ -45,10 +52,9 @@ async function seeded(app: App) {
   const peer = await principal(app, "peer-sub");
   const guest = await principal(app, null);
   const stranger = await principal(app, "stranger-sub");
-  const made = await app.request("/v1/projects", {
-    method: "POST",
-    headers: { ...owner.headers, "idempotency-key": "create-1" },
-    body: JSON.stringify({ displayName: "Team vault", slug: "team-vault" }),
+  const made = await create(app, owner, "create-1", {
+    displayName: "Team vault",
+    slug: "team-vault",
   });
   expect(made.status).toBe(201);
   const project = String(overlapCast(await made.json()).id);
@@ -66,9 +72,7 @@ async function seeded(app: App) {
   return { owner, peer, guest, stranger, project };
 }
 
-interface Caller {
-  readonly headers: { authorization: string; "content-type": string };
-}
+type Caller = Awaited<ReturnType<typeof principal>>;
 
 type Body =
   | { principalId: string; confirm: string }
@@ -167,11 +171,7 @@ describe("POST /v1/projects/:id/transfer", () => {
   it("never moves the personal project", async () => {
     const { app } = setup();
     const s = await seeded(app);
-    const ensured = await app.request("/v1/projects/personal/ensure", {
-      method: "POST",
-      headers: { ...s.owner.headers, "idempotency-key": "personal-1" },
-      body: "{}",
-    });
+    const ensured = await ensurePersonal(app, s.owner, "personal-1");
     const personal = String(overlapCast(await ensured.json()).id);
     const res = await transfer(app, personal, s.owner, {
       principalId: s.peer.id,
@@ -254,5 +254,99 @@ describe("POST /v1/projects/:id/transfer", () => {
       }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("project personal ensure and CRUD", () => {
+  const demo = { slug: "demo-app", displayName: "Demo App" };
+
+  it("ensures a personal project idempotently for provisional principals", async () => {
+    const { app, ctx } = setup();
+    const created = await principal(app);
+    const first = await ensurePersonal(app, created, "personal-ensure-1");
+    expect(first.status).toBe(201);
+    const firstBody = identified.loose().parse(await first.json());
+    expect(firstBody.slug).toBe("personal");
+    expect(firstBody.state).toBe("active");
+    expect(firstBody.sealedStoreTombName).toBe("personal");
+    expect(firstBody.pagesVaultFolderId).toMatch(/^vault_folder_/);
+    expect(firstBody.created).toBe(true);
+
+    const second = await ensurePersonal(app, created, "personal-ensure-2");
+    expect(second.status).toBe(200);
+    const secondBody = overlapCast(await second.json());
+    expect(secondBody.id).toBe(firstBody.id);
+    expect(secondBody.created).toBe(false);
+
+    const listed = await app.request("/v1/projects", { headers: created.auth });
+    expect(listed.status).toBe(200);
+    const listBody = z
+      .object({ projects: z.array(identified) })
+      .parse(await listed.json());
+    expect(listBody.projects).toHaveLength(1);
+    expect(listBody.projects[0]?.id).toBe(firstBody.id);
+
+    const stored = await ctx.stores.projects.get(firstBody.id);
+    expect(stored?.ownerPrincipalId).toBe(created.id);
+  });
+
+  it("lets provisional principals create a standard project without upgrading", async () => {
+    const { app } = setup();
+    const actor = await principal(app);
+    const allowed = await create(app, actor, "proj-create-provisional", demo);
+    expect(allowed.status).toBe(201);
+    expect(await allowed.json()).toMatchObject({
+      slug: "demo-app",
+      displayName: "Demo App",
+      kind: "standard",
+      role: "owner",
+    });
+  });
+
+  it("lets verified principals create, patch, list, and soft-delete projects", async () => {
+    const { app } = setup();
+    const actor = await principal(app, "proj-crud-user");
+    const { auth, headers } = actor;
+    const created = await create(app, actor, "proj-create-verified", {
+      ...demo,
+      sealedStoreTombName: "demo-tomb",
+    });
+    expect(created.status).toBe(201);
+    const project = overlapCast(await created.json());
+    expect(project.slug).toBe("demo-app");
+    expect(project.sealedStoreTombName).toBe("demo-tomb");
+
+    const path = `/v1/projects/${project.id}`;
+    const patched = await app.request(path, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ displayName: "Demo App Renamed" }),
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({
+      id: project.id,
+      displayName: "Demo App Renamed",
+    });
+
+    const got = await app.request(path, { headers: auth });
+    expect(got.status).toBe(200);
+
+    const deleted = await app.request(path, {
+      method: "DELETE",
+      headers: auth,
+    });
+    expect(deleted.status).toBe(204);
+  });
+
+  it("refuses deleting the personal project", async () => {
+    const { app } = setup();
+    const actor = await principal(app, "proj-personal-delete");
+    const ensured = await ensurePersonal(app, actor, "personal-ensure-delete");
+    const personal = overlapCast(await ensured.json());
+    const deleted = await app.request(`/v1/projects/${personal.id}`, {
+      method: "DELETE",
+      headers: actor.auth,
+    });
+    expect(deleted.status).toBe(409);
   });
 });

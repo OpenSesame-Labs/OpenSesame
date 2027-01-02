@@ -94,6 +94,6 @@ cryptographic separation between siblings.
   the source fetches that SVID, then deletes the entry and proves withdrawal.
   Loopback only, everything in tempdirs, processes killed on drop.
 
-SDK: `spiffe` 0.19.0 (tonic 0.14, prost 0.14, x509-parser 0.18.1). The
+SDK: `spiffe` 0.20.1 (tonic 0.14, prost 0.14, x509-parser 0.18.1). The
 fake's server stubs are generated from `proto/workload_x509.proto`
 (`proto/README.md`).

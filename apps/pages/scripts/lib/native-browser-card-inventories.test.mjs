@@ -5,10 +5,25 @@ import { projectNativeLithicCards } from "@opensesame/app-core/lib/native-api-li
 import { projectNativeMarqetaUsers } from "@opensesame/app-core/lib/native-api-marqeta.js";
 import { projectNativePrivacyCards } from "@opensesame/app-core/lib/native-api-privacy.js";
 import { projectNativeRazorpayPayments } from "@opensesame/app-core/lib/native-api-razorpay.js";
+import { projectNativeStripeIssuingCards } from "@opensesame/app-core/lib/native-api-stripe-issuing.js";
+import { projectNativeStripeVaultCards } from "@opensesame/app-core/lib/native-api-stripe-vault.js";
 import { describe, expect, it } from "vitest";
 import { nativeApiFixture } from "./native-browser-provider-fixtures.mjs";
 
 const plans = CONNECT_PLAN_JSON.map((text) => JSON.parse(text));
+
+const planFor = (id) => plans.find((row) => row.id === id);
+const headerAuth = (scheme) => ({
+  kind: "header",
+  header: "Authorization",
+  scheme,
+  valueTemplate: null,
+});
+const basicAuth = (password) => ({
+  kind: "basic",
+  username: "{key}",
+  password,
+});
 
 function checkedFixture(plan, project, environment) {
   expect(plan.refused).toBe(false);
@@ -24,6 +39,11 @@ function checkIndependentLists(first, plan, key, environment, other) {
   first.read.reply[key].length = 0;
   expect(nativeApiFixture(plan, environment).reply[key]).toHaveLength(1);
   expect(nativeApiFixture(plan, other).read.reply[key]).toHaveLength(1);
+}
+
+function rejectsPlaceholders(plan, project, fields) {
+  const { reply } = nativeApiFixture(plan);
+  expect(() => project({ ...reply, ...fields })).toThrow("expected response");
 }
 
 describe.each([
@@ -42,18 +62,13 @@ describe.each([
     query: "page=1&page_size=20",
   },
 ])("$id card inventory", ({ id, project, scheme, headers, query }) => {
-  const plan = plans.find((row) => row.id === id);
+  const plan = planFor(id);
   it.each(["sandbox", "production"])(
     "aligns the actual generated %s credential and resource fixture",
     (environment) => {
       const fixture = checkedFixture(plan, project, environment);
       expect(fixture.parameters).toEqual({ credential_variant: environment });
-      expect(fixture.preset.auth).toEqual({
-        kind: "header",
-        header: "Authorization",
-        scheme,
-        valueTemplate: null,
-      });
+      expect(fixture.preset.auth).toEqual(headerAuth(scheme));
       expect(fixture.preset.verify).toMatchObject({
         method: "GET",
         url: `https://${environment === "sandbox" ? "sandbox" : "api"}.${id}.com/v1/cards?${query}`,
@@ -78,15 +93,10 @@ describe.each([
   });
 });
 
-const agentcard = plans.find((row) => row.id === "agentcard");
+const agentcard = planFor("agentcard");
 it("aligns the compiled platform Bearer endpoint and actual safe organization projection", () => {
   const fixture = checkedFixture(agentcard, projectNativeAgentcardOrganization);
-  expect(fixture.preset.auth).toEqual({
-    kind: "header",
-    header: "Authorization",
-    scheme: "Bearer",
-    valueTemplate: null,
-  });
+  expect(fixture.preset.auth).toEqual(headerAuth("Bearer"));
   expect(fixture.parameters).toEqual({});
   expect(fixture.preset.credentialVariants).toEqual([]);
   expect(fixture.read.url).toBe("https://api.agentcard.sh/api/v2");
@@ -102,7 +112,7 @@ it("keeps synthetic platform replies isolated across fixture owners", () => {
   expect(b.read.reply.test_mode).toBe(true);
 });
 
-const marqeta = plans.find((row) => row.id === "marqeta");
+const marqeta = planFor("marqeta");
 it.each(["sandbox", "program"])(
   "aligns the actual generated %s Basic pair, host and filtered inventory",
   (environment) => {
@@ -114,11 +124,7 @@ it.each(["sandbox", "program"])(
     expect(fixture.parameters.credential_variant).toBe(environment);
     if (environment === "program")
       expect(fixture.parameters.program_host).toBe("program-api.example.test");
-    expect(fixture.preset.auth).toEqual({
-      kind: "basic",
-      username: "{key}",
-      password: "{admin_access_token}",
-    });
+    expect(fixture.preset.auth).toEqual(basicAuth("{admin_access_token}"));
     expect(fixture.preset.additionalCredentials).toMatchObject([
       { name: "admin_access_token", required: true, secret: true },
     ]);
@@ -141,15 +147,11 @@ it("keeps documented responses independent between fixture instances and strips 
   checkIndependentLists(first, marqeta, "data", undefined, "program");
 });
 
-const razorpay = plans.find((row) => row.id === "razorpay");
+const razorpay = planFor("razorpay");
 describe("Razorpay documented readonly browser fixture", () => {
   it("feeds the actual generated GET/Basic two-secret fixture to the strict production projector", () => {
     const fixture = checkedFixture(razorpay, projectNativeRazorpayPayments);
-    expect(fixture.preset.auth).toEqual({
-      kind: "basic",
-      username: "{key}",
-      password: "{key_secret}",
-    });
+    expect(fixture.preset.auth).toEqual(basicAuth("{key_secret}"));
     expect(fixture.preset.additionalCredentials).toEqual([
       {
         name: "key_secret",
@@ -172,13 +174,10 @@ describe("Razorpay documented readonly browser fixture", () => {
     checkIndependentLists(first, razorpay, "items");
   });
   it("rejects the generic string placeholders that would corrupt payment verification", () => {
-    expect(() =>
-      projectNativeRazorpayPayments({
-        ...nativeApiFixture(razorpay).reply,
-        count: "contract-count",
-        items: "contract-items",
-      }),
-    ).toThrow("expected response");
+    rejectsPlaceholders(razorpay, projectNativeRazorpayPayments, {
+      count: "contract-count",
+      items: "contract-items",
+    });
   });
   it("never retains private customer or card details in the common resource result", () => {
     const fixture = nativeApiFixture(razorpay);
@@ -195,3 +194,59 @@ describe("Razorpay documented readonly browser fixture", () => {
     );
   });
 });
+
+describe.each([
+  {
+    name: "Stripe Issuing",
+    id: "stripe-issuing",
+    project: projectNativeStripeIssuingCards,
+    url: "https://api.stripe.com/v1/issuing/cards?limit=20",
+    details: "number, CVC or account metadata",
+    decorate(item) {
+      item.number = "private-pan-sentinel";
+      item.cvc = "private-cvc-sentinel";
+      item.cardholder = { email: "private-holder@example.test" };
+    },
+  },
+  {
+    name: "Stripe Vault",
+    id: "stripe-vault",
+    project: projectNativeStripeVaultCards,
+    url: "https://api.stripe.com/v1/payment_methods?type=card&limit=1",
+    details: "digits, fingerprint or billing details",
+    decorate(item) {
+      item.card.last4 = "private-last4-sentinel";
+      item.card.fingerprint = "private-fingerprint";
+      item.billing_details = { email: "private-holder@example.test" };
+    },
+  },
+])(
+  "$name documented readonly browser fixture",
+  ({ id, project, url, details, decorate }) => {
+    const plan = planFor(id);
+    it("feeds the actual generated GET/Bearer/version fixture to the strict production projector", () => {
+      const fixture = checkedFixture(plan, project);
+      expect(fixture.preset.auth).toEqual(headerAuth("Bearer"));
+      expect(fixture.preset.verify).toMatchObject({
+        method: "GET",
+        url,
+        headers: { "Stripe-Version": "2026-09-30.endive" },
+        requiredFields: ["object", "data", "has_more", "url"],
+      });
+    });
+    it("keeps typed card arrays independent between runs", () => {
+      checkIndependentLists(nativeApiFixture(plan), plan, "data");
+    });
+    it("rejects the generic string placeholders that would otherwise corrupt typed verification fields", () => {
+      rejectsPlaceholders(plan, project, {
+        data: "contract-data",
+        has_more: "contract-has_more",
+      });
+    });
+    it(`projects no optional card ${details} even when supplied`, () => {
+      const fixture = nativeApiFixture(plan);
+      decorate(fixture.reply.data[0]);
+      expect(project(fixture.reply)).toEqual(fixture.read.result);
+    });
+  },
+);

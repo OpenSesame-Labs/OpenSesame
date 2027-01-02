@@ -11,6 +11,7 @@ import {
 function Field() {
   const [value, setValue] = useState("/");
   const suggestions = useCommandSuggestions(value, []);
+  const choose = () => setValue("chosen");
   return (
     <>
       <input
@@ -21,15 +22,13 @@ function Field() {
           suggestions.setDismissed(false);
         }}
         onFocus={() => suggestions.setFocused(true)}
-        onKeyDown={(event) => {
-          suggestions.onKeyDown(event, () => setValue("chosen"));
-        }}
+        onKeyDown={(event) => suggestions.onKeyDown(event, choose)}
       />
       {suggestions.open ? (
         <CommandSuggestions
           suggestions={suggestions.suggestions}
           active={suggestions.active}
-          onChoose={() => setValue("chosen")}
+          onChoose={choose}
           onHover={suggestions.setActive}
         />
       ) : null}
@@ -37,17 +36,18 @@ function Field() {
   );
 }
 
-afterEach(() => {
-  cleanup();
-});
+afterEach(cleanup);
+
+function focusField(name?: string) {
+  render(<Field />);
+  const field = screen.getByRole<HTMLInputElement>("textbox", { name });
+  fireEvent.focus(field);
+  return field;
+}
 
 describe("command suggestions", () => {
   it("ignores Enter while an IME composition is active", () => {
-    render(<Field />);
-    const field = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Command",
-    });
-    fireEvent.focus(field);
+    const field = focusField("Command");
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     expect(field.value).toBe("/");
     fireEvent.keyDown(field, { key: "Enter" });
@@ -55,11 +55,7 @@ describe("command suggestions", () => {
   });
 
   it("chooses a row on click and keeps the field on mouse down", () => {
-    render(<Field />);
-    const field = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Command",
-    });
-    fireEvent.focus(field);
+    const field = focusField("Command");
     const option = screen.getByRole("option", { name: /Vault/ });
     fireEvent.mouseDown(option);
     expect(field.value).toBe("/");
@@ -82,9 +78,7 @@ describe("command suggestions", () => {
 });
 
 it("leaves text selection to the command field", () => {
-  render(<Field />);
-  const field = screen.getByRole("textbox");
-  fireEvent.focus(field);
+  const field = focusField();
   expect(fireEvent.keyDown(field, { key: "ArrowDown", shiftKey: true })).toBe(
     true,
   );
