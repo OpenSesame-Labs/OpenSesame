@@ -1,14 +1,14 @@
 /** Independent HTTPS multipart oracle and Pillow-generated actual 2x3 raster fixtures. */
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import type { Duplex } from "node:stream";
 import { crc32 } from "node:zlib";
 import { z } from "zod";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { deferred } from "../secret-backends/runtime.test-support.js";
-import { ownedCertificate } from "./protocol.test-support.js";
+import {
+  listenTls,
+  ownedCertificate,
+  waitForResponseClose,
+} from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
 export const STABILITY_KEY = "owned-stability-generation-key";
 export const STABILITY_PROMPT = "A small lighthouse above the sea";
@@ -183,19 +183,16 @@ export async function stabilityTlsFixture(
   baseUrl = "https://api.stability.ai/v2beta/stable-image",
   model = "sd3.5-medium",
 ) {
-  const material = ownedCertificate("stability-owned-tls-");
   const base = new URL(baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
   const expectedPath = `${base.pathname}generate/sd3`;
   const records: StabilityExchange[] = [];
-  const sockets = new Set<Duplex>();
   const state: FixtureState = {
     mode: "success",
     current: true,
   };
-  const controller = new AbortController();
   const ready = deferred<void>();
   const held = deferred<ServerResponse>();
-  const server = createServer(material, (request, response) => {
+  const listener = (request: IncomingMessage, response: ServerResponse) => {
     void (async () => {
       const row = await readExchange(request, response);
       records.push(row);
@@ -209,34 +206,22 @@ export async function stabilityTlsFixture(
       response.destroy();
       ready.resolve();
     });
-  });
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-  });
-  try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-  } catch (error) {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    rmSync(material.directory, { recursive: true, force: true });
-    throw error;
-  }
-  const address = z
-    .object({
+  };
+  const server = await listenTls(
+    ownedCertificate("stability-owned-tls-"),
+    listener,
+    z.object({
       address: z.literal("127.0.0.1"),
       family: z.literal("IPv4"),
       port: z.number().int().min(1).max(65535),
-    })
-    .parse(server.address());
-  const secure = tlsFetch(material.cert);
-  const localOrigin = `https://127.0.0.1:${address.port}`;
+    }),
+  );
+  const secure = tlsFetch(server.cert);
   const port: AiConnectionTransport = {
-    signal: controller.signal,
+    signal: server.abort.signal,
     assertCurrent() {
       if (!state.current) throw new Error("Original Stability owner withdrawn");
-      controller.signal.throwIfAborted();
+      server.abort.signal.throwIfAborted();
     },
     fetch(input, init) {
       const logical = new URL(input);
@@ -247,7 +232,7 @@ export async function stabilityTlsFixture(
         logical.hash
       )
         throw new Error("Unexpected egress target");
-      return secure(localOrigin + logical.pathname, init);
+      return secure(server.origin + logical.pathname, init);
     },
   };
   return {
@@ -257,23 +242,17 @@ export async function stabilityTlsFixture(
     ready: ready.promise,
     held: held.promise,
     async waitForHeldClose() {
-      const response = await held.promise;
-      if (!response.closed)
-        await once(response, "close", { signal: AbortSignal.timeout(1500) });
+      await waitForResponseClose(await held.promise, 1500);
     },
     withdraw() {
       state.current = false;
-      controller.abort();
+      server.abort.abort();
     },
     async close() {
-      controller.abort();
+      server.abort.abort();
       state.held?.destroy();
-      for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      rmSync(material.directory, { recursive: true, force: true });
+      await server.close();
     },
-    assertNoSockets() {
-      if (sockets.size) throw new Error("Fixture sockets still live");
-    },
+    assertNoSockets: server.assertNoSockets,
   };
 }

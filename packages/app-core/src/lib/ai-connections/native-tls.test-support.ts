@@ -1,12 +1,8 @@
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import { z } from "zod";
 import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
 import { deferred } from "../secret-backends/runtime.test-support.js";
-import type { CapturedAiRequest } from "./protocol.test-support.js";
+import { type CapturedAiRequest, listenTls } from "./protocol.test-support.js";
 
 export async function aiNativeTlsFixture(
   answer: string,
@@ -23,12 +19,11 @@ export async function aiNativeTlsFixture(
     ],
   });
   const tls = loopbackCertificate("ai-operation-tls-");
-  const { directory, cert } = tls;
   const requests: CapturedAiRequest[] = [];
   let held: ServerResponse | undefined;
   let hold = false;
   const progress = deferred<void>();
-  const server = createServer(tls, (request, response) => {
+  const server = await listenTls(tls, (request, response) => {
     let body = "";
     request.on("data", (chunk) => {
       body += chunk.toString();
@@ -68,22 +63,10 @@ export async function aiNativeTlsFixture(
         );
     });
   });
-  try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-  } catch (error) {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    rmSync(directory, { recursive: true, force: true });
-    throw error;
-  }
-  const address = z
-    .object({ port: z.number().int().positive() })
-    .parse(server.address());
   return {
     requests,
-    secureFetch: tlsFetch(cert),
-    port: address.port,
+    secureFetch: tlsFetch(server.cert),
+    port: server.port,
     progress,
     hold() {
       hold = true;
@@ -93,11 +76,7 @@ export async function aiNativeTlsFixture(
     },
     async close() {
       held?.destroy();
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-      rmSync(directory, { recursive: true, force: true });
+      await server.close();
     },
   };
 }
