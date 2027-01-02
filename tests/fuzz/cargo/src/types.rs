@@ -1,11 +1,11 @@
 //! Bounded Arbitrary types. Algebra targets get structured ops, not raw bytes.
 
 use arbitrary::{Arbitrary, Result, Unstructured};
-use opensesame_time::{TimeZone, Utc};
 use opensesame_domain::{
     Capability, CapabilitySet, ConnectionId, EnvironmentId, Grant, GrantConstraints, GrantId,
     OfflineUse, OrganizationId, PrincipalId, ProjectId, ResourceSelector,
 };
+use opensesame_time::{TimeZone, Utc};
 use serde_json::{Number, Value};
 use uuid::Uuid;
 
@@ -373,29 +373,8 @@ impl<'a> Arbitrary<'a> for ClaimReplayInput {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct RedactionInput {
-    pub fields: Vec<(String, String)>,
-    pub secret_keys: Vec<String>,
-    pub text: String,
-}
-
-impl<'a> Arbitrary<'a> for RedactionInput {
-    fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
-        let n = u.int_in_range(0..=MAX_VEC)?;
-        let mut fields = Vec::with_capacity(n);
-        for _ in 0..n {
-            fields.push((FuzzStr::arbitrary(u)?.0, FuzzStr::arbitrary(u)?.0));
-        }
-        let secrets = ["password", "access_token", "refresh_token", "client_secret"];
-        let k = u.int_in_range(0..=secrets.len())?;
-        Ok(Self {
-            fields,
-            secret_keys: secrets.iter().take(k).map(|s| (*s).to_string()).collect(),
-            text: bounded_text(u, 80)?,
-        })
-    }
-}
+mod redaction_input;
+pub use redaction_input::RedactionInput;
 
 /// Drives the attachment chunk primitive with attacker-shaped input: an
 /// arbitrary byte string presented as a sealed frame, plus arbitrary
