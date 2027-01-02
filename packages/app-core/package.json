@@ -80,7 +80,7 @@
     "@opensesame/wallet-budget": "*",
     "@opensesame/wallet-consent": "*",
     "@opensesame/webmcp": "*",
-    "@peculiar/asn1-schema": "3.2.0",
+    "@peculiar/asn1-schema": "3.3.0",
     "@peculiar/x509": "3.1.0",
     "@vercel/connect": "3.0.8",
     "age-encryption": "0.4.0",
