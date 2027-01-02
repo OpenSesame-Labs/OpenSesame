@@ -18,7 +18,7 @@
   "totals": {
     "files": 418,
     "violations": 671,
-    "oversizedLines": 197961
+    "oversizedLines": 197940
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1387,7 +1387,7 @@
       "max-lines": 1252
     },
     "tests/fuzz/cargo/src/types.rs": {
-      "max-lines": 553
+      "max-lines": 532
     },
     "tests/fuzz/jazzer/src/taskbus_contract.ts": {
       "complexity": 1

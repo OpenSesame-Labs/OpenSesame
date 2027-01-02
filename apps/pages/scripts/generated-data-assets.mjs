@@ -115,7 +115,7 @@ const generatedModules = Object.freeze([
   ...[
     [
       "spec/log-scrub/log-scrub.json",
-      "31e667e2ab65e714f197f3d69325b129aa2a830cddd4381e0077e41c162b9975",
+      "b4c6b0d541ea534b09175f0724559d33056099e24aa733a8ac307d330b320504",
     ],
     [
       "spec/conformance/password-policy.json",

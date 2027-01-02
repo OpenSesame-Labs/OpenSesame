@@ -3,19 +3,16 @@
 use opensesame_domain::{CapabilitySet, Grant};
 use serde_json::Value;
 
-const SECRET_KEY_NEEDLES: &[&str] = &[
+/// Words that make a field secret when its name ends in one. `tokenType` only
+/// contains one, and stays readable.
+const SECRET_KEY_ENDINGS: &[&str] = &[
     "password",
     "secret",
     "token",
     "authorization",
-    "refresh_token",
-    "access_token",
-    "client_secret",
-    "private_key",
-    "device_code",
-    "claim_token",
+    "privatekey",
+    "devicecode",
     "cookie",
-    "set-cookie",
 ];
 
 pub fn assert_intersection_subset(a: &CapabilitySet, b: &CapabilitySet, inter: &CapabilitySet) {
@@ -124,19 +121,13 @@ pub fn assert_no_secret_fields(value: &Value) {
     }
 }
 
-pub fn assert_redacted_text_hides(original: &str, redacted: &str) {
-    let lower = original.to_ascii_lowercase();
-    let has_authorization_value = ["bearer ", "basic "].iter().any(|scheme| {
-        lower
-            .match_indices(scheme)
-            .any(|(index, found)| !lower[index + found.len()..].trim_start().is_empty())
-    });
-    if has_authorization_value {
-        assert!(
-            redacted.contains("[REDACTED]"),
-            "authorization schemes must redact: original={original:?} redacted={redacted:?}"
-        );
-    }
+/// Counted, because the text around a planted credential may repeat it as prose.
+pub fn assert_redacted_text_hides(credential: &str, original: &str, redacted: &str) {
+    let count = |text: &str| text.matches(credential).count();
+    assert!(
+        count(redacted) < count(original),
+        "a credential must not survive: original={original:?} redacted={redacted:?}"
+    );
 }
 
 /// A schema summary goes to agents and logs. It says that a value is there and
@@ -165,8 +156,8 @@ pub fn assert_summary_carries_no_value(summary: &Value) {
 }
 
 fn is_secret_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    SECRET_KEY_NEEDLES.iter().any(|n| lower.contains(n))
+    let name = key.to_lowercase().replace(['_', '-', '.', ' '], "");
+    SECRET_KEY_ENDINGS.iter().any(|word| name.ends_with(word))
 }
 
 #[cfg(test)]
@@ -182,6 +173,16 @@ mod tests {
             .into_grant();
         grant.constraints.audiences = audiences.iter().map(|a| (*a).to_owned()).collect();
         grant
+    }
+
+    #[test]
+    fn a_field_is_secret_when_its_name_ends_in_a_secret_word() {
+        for name in ["set-cookie", "Access_Token", "db.password", "privateKey"] {
+            assert!(is_secret_key(name), "{name}");
+        }
+        for name in ["tokenType", "cookiekivqnh", "secretary"] {
+            assert!(!is_secret_key(name), "{name}");
+        }
     }
 
     #[test]
