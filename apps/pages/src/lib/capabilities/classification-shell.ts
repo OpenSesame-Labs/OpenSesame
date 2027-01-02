@@ -60,6 +60,7 @@ export const SHELL_RULES = [
     "src/modules/identity-view-paths",
     "one command-path per Identity tab, for the runtime that owns the tab",
   ),
+  shared("src/modules/identity-views.runtime.test", "tests Identity views"),
   shared(
     "src/modules/tutorial-test-realm",
     "boots a fixture realm so contributed guides render in tests",
