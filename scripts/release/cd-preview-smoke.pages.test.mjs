@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import {
+  cliRunner,
   distTags,
-  manualClock,
+  noSleep,
   oneRetry,
   oneShot,
   packumentDoc,
   page,
   pagesUrl,
   registryReadKind,
+  retryClock,
   sha,
   test,
   version,
@@ -60,10 +62,7 @@ test("cd-pwa smoke GETs the pages URL and verifies the release", async () => {
         assert.equal(href, pagesUrl);
         return page();
       },
-      run: async (command) => {
-        if (command === "npm") return { status: 0, stdout: "", stderr: "" };
-        return { status: 0, stdout: version, stderr: "" };
-      },
+      run: cliRunner([], version),
       verifyPages: async (url, revision) => {
         verified = url === pagesUrl && revision === sha;
       },
@@ -74,9 +73,8 @@ test("cd-pwa smoke GETs the pages URL and verifies the release", async () => {
 });
 
 test("pages checks retry on the registry deadline", async () => {
-  const clock = manualClock();
+  const clock = retryClock();
   let pages = 0;
-  let slept = 0;
   await runPreviewSmoke(
     {
       PAGES_URL: pagesUrl,
@@ -84,12 +82,7 @@ test("pages checks retry on the registry deadline", async () => {
       ...oneRetry,
     },
     {
-      now: clock.now,
-      sleep: async (ms) => {
-        assert.equal(ms, 10_000);
-        slept += 1;
-        await clock.sleep(ms);
-      },
+      ...clock,
       fetch: async (url) => {
         const href = String(url);
         if (href.includes("dist-tags")) return distTags();
@@ -97,15 +90,12 @@ test("pages checks retry on the registry deadline", async () => {
         if (pages === 1) return page(503, "down");
         return page();
       },
-      run: async (command) => {
-        if (command === "npm") return { status: 0, stdout: "", stderr: "" };
-        return { status: 0, stdout: version, stderr: "" };
-      },
+      run: cliRunner([], version),
       verifyPages: async () => {},
     },
   );
   assert.equal(pages, 2);
-  assert.equal(slept, 1);
+  assert.equal(clock.slept.length, 1);
 });
 
 test("PWA preview smoke waits for web-pwa before the CLI alpha install", async () => {
@@ -134,14 +124,8 @@ test("PWA preview smoke waits for web-pwa before the CLI alpha install", async (
         }
         return page();
       },
-      sleep: async () => {
-        throw new Error("sleep");
-      },
-      run: async (command, args) => {
-        calls.push([command, args]);
-        if (command === "npm") return viewResult("");
-        return viewResult(`${version}\n`);
-      },
+      sleep: noSleep,
+      run: cliRunner(calls),
       verifyPages: async (url, revision) => {
         assert.equal(url, pagesUrl);
         assert.equal(revision, sha);
