@@ -7,14 +7,11 @@
  * the carrier service are fakes (real ones: verify:live-join).
  */
 import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
-import { FakeBus, FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
+import { FakeBus } from "@opensesame/app-core/lib/live/live-fakes.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import {
   currentGuest,
   currentHost,
-  endHosting,
-  leaveLive,
-  liveSeams,
   startHosting,
 } from "@opensesame/app-core/lib/live/session.js";
 import {
@@ -22,54 +19,26 @@ import {
   type LiveTransport,
   type TransportRead,
 } from "@opensesame/app-core/lib/live/transport.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  waitFor,
-  within,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { withPassword } from "../../sections/vault/account.test-support.js";
 import { ALLOW_ADDRESSES } from "./LiveJoinAddresses.js";
-import { LiveJoinRoute } from "./LiveJoinRoute.js";
 import { LiveRoutesPanel } from "./LiveRoutesPanel.js";
-import { clearJoinDraft, liveUiSeams } from "./live-hooks.js";
+import { installLiveTests, openJoin } from "./live-focus-test-support.js";
+import { liveUiSeams } from "./live-hooks.js";
 import { transportSeams } from "./live-transport-hooks.js";
 
 const github = createItem("account", "GitHub");
 withPassword(github, "correct horse battery staple");
 
-const originalHooks = { ...vaultHooksSeams };
-const originalLive = { ...liveSeams };
-const originalUi = { ...liveUiSeams };
-const originalTransport = { ...transportSeams };
-let net: FakeNet;
 let bus: FakeBus;
 let stored: LiveTransport;
-
-beforeEach(() => {
-  net = new FakeNet();
+const network = installLiveTests([github], () => {
   bus = new FakeBus();
   stored = DIRECT_TRANSPORT;
-  Object.assign(vaultHooksSeams, {
-    useVault: () => ({
-      ...vaultStore.getSnapshot(),
-      status: "unlocked" as const,
-      items: [github],
-    }),
-  });
-  Object.assign(liveSeams, { items: () => [github] });
-  Object.assign(liveUiSeams, {
-    transport: net.transports(),
-    carriers: bus.factory(),
-  });
+  liveUiSeams.carriers = bus.factory();
   Object.assign(transportSeams, {
-    tomb: () => "personal",
     read: async () => stored,
     edit: async (
       _tomb: string,
@@ -80,17 +49,6 @@ beforeEach(() => {
       return next;
     },
   });
-});
-
-afterEach(() => {
-  clearJoinDraft();
-  leaveLive();
-  endHosting();
-  cleanup();
-  Object.assign(vaultHooksSeams, originalHooks);
-  Object.assign(liveSeams, originalLive);
-  Object.assign(liveUiSeams, originalUi);
-  Object.assign(transportSeams, originalTransport);
 });
 
 function type(where: ReturnType<typeof within>, label: string, value: string) {
@@ -168,20 +126,10 @@ async function host(transport: LiveTransport) {
     policy: "read",
     admission: "open",
     minutes: 30,
-    transport: net.transports(),
+    transport: network().transports(),
     routes: transport,
     carriers: bus.factory(),
   });
-}
-
-function openJoin() {
-  return within(
-    render(
-      <MemoryRouter>
-        <LiveJoinRoute />
-      </MemoryRouter>,
-    ).container,
-  );
 }
 
 const CARRIED: LiveTransport = {

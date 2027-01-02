@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { isBindableAction } from "./actions.js";
 import { COMMENTED, PREFS, draft, record } from "./adv-fixtures.js";
 import {
+  type CoupledChange,
+  type CoupledRecord,
   beginCoupledChange,
   commitCoupledChange,
   displayedSource,
@@ -78,48 +80,8 @@ describe("ADV-01..17 against shipped functions", () => {
     if (parsed.ok) expect(parsed.value.autoLockMinutes).toBe(7);
   });
 
-  it("ADV-06: stale semantic revision conflicts instead of overwriting", async () => {
-    const state = record();
-    const gen = beginCoupledChange(state);
-    await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: gen,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, theme: "dark" }),
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draft(state.source),
-    );
-    const gen2 = beginCoupledChange(state);
-    const second = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: gen2,
-        baseSemanticRevision: "r1",
-        source: `${state.source}# comment\n`,
-        semantic: PREFS,
-        presentationOnly: true,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => undefined,
-      },
-      draft(state.source),
-    );
-    expect(second.status).toBe("conflict");
-  });
+  it("ADV-06: stale semantic revision conflicts instead of overwriting", () =>
+    expectConflict());
 
   it("ADV-07: drafts cannot commit after a tomb or actor switch", () => {
     const current = draft();
@@ -128,33 +90,8 @@ describe("ADV-01..17 against shipped functions", () => {
     ).toBe(false);
   });
 
-  it("ADV-08: semantic failure after source write leaves an orphan, not success", async () => {
-    const state = record();
-    const gen = beginCoupledChange(state);
-    const result = await commitCoupledChange(
-      state,
-      {
-        resourceKey: state.resourceKey,
-        generation: gen,
-        baseSemanticRevision: "r1",
-        source: prefsToYaml({ ...PREFS, theme: "dark" }),
-        semantic: { ...PREFS, theme: "dark" },
-        presentationOnly: false,
-        actorKey: "actor-a",
-        scopeKey: "tomb:personal",
-      },
-      {
-        writeSource: async () => undefined,
-        writeSemantic: async () => {
-          throw new Error("quota");
-        },
-      },
-      draft(state.source),
-    );
-    expect(result.status).toBe("refused");
-    expect(state.orphanSource).not.toBeNull();
-    expect(displayedSource(state)).toBe(prefsToYaml(PREFS));
-  });
+  it("ADV-08: semantic failure after source write leaves an orphan, not success", () =>
+    expectOrphan("quota"));
 
   it("ADV-09: recipes strip and refuse grants, keys, and recovery material", () => {
     const recipe = exportRecipe({
@@ -279,5 +216,107 @@ describe("ADV-01..17 against shipped functions", () => {
     expect(preview.sub).toBe("pair");
     expect(preview.name).toBeUndefined();
     expect(JSON.stringify(preview)).not.toContain("access_token");
+  });
+});
+
+function commit(
+  state: CoupledRecord,
+  changes: Partial<CoupledChange> = {},
+  failure?: string,
+) {
+  const current = draft(state.source);
+  const semantic = { ...PREFS, theme: "dark" } as const;
+  return commitCoupledChange(
+    state,
+    {
+      resourceKey: state.resourceKey,
+      baseSemanticRevision: current.revisionToken,
+      semantic,
+      source: prefsToYaml(semantic),
+      presentationOnly: false,
+      actorKey: current.actorKey,
+      scopeKey: current.scopeKey,
+      ...changes,
+      generation: changes.generation ?? beginCoupledChange(state),
+    },
+    {
+      writeSource: async () => undefined,
+      writeSemantic: async () => {
+        if (failure) throw new Error(failure);
+      },
+    },
+    current,
+  );
+}
+
+async function expectConflict(failure?: string) {
+  const state = record();
+  expect((await commit(state)).status).toBe("applied_durable");
+  const second = await commit(
+    state,
+    {
+      source: `${state.source}# comment\n`,
+      semantic: PREFS,
+      presentationOnly: true,
+    },
+    failure,
+  );
+  expect(second.status).toBe("conflict");
+  expect(state.semantic).toEqual({ ...PREFS, theme: "dark" });
+}
+
+async function expectOrphan(failure: string) {
+  const state = record();
+  const result = await commit(state, {}, failure);
+  expect(result.status).toBe("refused");
+  expect(result.message).toContain(failure);
+  expect(state.semantic).toEqual(PREFS);
+  expect(state.orphanSource).not.toBeNull();
+  expect(state.orphanSource).toBe(prefsToYaml({ ...PREFS, theme: "dark" }));
+  expect(displayedSource(state)).toBe(prefsToYaml(PREFS));
+}
+
+describe("coupled CAS commits", () => {
+  it("conflicts when two tabs share a base revision (ADV-06)", () =>
+    expectConflict("must not write semantic"));
+
+  it("keeps prior semantic when source writes and semantic fails (ADV-08)", () =>
+    expectOrphan("disk full"));
+
+  it("ignores a stale generation after a newer save (ADV-28)", async () => {
+    const state = record();
+    const stale = beginCoupledChange(state);
+    const fresh = beginCoupledChange(state);
+    const staleResult = await commit(state, { generation: stale });
+    expect(staleResult.status).toBe("refused");
+    expect(staleResult.message).toContain("Stale save");
+    const freshResult = await commit(state, {
+      generation: fresh,
+      source: prefsToYaml({ ...PREFS, autoLockMinutes: 7 }),
+      semantic: { ...PREFS, autoLockMinutes: 7 },
+    });
+    expect(freshResult.status).toBe("applied_durable");
+    expect(freshResult.revisionToken).not.toBe("r1");
+  });
+
+  it("does not apply across tomb scope (ADV-07)", async () => {
+    const state = record();
+    const result = await commit(state, { scopeKey: "tomb:other" });
+    expect(result.status).toBe("refused");
+    expect(state.semantic).toEqual(PREFS);
+  });
+
+  it("comment-only writes skip semantic mutation", async () => {
+    const state = record();
+    const commented = `${state.source}# keep\n`;
+    expect(isPresentationOnlyChange(state.source, commented)).toBe(true);
+    const result = await commit(
+      state,
+      { source: commented, semantic: PREFS, presentationOnly: true },
+      "semantic must not run",
+    );
+    expect(result.status).toBe("applied_durable");
+    expect(result.revisionToken).toBe("r1");
+    expect(state.source).toBe(commented);
   });
 });
