@@ -21,8 +21,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
-import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
-import { dataWorkspaceContracts } from "./native-api-data-workspace.test-support.js";
+import {
+  ciCloudContracts,
+  dataWorkspaceContracts,
+  invalidNumbers,
+  plivoContracts,
+  plivoSubaccount,
+} from "./native-api-ci-cloud.test-support.js";
 import {
   catalogResources,
   expectSummary,
@@ -31,11 +36,6 @@ import {
   remountedResources,
   serviceInventories,
 } from "./native-api-inventory-cases.test-support.js";
-import {
-  invalidNumbers,
-  plivoContracts,
-  plivoSubaccount,
-} from "./native-api-plivo.test-support.js";
 import {
   type PrimaryContract,
   primaryContracts,
