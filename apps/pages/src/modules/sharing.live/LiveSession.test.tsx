@@ -10,112 +10,41 @@ import {
   holdLiveLink,
   parseLiveLink,
 } from "@opensesame/app-core/lib/live/link.js";
-import { FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
 import {
   currentGuest,
   currentHost,
-  endHosting,
-  leaveLive,
-  liveSeams,
 } from "@opensesame/app-core/lib/live/session.js";
-import { DIRECT_TRANSPORT } from "@opensesame/app-core/lib/live/transport.js";
 import { webRtc } from "@opensesame/app-core/lib/live/webrtc.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  waitFor,
-  within,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { withPassword } from "../../sections/vault/account.test-support.js";
-import { LiveJoinRoute } from "./LiveJoinRoute.js";
-import { LiveSharePanel } from "./LiveSharePanel.js";
-import { clearJoinDraft, liveUiSeams } from "./live-hooks.js";
-import { liveItemPickerCheckboxName } from "./live-item-picker-test.js";
-import { ask, openJoin, paste } from "./live-join-test-support.js";
-import { transportSeams } from "./live-transport-hooks.js";
+import {
+  githubPassword as SECRET,
+  ask,
+  github,
+  installLiveTests,
+  openJoin,
+  paste,
+  host as prepareHost,
+  renderJoin,
+  type as typeField,
+} from "./live-focus-test-support.js";
+import { liveUiSeams } from "./live-hooks.js";
 
-const SECRET = "correct horse battery staple";
-const github = createItem("account", "GitHub");
-github.username = "octo";
-withPassword(github, SECRET);
 const bank = createItem("account", "Bank");
 withPassword(bank, "not shared");
 
-const originalHooks = { ...vaultHooksSeams };
-const originalLive = { ...liveSeams };
-const originalUi = { ...liveUiSeams };
-const originalTransport = { ...transportSeams };
-let net: FakeNet;
-
-beforeEach(() => {
-  Object.assign(transportSeams, {
-    tomb: () => "personal",
-    read: async () => DIRECT_TRANSPORT,
-  });
-  net = new FakeNet();
-  Object.assign(vaultHooksSeams, {
-    useVault: () => ({
-      ...vaultStore.getSnapshot(),
-      status: "unlocked" as const,
-      items: [github, bank],
-    }),
-    useCopySecret: () => async () => "copied" as const,
-  });
-  Object.assign(liveSeams, {
-    items: () => [github, bank],
-  });
-  Object.assign(liveUiSeams, {
-    transport: net.transports(),
-    joinUrl: () => "https://example.test/OpenSesame/",
-  });
-});
-
-afterEach(() => {
-  clearJoinDraft();
-  leaveLive();
-  endHosting();
-  cleanup();
-  Object.assign(vaultHooksSeams, originalHooks);
-  Object.assign(liveSeams, originalLive);
-  Object.assign(liveUiSeams, originalUi);
-  Object.assign(transportSeams, originalTransport);
-});
+const network = installLiveTests([github, bank]);
 
 async function startHosting(
   admission: "invite" | "open" = "invite",
   values: "read" | "use" | "edit" = "read",
 ) {
-  const { container } = render(<LiveSharePanel />);
-  // The form lives under Advanced now; a person unfolds it to use it.
-  const advanced = container.querySelector("details");
-  if (advanced) advanced.open = true;
-  const owner = container;
-  const panel = within(owner);
-  // The routes are read from the vault before a session can start.
-  await panel.findByRole("img", { name: /^Direct/ });
-  fireEvent.change(panel.getByLabelText("Session name"), {
-    target: { value: "Team" },
-  });
-  fireEvent.change(panel.getByLabelText("Share"), {
-    target: { value: "items" },
-  });
-  fireEvent.click(
-    panel.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
-  );
-  fireEvent.change(panel.getByLabelText("Values"), {
-    target: { value: values },
-  });
-  fireEvent.change(panel.getByLabelText("Who gets in"), {
-    target: { value: admission },
-  });
+  const panel = await prepareHost(admission, values);
   fireEvent.click(panel.getByRole("button", { name: "Share this vault" }));
-  return { owner, panel };
+  return { panel };
 }
 
 async function openSessionRequest() {
@@ -124,7 +53,7 @@ async function openSessionRequest() {
   const host = currentHost();
   expect(host?.code).toBeNull();
   holdLiveLink(host?.link ?? null);
-  const joiner = within(openJoin());
+  const joiner = openJoin();
   expect(joiner.queryByLabelText("Code")).toBeNull();
   const request = await ask(joiner, "Grace");
   paste(panel, "Paste a join request", "Read the request", request);
@@ -135,29 +64,27 @@ async function openSessionRequest() {
 
 describe("a live session, owner to joiner, paired by hand", () => {
   it("lets in a joiner who holds the link and the code, and hands over one value on request", async () => {
-    const { owner, panel } = await startHosting();
+    const { panel } = await startHosting();
     await panel.findByRole("img", { name: "Live" });
     const host = currentHost();
     expect(host?.code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
 
     holdLiveLink(host?.link ?? null);
-    const joiner = within(openJoin());
+    const joiner = openJoin();
     expect(joiner.getByRole("img", { name: "Link in hand" })).toBeTruthy();
-    fireEvent.change(joiner.getByLabelText("Code"), {
-      target: { value: (host?.code ?? "").toLowerCase() },
-    });
+    typeField(joiner.getByLabelText("Code"), (host?.code ?? "").toLowerCase());
     const request = await ask(joiner, "Ada Lovelace");
     expect(request).toMatch(/^osl-request\./);
     // A space cannot appear in a base64url code by chance.
     expect(request).not.toContain("Ada Lovelace");
 
-    const created = net.created;
+    const created = network().created;
     paste(panel, "Paste a join request", "Read the request", request);
     const admit = await panel.findByRole("button", {
       name: "Let Ada Lovelace in",
     });
     // Asking made the owner no peer: nothing of the owner has left yet.
-    expect(net.created).toBe(created);
+    expect(network().created).toBe(created);
     fireEvent.click(admit);
     await panel.findByRole("button", {
       name: "Copy the reply code for Ada Lovelace",
@@ -178,15 +105,12 @@ describe("a live session, owner to joiner, paired by hand", () => {
     await panel.findByRole("list", { name: "Handed out" });
 
     // Ending it drops everything the joiner held.
-    const ownerPanel = within(owner);
     fireEvent.click(
-      ownerPanel.getByRole("button", {
+      panel.getByRole("button", {
         name: "End the session for everyone",
       }),
     );
-    fireEvent.click(
-      ownerPanel.getByRole("button", { name: "End for everyone" }),
-    );
+    fireEvent.click(panel.getByRole("button", { name: "End for everyone" }));
     await joiner.findByRole("img", { name: "The session ended" });
     expect(joiner.queryByText(SECRET)).toBeNull();
     expect(joiner.queryByText("octo")).toBeNull();
@@ -197,10 +121,11 @@ describe("a live session, owner to joiner, paired by hand", () => {
     await panel.findByRole("img", { name: "Live" });
     const host = currentHost();
     holdLiveLink(host?.link ?? null);
-    const joiner = within(openJoin());
-    fireEvent.change(joiner.getByLabelText("Code"), {
-      target: { value: host?.code === "BCDF-GHJK" ? "BCDF-GHJL" : "BCDF-GHJK" },
-    });
+    const joiner = openJoin();
+    typeField(
+      joiner.getByLabelText("Code"),
+      host?.code === "BCDF-GHJK" ? "BCDF-GHJL" : "BCDF-GHJK",
+    );
     const request = await ask(joiner, "Mallory");
     paste(panel, "Paste a join request", "Read the request", request);
     await panel.findByRole("img", { name: "Not for this session (1 of 5)" });
@@ -211,10 +136,8 @@ describe("a live session, owner to joiner, paired by hand", () => {
     const { panel } = await startHosting();
     await panel.findByRole("img", { name: "Live" });
     holdLiveLink(currentHost()?.link ?? null);
-    const joiner = within(openJoin());
-    fireEvent.change(joiner.getByLabelText("Code"), {
-      target: { value: currentHost()?.code ?? "" },
-    });
+    const joiner = openJoin();
+    typeField(joiner.getByLabelText("Code"), currentHost()?.code ?? "");
     await ask(joiner, "Ada");
     paste(joiner, "The owner's reply code", "Connect", "osl-reply.nope.nope");
     await joiner.findByRole("img", {
@@ -225,11 +148,6 @@ describe("a live session, owner to joiner, paired by hand", () => {
   it("copy only does not write secret plaintext to the guest clipboard", async () => {
     const written: string[] = [];
     Object.assign(vaultHooksSeams, {
-      useVault: () => ({
-        ...vaultStore.getSnapshot(),
-        status: "unlocked" as const,
-        items: [github, bank],
-      }),
       useCopySecret: () => async (value: string) => {
         written.push(value);
         return "copied" as const;
@@ -239,10 +157,8 @@ describe("a live session, owner to joiner, paired by hand", () => {
     await panel.findByRole("img", { name: "Live" });
     const host = currentHost();
     holdLiveLink(host?.link ?? null);
-    const joiner = within(openJoin());
-    fireEvent.change(joiner.getByLabelText("Code"), {
-      target: { value: host?.code ?? "" },
-    });
+    const joiner = openJoin();
+    typeField(joiner.getByLabelText("Code"), host?.code ?? "");
     const request = await ask(joiner, "Ada Lovelace");
     paste(panel, "Paste a join request", "Read the request", request);
     fireEvent.click(
@@ -288,7 +204,7 @@ describe("a live session, owner to joiner, paired by hand", () => {
     const joiner = await openSessionRequest();
     // Accept the reply but leave the data channel pending, as happens when
     // gathering finishes without a usable network path.
-    const peer = net.peers.find((candidate) => !candidate.answering);
+    const peer = network().peers.find((candidate) => !candidate.answering);
     if (!peer) throw new Error("Missing joiner");
     peer.setRemoteDescription = async () => {};
     paste(
@@ -313,20 +229,12 @@ describe("a live session, owner to joiner, paired by hand", () => {
     const { panel } = await startHosting();
     await panel.findByRole("img", { name: "Live" });
     holdLiveLink(currentHost()?.link ?? null);
-    const first = render(
-      <MemoryRouter>
-        <LiveJoinRoute />
-      </MemoryRouter>,
-    );
+    const first = renderJoin();
     const typed = within(first.container);
-    fireEvent.change(typed.getByLabelText("Code"), {
-      target: { value: currentHost()?.code ?? "" },
-    });
-    fireEvent.change(typed.getByLabelText("Your name"), {
-      target: { value: "Ada" },
-    });
+    typeField(typed.getByLabelText("Code"), currentHost()?.code ?? "");
+    typeField(typed.getByLabelText("Your name"), "Ada");
     first.unmount();
-    const again = within(openJoin());
+    const again = openJoin();
     expect(again.getByRole("img", { name: "Link in hand" })).toBeTruthy();
     expect(again.getByLabelText<HTMLInputElement>("Your name").value).toBe(
       "Ada",
@@ -345,13 +253,9 @@ describe("a live session, owner to joiner, paired by hand", () => {
     liveUiSeams.transport = webRtc(() => {
       throw new Error("no WebRTC here");
     });
-    const joiner = within(openJoin());
-    fireEvent.change(joiner.getByLabelText("Code"), {
-      target: { value: currentHost()?.code ?? "" },
-    });
-    fireEvent.change(joiner.getByLabelText("Your name"), {
-      target: { value: "Ada" },
-    });
+    const joiner = openJoin();
+    typeField(joiner.getByLabelText("Code"), currentHost()?.code ?? "");
+    typeField(joiner.getByLabelText("Your name"), "Ada");
     fireEvent.click(joiner.getByRole("button", { name: "Ask to join" }));
     await joiner.findByRole("img", {
       name: "This browser could not make a request code",
@@ -368,12 +272,10 @@ describe("a live session, owner to joiner, paired by hand", () => {
       panel.getByText(
         /^https:\/\/example\.test\/OpenSesame\/\?join=[A-Za-z0-9_-]{12}#live=/,
       ).textContent ?? "";
-    const joiner = within(openJoin());
+    const joiner = openJoin();
     const field = joiner.getByLabelText<HTMLInputElement>("Session link");
     expect(field.type).toBe("text");
-    fireEvent.change(field, {
-      target: { value: "https://example.test/#nope" },
-    });
+    typeField(field, "https://example.test/#nope");
     expect(
       joiner.getByRole("img", { name: "Not a live-session link" }),
     ).toBeTruthy();

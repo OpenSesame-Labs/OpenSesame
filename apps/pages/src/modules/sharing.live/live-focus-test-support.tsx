@@ -1,7 +1,5 @@
 /** @vitest-environment jsdom */
-/**
- * Shared setup for LiveFocus keyboard tests (split to stay under the size budget).
- */
+/** Shared session, routing and keyboard fixtures for the live sharing screens. */
 import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { FakeNet } from "@opensesame/app-core/lib/live/live-fakes.js";
 import {
@@ -13,7 +11,7 @@ import {
 } from "@opensesame/app-core/lib/live/session.js";
 import { DIRECT_TRANSPORT } from "@opensesame/app-core/lib/live/transport.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { createItem } from "@opensesame/vault-core";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
 import {
   act,
   cleanup,
@@ -34,14 +32,8 @@ import { transportSeams } from "./live-transport-hooks.js";
 
 export const github = createItem("account", "GitHub");
 github.username = "octo";
-withPassword(github, "correct horse battery staple");
-
-const originalHooks = { ...vaultHooksSeams };
-const originalLive = { ...liveSeams };
-const originalUi = { ...liveUiSeams };
-const originalTransport = { ...transportSeams };
-let net: FakeNet;
-let fixup: MutationObserver;
+export const githubPassword = "correct horse battery staple";
+withPassword(github, githubPassword);
 
 /** What a browser does when the control holding the keyboard is disabled. */
 function browserFocusFixup(): MutationObserver {
@@ -63,32 +55,36 @@ function browserFocusFixup(): MutationObserver {
   return observer;
 }
 
-export function installLiveFocusTests(): void {
+function directSession() {
+  transportSeams.read = async () => DIRECT_TRANSPORT;
+  liveUiSeams.joinUrl = () => "https://example.test/OpenSesame/";
+  Object.assign(vaultHooksSeams, {
+    useCopySecret: () => async () => "copied" as const,
+  });
+}
+
+/** A fresh network per test. Routes can supply an editable transport instead. */
+export function installLiveTests(items: VaultItem[], setup = directSession) {
+  const originalHooks = { ...vaultHooksSeams };
+  const originalLive = { ...liveSeams };
+  const originalUi = { ...liveUiSeams };
+  const originalTransport = { ...transportSeams };
+  let net: FakeNet;
   beforeEach(() => {
-    Object.assign(transportSeams, {
-      tomb: () => "personal",
-      read: async () => DIRECT_TRANSPORT,
-    });
     net = new FakeNet();
+    transportSeams.tomb = () => "personal";
     Object.assign(vaultHooksSeams, {
       useVault: () => ({
         ...vaultStore.getSnapshot(),
         status: "unlocked" as const,
-        items: [github],
+        items: [...items],
       }),
-      useCopySecret: () => async () => "copied" as const,
     });
-    Object.assign(liveSeams, { items: () => [github] });
-    Object.assign(liveUiSeams, {
-      transport: net.transports(),
-      joinUrl: () => "https://example.test/OpenSesame/",
-    });
-    fixup = browserFocusFixup();
+    liveSeams.items = () => [...items];
+    liveUiSeams.transport = net.transports();
+    setup();
   });
-
   afterEach(() => {
-    vi.restoreAllMocks();
-    fixup.disconnect();
     clearJoinDraft();
     leaveLive();
     endHosting();
@@ -97,6 +93,19 @@ export function installLiveFocusTests(): void {
     Object.assign(liveSeams, originalLive);
     Object.assign(liveUiSeams, originalUi);
     Object.assign(transportSeams, originalTransport);
+  });
+  return () => net;
+}
+
+export function installLiveFocusTests(): void {
+  installLiveTests([github]);
+  let fixup: MutationObserver;
+  beforeEach(() => {
+    fixup = browserFocusFixup();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fixup.disconnect();
   });
 }
 
@@ -128,7 +137,7 @@ export async function landsOn(element: Element | null | undefined) {
 
 export async function host(
   admission: "invite" | "open" = "invite",
-  values: "read" | "use" | "edit" = "use",
+  values?: "read" | "use" | "edit",
 ) {
   const rendered = render(<LiveSharePanel />);
   // The form lives under Advanced now; a person unfolds it to use it.
@@ -141,22 +150,49 @@ export async function host(
   fireEvent.click(
     panel.getByRole("checkbox", { name: liveItemPickerCheckboxName(github) }),
   );
-  if (values !== "use") type(panel.getByLabelText("Values"), values);
+  if (values) type(panel.getByLabelText("Values"), values);
   type(panel.getByLabelText("Who gets in"), admission);
   return panel;
 }
 
-export function openJoin() {
-  const { container } = render(
+export function renderJoin() {
+  return render(
     <MemoryRouter>
       <LiveJoinRoute />
     </MemoryRouter>,
   );
-  return within(container);
+}
+
+export function openJoin() {
+  return within(renderJoin().container);
+}
+
+async function requestCode(joiner: ReturnType<typeof within>) {
+  await joiner.findByRole("button", { name: "Copy your join request" });
+  const status = currentGuest()?.status;
+  return status?.at === "request" ? status.code : "";
+}
+
+/** The joiner asks: the request code the page made for them to send. */
+export async function ask(joiner: ReturnType<typeof within>, name: string) {
+  type(joiner.getByLabelText("Your name"), name);
+  fireEvent.click(joiner.getByRole("button", { name: "Ask to join" }));
+  return requestCode(joiner);
+}
+
+/** A code, pasted into a labelled field and committed with its key. */
+export function paste(
+  where: ReturnType<typeof within>,
+  label: string,
+  key: string,
+  text: string,
+) {
+  type(where.getByLabelText(label), text);
+  fireEvent.click(where.getByRole("button", { name: key }));
 }
 
 export async function hosted(values: "read" | "use" | "edit" = "use") {
-  const panel = await host("invite", values);
+  const panel = await host("invite", values === "use" ? undefined : values);
   press(panel.getByRole("button", { name: "Share this vault" }));
   await panel.findByRole("img", { name: "Live" });
   const session = currentHost();
@@ -168,9 +204,7 @@ export async function asked(joiner: ReturnType<typeof within>, code: string) {
   type(joiner.getByLabelText("Code"), code);
   type(joiner.getByLabelText("Your name"), "Ada");
   enter(joiner.getByLabelText("Your name"));
-  await joiner.findByRole("button", { name: "Copy your join request" });
-  const status = currentGuest()?.status;
-  return status?.at === "request" ? status.code : "";
+  return requestCode(joiner);
 }
 
 export async function pairedJoiner(values: "read" | "use" | "edit" = "use") {
