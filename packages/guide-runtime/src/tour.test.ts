@@ -79,9 +79,12 @@ function harness(mounted: readonly GuideTargetId[] = TARGETS) {
   return { renderer, targets, routes, clock, runtime, seen, settle, move };
 }
 
-async function startTour(mounted: readonly GuideTargetId[] = TARGETS) {
+async function startTour(
+  mounted: readonly GuideTargetId[] = TARGETS,
+  steps: readonly GuideInstruction[] = TOUR,
+) {
   const h = harness(mounted);
-  const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
+  const outcome = h.runtime.start(program(steps), { mode: "tour" });
   await h.settle();
   return { ...h, outcome };
 }
@@ -328,17 +331,19 @@ describe("what a tour leaves behind", () => {
 });
 
 describe("a wait that is already true", () => {
+  const waitForRoute = (route: GuideRouteId): GuideInstruction => ({
+    kind: "wait",
+    subject: "route",
+    route,
+    timeoutMs: 15_000,
+  });
+
   it("does not skip the step it follows, and is not offered as a move", async () => {
-    const h = harness();
-    const outcome = h.runtime.start(
-      program([
-        { kind: "say", message: "You are here." },
-        { kind: "wait", subject: "route", route: "/vault", timeoutMs: 15_000 },
-        { kind: "success", message: "Done." },
-      ]),
-      { mode: "tour" },
-    );
-    await h.settle();
+    const h = await startTour(TARGETS, [
+      { kind: "say", message: "You are here." },
+      waitForRoute("/vault"),
+      { kind: "success", message: "Done." },
+    ]);
     await h.clock.advance(1000);
     expect(h.runtime.snapshot().tour).toMatchObject({
       kind: "narrate",
@@ -346,30 +351,20 @@ describe("a wait that is already true", () => {
       action: false,
     });
     h.runtime.cancel("user");
-    await outcome;
+    await h.outcome;
   });
 
   it("advances by itself once the person makes it true", async () => {
-    const h = harness();
-    void h.runtime.start(
-      program([
-        {
-          kind: "focus",
-          target: "vault.create",
-          message: "Open settings.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "route",
-          route: "/settings",
-          timeoutMs: 15_000,
-        },
-        { kind: "success", message: "Arrived." },
-      ]),
-      { mode: "tour" },
-    );
-    await h.settle();
+    const h = await startTour(TARGETS, [
+      {
+        kind: "focus",
+        target: "vault.create",
+        message: "Open settings.",
+        side: null,
+      },
+      waitForRoute("/settings"),
+      { kind: "success", message: "Arrived." },
+    ]);
     expect(h.runtime.snapshot().tour).toMatchObject({ step: 1, action: true });
     h.routes.go("/settings");
     await h.settle();
