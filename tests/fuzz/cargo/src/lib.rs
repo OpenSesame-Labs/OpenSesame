@@ -401,7 +401,7 @@ pub fn fuzz_redaction(input: RedactionInput) {
     let redacted = redact_json(&Value::Object(obj));
     assert_no_secret_fields(&redacted);
     let text = redact_text(&input.text);
-    assert_redacted_text_hides(&input.text, &text);
+    assert_redacted_text_hides(&input.credential, &input.text, &text);
 }
 
 pub fn fuzz_env_spec(data: &[u8]) {
