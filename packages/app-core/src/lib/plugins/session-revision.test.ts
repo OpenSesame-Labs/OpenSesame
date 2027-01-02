@@ -4,7 +4,7 @@
  * switch is bound to the pairing it was issued for.
  */
 import type { BoundaryValue } from "@opensesame/os-domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pluginById } from "./catalog.js";
 import type {
   PluginDaemon,
@@ -70,6 +70,16 @@ function heldDaemon(
   return {
     port,
     held,
+    listeners,
+    get paths() {
+      return held.map(({ init, path }) => `${init.method} ${path}`);
+    },
+    async answerRead(index: number, enabled: boolean) {
+      held[index]?.answer(json({ plugins: [state(enabled)] }));
+      await settle();
+      held[index + 1]?.answer(json({ notices: [] }));
+      await settle();
+    },
     move(next: PluginDaemonTarget | null) {
       target = next;
       if (notify) for (const listener of listeners) listener();
@@ -92,10 +102,7 @@ describe("a session across pairings of the same daemon", () => {
     daemon.move(desk(2));
     await settle();
     expect(open.view()).toMatchObject({ busy: true, error: null });
-    daemon.held[1]?.answer(json({ plugins: [state(false)] }));
-    await settle();
-    daemon.held[2]?.answer(json({ notices: [] }));
-    await settle();
+    await daemon.answerRead(1, false);
     expect(open.view().error).toBeNull();
     expect(open.view().state?.enabled).toBe(false);
     expect(open.view().daemon?.revision).toBe(2);
@@ -111,49 +118,35 @@ describe("a session across pairings of the same daemon", () => {
     expect(daemon.held).toHaveLength(1);
   });
 
-  it("drops an old read that answers after a re-pair", async () => {
+  it.each([
+    [
+      "drops an old read that answers after a re-pair",
+      () => json({ plugins: [state(true)] }),
+    ],
+    [
+      "drops an old refusal that arrives after a re-pair",
+      () => json({ error: "operator_unauthorized" }, 401),
+    ],
+  ] as const)("%s", async (_, lateAnswer) => {
     const daemon = heldDaemon(desk(1));
     const open = session(daemon.port);
     open.ensure();
     daemon.move(desk(2));
-    const [older, newer] = daemon.held;
-    newer?.answer(json({ plugins: [state(false)] }));
-    await settle();
-    daemon.held[2]?.answer(json({ notices: [] }));
-    await settle();
+    await daemon.answerRead(1, false);
     expect(open.view().state?.enabled).toBe(false);
-    // The old pairing's answer, late, neither replaces the view nor errors it.
-    older?.answer(json({ plugins: [state(true)] }));
-    await settle();
-    expect(open.view().state?.enabled).toBe(false);
-    expect(open.view().daemon?.revision).toBe(2);
-    expect(daemon.held).toHaveLength(3);
-  });
-
-  it("drops an old refusal that arrives after a re-pair", async () => {
-    const daemon = heldDaemon(desk(1));
-    const open = session(daemon.port);
-    open.ensure();
-    daemon.move(desk(2));
-    const [older, newer] = daemon.held;
-    newer?.answer(json({ plugins: [state(false)] }));
-    await settle();
-    daemon.held[2]?.answer(json({ notices: [] }));
-    await settle();
-    older?.answer(json({ error: "operator_unauthorized" }, 401));
+    daemon.held[0]?.answer(lateAnswer());
     await settle();
     expect(open.view().error).toBeNull();
     expect(open.view().state?.enabled).toBe(false);
+    expect(open.view().daemon?.revision).toBe(2);
+    expect(daemon.held).toHaveLength(3);
   });
 });
 
 async function loadedOn(daemon: ReturnType<typeof heldDaemon>) {
   const open = session(daemon.port);
   open.ensure();
-  daemon.held[0]?.answer(json({ plugins: [state(true)] }));
-  await settle();
-  daemon.held[1]?.answer(json({ notices: [] }));
-  await settle();
+  await daemon.answerRead(0, true);
   expect(open.view().state?.enabled).toBe(true);
   return open;
 }
@@ -202,10 +195,7 @@ describe("a switch is bound to the pairing it was issued for", () => {
     daemon.move(desk(2));
     await open.toggle();
     expect(daemon.held.length).toBeGreaterThan(before);
-    daemon.held[before]?.answer(json({ plugins: [state(false)] }));
-    await settle();
-    daemon.held[before + 1]?.answer(json({ notices: [] }));
-    await settle();
+    await daemon.answerRead(before, false);
     expect(open.view().state?.enabled).toBe(false);
     expect(open.view().daemon?.revision).toBe(2);
     expect(open.view().busy).toBe(false);
@@ -221,8 +211,8 @@ describe("a switch is bound to the pairing it was issued for", () => {
   });
 });
 
-const abortableDaemon = () =>
-  heldDaemon({ ...desk(1), label: "desk" }, { rejectOnAbort: true });
+const DESK = { ...desk(1), label: "desk" };
+const abortableDaemon = () => heldDaemon(DESK, { rejectOnAbort: true });
 
 describe("superseded requests", () => {
   it("aborts a read the pairing outlived, and not the read that replaced it", async () => {
@@ -242,10 +232,7 @@ describe("superseded requests", () => {
     const daemon = abortableDaemon();
     const open = session(daemon.port);
     open.ensure();
-    daemon.held[0]?.answer(json({ plugins: [state(false)] }));
-    await settle();
-    daemon.held[1]?.answer(json({ notices: [] }));
-    await settle();
+    await daemon.answerRead(0, false);
     const toggling = open.toggle();
     await settle();
     const put = daemon.held.find((entry) => entry.init.method === "PUT");
@@ -270,5 +257,86 @@ describe("superseded requests", () => {
     const open = session(port);
     await open.pair("code");
     expect(seen.map((signal) => signal.aborted)).toEqual([false]);
+  });
+});
+
+describe("a plugin session", () => {
+  it("sends nothing until asked, and nothing with no daemon paired", async () => {
+    const daemon = heldDaemon(null);
+    const open = session(daemon.port);
+    expect(daemon.paths).toEqual([]);
+    open.ensure();
+    await settle();
+    expect(daemon.paths).toEqual([]);
+    expect(open.view().daemon).toBeNull();
+  });
+
+  it("reads state and tripwires once per daemon, and again when the pairing moves", async () => {
+    const daemon = heldDaemon(DESK);
+    const open = session(daemon.port);
+    open.ensure();
+    open.ensure();
+    await daemon.answerRead(0, true);
+    expect(daemon.paths).toEqual([
+      "GET /v1/plugins",
+      "GET /v1/plugins/surrogate-proxy/notices",
+    ]);
+    expect(open.view().state?.active).toBe(true);
+    daemon.move({ label: "lab", host: "lab.tail.ts.net", revision: 1 });
+    await daemon.answerRead(2, true);
+    expect(daemon.paths).toHaveLength(4);
+    daemon.move(null);
+    expect(open.view()).toMatchObject({ daemon: null, state: null });
+  });
+
+  it("switches through the daemon and draws what it answered", async () => {
+    const daemon = heldDaemon(DESK);
+    const open = await loadedOn(daemon);
+    const switched = open.toggle();
+    daemon.held[2]?.answer(json(state(false)));
+    await switched;
+    expect(daemon.paths.at(-1)).toBe("PUT /v1/plugins/surrogate-proxy");
+    expect(open.view().state?.enabled).toBe(false);
+    expect(open.view().error).toBeNull();
+  });
+
+  it("keeps the standing it had when the switch is refused, and says why", async () => {
+    const daemon = heldDaemon(DESK);
+    const open = await loadedOn(daemon);
+    const switched = open.toggle();
+    daemon.held[2]?.answer(json({ error: "operator_unauthorized" }, 401));
+    await switched;
+    expect(open.view().state?.enabled).toBe(true);
+    expect(open.view().error).toBe("unauthorized");
+  });
+
+  it("dispose aborts what is in flight, stops listening and sends nothing", async () => {
+    const daemon = abortableDaemon();
+    const open = session(daemon.port);
+    const aborted = vi.fn();
+    const seen = vi.fn();
+    open.subscribe(seen);
+    open.ensure();
+    daemon.held[0]?.init.signal.addEventListener("abort", aborted);
+    seen.mockClear();
+    open.dispose();
+    await settle();
+    expect(aborted).toHaveBeenCalledOnce();
+    expect(daemon.listeners.size).toBe(0);
+    expect(seen).not.toHaveBeenCalled();
+    expect(daemon.paths).toEqual(["GET /v1/plugins"]);
+  });
+
+  it("gives up on a daemon that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const open = session(abortableDaemon().port);
+      open.ensure();
+      await vi.advanceTimersByTimeAsync(10_001);
+      expect(open.view().error).toBe("unreachable");
+      expect(open.view().busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
