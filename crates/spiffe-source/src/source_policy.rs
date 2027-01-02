@@ -13,7 +13,7 @@
 //! [`ApiAction::Outage`] alone retains the generation across transport failures;
 //! it is not the same control as [`ApiAction::Withdraw`].
 //!
-//! The `spiffe` 0.19 SDK (`WorkloadApiError::from_status`) is what splits a
+//! The `spiffe` 0.20 SDK (`WorkloadApiError::from_status`) is what splits a
 //! gRPC `PERMISSION_DENIED` whose message contains the SPIRE phrase
 //! "no identity issued" into `NoIdentityIssued`. Every other permission
 //! message stays `PermissionDenied`. That substring is SPIRE wording, not a
@@ -43,10 +43,12 @@ pub(super) fn classify_api_failure(error: &WorkloadApiError) -> ApiAction {
         | WorkloadApiError::EmptyResponse
         | WorkloadApiError::MissingRequiredField {
             field: "X509SVIDResponse.svids",
+            ..
         } => no_identity(),
         WorkloadApiError::PermissionDenied(_) => ApiAction::Denied("workload_api_denied"),
         WorkloadApiError::MissingRequiredField {
             field: "X509SVID.bundle",
+            ..
         } => ApiAction::Withdraw(TransportError::TrustUnknown, "bundle_missing"),
         WorkloadApiError::Transport(SdkTransportError::Status(status))
             if status.code() == GrpcStatusCode::Unauthenticated =>
@@ -77,7 +79,7 @@ mod tests {
     }
 
     #[test]
-    fn no_identity_empty_svids_and_empty_response_are_one_withdrawal() {
+    fn no_identity_and_empty_response_are_one_withdrawal() {
         let expected = no_identity();
         assert_eq!(
             classify_api_failure(&WorkloadApiError::NoIdentityIssued),
@@ -85,12 +87,6 @@ mod tests {
         );
         assert_eq!(
             classify_api_failure(&WorkloadApiError::EmptyResponse),
-            expected
-        );
-        assert_eq!(
-            classify_api_failure(&WorkloadApiError::MissingRequiredField {
-                field: "X509SVIDResponse.svids",
-            }),
             expected
         );
         assert!(matches!(

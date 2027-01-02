@@ -8,7 +8,7 @@
 //! to a workload.
 //!
 //! A denial whose message contains the SPIRE phrase "no identity issued" is
-//! the phrase the `spiffe` 0.19 SDK (`WorkloadApiError::from_status`) maps to
+//! the phrase the `spiffe` 0.20 SDK (`WorkloadApiError::from_status`) maps to
 //! `NoIdentityIssued`. Any other `PERMISSION_DENIED` message stays
 //! `PermissionDenied`. The substring is SPIRE wording, not a SPIFFE field.
 //! Callers that need the no-identity variant must use that phrase; this fake
