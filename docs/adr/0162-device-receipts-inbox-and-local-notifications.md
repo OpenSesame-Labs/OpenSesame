@@ -372,7 +372,7 @@ with no Identity API, and only while the browser holds one.
   notice's contract and the watcher's rules (who is rung, when, what takes the
   marks down, what a failure does not do, that a flood is one read, and that a
   failed read is retried a bounded number of times, later each time, in
-  `watch.retry.test.ts`; `use-inbox.test.tsx` pins the same for the count and
+  `watch.test.ts`; `use-inbox.test.tsx` pins the same for the count and
   that an overtaken read leaves no timer).
   `modules/notifications.local/runtime.test.tsx` pins the capability's absence
   from the `minimal-local` and `family-local` plans and that it asks the plane
