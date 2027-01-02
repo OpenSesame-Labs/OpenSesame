@@ -51,6 +51,12 @@ function drag(
   h.up(touchEvent("touchend", [], [lifted]));
 }
 
+function recordClicks(...ids: string[]) {
+  const clicks: string[] = [];
+  for (const id of ids) el(id).addEventListener("click", () => clicks.push(id));
+  return clicks;
+}
+
 /** A strip of three tabs with the second selected, and the page under it. */
 function page(markup = "") {
   document.body.innerHTML = `
@@ -62,11 +68,7 @@ function page(markup = "") {
       </div>
       <section id="body"><p id="text">Page</p>${markup}</section>
     </main>`;
-  const clicks: string[] = [];
-  for (const id of ["a", "b", "c"])
-    document
-      .getElementById(id)
-      ?.addEventListener("click", () => clicks.push(id));
+  const clicks = recordClicks("a", "b", "c");
   return { clicks, text: el("text") };
 }
 
@@ -161,11 +163,7 @@ describe("swiping a page with tabs", () => {
         <div role="tablist"><button role="tab" aria-selected="true" id="i1">1</button><button role="tab" aria-selected="false" id="i2">2</button></div>
         <p id="inner">Inner</p>
       </main>`;
-    const clicks: string[] = [];
-    for (const id of ["o2", "i2"])
-      document
-        .getElementById(id)
-        ?.addEventListener("click", () => clicks.push(id));
+    const clicks = recordClicks("o2", "i2");
     const h = swiper();
     drag(h, el("between"), [-120, 0]);
     drag(h, el("inner"), [-120, 0]);
@@ -179,11 +177,7 @@ describe("swiping a page with tabs", () => {
         <div role="tablist"><button role="tab" aria-selected="false" id="i1">1</button><button role="tab" aria-selected="true">2</button></div>
         <p id="inner">Inner</p>
       </main>`;
-    const clicks: string[] = [];
-    for (const id of ["o1", "o3", "i1"])
-      document
-        .getElementById(id)
-        ?.addEventListener("click", () => clicks.push(id));
+    const clicks = recordClicks("o1", "o3", "i1");
     const h = swiper();
     // Left: the inner strip is at its last tab, so the outer one turns on.
     drag(h, el("inner"), [-120, 0]);
@@ -264,11 +258,7 @@ describe("swiping a page with tabs", () => {
         <div role="tablist"><button role="tab" aria-selected="true">Ask</button><button role="tab" id="tutorials">Tutorials</button></div>
         <p id="inside">Sheet</p>
       </div>`;
-    const clicks: string[] = [];
-    for (const id of ["page2", "tutorials"])
-      document
-        .getElementById(id)
-        ?.addEventListener("click", () => clicks.push(id));
+    const clicks = recordClicks("page2", "tutorials");
     drag(swiper(), el("inside"), [-120, 0]);
     expect(clicks).toEqual(["tutorials"]);
   });

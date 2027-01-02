@@ -10,33 +10,28 @@ function pointer(type: string, pointerType: string): Event {
   return event;
 }
 
-type Seen = { consume?: () => boolean };
-
-function Probe({
-  onHold,
-  seen,
-  applies,
-}: {
-  onHold: () => void;
-  seen: Seen;
-  applies?: () => boolean;
-}) {
-  const hold = useHold(onHold, applies);
-  seen.consume = hold.consumeHold;
-  return (
-    <button type="button" ref={hold.bind}>
-      held
-    </button>
-  );
-}
-
-function mount(onHold: () => void, applies?: () => boolean) {
-  const seen: Seen = {};
-  const view = render(<Probe onHold={onHold} seen={seen} applies={applies} />);
-  return {
-    button: view.getByRole("button"),
-    consume: () => seen.consume?.() ?? false,
-  };
+function mount(applies?: () => boolean) {
+  vi.useFakeTimers();
+  const onHold = vi.fn();
+  let consume = () => false;
+  function Probe() {
+    const hold = useHold(onHold, applies);
+    consume = hold.consumeHold;
+    return (
+      <button type="button" ref={hold.bind}>
+        held
+      </button>
+    );
+  }
+  const button = render(<Probe />).getByRole("button");
+  function hold(after?: () => void) {
+    act(() => {
+      button.dispatchEvent(pointer("pointerdown", "touch"));
+      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
+      after?.();
+    });
+  }
+  return { button, hold, onHold, consume: () => consume() };
 }
 
 afterEach(() => {
@@ -46,22 +41,15 @@ afterEach(() => {
 
 describe("useHold", () => {
   it("runs once a finger has rested, and tells the click that follows to stand down once", () => {
-    vi.useFakeTimers();
-    const onHold = vi.fn();
-    const { button, consume } = mount(onHold);
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    const { hold, onHold, consume } = mount();
+    hold();
     expect(onHold).toHaveBeenCalledTimes(1);
     expect(consume()).toBe(true);
     expect(consume()).toBe(false);
   });
 
   it("does nothing for a tap, a mouse, or a finger that left", () => {
-    vi.useFakeTimers();
-    const onHold = vi.fn();
-    const { button, consume } = mount(onHold);
+    const { button, onHold, consume } = mount();
     act(() => {
       button.dispatchEvent(pointer("pointerdown", "touch"));
       vi.advanceTimersByTime(gestureLimits.longPressMs - 100);
@@ -75,11 +63,8 @@ describe("useHold", () => {
   });
 
   it("forgets an old hold when the next press begins", () => {
-    vi.useFakeTimers();
-    const { button, consume } = mount(() => undefined);
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
+    const { hold, consume } = mount();
+    hold(() => {
       // A press elsewhere on the page — not on the control — is a new
       // sequence too: no click is coming for the hold that has ended.
       document.body.dispatchEvent(pointer("pointerdown", "touch"));
@@ -88,52 +73,34 @@ describe("useHold", () => {
   });
 
   it("lets go of the element when it unmounts", () => {
-    vi.useFakeTimers();
-    const onHold = vi.fn();
-    const { button } = mount(onHold);
+    const { hold, onHold } = mount();
     cleanup();
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    hold();
     expect(onHold).not.toHaveBeenCalled();
   });
 });
 
 describe("useHold — a hold that does not apply", () => {
   it("is not a hold: nothing runs and the click that follows stands", () => {
-    vi.useFakeTimers();
-    const onHold = vi.fn();
-    const { button, consume } = mount(onHold, () => false);
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    const { hold, onHold, consume } = mount(() => false);
+    hold();
     expect(onHold).not.toHaveBeenCalled();
     expect(consume()).toBe(false);
   });
 
   it("asks at the moment of the hold, not when it was bound", () => {
-    vi.useFakeTimers();
     let drawn = false;
-    const onHold = vi.fn();
-    const { button } = mount(onHold, () => drawn);
+    const { hold, onHold } = mount(() => drawn);
     drawn = true;
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
-    });
+    hold();
     expect(onHold).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("useHold — a hold that never gets its click", () => {
   it("does not swallow the keyboard activation that comes after it", () => {
-    vi.useFakeTimers();
-    const { button, consume } = mount(() => undefined);
-    act(() => {
-      button.dispatchEvent(pointer("pointerdown", "touch"));
-      vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
+    const { hold, consume } = mount();
+    hold(() => {
       // Android answers a hold with `contextmenu`, not a click; the person
       // then closes the menu from a hardware keyboard and presses Enter.
       document.body.dispatchEvent(
