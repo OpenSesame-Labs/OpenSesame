@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 419,
-    "violations": 672,
-    "oversizedLines": 198451
+    "files": 418,
+    "violations": 671,
+    "oversizedLines": 197961
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1113,9 +1113,6 @@
     },
     "packages/guide-lang/src/errors.ts": {
       "complexity": 1
-    },
-    "packages/guide-lang/src/parse.test.ts": {
-      "max-lines": 490
     },
     "packages/guide-lang/src/parse.ts": {
       "complexity": 2,
