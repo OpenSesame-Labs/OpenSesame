@@ -11,7 +11,7 @@ import {
   newIdentity,
 } from "./test-support.js";
 
-const NOW = new Date("2026-09-21T12:00:00Z");
+const fixed = { signal: NEVER, now: new Date("2026-09-21T12:00:00Z") };
 
 async function opened(
   session: TestSession,
@@ -41,37 +41,32 @@ describe("browser SOPS key groups and selectors", () => {
     const cipher = await session.engine.encryptNew("hello: world\n", {
       plan,
       permit,
-      signal: NEVER,
-      now: NOW,
+      ...fixed,
     });
     expect(cipher).toMatch(/shamir_threshold: 2/u);
     expect(cipher).toMatch(/key_groups:/u);
     const inspection = session.engine.inspect(cipher, "yaml");
     expect(inspection.keyGroups.length).toBe(3);
     expect(inspection.requiredGroups).toBe(2);
-    const a = await opened(session, cipher, "yaml", [
-      at(0).identity,
-      at(2).identity,
-    ]);
-    expect(a.plaintext).toBe("hello: world\n");
-    const b = await opened(session, cipher, "yaml", [
-      at(1).identity,
-      at(2).identity,
-    ]);
-    expect(b.plaintext).toBe("hello: world\n");
-    await expect(
-      opened(session, cipher, "yaml", [at(0).identity]),
-    ).rejects.toMatchObject({ code: "insufficient_groups" });
+    const open = (...indices: number[]) => {
+      const identities = indices.map((i) => at(i).identity);
+      return opened(session, cipher, "yaml", identities);
+    };
+    for (const first of [0, 1]) {
+      const result = await open(first, 2);
+      expect(result.plaintext).toBe("hello: world\n");
+    }
     // Two members of the same group are still one group.
-    await expect(
-      opened(session, cipher, "yaml", [at(0).identity, at(3).identity]),
-    ).rejects.toMatchObject({ code: "insufficient_groups" });
-    await expect(
-      session.plan("yaml", groups, { shamirThreshold: 4 }),
-    ).rejects.toMatchObject({ code: "unauthorized_policy" });
-    await expect(
-      session.plan("yaml", groups, { shamirThreshold: 1 }),
-    ).rejects.toMatchObject({ code: "unauthorized_policy" });
+    for (const indices of [[0], [0, 3]]) {
+      await expect(open(...indices)).rejects.toMatchObject({
+        code: "insufficient_groups",
+      });
+    }
+    for (const shamirThreshold of [4, 1]) {
+      await expect(
+        session.plan("yaml", groups, { shamirThreshold }),
+      ).rejects.toMatchObject({ code: "unauthorized_policy" });
+    }
   });
 
   it("same-DEK save keeps every wrapper, including a foreign one it cannot open, and uses fresh nonces (SB-029, SB-042)", async () => {
@@ -81,8 +76,7 @@ describe("browser SOPS key groups and selectors", () => {
     const cipher = await session.engine.encryptNew("a: one\nb: two\n", {
       plan,
       permit,
-      signal: NEVER,
-      now: NOW,
+      ...fixed,
     });
     expect(cipher).toMatch(/\n {2}age:\n/u);
     const withKms = cipher.replace(
@@ -121,18 +115,14 @@ describe("browser SOPS key groups and selectors", () => {
     const next = await newIdentity();
     const first = await session.plan("yaml", [[id.recipient]]);
     const cipher = await session.engine.encryptNew("a: one\n", {
-      plan: first.plan,
-      permit: first.permit,
-      signal: NEVER,
-      now: NOW,
+      ...first,
+      ...fixed,
     });
     const result = await opened(session, cipher, "yaml", [id.identity]);
     const rotated = await session.plan("yaml", [[next.recipient]]);
     const output = await session.engine.rotate(result.handle, null, {
-      plan: rotated.plan,
-      permit: rotated.permit,
-      signal: NEVER,
-      now: NOW,
+      ...rotated,
+      ...fixed,
     });
     await expect(
       opened(session, output, "yaml", [id.identity]),
