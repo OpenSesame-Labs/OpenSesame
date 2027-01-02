@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import * as fixtures from "./candidate.test.fixtures.mjs";
 import { assertRun, successfulGate } from "./lib/candidate-api.mjs";
 import {
   receiptEnvelope,
@@ -11,47 +11,14 @@ import {
 } from "./lib/candidate-evidence.mjs";
 import {
   envelope,
-  inventory,
   validateManifest,
   verifyDirectory,
 } from "./lib/candidate-model.mjs";
 import { POLICY, context, hash } from "./lib/candidate-policy.mjs";
 import { newestByAncestry } from "./lib/candidate-selection.mjs";
 
-const source = "a".repeat(40);
-const control = "b".repeat(40);
-const checksum = "1".repeat(64);
-const identity = {
-  source_sha: source,
-  candidate_id: `${source}-100-1`,
-  run_id: "100",
-  run_attempt: "1",
-  artifact_id: "200",
-  artifact_digest: checksum,
-  payload_digest: checksum,
-};
-const manifest = () => ({
-  format: "opensesame-candidate",
-  schema_version: 1,
-  source_sha: source,
-  candidate_id: identity.candidate_id,
-  version: "1.2.3",
-  producer: {
-    run_id: "100",
-    run_attempt: "1",
-    workflow_ref: `${POLICY.repository}/.github/workflows/dev-nightly.yml@refs/heads/main`,
-    workflow_sha: control,
-    recipe_path: ".github/workflows/candidate-build.yml",
-  },
-  source_ci: { run_id: "10", run_attempt: "2" },
-  payloads: [...inventory("1.2.3")].map(([path, [role, target]]) => ({
-    path,
-    role,
-    target,
-    sha256: hash(path),
-    size: Buffer.byteLength(path),
-  })),
-});
+const { checksum, control, source, temporary, manifest } = fixtures;
+const identity = fixtures.candidateIdentity();
 
 test("candidate identity includes source, producer run and exact attempt", () => {
   assert.deepEqual(envelope(identity), identity);
@@ -96,8 +63,7 @@ test("complete inventory rejects missing targets, duplicate paths, role confusio
 });
 
 test("directory verification binds exact manifest bytes and every file; extra files and symlinks fail", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-model-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const value = manifest();
   for (const item of value.payloads) {
     await mkdir(dirname(join(directory, item.path)), { recursive: true });
@@ -163,8 +129,7 @@ function workflowRunEnv(eventPath, workflow) {
 }
 
 test("workflow_run context binds the continuation to its trusted parent", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-event-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const eventPath = join(directory, "event.json");
   const workflow = ".github/workflows/dev-nightly-qualify.yml";
   const parent = ".github/workflows/dev-nightly.yml";
@@ -207,10 +172,7 @@ test("workflow_run context binds the continuation to its trusted parent", async 
 });
 
 test("weekly workflow_run context trusts schedule and workflow_dispatch parent events", async (t) => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "candidate-weekly-event-test-"),
-  );
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const eventPath = join(directory, "event.json");
   const workflow = ".github/workflows/release-weekly-qualify.yml";
   const parent = ".github/workflows/release-weekly.yml";
