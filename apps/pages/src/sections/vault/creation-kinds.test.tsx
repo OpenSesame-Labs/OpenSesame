@@ -25,42 +25,19 @@ import {
   CORE_ITEM_KINDS,
   itemKindsSnapshot,
 } from "@opensesame/app-core/lib/item-kinds.js";
-import {
-  type Folder,
-  type VaultItem,
-  createItem,
-} from "@opensesame/vault-core";
-import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-
-const vault = vi.hoisted(() => {
-  const items: VaultItem[] = [];
-  const folders: Folder[] = [];
-  return { current: { items, folders } };
-});
-const saveItem = vi.hoisted(() => vi.fn(async () => undefined));
-
-import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-
-const originalVaultHooksSeams = { ...vaultHooksSeams };
-Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
-  useVaultStore: () => ({ saveItem }),
-  useCopySecret: () => vi.fn().mockResolvedValue("copied"),
-});
-
+import { type VaultItem, createItem } from "@opensesame/vault-core";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { VaultRail } from "../../components/VaultRail.js";
-import { ItemEditor } from "./ItemEditor.js";
-import { listedKeys } from "./path-field.test-support.js";
+import {
+  installEditorVault,
+  listedKeys,
+  open as renderEditor,
+  vault,
+} from "./item-editor-render.test-support.js";
+
+installEditorVault();
 
 /**
  * The item kinds a Personal plan's capabilities contribute: the always-on
@@ -92,24 +69,6 @@ function drop(): VaultItem {
   return { ...createItem("drop", "Shared wifi"), id: "itm_drop" };
 }
 
-function renderEditor(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
-        <Route
-          path="/vault/:itemId/edit"
-          element={<ItemEditor mode="edit" />}
-        />
-      </Routes>
-    </MemoryRouter>,
-  );
-}
-
-function typeOptions(): Promise<string[]> {
-  return listedKeys("Type");
-}
-
 let revokePlan = () => {};
 
 describe("what a Personal plan offers when an item is created", () => {
@@ -119,7 +78,6 @@ describe("what a Personal plan offers when an item is created", () => {
   });
   afterEach(() => {
     revokePlan();
-    cleanup();
   });
 
   it("selects no passkeys or certificates; drops are always on", () => {
@@ -131,8 +89,8 @@ describe("what a Personal plan offers when an item is created", () => {
   });
 
   it("offers the base secret and the file, and no derived type in the new-item picker", async () => {
-    renderEditor("/vault/new");
-    const offered = await typeOptions();
+    renderEditor("/vault/new", { destination: null });
+    const offered = await listedKeys("Type");
     for (const core of CORE_ITEM_KINDS) {
       expect(offered, core.id).toContain(core.id);
     }
@@ -206,7 +164,7 @@ describe("what a Personal plan offers when an item is created", () => {
   });
 
   it("still finds the drop already sealed in this vault", () => {
-    renderEditor("/vault/itm_drop/edit");
+    renderEditor("/vault/itm_drop/edit", { destination: null });
     // A drop is never edited, with or without Sharing; the record is still
     // read and the editor points back at it rather than reading as missing.
     expect(screen.getByText("Drops cannot be edited")).toBeTruthy();
@@ -217,8 +175,4 @@ describe("what a Personal plan offers when an item is created", () => {
     ).toBe("/vault/itm_drop");
     expect(vault.current.items[0]?.kind).toBe("drop");
   });
-});
-
-afterAll(() => {
-  Object.assign(vaultHooksSeams, originalVaultHooksSeams);
 });

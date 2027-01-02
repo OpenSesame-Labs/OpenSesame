@@ -9,6 +9,7 @@ import {
 } from "@opensesame/vault-core";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, beforeEach, vi } from "vitest";
 
@@ -24,16 +25,23 @@ export const saveItem = vi.fn<(item: VaultItem) => Promise<void>>();
 export const saveItems =
   vi.fn<(items: readonly VaultItem[]) => Promise<void>>();
 
-export function open(path = "/vault/new/account") {
+export function open(
+  path = "/vault/new/account",
+  {
+    links,
+    destination = <Route path="*" element={<div>navigated away</div>} />,
+  }: { links?: ReactNode; destination?: ReactNode } = {},
+) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      {links}
       <Routes>
         <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
         <Route
           path="/vault/:itemId/edit"
           element={<ItemEditor mode="edit" />}
         />
-        <Route path="*" element={<div>navigated away</div>} />
+        {destination}
       </Routes>
     </MemoryRouter>,
   );
@@ -84,19 +92,26 @@ export function passwordOf(item: VaultItem): PasswordMethod {
 
 /** The editor's seams and per-test reset, installed by the suite that calls it. */
 export function installEditorHarness(): void {
-  installEditorVault(saveItems);
+  installEditorVault({ batchSave: saveItems });
   beforeAll(registerLegacyItemKinds);
   beforeAll(switchCredentialPacksOn);
 }
 
 /** ItemEditor also runs with single-item saves and no legacy item kinds. */
-export function installEditorVault(batchSave?: typeof saveItems) {
+export function installEditorVault({
+  batchSave,
+  store,
+}: {
+  batchSave?: typeof saveItems;
+  store?: ReturnType<typeof vaultHooksSeams.useVaultStore>;
+} = {}) {
   beforeAll(() => {
     const original = { ...vaultHooksSeams };
     Object.assign(vaultHooksSeams, {
       useVault: () => vault.current,
       useVaultStore: () =>
-        batchSave ? { saveItem, saveItems: batchSave } : { saveItem },
+        store ??
+        (batchSave ? { saveItem, saveItems: batchSave } : { saveItem }),
       useCopySecret: () => vi.fn().mockResolvedValue("copied"),
     });
     return () => {
@@ -126,4 +141,48 @@ export function renderMissingEditor() {
       </Routes>
     </MemoryRouter>,
   );
+}
+
+export const primaryFields = [
+  ["passkey", "Relying party"],
+  ["card", "Number"],
+  ["note", "Notes"],
+  ["secret", "Secret value"],
+  ["certificate", "Common name"],
+  ["api-key", "X-Api-Key value"],
+  ["authenticator", "Authenticator secret"],
+  ["oauth-client", "Client id"],
+  ["token", "Token"],
+  ["password", "Password"],
+];
+
+type Segment = "Folder" | "Type";
+
+/** Open a segment the way a person does, with a click, and return its list. */
+async function openList(label: Segment) {
+  await userEvent.click(screen.getByLabelText(label));
+  return screen.getByRole("listbox", { name: `${label} choices` });
+}
+
+/** The keys of the rows a segment offers, in order. */
+export async function listedKeys(label: Segment): Promise<string[]> {
+  const box = await openList(label);
+  const keys = within(box)
+    .getAllByRole("option")
+    .map((option) => option.getAttribute("data-key") ?? "");
+  await userEvent.keyboard("{Escape}");
+  return keys;
+}
+
+/** Choose the row with `key` from a segment's list with the pointer. */
+export async function choose(label: Segment, key: string) {
+  const box = await openList(label);
+  const row = box.querySelector(`[data-key="${key}"]`);
+  if (!row) throw new Error(`${label} offers no ${key}`);
+  await userEvent.click(row);
+}
+
+/** What a segment reads as now: `./`, `Work/`, `.card`. */
+export function shown(label: Segment): string {
+  return inputByLabel(label).value;
 }
