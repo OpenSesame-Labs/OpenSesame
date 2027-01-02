@@ -1,7 +1,6 @@
 /** ADR 0179. Account methods persist as individual entries with independent lifecycles. */
 import {
   type AccountItem,
-  type CredentialItem,
   type LoginMethod,
   type VaultBody,
   type VaultItem,
@@ -9,15 +8,21 @@ import {
   createCredential,
   createItem,
   importVaultKey,
+  itemTypeId,
   manualPassword,
   openJson,
   outsideAccounts,
+  passwordMethod,
+  produceAccountPassword,
   resolveAccounts,
   unboundCredentials,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { typePassword } from "../account.test-support.js";
+import { kvSeams } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
+import { newItemDraft } from "./new-draft.js";
 import { testVaultKey } from "./passkey.test-support.js";
 import type { VaultStore } from "./store.js";
 import {
@@ -49,6 +54,12 @@ async function saveAccount(name: string, ...extra: LoginMethod[]) {
 }
 const billing = (...keys: LoginMethod[]) => saveAccount("Billing", ...keys);
 
+async function trashBilling() {
+  const account = await billing(apiKey("k1"));
+  await store.trashItem(account.id);
+  return account;
+}
+
 async function withSpare() {
   const account = await billing();
   const own = createCredential(apiKey("k9"), "Spare", null);
@@ -56,21 +67,28 @@ async function withSpare() {
   return { account, own };
 }
 
+async function reopen() {
+  store.lock();
+  expect(items()).toEqual([]);
+  await store.unlockWithPasskey();
+}
+
+const rawItems = () => store.getSnapshot().rawItems ?? [];
 const items = () => store.getSnapshot().items;
 const unbound = () => unboundCredentials(items());
 const methodTypes = (id: string) => accountIn(id).methods.map((m) => m.type);
+const itemById = (id: string, source: readonly VaultItem[] = items()) =>
+  source.find((item) => item.id === id);
 const methodIds = (id: string) => accountIn(id).methods.map((m) => m.id);
 
 function accountIn(id: string): AccountItem {
-  const found = items().find((item) => item.id === id);
+  const found = itemById(id);
   if (found?.kind !== "account") throw new Error(`no account ${id}`);
   return found;
 }
 
-function credentials(): CredentialItem[] {
-  return items().filter(
-    (item): item is CredentialItem => item.kind === "credential",
-  );
+function credentials(source: readonly VaultItem[] = items()) {
+  return source.filter((item) => item.kind === "credential");
 }
 
 function credential(id: string) {
@@ -86,11 +104,8 @@ async function sealedBody(): Promise<VaultBody> {
   const sealed = readSealedFile(PERSONAL_TOMB, BODY_PATH);
   if (!header || !sealed) throw new Error("nothing was written");
   const key = await importVaultKey(await testVaultKey(header));
-  return openJson<VaultBody>(
-    key,
-    sealed,
-    vaultSealBinding(PERSONAL_TOMB, BODY_PATH),
-  );
+  const binding = vaultSealBinding(PERSONAL_TOMB, BODY_PATH);
+  return openJson<VaultBody>(key, sealed, binding);
 }
 
 describe("an account's credentials are entries of their own", () => {
@@ -105,18 +120,15 @@ describe("an account's credentials are entries of their own", () => {
     expect(outsideAccounts(items())).toHaveLength(1);
 
     const body = await sealedBody();
-    const sealed = body.items.find((item) => item.id === account.id);
+    const sealed = itemById(account.id, body.items);
     expect(sealed?.kind === "account" && sealed.methods).toEqual([]);
-    expect(
-      body.items.filter((item) => item.kind === "credential"),
-    ).toHaveLength(2);
+    expect(credentials(body.items)).toHaveLength(2);
   });
 
   it("survives a lock and an unlock, in order", async () => {
     const account = await billing(apiKey("k1"));
     await store.flushPendingWrites();
-    store.lock();
-    await store.unlockWithPasskey();
+    await reopen();
     expect(methodIds(account.id)).toEqual(
       account.methods.map((method) => method.id),
     );
@@ -153,8 +165,7 @@ describe("an account's credentials are entries of their own", () => {
   });
 
   it("is purged with its account, and a purge that reaches another device cannot bring it back", async () => {
-    const account = await billing(apiKey("k1"));
-    await store.trashItem(account.id);
+    const account = await trashBilling();
     await store.purgeItem(account.id);
     expect(items()).toEqual([]);
     const body = await sealedBody();
@@ -164,8 +175,7 @@ describe("an account's credentials are entries of their own", () => {
   });
 
   it("empties the trash of a trashed account and its credentials together", async () => {
-    const account = await billing(apiKey("k1"));
-    await store.trashItem(account.id);
+    await trashBilling();
     await store.emptyTrash();
     expect(items()).toEqual([]);
   });
@@ -197,7 +207,7 @@ describe("an account's credentials are entries of their own", () => {
     const note = createItem("note", "A note");
     await store.saveItem(note);
     await billing(apiKey(note.id));
-    expect(items().find((item) => item.id === note.id)?.kind).toBe("note");
+    expect(itemById(note.id)?.kind).toBe("note");
     expect(
       credentials().filter((c) => c.method.type === "api-key"),
     ).toHaveLength(1);
@@ -206,11 +216,8 @@ describe("an account's credentials are entries of their own", () => {
 
 describe("a credential kept on its own", () => {
   it("is saved, listed and unbound", async () => {
-    const own = createCredential(
-      manualPassword("p1", "pw-1", new Date().toISOString()),
-      "Generated",
-    );
-    await store.saveItem(own);
+    const method = manualPassword("p1", "pw-1", new Date().toISOString());
+    await store.saveItem(createCredential(method, "Generated"));
     expect(unbound()).toHaveLength(1);
     expect(items()[0]).toMatchObject({
       kind: "credential",
@@ -256,8 +263,7 @@ describe("a credential kept on its own", () => {
   });
 
   it("reads as unbound when its account is purged, without rewriting anything", async () => {
-    const account = await billing(apiKey("k1"));
-    await store.trashItem(account.id);
+    await trashBilling();
     await store.restoreItem("k1");
     // k1 is back while its account is still in the trash: nothing opens with it.
     expect(unbound().map((c) => c.id)).toEqual(["k1"]);
@@ -269,10 +275,7 @@ describe("an account that takes a credential kept on its own", () => {
     const { account, own } = await withSpare();
 
     const held = accountIn(account.id);
-    await store.saveItems([
-      { ...held, methods: held.methods },
-      { ...own, accountId: account.id },
-    ]);
+    await store.saveItems([{ ...held }, { ...own, accountId: account.id }]);
 
     expect(methodIds(account.id)).toContain("k9");
     expect(credentials().filter((c) => c.id === "k9")).toHaveLength(1);
@@ -284,11 +287,95 @@ describe("an account that takes a credential kept on its own", () => {
 describe("what a surface reads", () => {
   it("resolves accounts on the snapshot and nowhere else", async () => {
     const account = await billing(apiKey("k1"));
-    const raw = store.getSnapshot().rawItems ?? [];
-    const matches = ({ id }: VaultItem) => id === account.id;
-    expect(raw.find(matches)).toMatchObject({ methods: [] });
-    expect(resolveAccounts(raw).find(matches)).toMatchObject({
+    const raw = rawItems();
+    expect(itemById(account.id, raw)).toMatchObject({ methods: [] });
+    expect(itemById(account.id, resolveAccounts(raw))).toMatchObject({
       methods: expect.any(Array),
     });
+  });
+});
+
+function accountDraft(name: string): AccountItem {
+  const item = newItemDraft("account", name);
+  if (item.kind !== "account") throw new Error("Not an account draft");
+  return item;
+}
+
+describe("creating an account through the application draft", () => {
+  it.each(["generated", "entered"] as const)(
+    "keeps the %s password as one bound password item through a lock and unlock",
+    async (source) => {
+      const account = accountDraft("Billing");
+      const method = passwordMethod(account);
+      if (!method) throw new Error("Draft has no password");
+      if (source === "entered") typePassword(method, "person-entered-password");
+      const produced = produceAccountPassword(account);
+      expect(produced).toMatchObject(
+        source === "generated"
+          ? { status: "slotted", head: expect.stringMatching(/^.{20}$/) }
+          : { status: "ok", password: "person-entered-password" },
+      );
+
+      await store.saveItem(account);
+      const raw = rawItems();
+      expect(raw).toHaveLength(2);
+      expect(itemById(account.id, raw)).toMatchObject({
+        kind: "account",
+        methods: [],
+      });
+      const [credential] = credentials(raw);
+      expect(credential).toMatchObject({
+        id: method.id,
+        kind: "credential",
+        accountId: account.id,
+        method,
+      });
+      if (!credential) throw new Error("Password item was not created");
+      expect(itemTypeId(credential)).toBe("password");
+      expect((await sealedBody()).items).toEqual(raw);
+
+      await reopen();
+      expect(store.getSnapshot().rawItems).toEqual(raw);
+      const reopened = accountIn(account.id);
+      expect(reopened.methods).toEqual([method]);
+      expect(produceAccountPassword(reopened)).toEqual(produced);
+    },
+  );
+
+  it("creates only the account when its draft password is removed", async () => {
+    const account = accountDraft("Passwordless");
+    account.methods = [];
+    await store.saveItem(account);
+    const expected = { id: account.id, kind: "account", methods: [] };
+    expect(rawItems()).toEqual([expect.objectContaining(expected)]);
+    await reopen();
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject(expected);
+  });
+
+  it("leaves neither an account nor an orphan password after a refused sealed write", async () => {
+    await store.saveItem(accountDraft("Kept"));
+    const previous = rawItems();
+    const before = await sealedBody();
+    const lost = accountDraft("Lost");
+    const message = "storage refused the write";
+    const failure = vi
+      .spyOn(kvSeams, "kvSetDurable")
+      .mockRejectedValue(new Error(message));
+    await expect(store.saveItem(lost)).rejects.toThrow(message);
+    failure.mockRestore();
+
+    expect(rawItems()).toEqual(previous);
+    expect((await sealedBody()).items).toEqual(before.items);
+    await reopen();
+    expect(rawItems()).toEqual(previous);
+
+    // Retrying creates both entries once, rather than leaving a stray credential.
+    await store.saveItem(lost);
+    const raw = rawItems();
+    expect(raw).toHaveLength(4);
+    expect(raw.filter((item) => item.id === lost.id)).toHaveLength(1);
+    const bound = credentials(raw).filter((c) => c.accountId === lost.id);
+    expect(bound).toHaveLength(1);
   });
 });
