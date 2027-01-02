@@ -165,9 +165,9 @@
     },
     {
       "path": "crates/transport-security/Cargo.toml",
-      "sha256": "79795614398937b39979f3e3aba47d18d60d85b8672a3667e92147103e2a8cb7",
+      "sha256": "0a8dcede08a21274998424c2724449bd84c61b4a2025199256d2e815474e1260",
       "base_blob": "7590761f7e7ef26959be40eeaa5b91fb8617eef2",
-      "reviewed_blob": "7818114f731b063f59e71a0041104e87aeff603b"
+      "reviewed_blob": "8ab0922a3629a7022423b44625744fb5ceeba964"
     },
     {
       "path": "crates/transport-security/src/generations.rs",
