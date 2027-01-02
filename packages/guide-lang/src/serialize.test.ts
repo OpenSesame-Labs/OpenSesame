@@ -5,6 +5,8 @@ import {
   type GuideInstruction,
   type GuideProgram,
   type GuideSide,
+  type GuideWaitEvent,
+  type WaitInstruction,
 } from "./ast.js";
 import { parseGuide } from "./parse.js";
 import { serializeGuide, serializeInstruction } from "./serialize.js";
@@ -20,6 +22,24 @@ function popover(side: GuideSide | null): GuideInstruction {
     message: "Open Connections to begin.",
     side,
   };
+}
+
+function waitTarget(event: GuideWaitEvent, timeoutMs: number): WaitInstruction {
+  const target = "nav.connections";
+  return { kind: "wait", subject: "target", target, event, timeoutMs };
+}
+
+function waitState(expected: boolean, timeoutMs: number): WaitInstruction {
+  const predicate = "vault.unlocked";
+  return { kind: "wait", subject: "state", predicate, expected, timeoutMs };
+}
+
+function expectRoundTrip(original: GuideProgram) {
+  const text = serializeGuide(original);
+  const result = parseGuide(text);
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.program).toEqual(original);
+  return text;
 }
 
 const forms: readonly GuideInstruction[] = [
@@ -41,42 +61,12 @@ const forms: readonly GuideInstruction[] = [
   },
   { kind: "scroll", target: "nav.connections" },
   { kind: "navigate", route: "/connections" },
-  {
-    kind: "wait",
-    subject: "target",
-    target: "nav.connections",
-    event: "activate",
-    timeoutMs: 30000,
-  },
-  {
-    kind: "wait",
-    subject: "target",
-    target: "nav.connections",
-    event: "appear",
-    timeoutMs: 250,
-  },
-  {
-    kind: "wait",
-    subject: "target",
-    target: "nav.connections",
-    event: "disappear",
-    timeoutMs: 60000,
-  },
+  waitTarget("activate", 30000),
+  waitTarget("appear", 250),
+  waitTarget("disappear", 60000),
   { kind: "wait", subject: "route", route: "/connections", timeoutMs: 5000 },
-  {
-    kind: "wait",
-    subject: "state",
-    predicate: "vault.unlocked",
-    expected: true,
-    timeoutMs: 5000,
-  },
-  {
-    kind: "wait",
-    subject: "state",
-    predicate: "vault.unlocked",
-    expected: false,
-    timeoutMs: 5000,
-  },
+  waitState(true, 5000),
+  waitState(false, 5000),
   { kind: "pause" },
   { kind: "end" },
 ];
@@ -85,10 +75,7 @@ describe("serializeGuide round-trips", () => {
   for (const instruction of forms) {
     it(`round-trips ${serializeInstruction(instruction)}`, () => {
       const original = programOf(instruction);
-      const result = parseGuide(serializeGuide(original));
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-      expect(result.program).toEqual(original);
+      expectRoundTrip(original);
     });
   }
 
@@ -103,42 +90,25 @@ describe("serializeGuide round-trips", () => {
         timeoutMs: 10000,
       },
       popover("right"),
-      {
-        kind: "wait",
-        subject: "target",
-        target: "nav.connections",
-        event: "activate",
-        timeoutMs: 30000,
-      },
+      waitTarget("activate", 30000),
       { kind: "success", message: "Done." },
       { kind: "end" },
     );
-    const result = parseGuide(serializeGuide(original));
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.program).toEqual(original);
+    expectRoundTrip(original);
   });
 
   it("round-trips text that needs escaping", () => {
     const message = 'She said "go" \\ then\nstopped\there';
     const original = programOf({ kind: "say", message });
-    const text = serializeGuide(original);
+    const text = expectRoundTrip(original);
     expect(text.split("\n").length).toBe(4);
-    const result = parseGuide(text);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.program).toEqual(original);
   });
 
   it("emits astral-plane text literally", () => {
     const original = programOf({ kind: "say", message: "Open 🚀 then 𝄞" });
-    const text = serializeGuide(original);
+    const text = expectRoundTrip(original);
     expect(text).toContain("🚀");
     expect(text).not.toContain("\\u");
-    const result = parseGuide(text);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.program).toEqual(original);
   });
 });
 
@@ -156,24 +126,12 @@ describe("serializeGuide is canonical", () => {
   });
 
   it("orders named arguments the same way every time", () => {
-    expect(
-      serializeInstruction({
-        kind: "wait",
-        subject: "target",
-        target: "nav.connections",
-        event: "activate",
-        timeoutMs: 30000,
-      }),
-    ).toBe('wait target "nav.connections" event=activate timeout=30000');
-    expect(
-      serializeInstruction({
-        kind: "wait",
-        subject: "state",
-        predicate: "vault.unlocked",
-        expected: true,
-        timeoutMs: 1000,
-      }),
-    ).toBe('wait state "vault.unlocked" is=true timeout=1000');
+    expect(serializeInstruction(waitTarget("activate", 30000))).toBe(
+      'wait target "nav.connections" event=activate timeout=30000',
+    );
+    expect(serializeInstruction(waitState(true, 1000))).toBe(
+      'wait state "vault.unlocked" is=true timeout=1000',
+    );
   });
 
   it("is stable across repeated serialization", () => {
