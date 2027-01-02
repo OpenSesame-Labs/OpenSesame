@@ -1,12 +1,22 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import { createBitwardenApiBackend } from "./bitwarden.js";
-import { secretHttpFixture } from "./onepassword-http.test-support.js";
+import { createOnePasswordConnectBackend } from "./onepassword.js";
+import {
+  type SecretFixtureHandler,
+  secretHttpFixture,
+} from "./onepassword-http.test-support.js";
 import type {
   SecretBackend,
   SecretBackendConfiguration,
   SecretBackendItemInput,
 } from "./types.js";
+
+async function serve(handler: SecretFixtureHandler) {
+  const server = await secretHttpFixture(handler);
+  onTestFinished(server.close);
+  return server;
+}
 
 const unused = {
   projectId: "",
@@ -88,7 +98,8 @@ const VaultWrite = z.object({
     .nullable(),
   secureNote: z.object({ type: z.literal(0) }).nullable(),
 });
-type VaultFixtureItem = z.infer<typeof VaultWrite> & { id: string };
+const VaultItem = VaultWrite.extend({ id: z.string() });
+type VaultFixtureItem = z.infer<typeof VaultItem>;
 
 async function bitwarden(check?: "locked" | "invalid") {
   const items = new Map<string, VaultFixtureItem>();
@@ -96,7 +107,7 @@ async function bitwarden(check?: "locked" | "invalid") {
   const success = <T>(data: T) => ({
     body: JSON.stringify({ success: true, data }),
   });
-  const server = await secretHttpFixture(({ headers, path, method, body }) => {
+  const server = await serve(({ headers, path, method, body }) => {
     if (headers.authorization !== "Bearer proxy-token") return { status: 401 };
     if (path === "/status") return success({ status });
     if (path === "/list/object/items")
@@ -116,14 +127,12 @@ async function bitwarden(check?: "locked" | "invalid") {
       return success({ object: "item" });
     }
     if (method === "PUT") {
-      const update = VaultWrite.extend({ id: z.string() });
-      const input = update.parse(JSON.parse(body));
+      const input = VaultItem.parse(JSON.parse(body));
       items.set(id, input);
       return success(input);
     }
     return { status: 405 };
   });
-  onTestFinished(server.close);
   const backend = createBitwardenApiBackend();
   const config: SecretBackendConfiguration = {
     ...unused,
@@ -181,5 +190,113 @@ describe("Bitwarden/Vaultwarden Vault Management API over real HTTP", () => {
 
   it("does not accept a reconstructed session or leak upstream credential error details", async () => {
     await bitwarden("invalid");
+  });
+});
+
+const ConnectWrite = z.object({
+  title: z.string(),
+  category: z.string(),
+  vault: z.object({ id: z.string() }),
+  fields: z.array(
+    z.object({
+      id: z.string(),
+      type: z.string(),
+      purpose: z.string().optional(),
+      label: z.string().optional(),
+      value: z.string(),
+    }),
+  ),
+  urls: z.array(z.object({ href: z.string() })),
+});
+const ConnectItem = ConnectWrite.extend({
+  id: z.string(),
+  version: z.number(),
+});
+type ConnectFixtureItem = z.infer<typeof ConnectItem>;
+
+async function onePassword(badToken?: string) {
+  const items = new Map<string, ConnectFixtureItem>();
+  const root = "/v1/vaults/selected-vault/items";
+  const summary = ({ id, title, category }: ConnectFixtureItem) => ({
+    id,
+    title,
+    category,
+  });
+  const server = await serve(({ headers, path, method, body }) => {
+    if (headers.authorization !== "Bearer connect-token")
+      return { status: 401, body: '{"message":"credential echo forbidden"}' };
+    if (path === "/v1/vaults/selected-vault")
+      return { body: '{"id":"selected-vault","name":"Backups"}' };
+    if (path === root && method === "GET")
+      return { body: JSON.stringify([...items.values()].map(summary)) };
+    if (path === root && method === "POST") {
+      const input = ConnectWrite.parse(JSON.parse(body));
+      if (input.vault.id !== "selected-vault") return { status: 400 };
+      const item = { ...input, id: crypto.randomUUID(), version: 1 };
+      items.set(item.id, item);
+      return { status: 201, body: JSON.stringify(item) };
+    }
+    const id = path.slice(root.length + 1);
+    const previous = items.get(id);
+    if (!previous) return { status: 404 };
+    if (method === "GET") return { body: JSON.stringify(previous) };
+    if (method === "DELETE") {
+      items.delete(id);
+      return { status: 204 };
+    }
+    if (method === "PUT") {
+      const input = ConnectItem.parse(JSON.parse(body));
+      if (input.version !== previous.version || input.id !== id)
+        return { status: 409 };
+      const item = { ...input, version: previous.version + 1 };
+      items.set(id, item);
+      return { body: JSON.stringify(item) };
+    }
+    return { status: 405 };
+  });
+  const config: SecretBackendConfiguration = {
+    ...unused,
+    providerId: "onepassword",
+    name: "1Password",
+    mode: "onepassword-connect",
+    baseUrl: server.url,
+    token: "connect-token",
+    vaultId: "selected-vault",
+  };
+  return connect(createOnePasswordConnectBackend(), config, badToken);
+}
+
+describe("1Password Connect over real HTTP", () => {
+  it("authenticates the selected vault and creates, reads, updates and deletes protected notes", async () => {
+    const { backend, session, note } = await onePassword();
+    const name = "Encrypted vault backup";
+    const id = await note(name, "encrypted-backup-contents", "");
+    expect(await backend.listItems(session)).toHaveLength(1);
+    const changes = { notes: "updated-backup", secret: "new-secret" };
+    await backend.updateItem?.(id, { name, kind: "note", ...changes }, session);
+    expect(await backend.getItem(id, session)).toMatchObject(changes);
+    await backend.deleteItem?.(id, session);
+    await rejects(backend.getItem(id, session), "not-found");
+    await backend.disconnect(session);
+    await rejects(backend.listItems(session), "authentication");
+  });
+
+  it("round-trips login and custom fields without exposing token material in summaries", async () => {
+    const { backend, session, login } = await onePassword();
+    await login("password-value");
+    const summaries = await backend.listItems(session);
+    expect(JSON.stringify(summaries)).not.toContain("password-value");
+  });
+
+  it("rejects duplicate names while exact item IDs remain usable", async () => {
+    const { notes, duplicates } = await onePassword();
+    const id = await duplicates("one", "two");
+    expect(await notes(id)).toBe("one");
+  });
+
+  it("rejects bad credentials and forged or cross-instance session handles", async () => {
+    const { session } = await onePassword("wrong");
+    const other = createOnePasswordConnectBackend();
+    await rejects(other.listItems(session), "authentication");
   });
 });
