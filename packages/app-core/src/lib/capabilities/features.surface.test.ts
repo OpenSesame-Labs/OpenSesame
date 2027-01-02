@@ -7,10 +7,30 @@ import {
   NO_SURFACE,
   featureById,
   featureOf,
+  featureState,
   isSwitchable,
   shown,
   switchFeature,
 } from "./features.js";
+
+describe("featureState", () => {
+  it("is on when any capability behind it runs, complete when all do", () => {
+    const ai = featureById("ai");
+    const partial = featureState(ai, planWith(["agents.webmcp"]));
+    expect(partial.on).toBe(true);
+    expect(partial.complete).toBe(false);
+    expect(featureState(ai, planWith([])).on).toBe(false);
+    expect(featureState(ai, planWith(ai.capabilities)).complete).toBe(true);
+  });
+
+  it("offers nothing a plan does not distribute or permit", () => {
+    const plan = planWith(
+      [],
+      new Map([["wallet.spending", { permitted: false }]]),
+    );
+    expect(featureState(featureById("payments"), plan).available).toEqual([]);
+  });
+});
 
 describe("capabilities with no Pages code behind them", () => {
   it("are optional, stay in FEATURES for a policy to name, and give no section a switch", () => {
