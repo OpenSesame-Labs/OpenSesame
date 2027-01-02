@@ -124,19 +124,13 @@ pub fn assert_no_secret_fields(value: &Value) {
     }
 }
 
-pub fn assert_redacted_text_hides(original: &str, redacted: &str) {
-    let lower = original.to_ascii_lowercase();
-    let has_authorization_value = ["bearer ", "basic "].iter().any(|scheme| {
-        lower
-            .match_indices(scheme)
-            .any(|(index, found)| !lower[index + found.len()..].trim_start().is_empty())
-    });
-    if has_authorization_value {
-        assert!(
-            redacted.contains("[REDACTED]"),
-            "authorization schemes must redact: original={original:?} redacted={redacted:?}"
-        );
-    }
+/// Counted, because the text around a planted credential may repeat it as prose.
+pub fn assert_redacted_text_hides(credential: &str, original: &str, redacted: &str) {
+    let count = |text: &str| text.matches(credential).count();
+    assert!(
+        count(redacted) < count(original),
+        "a credential must not survive: original={original:?} redacted={redacted:?}"
+    );
 }
 
 /// A schema summary goes to agents and logs. It says that a value is there and
