@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 
 /**
- * The Tutorials tab: every walkthrough the product has, by what you want to
- * do, each one replayable from its row.
+ * Tutorials lists replayable walkthroughs. Ask offers only walkthroughs
+ * that can run on the current screen and device.
  */
 
 import {
   TUTORIAL_AREAS,
+  type TutorialGroup,
   tutorialLibrary,
 } from "@opensesame/app-core/tutorial/registry/areas.js";
 import {
@@ -18,9 +19,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  TOURING,
   disposeSupport,
-  mountSupport,
-  openPanel,
+  showQuestions as openQuestions,
+  openSupport,
+  openWrittenHelp,
   tutorialCard,
 } from "../__tests__/a11y/harness.js";
 import { filterLibrary } from "./SupportTutorials.js";
@@ -29,6 +32,7 @@ import {
   openPanel as openSupportPanel,
   resetSupport,
   showQuestions,
+  waitForPanelToClose,
 } from "./support-test-harness.js";
 
 function only<T extends HTMLElement>(node: T | null | undefined): T {
@@ -38,15 +42,24 @@ function only<T extends HTMLElement>(node: T | null | undefined): T {
 
 afterEach(disposeSupport);
 
-async function openLibrary(route = "/vault") {
-  const user = userEvent.setup();
-  mountSupport({
-    agent: fakeAgentAlwaysUnavailable("no_local_model"),
+function openForRoute(route: string) {
+  return openSupport(fakeAgentAlwaysUnavailable("no_local_model"), {
     transport: "none",
     route,
     targets: ["shell.lock"],
   });
-  const sheet = await openPanel(user);
+}
+
+const tutorialRow = (root: HTMLElement, id: string) =>
+  root.querySelector<HTMLElement>(`[data-tutorial="${id}"]`);
+
+const searchField = (sheet: HTMLElement) =>
+  within(sheet).getByLabelText("Search the written help");
+const exitButton = (card: HTMLElement) =>
+  within(card).getByRole("button", { name: "Exit tutorial" });
+
+async function openLibrary(route = "/vault") {
+  const { user, sheet } = await openForRoute(route);
   await user.click(within(sheet).getByRole("tab", { name: "Tutorials" }));
   const library = await within(sheet).findByRole("region", {
     name: "Tutorials",
@@ -56,12 +69,7 @@ async function openLibrary(route = "/vault") {
 
 describe("the Tutorials tab", () => {
   it("opens on Tutorials — the tour is the primary road — and the tabs are a named, selectable pair", async () => {
-    const user = userEvent.setup();
-    mountSupport({
-      agent: fakeAgentAlwaysUnavailable("no_local_model"),
-      transport: "none",
-    });
-    const sheet = await openPanel(user);
+    const { sheet, user } = await openWrittenHelp();
     const tabs = within(sheet).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Search", "Tutorials"]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("false");
@@ -76,31 +84,22 @@ describe("the Tutorials tab", () => {
 
   it("can enable, pause and turn off tips without leaving the library", async () => {
     const { user, library } = await openLibrary();
-    const mode = within(library).getByRole<HTMLSelectElement>("combobox", {
+    const controls = within(library);
+    const mode = controls.getByRole<HTMLSelectElement>("combobox", {
       name: "Tips on new screens",
     });
     expect(mode.value).toBe("default");
     // Tips already speak in the default, so the pause is there from the start.
-    expect(
-      within(library).getByRole("switch", { name: "Pause tips until reload" }),
-    ).toBeTruthy();
+    const pause = { name: "Pause tips until reload" };
+    expect(controls.getByRole("switch", pause)).toBeTruthy();
     await user.selectOptions(mode, "offer");
-    await user.click(
-      within(library).getByRole("switch", { name: "Pause tips until reload" }),
-    );
+    await user.click(controls.getByRole("switch", pause));
     expect(
-      within(library).getByRole("switch", {
-        name: "Pause tips until reload",
-        checked: true,
-      }),
+      controls.getByRole("switch", { ...pause, checked: true }),
     ).toBeTruthy();
     await user.selectOptions(mode, "off");
-    expect(
-      within(library).queryByRole("switch", {
-        name: "Pause tips until reload",
-      }),
-    ).toBeNull();
-    expect(library.querySelector('[data-tutorial="vault.lock"]')).toBeTruthy();
+    expect(controls.queryByRole("switch", pause)).toBeNull();
+    expect(tutorialRow(library, "vault.lock")).toBeTruthy();
   });
 
   it("lists every tutorial that can start here, grouped, with its length", async () => {
@@ -114,14 +113,10 @@ describe("the Tutorials tab", () => {
     const more = within(library).getByText("More tutorials");
     expect(more.closest("details")?.open).toBe(false);
     await userEvent.click(more);
-    expect(
-      within(library).getByRole("heading", { name: "Your vault" }),
-    ).toBeTruthy();
-    expect(
-      within(library).getByRole("heading", { name: "Keys and unlocking" }),
-    ).toBeTruthy();
+    for (const name of ["Your vault", "Keys and unlocking"])
+      expect(within(library).getByRole("heading", { name })).toBeTruthy();
 
-    const lock = library.querySelector('[data-tutorial="vault.lock"]');
+    const lock = tutorialRow(library, "vault.lock");
     expect(lock?.textContent).toContain("Lock the vault");
     expect(lock?.textContent).toContain("2 steps");
     // Every core goal that navigates is offered; each row is a button.
@@ -134,10 +129,7 @@ describe("the Tutorials tab", () => {
 
   it("finds optional tutorials without opening the disclosure", async () => {
     const { user, sheet, library } = await openLibrary();
-    await user.type(
-      within(sheet).getByLabelText("Search the written help"),
-      "Keys and unlocking{Enter}",
-    );
+    await user.type(searchField(sheet), "Keys and unlocking{Enter}");
     expect(within(library).queryByText("More tutorials")).toBeNull();
     expect(document.activeElement).toBe(
       library.querySelector("[data-tutorial]"),
@@ -146,22 +138,20 @@ describe("the Tutorials tab", () => {
 
   it("moves focus from search to the first result without starting it", async () => {
     const { user, library, sheet } = await openLibrary();
-    const search = within(sheet).getByLabelText("Search the written help");
+    const search = searchField(sheet);
     await user.type(search, "no-such-tutorial{Enter}");
     expect(document.activeElement).toBe(search);
     expect(within(library).getByText("No matching tutorials.")).toBeTruthy();
     await user.clear(search);
     await user.type(search, "Lock the vault{Enter}");
-    expect(document.activeElement).toBe(
-      library.querySelector('[data-tutorial="vault.lock"]'),
-    );
+    expect(document.activeElement).toBe(tutorialRow(library, "vault.lock"));
     expect(sheet.isConnected).toBe(true);
   });
 
   it("offers no tutorial for a gate, which has no Support sheet to start one", async () => {
     const { library } = await openLibrary("/vault");
     for (const id of ["unlock.open", "setup.first-run", "broker.authorize"]) {
-      expect(library.querySelector(`[data-tutorial="${id}"]`)).toBeNull();
+      expect(tutorialRow(library, id)).toBeNull();
     }
   });
 
@@ -169,28 +159,20 @@ describe("the Tutorials tab", () => {
     const { library } = await openLibrary("/vault");
     // No account is signed in, and no install is offered: both tours would
     // point at a control that is not drawn.
-    expect(
-      library.querySelector('[data-tutorial="identity.sign-out"]'),
-    ).toBeNull();
-    expect(library.querySelector('[data-tutorial="app.install"]')).toBeNull();
-    expect(
-      library.querySelector('[data-tutorial="vault.lock"]'),
-    ).not.toBeNull();
+    expect(tutorialRow(library, "identity.sign-out")).toBeNull();
+    expect(tutorialRow(library, "app.install")).toBeNull();
+    expect(tutorialRow(library, "vault.lock")).not.toBeNull();
   });
 
   it("starts a tutorial from its row, and a second time replays it", async () => {
     const { user, sheet, library } = await openLibrary();
-    await user.click(
-      only(library.querySelector<HTMLElement>('[data-tutorial="vault.lock"]')),
-    );
+    await user.click(only(tutorialRow(library, "vault.lock")));
     const card = await tutorialCard();
     expect(card.textContent).toContain("Step 1 of 2");
     // The sheet stepped aside for it.
     await waitFor(() => expect(sheet.isConnected).toBe(false));
 
-    await user.click(
-      within(card).getByRole("button", { name: "Exit tutorial" }),
-    );
+    await user.click(exitButton(card));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /^Tutorial:/ })).toBeNull(),
     );
@@ -198,14 +180,14 @@ describe("the Tutorials tab", () => {
     await user.click(await screen.findByRole("button", { name: "Support" }));
     const again = await screen.findByRole("dialog", { name: "Support" });
     await user.click(within(again).getByRole("tab", { name: "Tutorials" }));
-    await user.click(
-      only(again.querySelector<HTMLElement>('[data-tutorial="vault.lock"]')),
-    );
+    await user.click(only(tutorialRow(again, "vault.lock")));
     expect((await tutorialCard()).textContent).toContain("Step 1 of 2");
   });
 });
 
 describe("filtering the library", () => {
+  const ids = (group: TutorialGroup) =>
+    group.tutorials.map((entry) => entry.goal.id);
   const goal = (id: string, title: string): GuideGoalDescriptor => ({
     id,
     title,
@@ -233,24 +215,17 @@ describe("filtering the library", () => {
   });
 
   it("narrows by title, and by the group a tutorial sits in", () => {
-    expect(
-      filterLibrary(groups, "export").flatMap((group) =>
-        group.tutorials.map((entry) => entry.goal.id),
-      ),
-    ).toEqual(["c.d"]);
-    expect(
-      filterLibrary(groups, "access").flatMap((group) =>
-        group.tutorials.map((entry) => entry.goal.id),
-      ),
-    ).toEqual(["e.f"]);
+    for (const [query, id] of [
+      ["export", "c.d"],
+      ["access", "e.f"],
+    ] as const)
+      expect(filterLibrary(groups, query).flatMap(ids)).toEqual([id]);
     expect(filterLibrary(groups, "zebra")).toEqual([]);
   });
 
   it("only ever lists goals the product has, each placed in an area", () => {
     const placed = new Set(TUTORIAL_AREAS.flatMap((area) => area.goals));
-    const rows = tutorialLibrary("/vault").flatMap((group) =>
-      group.tutorials.map((entry) => entry.goal.id),
-    );
+    const rows = tutorialLibrary("/vault").flatMap(ids);
     expect(rows.length).toBeGreaterThan(0);
     for (const id of rows) {
       expect(guideGoal(id)?.id).toBe(id);
@@ -279,9 +254,7 @@ describe("a walkthrough offered beside an answer", () => {
 
     // The sheet steps aside; the tutorial opens on a sentence, then lights the lock.
     const card = await screen.findByRole("dialog", { name: /^Tutorial:/ });
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-    );
+    await waitForPanelToClose();
     await user.click(within(card).getByRole("button", { name: /^Next/ }));
     await waitFor(() =>
       expect(
@@ -291,13 +264,66 @@ describe("a walkthrough offered beside an answer", () => {
       ).toBe(true),
     );
     // The mark says one is live; the exit key stops it.
-    const live = "Support — tutorial in progress";
-    await screen.findByRole("button", { name: live });
-    await user.click(
-      within(card).getByRole("button", { name: "Exit tutorial" }),
-    );
+    await screen.findByRole("button", { name: TOURING });
+    await user.click(exitButton(card));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: live })).toBeNull(),
+      expect(screen.queryByRole("button", { name: TOURING })).toBeNull(),
     );
+  });
+});
+
+async function askTitles(route: string) {
+  const { user, sheet } = await openForRoute(route);
+  await openQuestions(user);
+  const questions = await within(sheet).findByRole("region", {
+    name: "Questions",
+  });
+  return within(questions)
+    .getAllByRole("button")
+    .map((button) => button.textContent ?? "");
+}
+
+describe("the Ask tab", () => {
+  it.each([
+    [
+      "lists no tour that only the library offers",
+      ["Turn on Identity", "Turn on the Wallet"],
+    ],
+    [
+      "hides what this device cannot use",
+      [
+        "Sign out of this device",
+        "Sign in as somebody else",
+        "Install this app on the device",
+        "Add a passkey or authenticator app to your account",
+      ],
+    ],
+  ] as const)("%s", async (_title, excluded) => {
+    const titles = await askTitles("/settings");
+    for (const title of excluded) expect(titles).not.toContain(title);
+  });
+
+  it("still lists what fits the screen", async () => {
+    const titles = await askTitles("/vault");
+    expect(titles.some((title) => /lock the vault/i.test(title))).toBe(true);
+  });
+});
+
+describe("written help with no walkthrough", () => {
+  it("is answered, and offers no Show me", async () => {
+    const { user, sheet } = await openWrittenHelp();
+    await openQuestions(user);
+    const search = searchField(sheet);
+    await user.type(search, "unlock the vault");
+    const row = await within(sheet).findByRole("button", {
+      name: "How do I unlock the vault?",
+    });
+    const topic = row.closest("article");
+    expect(topic).not.toBeNull();
+    if (topic) {
+      expect(
+        within(topic).queryByRole("button", { name: "Show me" }),
+      ).toBeNull();
+    }
   });
 });
