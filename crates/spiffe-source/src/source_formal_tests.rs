@@ -5,26 +5,47 @@ use std::time::Duration;
 
 use opensesame_domain::{CredentialStatus, TransportError};
 use opensesame_time::{DateTime, Utc};
-use spiffe::transport::{GrpcStatusCode, TransportError as SdkTransportError};
-use spiffe::WorkloadApiError;
+use spiffe::transport::{Endpoint, GrpcStatusCode, TransportError as SdkTransportError};
+use spiffe::{WorkloadApiClient, WorkloadApiError};
 
 use super::source_loop::apply_outage;
 use super::source_policy::{classify_api_failure, ApiAction};
 use crate::bundles::TrustDomainBundles;
-use crate::fake::FakeTrustDomain;
+use crate::fake::pb::X509svidResponse;
+use crate::fake::{FakeTrustDomain, FakeWorkloadApi};
 use crate::outage::{bounded_deadline, retention_deadline};
 use crate::status::{SourcePhase, SourceStatus};
 
-fn api_error(name: &str) -> WorkloadApiError {
+/// What the SDK reports for a response with one broken part. Only the SDK can
+/// build these errors, so they come from a real call to the fake server.
+async fn rejected(break_response: impl FnOnce(&mut X509svidResponse)) -> WorkloadApiError {
+    let domain = FakeTrustDomain::new("a.test");
+    let svid = domain.issue_svid("spiffe://a.test/workload", Duration::from_secs(60));
+    let mut response =
+        FakeWorkloadApi::snapshot(vec![svid.to_proto(&domain.bundle_der(), "")], &[]);
+    let api = FakeWorkloadApi::start();
+    let client = WorkloadApiClient::connect(Endpoint::Unix(api.socket_path().to_owned()))
+        .await
+        .expect("connect to the fake");
+    api.push_snapshot(response.clone());
+    client
+        .fetch_x509_context()
+        .await
+        .expect("the response is accepted before it is broken");
+    break_response(&mut response);
+    api.push_snapshot(response);
+    client
+        .fetch_x509_context()
+        .await
+        .expect_err("the broken response is rejected")
+}
+
+async fn api_error(name: &str) -> WorkloadApiError {
     match name {
         "no_identity" => WorkloadApiError::NoIdentityIssued,
         "permission_denied" => WorkloadApiError::PermissionDenied("denied".into()),
-        "missing_svids" => WorkloadApiError::MissingRequiredField {
-            field: "X509SVIDResponse.svids",
-        },
-        "missing_bundle" => WorkloadApiError::MissingRequiredField {
-            field: "X509SVID.bundle",
-        },
+        "missing_svids" => rejected(|response| response.svids.clear()).await,
+        "missing_bundle" => rejected(|response| response.svids[0].bundle.clear()).await,
         "transport" => WorkloadApiError::Transport(SdkTransportError::status(
             GrpcStatusCode::Unavailable,
             "unavailable",
@@ -34,12 +55,16 @@ fn api_error(name: &str) -> WorkloadApiError {
             "unauthenticated",
         )),
         "empty_response" => WorkloadApiError::EmptyResponse,
-        "malformed_field" => WorkloadApiError::MissingRequiredField {
-            field: "X509SVID.spiffe_id",
-        },
-        "invalid_field" => WorkloadApiError::InvalidResponseField {
-            field: "X509SVID.x509_svid",
-        },
+        "malformed_field" => rejected(|response| response.svids[0].spiffe_id.clear()).await,
+        "invalid_field" => {
+            rejected(|response| {
+                let own = response.svids[0].bundle.clone();
+                response
+                    .federated_bundles
+                    .insert("spiffe://a.test".into(), own);
+            })
+            .await
+        }
         _ => panic!("unknown SDK failure case {name}"),
     }
 }
@@ -146,9 +171,34 @@ fn check_status(not_after: &str, retained: &str, now: &str, expected: &str) {
     );
 }
 
-#[test]
+#[tokio::test]
+async fn each_broken_response_is_the_error_its_name_says() {
+    for (name, missing, field) in [
+        ("missing_svids", true, "X509SVIDResponse.svids"),
+        ("missing_bundle", true, "X509SVID.bundle"),
+        ("malformed_field", true, "X509SVID.spiffe_id"),
+        ("invalid_field", false, "X509SVIDResponse.federated_bundles"),
+    ] {
+        let found = match api_error(name).await {
+            WorkloadApiError::MissingRequiredField { field, .. } => (true, field),
+            WorkloadApiError::InvalidResponseField { field, .. } => (false, field),
+            other => panic!("{name}: unexpected {other:?}"),
+        };
+        assert_eq!(found, (missing, field), "{name}");
+    }
+    assert_eq!(
+        classify_api_failure(&api_error("missing_svids").await),
+        no_identity()
+    );
+    assert_eq!(
+        classify_api_failure(&api_error("missing_bundle").await),
+        decision("missing_bundle")
+    );
+}
+
+#[tokio::test]
 #[ignore = "requires Lean vectors; run spec/formal/spiffe/verify.sh"]
-fn lean_vectors_match_the_sdk_classifier_and_outage_deadlines() {
+async fn lean_vectors_match_the_sdk_classifier_and_outage_deadlines() {
     let path = std::env::var_os("OPENSESAME_SPIFFE_VECTORS")
         .expect("Lean vectors must be provided by the formal verification script");
     let data = std::fs::read_to_string(path).expect("read Lean vectors");
@@ -170,7 +220,7 @@ fn lean_vectors_match_the_sdk_classifier_and_outage_deadlines() {
             ["classify", signal, expected] => {
                 counts[0] += 1;
                 assert_eq!(
-                    classify_api_failure(&api_error(signal)),
+                    classify_api_failure(&api_error(signal).await),
                     decision(expected),
                     "{line}"
                 );
