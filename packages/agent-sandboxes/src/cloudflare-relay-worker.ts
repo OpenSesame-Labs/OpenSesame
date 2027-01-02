@@ -1,3 +1,5 @@
+import { RELAY_SHARED_SOURCE } from "./relay-source.js";
+
 /**
  * Source of the virtual-network relay as a Cloudflare Worker.
  *
@@ -13,29 +15,15 @@
  * 1042); operators can bind such targets as services and name them
  * in `SERVICE_BINDINGS_JSON` ({"host-prefix":"BINDING_NAME"}).
  */
-export const CLOUDFLARE_RELAY_WORKER_SOURCE = `
-const MAX_BODY = 1048576;
+export const CLOUDFLARE_RELAY_WORKER_SOURCE = `${RELAY_SHARED_SOURCE}
 async function loadJar(env, sessionId) {
   try {
-    return (await env.RELAY_KV.get("jar:" + sessionId, "json")) ?? {};
-  } catch { return {}; }
+    const jar = await env.RELAY_KV.get("jar:" + sessionId, "json");
+    return Array.isArray(jar) ? jar : [];
+  } catch { return []; }
 }
 async function saveJar(env, sessionId, jar) {
   try { await env.RELAY_KV.put("jar:" + sessionId, JSON.stringify(jar), { expirationTtl: 3600 }); } catch {}
-}
-function cookieHeader(jar, origin) {
-  const entries = Object.entries(jar[origin] ?? {});
-  return entries.map(([k, v]) => k + "=" + v).join("; ");
-}
-function storeCookies(jar, origin, headers) {
-  const set = headers.getSetCookie ? headers.getSetCookie() : [];
-  for (const line of set) {
-    const pair = line.split(";")[0];
-    const eq = pair.indexOf("=");
-    if (eq <= 0) continue;
-    if (!jar[origin]) jar[origin] = {};
-    jar[origin][pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
-  }
 }
 export default {
   async fetch(request, env) {
@@ -64,11 +52,12 @@ export default {
     let current = url;
     let method = rpc.method;
     let body = typeof rpc.body === "string" ? rpc.body : undefined;
+    let sent = rpc.headers ?? {};
     for (let hop = 0; hop < 8; hop++) {
-      const headers = new Headers(rpc.headers ?? {});
+      const headers = new Headers(sent);
       headers.delete("host");
       headers.delete("cookie");
-      const cookies = cookieHeader(jar, current.origin);
+      const cookies = cookieHeader(jar, current);
       if (cookies) headers.set("cookie", cookies);
       const bindingName = Object.keys(bindings).find((p) => current.hostname.startsWith(p));
       const bound = bindingName ? env[bindings[bindingName]] : null;
@@ -79,23 +68,20 @@ export default {
         body: method === "POST" ? body : undefined,
         redirect: "manual",
       });
-      storeCookies(jar, current.origin, response.headers);
+      storeCookies(jar, current, response.headers);
       await saveJar(env, String(rpc.sessionId), jar);
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        const location = response.headers.get("location");
-        if (!location) return finish(response, current);
-        const next = new URL(location, current);
-        if (!origins.includes(next.origin))
-          return new Response("redirect refused", { status: 403 });
-        if (response.status === 303) { method = "GET"; body = undefined; }
-        current = next;
+      const next = nextHop(response, current, method, body, origins);
+      if (next?.refused) return new Response("redirect refused", { status: 403 });
+      if (next) {
+        ({ url: current, method, body } = next);
+        if (!next.sameOrigin) sent = {};
         continue;
       }
       return finish(response, current);
     }
     return new Response("too many redirects", { status: 502 });
     async function finish(response, finalUrl) {
-      const text = (await response.text()).slice(0, MAX_BODY);
+      const text = await readLimitedText(response);
       const headers = {};
       response.headers.forEach((v, k) => { if (k.toLowerCase() !== "set-cookie") headers[k] = v; });
       return Response.json({ status: response.status, url: finalUrl.href, headers, bodyText: text });
