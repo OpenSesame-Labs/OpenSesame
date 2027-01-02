@@ -26,14 +26,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   StatusWorker,
   netmap,
   statusFixture,
 } from "../../../modules/networking.tailnet/browser/authorization.test-support.js";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { settingsPage } from "../SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { TailscalePanels } from "./TailscalePanels.js";
 import { tailscaleAppDependencies as oauth } from "./tailscale-dependencies.js";
@@ -62,9 +61,26 @@ afterEach(async () => {
   await fixture.close();
   clearNotices();
 });
+function delayHydration(...gates: Promise<void>[]) {
+  const hydrate = kvSeams.kvHydrate;
+  const spy = vi.spyOn(kvSeams, "kvHydrate");
+  for (const gate of gates) {
+    spy.mockImplementationOnce(async (keys) => {
+      await gate;
+      await hydrate(keys);
+    });
+  }
+  return spy;
+}
+function storageNotice() {
+  return listNotices().some(
+    (notice) => notice.id === "tailscale-browser-storage",
+  );
+}
 function primary(online = true) {
   return render(<TailscalePanels online={online} />);
 }
+const hostname = () => screen.getByLabelText("Browser node hostname");
 function button() {
   return screen.getByRole("button", { name: "Connect browser node" });
 }
@@ -80,37 +96,14 @@ function prohibitOAuth() {
     vi.spyOn(oauth, "session"),
   ];
 }
-function actualPage() {
-  return render(
-    <MemoryRouter>
-      <ConnectorSettingsPage
-        provider={provider}
-        providerId="tailscale"
-        connection={null}
-        connections={[]}
-        loading={false}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
-}
 it("mounts only the browser peering panel at the actual settings entry without OAuth dependencies", async () => {
   const spies = prohibitOAuth();
-  actualPage();
+  render(settingsPage(provider, { path: "/", providerId: "tailscale" }));
   await ready();
   expect(
     screen.getByRole("region", { name: "Tailscale browser node" }),
   ).toBeTruthy();
-  expect(
-    screen.getByLabelText("Browser node hostname").getAttribute("value"),
-  ).toMatch(/^opensesame-/);
+  expect(hostname().getAttribute("value")).toMatch(/^opensesame-/);
   expect(
     screen.getByLabelText("Tailscale control server").getAttribute("value"),
   ).toBe("https://controlplane.tailscale.com");
@@ -140,7 +133,7 @@ it("starts the real controller through the primary form and admits only the actu
   const spies = prohibitOAuth();
   primary();
   await ready();
-  fireEvent.change(screen.getByLabelText("Browser node hostname"), {
+  fireEvent.change(hostname(), {
     target: { value: "primary-browser" },
   });
   fireEvent.change(screen.getByLabelText("Optional node auth key"), {
@@ -204,9 +197,7 @@ it("restores the actual encrypted durable node metadata after its in-memory KV c
   const spies = prohibitOAuth();
   primary();
   await ready();
-  expect(
-    screen.getByLabelText("Browser node hostname").getAttribute("value"),
-  ).toBe("status-browser");
+  expect(hostname().getAttribute("value")).toBe("status-browser");
   expect(readDeviceRows()).toHaveLength(1);
   expect(
     screen.getByRole("button", { name: "Forget local browser node" }),
@@ -215,19 +206,11 @@ it("restores the actual encrypted durable node metadata after its in-memory KV c
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 });
 it("waits for actual metadata hydration before allowing Connect", async () => {
-  const hydrate = kvSeams.kvHydrate;
   const gate = deferred<void>();
-  const spy = vi
-    .spyOn(kvSeams, "kvHydrate")
-    .mockImplementationOnce(async (keys) => {
-      await gate.promise;
-      await hydrate(keys);
-    });
+  const spy = delayHydration(gate.promise);
   primary();
   expect(button().hasAttribute("disabled")).toBe(true);
-  expect(
-    screen.getByLabelText("Browser node hostname").hasAttribute("disabled"),
-  ).toBe(true);
+  expect(hostname().hasAttribute("disabled")).toBe(true);
   expect(spy).toHaveBeenCalledWith([...DEVICE_CONNECTOR_KEYS]);
   await act(async () => {
     gate.resolve();
@@ -240,11 +223,7 @@ it("reports a real storage-load failure without enabling Connect or invoking OAu
   );
   const spies = prohibitOAuth();
   primary();
-  await waitFor(() =>
-    expect(
-      listNotices().some((notice) => notice.id === "tailscale-browser-storage"),
-    ).toBe(true),
-  );
+  await waitFor(() => expect(storageNotice()).toBe(true));
   expect(button().hasAttribute("disabled")).toBe(true);
   expect(screen.getByLabelText("Tailscale control server")).toBeTruthy();
   expect(tailscaleNodeAuthorization()).toBeNull();
@@ -255,12 +234,10 @@ it.each(["Networking off", "offline"])(
   async (mode) => {
     if (mode === "Networking off") fixture.activation.dispose();
     primary(mode !== "offline");
-    fireEvent.change(screen.getByLabelText("Browser node hostname"), {
+    fireEvent.change(hostname(), {
       target: { value: "configured-offline" },
     });
-    expect(
-      screen.getByLabelText("Browser node hostname").getAttribute("value"),
-    ).toBe("configured-offline");
+    expect(hostname().getAttribute("value")).toBe("configured-offline");
     expect(button().hasAttribute("disabled")).toBe(true);
     expect(readDeviceRows()).toHaveLength(0);
     expect(fixture.fetcher).not.toHaveBeenCalled();
@@ -298,22 +275,13 @@ it("keeps actual second-step unlock pending", async () => {
 it.each(["success", "failure"])(
   "discards a former owner's late hydration %s while the actual new owner's storage is pending",
   async (outcome) => {
-    const hydrate = kvSeams.kvHydrate;
     const first = deferred<void>();
     const second = deferred<void>();
     let fail = (_error: Error) => {};
     const failure = new Promise<void>((_resolve, reject) => {
       fail = reject;
     });
-    vi.spyOn(kvSeams, "kvHydrate")
-      .mockImplementationOnce(async (keys) => {
-        await Promise.race([first.promise, failure]);
-        await hydrate(keys);
-      })
-      .mockImplementationOnce(async (keys) => {
-        await second.promise;
-        await hydrate(keys);
-      });
+    delayHydration(Promise.race([first.promise, failure]), second.promise);
     primary();
     const previous = vaultStore.getSnapshot().tomb;
     const project = await createProject("Different node owner");
@@ -328,9 +296,7 @@ it.each(["success", "failure"])(
       else fail(new Error("Old owner storage failed"));
     });
     expect(button().hasAttribute("disabled")).toBe(true);
-    expect(
-      listNotices().some((notice) => notice.id === "tailscale-browser-storage"),
-    ).toBe(false);
+    expect(storageNotice()).toBe(false);
     await act(async () => {
       second.resolve();
     });
@@ -348,7 +314,5 @@ it("ignores an unmounted primary page's late storage failure", async () => {
   await act(async () => {
     fail(new Error("Late unmounted storage failure"));
   });
-  expect(
-    listNotices().some((notice) => notice.id === "tailscale-browser-storage"),
-  ).toBe(false);
+  expect(storageNotice()).toBe(false);
 });

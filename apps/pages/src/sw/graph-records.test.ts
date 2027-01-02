@@ -80,10 +80,14 @@ function legacyProjection(wire: JsonObject): JsonObject {
   };
 }
 
-function plan(value: JsonObject, ids: string[]) {
+function parsedGraph(value: JsonObject) {
   const parsed = parseCapabilityGraph(value);
   if (!parsed) throw new Error("graph rejected");
-  return resolvePlanAssets(parsed, ids);
+  return parsed;
+}
+
+function plan(value: JsonObject, ids: string[]) {
+  return resolvePlanAssets(parsedGraph(value), ids);
 }
 
 describe("capability graph source records", () => {
@@ -161,4 +165,183 @@ describe("capability graph source records", () => {
       "Invalid capability source record",
     );
   });
+});
+
+const core = { classification: "core", capability: null };
+const shared = { classification: "shared", capability: null };
+const optional = (capability: string) => ({
+  classification: "optional",
+  capability,
+});
+const wallet = optional("wallet.spending");
+
+function chunk(name: string, owner: JsonObject, extra: JsonObject = {}) {
+  return { file: `assets/${name}.js`, modules: [owner], ...extra };
+}
+
+function facadeFiles(moduleIds: string[]) {
+  function lazy(name: string, facadeOwner: JsonObject, onDemand = false) {
+    const target = chunk(name, facadeOwner, { onDemand });
+    const file = `assets/${name}-facade.js`;
+    const facade = {
+      file,
+      modules: [],
+      facadeOwner,
+      imports: [target.file],
+      onDemand,
+    };
+    return [facade, target] as const;
+  }
+  const pairs = [
+    lazy("start", core),
+    lazy("share", optional("vault.sharing")),
+    lazy("wallet", wallet),
+    lazy("pack", core, true),
+  ];
+  const unowned = { file: "assets/unowned.js", modules: [] };
+  const dynamicImports = [
+    ...pairs.map(([facade]) => facade.file),
+    unowned.file,
+  ];
+  const main = chunk("main", core, { isEntry: true, dynamicImports });
+  const chunks = [main, ...pairs.flat(), unowned];
+  const result = plan({ entries: [], chunks }, moduleIds);
+  if (!result.ok) throw new Error("The plan was refused");
+  return result.files;
+}
+
+it("saves the forwarding file a core lazy import names, not only its target", () => {
+  expect(facadeFiles([])).toEqual([
+    "assets/main.js",
+    "assets/start-facade.js",
+    "assets/start.js",
+  ]);
+});
+
+it("saves an optional capability's forwarding file only once it is approved", () => {
+  const files = facadeFiles(["vault.sharing/runtime"]);
+  expect(files).toContain("assets/share-facade.js");
+  expect(files).toContain("assets/share.js");
+  expect(files).not.toContain("assets/wallet-facade.js");
+  expect(files).not.toContain("assets/wallet.js");
+});
+
+it("leaves on-demand and unowned files out of the plan", () => {
+  const files = facadeFiles(["vault.sharing/runtime"]);
+  expect(files).not.toContain("assets/pack-facade.js");
+  expect(files).not.toContain("assets/unowned.js");
+});
+
+const connections = "connectors.external/runtime";
+const nativeModule = "connectors.external/native-sdk";
+const coreFiles = ["assets/core.js", "assets/main.js", "shell.svg"];
+const connectionFiles = [
+  "assets/connections.css",
+  "assets/connections.js",
+  "assets/shared.js",
+];
+const nativeAssets = [
+  "assets/native-worker.js",
+  "onepassword/core.mjs",
+  "onepassword/core.wasm",
+  "onepassword/LICENSE.txt",
+];
+const nativeFiles = [
+  "assets/native-sdk.js",
+  "assets/native-shared.js",
+  ...nativeAssets,
+];
+
+type Mode = "emitted" | "static" | "exact" | "onlyOnDemand" | "coreOnDemand";
+
+function connectorGraph(mode: Mode = "emitted") {
+  const owner = optional("connectors.external");
+  const forModule = (moduleId: string) =>
+    mode === "exact" ? { ...owner, moduleId } : owner;
+  const runtime = chunk("connections", forModule(connections), {
+    imports: [
+      "assets/shared.js",
+      ...(mode === "static" ? ["assets/native-sdk.js"] : []),
+    ],
+    dynamicImports: ["assets/native-sdk.js"],
+    importedCss: ["assets/connections.css"],
+  });
+  return parsedGraph({
+    entries: [{ html: "index.html", capability: null, assets: ["shell.svg"] }],
+    chunks: [
+      {
+        file: "assets/main.js",
+        isEntry: true,
+        core: true,
+        onDemand: mode === "coreOnDemand",
+        imports: ["assets/core.js"],
+      },
+      chunk("core", core),
+      ...(mode === "onlyOnDemand" ? [] : [runtime]),
+      chunk("shared", shared),
+      chunk("native-sdk", forModule(nativeModule), {
+        onDemand: true,
+        imports: ["assets/native-shared.js"],
+        importedAssets: nativeAssets,
+      }),
+      chunk("native-shared", shared),
+      chunk("wallet", wallet, { importedAssets: ["wallet.wasm"] }),
+    ],
+  });
+}
+
+function files(...groups: readonly string[][]) {
+  return { ok: true, files: [...coreFiles, ...groups.flat()].sort() };
+}
+
+it("keeps on-demand assets outside capability roots with emitted ownership lacking moduleId", () => {
+  const emitted = connectorGraph();
+  expect(
+    emitted.chunks
+      .flatMap((chunk) => chunk.modules)
+      .every((module) => module.moduleId === null),
+  ).toBe(true);
+  expect(resolvePlanAssets(emitted, [connections])).toEqual(
+    files(connectionFiles),
+  );
+});
+it.each([
+  [
+    "retains an on-demand static dependency and every owned asset",
+    {
+      mode: "static",
+      ids: [connections],
+      expected: files(connectionFiles, nativeFiles),
+    },
+  ],
+  [
+    "keeps exact ordinary module ownership without admitting its on-demand dynamic leaf",
+    { mode: "exact", ids: [connections], expected: files(connectionFiles) },
+  ],
+  [
+    "recognizes an exact module owned only by an on-demand chunk without rooting it",
+    { mode: "exact", ids: [nativeModule], expected: files() },
+  ],
+  [
+    "recognizes emitted capability ownership consisting only of an on-demand chunk",
+    { mode: "onlyOnDemand", ids: [connections], expected: files() },
+  ],
+  [
+    "preserves core entry roots even when the entry carries an on-demand tag",
+    { mode: "coreOnDemand", ids: [], expected: files() },
+  ],
+] as const)("%s", (_, { mode, ids, expected }) => {
+  expect(resolvePlanAssets(connectorGraph(mode), ids)).toEqual(expected);
+});
+
+it("still rejects an unknown module in a mixed request", () => {
+  expect(
+    resolvePlanAssets(connectorGraph(), [connections, "not.installed/runtime"]),
+  ).toEqual({ ok: false, unknown: ["not.installed/runtime"] });
+});
+it("keeps unrelated capability roots separate and shared static dependencies intact", () => {
+  expect(
+    resolvePlanAssets(connectorGraph(), ["wallet.spending/runtime"]),
+  ).toEqual(files(["assets/wallet.js", "wallet.wasm"]));
+  expect(resolvePlanAssets(connectorGraph(), [])).toEqual(files());
 });

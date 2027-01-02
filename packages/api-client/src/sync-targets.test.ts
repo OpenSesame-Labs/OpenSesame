@@ -1,6 +1,6 @@
 import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
-import { json, jsonClient } from "./json-client.test-support.js";
+import { json, jsonClient, serving } from "./json-client.test-support.js";
 
 const syncTarget = {
   id: "synctarget_01J",
@@ -32,9 +32,7 @@ const outcome = {
 
 describe("api-client sync targets", () => {
   it("lists sync targets with and without filters", async () => {
-    const { client, calls } = jsonClient(() =>
-      json({ sync_targets: [syncTarget] }),
-    );
+    const { client, expectRoutes } = serving({ sync_targets: [syncTarget] });
 
     await client.listSyncTargets();
     await client.listSyncTargets({ projectId: "project_01J" });
@@ -44,20 +42,17 @@ describe("api-client sync targets", () => {
       configId: "config_01J",
     });
 
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/sync-targets");
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/sync-targets?project_id=project_01J",
+    expectRoutes(
+      "GET sync-targets",
+      "GET sync-targets?project_id=project_01J",
+      "GET sync-targets?config_id=config_01J",
+      "GET sync-targets?project_id=project_01J&config_id=config_01J",
     );
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/sync-targets?config_id=config_01J",
-    );
-    expect(calls[3]?.url).toContain("project_id=project_01J");
-    expect(calls[3]?.url).toContain("config_id=config_01J");
     expect(res.sync_targets[0]?.operation).toBe("kv.read");
   });
 
   it("creates, reads and deletes a sync target", async () => {
-    const { client, calls } = jsonClient((_url, init) =>
+    const { client, expectRoutes } = jsonClient((_url, init) =>
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
         : json(syncTarget),
@@ -73,23 +68,22 @@ describe("api-client sync targets", () => {
 
     expect(created.status).toBe("ready");
     expect(fetched.id).toBe("synctarget_01J");
-    expect(calls[2]?.method).toBe("DELETE");
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/sync-targets/synctarget_01J",
+    expectRoutes(
+      "POST sync-targets",
+      "GET sync-targets/synctarget_01J",
+      "DELETE sync-targets/synctarget_01J",
     );
   });
 
   it("surfaces delete failures with the broker error code", async () => {
-    const { client } = jsonClient(() =>
-      json({ error: "sync_target_busy" }, 409),
-    );
+    const { client } = serving({ error: "sync_target_busy" }, 409);
     await expect(client.deleteSyncTarget("synctarget_01J")).rejects.toThrow(
       "sync_target_delete_failed:409:sync_target_busy",
     );
   });
 
   it("syncs one target, defaulting to an empty request body", async () => {
-    const { client, calls } = jsonClient(() => json(outcome));
+    const { client, calls, expectRoutes } = serving(outcome);
 
     const res = await client.syncTarget("synctarget_01J");
     const named = await client.syncTarget("synctarget_01J", {
@@ -98,27 +92,24 @@ describe("api-client sync targets", () => {
 
     expect(res.keys_synced).toBe(3);
     expect(named.target.provider_id).toBe("github");
+    const path = "sync-targets/synctarget_01J/sync";
+    expectRoutes(`POST ${path}`, `POST ${path}`);
     expect(calls[0]?.body).toBe("{}");
-    expect(calls[0]?.url).toBe(
-      "https://host.test:8787/api/v1/sync-targets/synctarget_01J/sync",
-    );
     expect(calls[1]?.body).toBe('{"key_names":["api-token"]}');
   });
 
   it("syncs every target of a config", async () => {
-    const { client, calls } = jsonClient(() => json({ outcomes: [outcome] }));
+    const { client, calls, expectRoutes } = serving({ outcomes: [outcome] });
     const res = await client.syncAllTargets("config_01J");
     expect(res.outcomes).toHaveLength(1);
-    expect(calls[0]?.url).toBe(
-      "https://host.test:8787/api/v1/sync-targets/sync-all",
-    );
+    expectRoutes("POST sync-targets/sync-all");
     expect(calls[0]?.body).toBe('{"config_id":"config_01J"}');
   });
 
   it("rejects sync-target responses that carry unexpected fields", async () => {
-    const { client } = jsonClient(() =>
-      json({ sync_targets: [{ ...syncTarget, secret_values: ["k_live"] }] }),
-    );
+    const { client } = serving({
+      sync_targets: [{ ...syncTarget, secret_values: ["k_live"] }],
+    });
     await expect(client.listSyncTargets()).rejects.toThrow();
   });
 });

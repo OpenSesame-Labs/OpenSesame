@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main, outputs } from "./candidate.mjs";
+import { temporary } from "./candidate.test.fixtures.mjs";
 import { candidateOutputs, inventory } from "./lib/candidate-model.mjs";
 import { POLICY } from "./lib/candidate-policy.mjs";
 
 test("receipt envelope CLI remains token-free and binds the exact invocation", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-cli-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const output = join(directory, "outputs");
   const env = {
     GITHUB_ACTIONS: "true",
@@ -51,8 +50,7 @@ test("CLI rejects inherited command names and unsupported options before admissi
 });
 
 test("the actual verified candidate outputs round-trip through the GitHub output writer", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-output-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const output = join(directory, "outputs");
   const manifest = {
     source_sha: "a".repeat(40),
@@ -87,8 +85,7 @@ test("the actual verified candidate outputs round-trip through the GitHub output
 });
 
 test("unsafe output identifiers cannot inject or partially append GitHub output commands", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-output-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const output = join(directory, "outputs");
   await writeFile(output, "existing=value\n");
   for (const key of [
@@ -112,8 +109,7 @@ test("unsafe output identifiers cannot inject or partially append GitHub output 
 });
 
 test("raw CR and LF in output values are rejected before any file append", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-output-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const output = join(directory, "outputs");
   await writeFile(output, "existing=value\n");
   for (const separator of ["\r", "\n", "\r\n"]) {
@@ -129,8 +125,7 @@ test("raw CR and LF in output values are rejected before any file append", async
 });
 
 test("resume-dev-selection reads --selection-file when the path exists", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-cli-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await temporary(t);
   const selection = join(directory, "selection.json");
   const output = join(directory, "outputs");
   const event = join(directory, "event.json");

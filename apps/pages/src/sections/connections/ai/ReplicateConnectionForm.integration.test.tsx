@@ -13,13 +13,17 @@ import {
   button,
   cold,
   draw,
+  expectCleared,
   field,
+  installProviderUI,
   openVault,
   providerForm,
   providerUrl,
   savedId,
   storedDraft,
 } from "./provider-ui.test-support.js";
+
+installProviderUI({ tutorial: true });
 
 const verification = {
   subject: "Transient mounted verification",
@@ -94,10 +98,7 @@ it.each(["replicate", "byo-ai"])(
     await screen.findByLabelText("Model inference verified");
     expect(readDeviceRows()).toEqual([]);
     const id = await save(f);
-    expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-      "value",
-      "",
-    );
+    expectCleared("API key");
     expect(
       screen.getByLabelText("Prediction verification input JSON"),
     ).toHaveProperty("value", "");
@@ -146,20 +147,14 @@ it("clears model-specific transient verification and write-only token on target 
   expect(
     screen.getByLabelText("Prediction verification input JSON"),
   ).toHaveProperty("value", "");
-  expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("API key");
   field("API key", REPLICATE_TOKEN);
   field("Prediction verification input JSON", JSON.stringify(verification));
   await act(async () => vaultStore.lock());
   expect(
     screen.getByLabelText("Prediction verification input JSON"),
   ).toHaveProperty("value", "");
-  expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("API key");
   await f.user.selectOptions(
     screen.getByLabelText("API family"),
     "openai_chat",

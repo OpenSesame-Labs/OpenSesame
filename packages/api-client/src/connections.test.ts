@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { json, jsonClient } from "./json-client.test-support.js";
+import { json, jsonClient, serving } from "./json-client.test-support.js";
 
 const egress = {
   scheme: "https",
@@ -54,18 +54,15 @@ const integration = {
 
 describe("api-client connections", () => {
   it("discovers Host credentials without receiving their values", async () => {
-    const { client, calls } = jsonClient(() => json({ configured: 2 }));
+    const { client, expectRoutes } = serving({ configured: 2 });
     await expect(client.discoverConnections()).resolves.toEqual({
       configured: 2,
     });
-    expect(calls[0]).toMatchObject({
-      url: "https://host.test:8787/api/v1/connections/discover",
-      method: "POST",
-    });
+    expectRoutes("POST connections/discover");
   });
 
   it("parses a connection list", async () => {
-    const { client } = jsonClient(() => json({ connections: [connection] }));
+    const { client } = serving({ connections: [connection] });
     const res = await client.listConnections();
     expect(res.connections[0]?.connection_ref).toBe(
       "conn://acme/web/github/main",
@@ -73,7 +70,7 @@ describe("api-client connections", () => {
   });
 
   it("parses the provider catalog", async () => {
-    const { client, calls } = jsonClient(() =>
+    const { client, expectRoutes } = jsonClient(() =>
       json({
         providers: [
           {
@@ -97,11 +94,11 @@ describe("api-client connections", () => {
     );
     const res = await client.listProviders();
     expect(res.providers[0]?.configured).toBe(false);
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/providers");
+    expectRoutes("GET providers");
   });
 
   it("manages safe integration metadata", async () => {
-    const { client, calls } = jsonClient((url, init) => {
+    const { client, calls, expectRoutes } = jsonClient((url, init) => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
       if (url.endsWith("/integrations")) {
         return init?.method === "POST"
@@ -125,11 +122,17 @@ describe("api-client connections", () => {
     });
     await client.deleteIntegration("integration_01J");
     expect(calls[3]?.body).not.toContain("client_secret");
-    expect(calls[4]?.method).toBe("DELETE");
+    expectRoutes(
+      "GET integrations",
+      "GET integrations/integration_01J",
+      "POST integrations",
+      "PATCH integrations/integration_01J",
+      "DELETE integrations/integration_01J",
+    );
   });
 
   it("posts create, authorize, credential and binding bodies", async () => {
-    const { client, calls } = jsonClient((url) =>
+    const { client, calls, expectRoutes } = jsonClient((url) =>
       url.endsWith("/authorize")
         ? json({
             authorization_url: "https://github.com/login/oauth/authorize?x=1",
@@ -152,16 +155,19 @@ describe("api-client connections", () => {
     });
 
     expect(auth.state).toBe("state_01J");
-    expect(calls[0]?.body).toContain('"provider_id":"github"');
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/connections/connection_01J/authorize",
+    expectRoutes(
+      "POST connections",
+      "POST connections/connection_01J/authorize",
+      "POST connections/connection_01J/credential",
+      "POST connections/connection_01J/bindings",
     );
     expect(calls[2]?.body).toBe('{"value":"key_live"}');
+    expect(calls[0]?.body).toContain('"provider_id":"github"');
     expect(calls[3]?.body).toContain('"target_kind":"agent"');
   });
 
   it("refreshes, revokes, unbinds and reads events", async () => {
-    const { client, calls } = jsonClient((url, init) => {
+    const { client, expectRoutes } = jsonClient((url, init) => {
       if (init?.method === "DELETE" && url.endsWith("/connection_01J")) {
         return json({ revoked: true, provider_revocation: "unsupported" });
       }
@@ -180,37 +186,32 @@ describe("api-client connections", () => {
       return json(connection);
     });
 
-    expect((await client.refreshConnection("connection_01J")).status).toBe(
-      "active",
+    const id = connection.connection_id;
+    expect((await client.refreshConnection(id)).status).toBe("active");
+    expect((await client.getConnection(id)).provider_id).toBe("github");
+    const unbound = await client.unbindConnection(id, "binding_01J");
+    expect(unbound.connection_id).toBe("connection_01J");
+    expect((await client.connectionEvents(id)).events[0]?.kind).toBe(
+      "refreshed",
     );
-    expect((await client.getConnection("connection_01J")).provider_id).toBe(
-      "github",
-    );
-    expect(
-      (await client.unbindConnection("connection_01J", "binding_01J"))
-        .connection_id,
-    ).toBe("connection_01J");
-    expect(
-      (await client.connectionEvents("connection_01J")).events[0]?.kind,
-    ).toBe("refreshed");
-    const revoked = await client.revokeConnection("connection_01J");
+    const revoked = await client.revokeConnection(id);
     expect(revoked.provider_revocation).toBe("unsupported");
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/connections/connection_01J/bindings/binding_01J",
+    expectRoutes(
+      "POST connections/connection_01J/refresh",
+      "GET connections/connection_01J",
+      "DELETE connections/connection_01J/bindings/binding_01J",
+      "GET connections/connection_01J/events",
+      "DELETE connections/connection_01J",
     );
-    expect(calls[4]?.method).toBe("DELETE");
   });
 
   it("surfaces the broker error code from an {error, hint} body", async () => {
-    const { client } = jsonClient(
-      () =>
-        new Response(
-          JSON.stringify({
-            error: "provider_unconfigured",
-            hint: "Set OPENSESAME_PROVIDER_GITHUB_CLIENT_ID.",
-          }),
-          { status: 409 },
-        ),
+    const { client } = serving(
+      {
+        error: "provider_unconfigured",
+        hint: "Set OPENSESAME_PROVIDER_GITHUB_CLIENT_ID.",
+      },
+      409,
     );
     await expect(
       client.createConnection({
@@ -228,9 +229,9 @@ describe("api-client connections", () => {
   });
 
   it("fails loudly when a response carries token material", async () => {
-    const { client } = jsonClient(() =>
-      json({ connections: [{ ...connection, access_token: "at_live" }] }),
-    );
+    const { client } = serving({
+      connections: [{ ...connection, access_token: "at_live" }],
+    });
     await expect(client.listConnections()).rejects.toThrow();
   });
 });

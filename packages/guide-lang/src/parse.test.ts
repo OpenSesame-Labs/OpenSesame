@@ -14,6 +14,20 @@ function source(...lines: readonly string[]): string {
   return [GUIDE_LANG_HEADER, GOAL_LINE, ...lines].join("\n");
 }
 
+const { maxInstructions, maxMessageChars } = GUIDE_LIMITS;
+
+function repeatedSteps(length: number) {
+  return source(...Array.from({ length }, () => 'say "x"'));
+}
+
+function longMessage(length: number) {
+  return source(`say "${"a".repeat(length)}"`);
+}
+
+function routeWait(timeout: number | string) {
+  return source(`wait route "/connections" timeout=${timeout}`);
+}
+
 function codesOf(result: GuideParseResult): readonly GuideParseErrorCode[] {
   return result.ok ? [] : result.errors.map((error) => error.code);
 }
@@ -26,6 +40,9 @@ function expectRejected(text: string, code: GuideParseErrorCode): void {
 }
 
 describe("parseGuide structure", () => {
+  const target = "nav.connections";
+  const waitTarget = { kind: "wait", subject: "target", target };
+
   it("parses the header, the goal and an adaptive trajectory", () => {
     const result = parseGuide(
       source(
@@ -49,13 +66,7 @@ describe("parseGuide structure", () => {
         message: "Open Connections to begin.",
         side: "right",
       },
-      {
-        kind: "wait",
-        subject: "target",
-        target: "nav.connections",
-        event: "activate",
-        timeoutMs: 30000,
-      },
+      { ...waitTarget, event: "activate", timeoutMs: 30000 },
     ]);
   });
 
@@ -88,13 +99,7 @@ describe("parseGuide structure", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.program.instructions).toEqual([
-      {
-        kind: "wait",
-        subject: "target",
-        target: "nav.connections",
-        event: "appear",
-        timeoutMs: 250,
-      },
+      { ...waitTarget, event: "appear", timeoutMs: 250 },
       {
         kind: "wait",
         subject: "route",
@@ -112,114 +117,56 @@ describe("parseGuide structure", () => {
   });
 
   it("accepts the budgets at their limits", () => {
-    const atLimit = parseGuide(
-      source(
-        ...Array.from(
-          { length: GUIDE_LIMITS.maxInstructions },
-          () => 'say "x"',
-        ),
-      ),
-    );
-    expect(atLimit.ok).toBe(true);
-
-    const longest = parseGuide(
-      source(`say "${"a".repeat(GUIDE_LIMITS.maxMessageChars)}"`),
-    );
-    expect(longest.ok).toBe(true);
+    expect(parseGuide(repeatedSteps(maxInstructions)).ok).toBe(true);
+    expect(parseGuide(longMessage(maxMessageChars)).ok).toBe(true);
 
     const blanks = Array.from({ length: GUIDE_LIMITS.maxLines - 3 }, () => "");
-    const fullHeight = parseGuide(source(...blanks, "end"));
-    expect(fullHeight.ok).toBe(true);
+    expect(parseGuide(source(...blanks, "end")).ok).toBe(true);
   });
 });
 
 describe("parseGuide diagnostics", () => {
-  const reachable: readonly {
-    readonly code: GuideParseErrorCode;
-    readonly text: string;
-  }[] = [
-    { code: "empty_program", text: "\n   \n" },
-    { code: "missing_version_header", text: `${GOAL_LINE}\nsay "hi"` },
-    { code: "unsupported_version", text: `guide/2\n${GOAL_LINE}` },
-    { code: "duplicate_version_header", text: source(GUIDE_LANG_HEADER) },
-    { code: "missing_goal", text: `${GUIDE_LANG_HEADER}\nsay "hi"` },
-    { code: "duplicate_goal", text: source('goal "connection.delete"') },
-    {
-      code: "goal_not_first",
-      text: `${GUIDE_LANG_HEADER}\nsay "hi"\n${GOAL_LINE}`,
-    },
-    { code: "unknown_instruction", text: source('click "#login"') },
-    { code: "malformed_arguments", text: source('focus "nav.connections"') },
-    {
-      code: "unknown_named_argument",
-      text: source('focus "nav.connections" "m" event=activate'),
-    },
-    {
-      code: "duplicate_named_argument",
-      text: source('focus "nav.connections" "m" side=top side=left'),
-    },
-    { code: "unterminated_string", text: source('say "abc') },
-    { code: "invalid_string_escape", text: source('say "a\\qb"') },
-    { code: "invalid_identifier", text: source('focus "#button-13" "x"') },
-    { code: "invalid_route", text: source('navigate "javascript:alert(1)"') },
-    {
-      code: "invalid_side",
-      text: source('focus "nav.connections" "m" side=up'),
-    },
-    {
-      code: "invalid_wait_subject",
-      text: source('wait thing "nav.connections" timeout=1000'),
-    },
-    {
-      code: "invalid_wait_event",
-      text: source('wait target "nav.connections" event=click timeout=1000'),
-    },
-    {
-      code: "invalid_boolean",
-      text: source('wait state "vault.unlocked" is=yes timeout=1000'),
-    },
-    {
-      code: "timeout_not_an_integer",
-      text: source('wait route "/connections" timeout=soon'),
-    },
-    {
-      code: "timeout_out_of_range",
-      text: source('wait route "/connections" timeout=0'),
-    },
-    {
-      code: "message_too_long",
-      text: source(`say "${"a".repeat(GUIDE_LIMITS.maxMessageChars + 1)}"`),
-    },
-    { code: "program_too_large", text: source(`say "${"a".repeat(9216)}"`) },
-    {
-      code: "too_many_instructions",
-      text: source(
-        ...Array.from(
-          { length: GUIDE_LIMITS.maxInstructions + 1 },
-          () => 'say "x"',
-        ),
-      ),
-    },
-    {
-      code: "too_many_lines",
-      text: source(
-        ...Array.from({ length: GUIDE_LIMITS.maxLines - 1 }, () => 'say "x"'),
-      ),
-    },
-    { code: "forbidden_character", text: source('say "a\u202Eb"') },
-    { code: "instruction_after_terminal", text: source("end", 'say "after"') },
-    { code: "trailing_content", text: source("end extra") },
-  ];
+  const focus = 'focus "nav.connections" "m"';
+  const reachable = {
+    empty_program: "\n   \n",
+    missing_version_header: `${GOAL_LINE}\nsay "hi"`,
+    unsupported_version: `guide/2\n${GOAL_LINE}`,
+    duplicate_version_header: source(GUIDE_LANG_HEADER),
+    missing_goal: `${GUIDE_LANG_HEADER}\nsay "hi"`,
+    duplicate_goal: source('goal "connection.delete"'),
+    goal_not_first: `${GUIDE_LANG_HEADER}\nsay "hi"\n${GOAL_LINE}`,
+    unknown_instruction: source('click "#login"'),
+    malformed_arguments: source('focus "nav.connections"'),
+    unknown_named_argument: source(`${focus} event=activate`),
+    duplicate_named_argument: source(`${focus} side=top side=left`),
+    unterminated_string: source('say "abc'),
+    invalid_string_escape: source('say "a\\qb"'),
+    invalid_identifier: source('focus "#button-13" "x"'),
+    invalid_route: source('navigate "javascript:alert(1)"'),
+    invalid_side: source(`${focus} side=up`),
+    invalid_wait_subject: source('wait thing "nav.connections" timeout=1000'),
+    invalid_wait_event: source(
+      'wait target "nav.connections" event=click timeout=1000',
+    ),
+    invalid_boolean: source('wait state "vault.unlocked" is=yes timeout=1000'),
+    timeout_not_an_integer: routeWait("soon"),
+    timeout_out_of_range: routeWait(0),
+    message_too_long: longMessage(maxMessageChars + 1),
+    program_too_large: longMessage(9216),
+    too_many_instructions: repeatedSteps(maxInstructions + 1),
+    too_many_lines: repeatedSteps(GUIDE_LIMITS.maxLines - 1),
+    forbidden_character: source('say "a\u202Eb"'),
+    instruction_after_terminal: source("end", 'say "after"'),
+    trailing_content: source("end extra"),
+  } satisfies Record<GuideParseErrorCode, string>;
 
-  for (const testCase of reachable) {
-    it(`reports ${testCase.code}`, () => {
-      expectRejected(testCase.text, testCase.code);
-    });
-  }
+  it.each(GUIDE_PARSE_ERROR_CODES)("reports %s", (code) => {
+    expectRejected(reachable[code], code);
+  });
 
   it("has a case proving every declared error code is reachable", () => {
-    const covered = new Set(reachable.map((testCase) => testCase.code));
-    expect([...covered].sort()).toEqual([...GUIDE_PARSE_ERROR_CODES].sort());
+    const codes = [...GUIDE_PARSE_ERROR_CODES].sort();
+    expect(Object.keys(reachable).sort()).toEqual(codes);
   });
 
   it("reports the line and column of the offending token", () => {
@@ -246,102 +193,65 @@ describe("parseGuide diagnostics", () => {
 });
 
 describe("parseGuide refuses everything outside the grammar", () => {
-  const forbidden: readonly string[] = [
+  it.each([
     'click "#x"',
     'eval "fetch(1)"',
     'type "nav.connections" "secret"',
     'submit "form.login"',
     'execute-tool "vault.reveal"',
     'selector "#password"',
-  ];
+  ])("rejects the directive in %j", (line) => {
+    expectRejected(source(line), "unknown_instruction");
+  });
 
-  for (const line of forbidden) {
-    it(`rejects the directive in ${JSON.stringify(line)}`, () => {
-      expectRejected(source(line), "unknown_instruction");
-    });
-  }
-
-  const routes: readonly string[] = [
+  it.each([
     "javascript:alert(1)",
     "https://evil.example",
     "//evil.example",
     "../../etc",
     "/connections?next=https://evil.example",
     "data:text/html,<script>alert(1)</script>",
-  ];
+  ])("rejects navigating to %s", (route) => {
+    expectRejected(
+      source(`navigate ${JSON.stringify(route)}`),
+      "invalid_route",
+    );
+  });
 
-  for (const route of routes) {
-    it(`rejects navigating to ${route}`, () => {
-      expectRejected(
-        source(`navigate ${JSON.stringify(route)}`),
-        "invalid_route",
-      );
-    });
-  }
-
-  const targets: readonly string[] = [
+  it.each([
     "#button-13",
     "div > span",
     "//*[@id='x']",
     "body:nth-child(2)",
     "[data-test=x]",
-  ];
-
-  for (const target of targets) {
-    it(`rejects the target ${target}`, () => {
-      expectRejected(
-        source(`focus ${JSON.stringify(target)} "x"`),
-        "invalid_identifier",
-      );
-    });
-  }
+  ])("rejects the target %s", (target) => {
+    expectRejected(
+      source(`focus ${JSON.stringify(target)} "x"`),
+      "invalid_identifier",
+    );
+  });
 
   it("requires a timeout on every wait", () => {
-    expectRejected(
-      source('wait target "nav.connections" event=activate'),
-      "malformed_arguments",
-    );
-    expectRejected(source('wait route "/connections"'), "malformed_arguments");
-    expectRejected(
-      source('wait state "vault.unlocked" is=true'),
-      "malformed_arguments",
-    );
+    for (const line of [
+      'wait target "nav.connections" event=activate',
+      'wait route "/connections"',
+      'wait state "vault.unlocked" is=true',
+    ])
+      expectRejected(source(line), "malformed_arguments");
   });
 
   it("rejects timeouts outside the permitted window", () => {
-    expectRejected(
-      source('wait route "/connections" timeout=0'),
-      "timeout_out_of_range",
-    );
-    expectRejected(
-      source('wait route "/connections" timeout=999999'),
-      "timeout_out_of_range",
-    );
-    expectRejected(
-      source(
-        `wait route "/connections" timeout=${GUIDE_LIMITS.minTimeoutMs - 1}`,
-      ),
-      "timeout_out_of_range",
-    );
-    expectRejected(
-      source(
-        `wait route "/connections" timeout=${GUIDE_LIMITS.maxTimeoutMs + 1}`,
-      ),
-      "timeout_out_of_range",
-    );
+    const { minTimeoutMs, maxTimeoutMs } = GUIDE_LIMITS;
+    for (const timeout of [0, 999999, minTimeoutMs - 1, maxTimeoutMs + 1]) {
+      expectRejected(routeWait(timeout), "timeout_out_of_range");
+    }
   });
 
   it("rejects a program that outgrows any budget", () => {
-    expectRejected(
-      source(...Array.from({ length: 9 }, () => 'say "x"')),
-      "too_many_instructions",
-    );
-    expectRejected(source(`say "${"a".repeat(501)}"`), "message_too_long");
-    expectRejected(source(`say "${"a".repeat(9216)}"`), "program_too_large");
-    expectRejected(
-      source(...Array.from({ length: 31 }, () => 'say "x"')),
-      "too_many_lines",
-    );
+    expectRejected(repeatedSteps(9), "too_many_instructions");
+    expectRejected(longMessage(501), "message_too_long");
+    expectRejected(longMessage(9216), "program_too_large");
+    expectRejected(repeatedSteps(31), "too_many_lines");
   });
 
   it("rejects a repeated header, a repeated goal and a displaced goal", () => {

@@ -20,13 +20,17 @@ import {
   button,
   cold,
   draw,
+  expectCleared,
   field,
   heldClosed,
+  installProviderUI,
   sample,
   save,
   setup,
   storedDraft,
 } from "./provider-ui.test-support.js";
+
+installProviderUI({ tutorial: true });
 
 it.each(["elevenlabs", "byo-ai"])(
   "full %s Settings Test/Save/cold workspace consumes actual multipart transcripts with sealed custody",
@@ -50,14 +54,7 @@ it.each(["elevenlabs", "byo-ai"])(
     await screen.findByLabelText("Model inference verified");
     expect(readDeviceRows()).toEqual([]);
     const id = await save(f);
-    expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-      "value",
-      "",
-    );
-    expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-      "value",
-      "",
-    );
+    expectCleared("API key", "Verification audio");
     expect(storedDraft(id)).toMatchObject({
       family: "elevenlabs_scribe",
       apiKey: "",
@@ -158,10 +155,7 @@ it("real Cancel of held Save closes HTTP and releases audio without saving or st
   await f.http.held;
   await f.user.click(button("Cancel transcription"));
   await heldClosed(f);
-  expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("Verification audio");
   expect(button("Save AI connection")).toHaveProperty("disabled", true);
   expect(readDeviceRows()).toEqual([]);
   expect(
@@ -184,10 +178,7 @@ it("saved workspace Cancel ends only the current transcript; the verified saved 
   });
   expect(readDeviceRows()).toHaveLength(1);
   expect(screen.getByLabelText("Transcript").textContent).toBe("");
-  expect(screen.getByLabelText("Audio to transcribe")).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("Audio to transcribe");
   expect(f.http.records).toHaveLength(2);
 });
 it.each(["unmount", "lock", "provider change"])(
@@ -205,14 +196,7 @@ it.each(["unmount", "lock", "provider change"])(
     expect(readDeviceRows()).toEqual([]);
     expect(f.http.records).toHaveLength(1);
     if (end === "lock") {
-      expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-        "value",
-        "",
-      );
-      expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-        "value",
-        "",
-      );
+      expectCleared("API key", "Verification audio");
     }
   },
 );
@@ -221,10 +205,7 @@ it("changing a saved endpoint loses credential retention and clears old local au
   await save(f);
   await sample(f);
   field("API base URL", "https://other.example/v1");
-  expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("Verification audio");
   expect(button("Test AI connection")).toHaveProperty("disabled", true);
   await f.user.upload(
     screen.getByLabelText("Verification audio"),

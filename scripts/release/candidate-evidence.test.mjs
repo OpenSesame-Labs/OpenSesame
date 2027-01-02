@@ -2,23 +2,14 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import * as fixtures from "./candidate.test.fixtures.mjs";
 import { GitHub } from "./lib/candidate-api.mjs";
 import { verifyReceipt } from "./lib/candidate-evidence.mjs";
 import { POLICY, hash } from "./lib/candidate-policy.mjs";
 import { publicationState } from "./lib/candidate-publication.mjs";
 
-const source = "a".repeat(40);
-const control = "b".repeat(40);
-const checksum = "1".repeat(64);
-const candidate = {
-  source_sha: source,
-  candidate_id: `${source}-100-1`,
-  run_id: "100",
-  run_attempt: "1",
-  artifact_id: "200",
-  artifact_digest: checksum,
-  payload_digest: checksum,
-};
+const { checksum, control, source } = fixtures;
+const candidate = fixtures.candidateIdentity();
 
 function evidenceFixture() {
   const ctx = {

@@ -8,10 +8,9 @@ import {
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { catalogConnectorAction } from "../catalog-connector-action.js";
+import { settingsPage } from "../SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { nativeSettingsDescriptor } from "./NativeConnectorPanels.js";
 import {
@@ -61,25 +60,7 @@ it("keeps unavailable GitHub token access beside native browser App registration
     kind: "unavailable",
     glyph: "blocked",
   });
-  render(
-    <MemoryRouter>
-      <ConnectorSettingsPage
-        provider={provider}
-        providerId="github"
-        connection={null}
-        connections={[]}
-        loading={false}
-        online={true}
-        canConfigure={true}
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
+  render(settingsPage(provider, { path: "/", providerId: "github" }));
   expect(screen.queryByTestId("github-app-presence")).toBeNull();
   expect(
     screen.getByRole("button", {
@@ -112,23 +93,15 @@ it.each([true, false])(
     const onFlash = vi.fn();
     try {
       render(
-        <MemoryRouter>
-          <ConnectorSettingsPage
-            provider={{ ...githubProvider(), configured: true }}
-            providerId="github"
-            connection={null}
-            connections={[]}
-            loading={false}
-            online={true}
-            canConfigure={true}
-            configureHint=""
-            flash={{ tone: "err", text: "GitHub rejected the token." }}
-            rememberOffer={null}
-            onFlash={onFlash}
-            onRememberOffer={vi.fn()}
-            onChanged={vi.fn()}
-          />
-        </MemoryRouter>,
+        settingsPage(
+          { ...githubProvider(), configured: true },
+          {
+            path: "/",
+            providerId: "github",
+            flash: { tone: "err", text: "GitHub rejected the token." },
+            onFlash,
+          },
+        ),
       );
       expect(
         screen.queryByRole("img", { name: "GitHub App ready" }),
@@ -157,23 +130,11 @@ it("opens Github's specific browser form, rejects a bad token, then verifies and
   const fixture = connectorIntegration();
   const onFlash = vi.fn();
   render(
-    <MemoryRouter>
-      <ConnectorSettingsPage
-        provider={githubProvider()}
-        providerId="github"
-        connection={null}
-        connections={[]}
-        loading={false}
-        online={true}
-        canConfigure={true}
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={onFlash}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
+    settingsPage(githubProvider(), {
+      path: "/",
+      providerId: "github",
+      onFlash,
+    }),
   );
   expect(screen.queryByTestId("github-app-presence")).toBeNull();
   expect(screen.queryByLabelText("Connector name")).toBeNull();
@@ -182,11 +143,13 @@ it("opens Github's specific browser form, rejects a bad token, then verifies and
     screen.getByRole("radio", { name: "Personal access token" }),
   );
   const token = screen.getByLabelText("GitHub personal access token");
+  const verify = () =>
+    userEvent.click(
+      screen.getByRole("button", { name: "Verify and connect GitHub" }),
+    );
   await userEvent.type(token, "private-browser-token");
   fixture.replies.push({ status: 401, body: { message: "Bad credentials" } });
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect GitHub" }),
-  );
+  await verify();
   await waitFor(() =>
     expect(onFlash).toHaveBeenCalledWith(
       expect.objectContaining({ tone: "err" }),
@@ -195,9 +158,7 @@ it("opens Github's specific browser form, rejects a bad token, then verifies and
   expect(readDeviceRows()).toEqual([]);
   expect(token).toHaveProperty("value", "private-browser-token");
   fixture.replies.push({ body: account });
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect GitHub" }),
-  );
+  await verify();
   await waitFor(() => expect(readDeviceRows()).toHaveLength(1));
   const saved = readDeviceRows()[0];
   if (!saved) throw new Error("Verified GitHub row required");

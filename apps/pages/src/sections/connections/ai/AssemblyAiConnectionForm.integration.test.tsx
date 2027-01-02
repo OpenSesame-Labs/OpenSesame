@@ -30,6 +30,8 @@ import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
+ui.installProviderUI({ tutorial: true });
+
 type Http = Awaited<ReturnType<typeof assemblyTlsFixture>>;
 async function route(baseUrl: string, model: string) {
   return ui.bindFixture(await assemblyTlsFixture({ baseUrl, model }));
@@ -42,7 +44,7 @@ async function setup(
   const vault = await ui.openSpeechVault();
   const timer = globalThis.setTimeout;
   vi.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms, ...args) =>
-    timer(fn, ms === 3000 ? 1 : ms, ...args),
+    timer(fn, ms === 2000 ? 1 : ms, ...args),
   );
   const http = await route(baseUrl, model);
   const form = await ui.providerForm(providerId, {
@@ -105,14 +107,7 @@ it.each([
       model,
       apiKey: "",
     });
-    expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-      "value",
-      "",
-    );
-    expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-      "value",
-      "",
-    );
+    ui.expectCleared("API key", "Verification audio");
     expect(aiDelegationAvailable(id)).toBe(false);
     expect(JSON.stringify(readDeviceRows())).not.toContain(ASSEMBLY_KEY);
     expect([...f.vault.files.values()].join(" ")).not.toContain(ASSEMBLY_KEY);
@@ -280,10 +275,7 @@ it.each(["API base URL", "Model ID"])(
       label,
       label === "Model ID" ? "universal-2" : "https://other.example/speech",
     );
-    expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-      "value",
-      "",
-    );
+    ui.expectCleared("Verification audio");
     await f.user.upload(
       screen.getByLabelText("Verification audio"),
       ui.audioFile(),

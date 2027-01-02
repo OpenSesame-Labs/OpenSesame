@@ -10,11 +10,23 @@ import {
   resolveGuideTargetElement,
   subscribeToGuideTargets,
 } from "./targets.js";
+import {
+  isPointable,
+  revealVisibleTarget,
+  visibleTargetRect,
+} from "./visible-target.js";
 
-function attached(tag: "a" | "button" | "select") {
+function attached(tag: keyof HTMLElementTagNameMap, parent = document.body) {
   const element = document.createElement(tag);
-  document.body.append(element);
+  parent.append(element);
   return element;
+}
+
+// jsdom doesn't lay out controls. Give each one a movable box.
+function place(el: HTMLElement, x: number, y: number, w = 44, h = 44) {
+  const box = new DOMRect(x, y, w, h);
+  el.getBoundingClientRect = () => box;
+  return box;
 }
 
 const target = "vault.import";
@@ -48,6 +60,8 @@ async function activated(act: () => void) {
 afterEach(() => {
   document.body.replaceChildren();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("waits until an already mounted control becomes visible", async () => {
@@ -60,12 +74,7 @@ it("waits until an already mounted control becomes visible", async () => {
   void observeGuideTarget(target, "appear", controller.signal).then(settled);
   await vi.advanceTimersByTimeAsync(100);
   expect(settled).not.toHaveBeenCalled();
-  // jsdom lays nothing out, so stub the box a visible control reports; the
-  // appear wait settles on `visibleTargetRect`, not on the resolver's
-  // pointable-element fallback.
-  vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(0, 0, 120, 40),
-  );
+  place(element, 0, 0, 120, 40);
   await vi.advanceTimersByTimeAsync(100);
   // A box alone is not enough while the control stays unpointable.
   expect(settled).not.toHaveBeenCalled();
@@ -81,7 +90,7 @@ it("does not scroll after the reveal wait has been aborted", async () => {
     allowOffscreen: true,
   });
   const element = attached("a");
-  element.getBoundingClientRect = () => new DOMRect(10, 2_000, 44, 44);
+  place(element, 10, 2_000);
   element.scrollIntoView = vi.fn();
   bind(element);
   await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
@@ -153,5 +162,77 @@ describe("the attribute a bound control carries", () => {
     expect(element.getAttribute(GUIDE_TARGETS_ATTRIBUTE)).toBe("shell.lock");
     second();
     expect(element.hasAttribute(GUIDE_TARGETS_ATTRIBUTE)).toBe(false);
+  });
+});
+
+describe("a tutorial target's visibility", () => {
+  it("rejects controls hidden by an ancestor", () => {
+    const parent = attached("div");
+    const button = attached("button", parent);
+    parent.setAttribute("aria-hidden", "true");
+    expect(isPointable(button)).toBe(false);
+    parent.removeAttribute("aria-hidden");
+    parent.style.opacity = "0";
+    expect(isPointable(button)).toBe(false);
+  });
+
+  it("clips the highlight to the visible portion inside a scrollport", () => {
+    const parent = attached("div");
+    const button = attached("button", parent);
+    parent.style.overflowY = "auto";
+    place(parent, 0, 100, 300, 200);
+    place(button, 30, 280);
+    Object.defineProperty(parent, "clientHeight", { value: 200 });
+    const edges = { left: 30, top: 280, right: 74, bottom: 300 };
+    const visible = visibleTargetRect(button);
+    expect(visible).toEqual({ ...edges, width: 44, height: 20 });
+    place(button, 30, 310);
+    expect(visibleTargetRect(button)).toBeNull();
+  });
+
+  it("clips to the visual viewport when the on-screen keyboard shifts it", () => {
+    vi.stubGlobal("visualViewport", {
+      offsetLeft: 0,
+      offsetTop: 200,
+      width: 390,
+      height: 300,
+    });
+    const button = attached("button");
+    place(button, 20, 180, 44, 50);
+    const edges = { left: 20, top: 200, right: 64, bottom: 230 };
+    const visible = visibleTargetRect(button);
+    expect(visible).toEqual({ ...edges, width: 44, height: 30 });
+    place(button, 20, 510);
+    expect(visibleTargetRect(button)).toBeNull();
+  });
+
+  it("does not repeatedly scroll a clipped target and notices manual reveal", () => {
+    const clip = attached("div");
+    clip.style.overflow = "hidden";
+    place(clip, 0, 0, 100, 50);
+    Object.defineProperties(clip, {
+      clientWidth: { value: 100 },
+      clientHeight: { value: 50 },
+    });
+    const button = attached("button", clip);
+    const box = place(button, 10, 100);
+    button.scrollIntoView = vi.fn();
+    const attempted = new WeakSet<HTMLElement>();
+    expect(revealVisibleTarget([button], attempted)).toBe(false);
+    expect(revealVisibleTarget([button], attempted)).toBe(false);
+    expect(button.scrollIntoView).toHaveBeenCalledOnce();
+    box.y = 2;
+    expect(revealVisibleTarget([button], attempted)).toBe(true);
+    expect(button.scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it("does not count a target that becomes hidden during reveal", () => {
+    const button = attached("button");
+    const box = place(button, 10, 2_000);
+    button.scrollIntoView = () => {
+      box.y = 10;
+      button.style.display = "none";
+    };
+    expect(revealVisibleTarget([button], new WeakSet())).toBe(false);
   });
 });
