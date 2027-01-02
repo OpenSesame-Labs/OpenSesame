@@ -1,46 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { json, jsonClient } from "./json-client.test-support.js";
+import { serving } from "./json-client.test-support.js";
 
-function refused(code: string, status: number): Response {
-  return json({ error: code }, status);
+function refused(code: string, status: number) {
+  const { client } = serving({ error: code }, status);
+  const check = <T>(op: string, response: Promise<T>) =>
+    expect(response).rejects.toThrow(`${op}_failed:${status}:${code}`);
+  return { client, check };
 }
 
 describe("api-client tasks", () => {
-  it("lists, reads, starts and terminates task runs", async () => {
-    const { client, calls } = jsonClient(() =>
-      json({ task_run_id: "taskrun_01J", state_version: 1 }),
-    );
+  const task = {
+    principal_id: "principal_01J",
+    organization_id: "organization_01J",
+    capabilities: [{ action: "repo.read", resource: "github" }],
+  };
 
+  it("lists, reads, starts and terminates task runs", async () => {
+    const { client, calls, expectRoutes } = serving({
+      task_run_id: "taskrun_01J",
+      state_version: 1,
+    });
     await client.listTasks();
     await client.getTask("taskrun/01J");
-    await client.startTask({
-      principal_id: "principal_01J",
-      organization_id: "organization_01J",
-      capabilities: [{ action: "repo.read", resource: "github" }],
-      ttl_seconds: 600,
-    });
+    await client.startTask({ ...task, ttl_seconds: 600 });
     await client.terminateTask("taskrun_01J", 3);
     await client.terminateTask("taskrun_01J");
-
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/tasks");
-    expect(calls[0]?.method).toBe("GET");
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/tasks/taskrun%2F01J",
-    );
-    expect(calls[2]?.method).toBe("POST");
-    expect(calls[2]?.body).toContain('"ttl_seconds":600');
-    expect(calls[3]?.url).toBe(
-      "https://host.test:8787/api/v1/tasks/taskrun_01J/terminate",
+    expectRoutes(
+      "GET tasks",
+      "GET tasks/taskrun%2F01J",
+      "POST tasks",
+      "POST tasks/taskrun_01J/terminate",
+      "POST tasks/taskrun_01J/terminate",
     );
     expect(calls[3]?.body).toBe('{"expected_state_version":3}');
     expect(calls[4]?.body).toBe("{}");
+    expect(calls[2]?.body).toContain('"ttl_seconds":600');
   });
 
   it("freezes and spends task intents by digest", async () => {
-    const { client, calls } = jsonClient(() =>
-      json({ intent_id: "intent_01J", intent_digest: "digest_01J" }),
-    );
-
+    const { client, calls, expectRoutes } = serving({
+      intent_id: "intent_01J",
+      intent_digest: "digest_01J",
+    });
     await client.createTaskIntent({
       task_run_id: "taskrun_01J",
       expected_state_version: 1,
@@ -52,64 +53,47 @@ describe("api-client tasks", () => {
     });
     await client.invokeTaskIntent("digest_01J");
     await client.recoverTaskIntentOpening({ nonce: "saved" }, "digest_01J");
-
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/tasks/intents");
-    expect(calls[0]?.body).toContain('"idempotency_key":"idem_01J"');
-    expect(calls[1]?.url).toBe("https://host.test:8787/api/v1/tasks/invoke");
-    expect(calls[1]?.body).toBe('{"intent_digest":"digest_01J"}');
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/tasks/intent-opening",
+    expectRoutes(
+      "POST tasks/intents",
+      "POST tasks/invoke",
+      "POST tasks/intent-opening",
     );
+    expect(calls[1]?.body).toBe('{"intent_digest":"digest_01J"}');
     expect(calls[2]?.body).toBe(
       '{"intent":{"nonce":"saved"},"intent_digest":"digest_01J"}',
     );
+    expect(calls[0]?.body).toContain('"idempotency_key":"idem_01J"');
   });
 
   it("maps task refusals to op-coded errors", async () => {
-    const { client } = jsonClient(() => refused("principal_mismatch", 403));
-    await expect(
-      client.startTask({
-        principal_id: "principal_01J",
-        organization_id: "organization_01J",
-        capabilities: [{ action: "repo.read", resource: "github" }],
-      }),
-    ).rejects.toThrow("task_start_failed:403:principal_mismatch");
-    await expect(client.invokeTaskIntent("digest_01J")).rejects.toThrow(
-      "task_intent_invoke_failed:403:principal_mismatch",
-    );
+    const { client, check } = refused("principal_mismatch", 403);
+    await check("task_start", client.startTask(task));
+    await check("task_intent_invoke", client.invokeTaskIntent("digest_01J"));
   });
 });
 
 describe("api-client receipts", () => {
   it("reads, verifies and lists keys", async () => {
-    const { client, calls } = jsonClient(() => json({ valid: true }));
-
+    const { client, expectRoutes } = serving({ valid: true });
     await client.getReceipt("receipt/01J");
     await client.verifyReceipt("receipt_01J");
     await client.receiptKeys();
-
-    expect(calls[0]?.url).toBe(
-      "https://host.test:8787/api/v1/receipts/receipt%2F01J",
+    expectRoutes(
+      "GET receipts/receipt%2F01J",
+      "POST receipts/receipt_01J/verify",
+      "GET receipts/keys",
     );
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/receipts/receipt_01J/verify",
-    );
-    expect(calls[1]?.method).toBe("POST");
-    expect(calls[2]?.url).toBe("https://host.test:8787/api/v1/receipts/keys");
   });
 
   it("maps missing receipts to op-coded errors", async () => {
-    const { client } = jsonClient(() => refused("not_found", 404));
-    await expect(client.getReceipt("receipt_01J")).rejects.toThrow(
-      "receipt_failed:404:not_found",
-    );
+    const { client, check } = refused("not_found", 404);
+    await check("receipt", client.getReceipt("receipt_01J"));
   });
 });
 
 describe("api-client delegations", () => {
   it("lists, narrows and revokes delegations and offers", async () => {
-    const { client, calls } = jsonClient(() => json({ delegations: [] }));
-
+    const { client, calls, expectRoutes } = serving({ delegations: [] });
     await client.listDelegations();
     await client.listOffers();
     await client.narrowDelegation("delegation_01J", {
@@ -118,59 +102,47 @@ describe("api-client delegations", () => {
     });
     await client.revokeDelegation("delegation_01J");
     await client.revokeOffer("offer/01J");
-
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/delegations");
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/delegations/offers",
-    );
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/delegations/delegation_01J/narrow",
+    expectRoutes(
+      "GET delegations",
+      "GET delegations/offers",
+      "POST delegations/delegation_01J/narrow",
+      "DELETE delegations/delegation_01J",
+      "DELETE delegations/offers/offer%2F01J",
     );
     expect(calls[2]?.body).toBe(
       '{"actions":["repo.read"],"expires_in_seconds":60}',
     );
-    expect(calls[3]?.method).toBe("DELETE");
-    expect(calls[4]?.url).toBe(
-      "https://host.test:8787/api/v1/delegations/offers/offer%2F01J",
-    );
-    expect(calls[4]?.method).toBe("DELETE");
   });
 
   it("surfaces widening refusals", async () => {
-    const { client } = jsonClient(() => refused("widening_refused", 400));
-    await expect(
+    const { client, check } = refused("widening_refused", 400);
+    await check(
+      "delegation_narrow",
       client.narrowDelegation("delegation_01J", { actions: ["*"] }),
-    ).rejects.toThrow("delegation_narrow_failed:400:widening_refused");
+    );
   });
 });
 
 describe("api-client relay", () => {
   it("reads the pending inbox and a single request", async () => {
-    const { client, calls } = jsonClient(() => json({ requests: [] }));
-
+    const { client, expectRoutes } = serving({ requests: [] });
     await client.listPendingRelayRequests();
     await client.getRelayRequest("relayreq/01J");
-
-    expect(calls[0]?.url).toBe(
-      "https://host.test:8787/api/v1/relay/requests/pending",
-    );
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/relay/requests/relayreq%2F01J",
+    expectRoutes(
+      "GET relay/requests/pending",
+      "GET relay/requests/relayreq%2F01J",
     );
   });
 
   it("maps relay refusals to op-coded errors", async () => {
-    const { client } = jsonClient(() => refused("forbidden", 403));
-    await expect(client.listPendingRelayRequests()).rejects.toThrow(
-      "relay_requests_pending_failed:403:forbidden",
-    );
+    const { client, check } = refused("forbidden", 403);
+    await check("relay_requests_pending", client.listPendingRelayRequests());
   });
 });
 
 describe("api-client certs", () => {
   it("lists issued certs, issues, and fetches the CA", async () => {
-    const { client, calls } = jsonClient(() => json({ certs: [] }));
-
+    const { client, calls, expectRoutes } = serving({ certs: [] });
     await client.listCerts();
     await client.issueCert({
       common_name: "dev.localhost",
@@ -178,25 +150,19 @@ describe("api-client certs", () => {
       ttl_hours: 24,
     });
     await client.certCa();
-
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/certs");
-    expect(calls[1]?.url).toBe("https://host.test:8787/api/v1/certs/issue");
+    expectRoutes("GET certs", "POST certs/issue", "GET certs/ca");
     expect(calls[1]?.body).toContain('"common_name":"dev.localhost"');
-    expect(calls[2]?.url).toBe("https://host.test:8787/api/v1/certs/ca");
   });
 
   it("maps issue refusals to op-coded errors", async () => {
-    const { client } = jsonClient(() => refused("issuer_unavailable", 503));
-    await expect(client.issueCert({ common_name: "x" })).rejects.toThrow(
-      "cert_issue_failed:503:issuer_unavailable",
-    );
+    const { client, check } = refused("issuer_unavailable", 503);
+    await check("cert_issue", client.issueCert({ common_name: "x" }));
   });
 });
 
 describe("api-client rotations", () => {
   it("lists, enqueues, reads jobs and lists policies", async () => {
-    const { client, calls } = jsonClient(() => json({ rotations: [] }));
-
+    const { client, calls, expectRoutes } = serving({ rotations: [] });
     await client.listRotations();
     await client.createRotation({
       connection_id: "connection_01J",
@@ -204,53 +170,44 @@ describe("api-client rotations", () => {
     });
     await client.getRotation("rotation/01J");
     await client.rotationPolicies();
-
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/rotations");
+    expectRoutes(
+      "GET rotations",
+      "POST rotations",
+      "GET rotations/rotation%2F01J",
+      "GET rotation/policies",
+    );
     expect(calls[1]?.body).toBe(
       '{"connection_id":"connection_01J","execute_now":true}',
-    );
-    expect(calls[2]?.url).toBe(
-      "https://host.test:8787/api/v1/rotations/rotation%2F01J",
-    );
-    expect(calls[3]?.url).toBe(
-      "https://host.test:8787/api/v1/rotation/policies",
     );
   });
 
   it("maps invalid rotation targets to op-coded errors", async () => {
-    const { client } = jsonClient(() => refused("invalid_request", 400));
-    await expect(client.createRotation({})).rejects.toThrow(
-      "rotation_create_failed:400:invalid_request",
-    );
+    const { client, check } = refused("invalid_request", 400);
+    await check("rotation_create", client.createRotation({}));
   });
 });
 
 describe("api-client changelog and backup", () => {
   it("reads the project changelog with and without a cursor", async () => {
-    const { client, calls } = jsonClient(() => json({ events: [] }));
-
+    const { client, expectRoutes } = serving({ events: [] });
     await client.projectChangelog("project/01J");
     await client.projectChangelog("project_01J", { limit: 10, beforeSeq: 40 });
-
-    expect(calls[0]?.url).toBe(
-      "https://host.test:8787/api/v1/projects/project%2F01J/changelog",
-    );
-    expect(calls[1]?.url).toBe(
-      "https://host.test:8787/api/v1/projects/project_01J/changelog?limit=10&before_seq=40",
+    expectRoutes(
+      "GET projects/project%2F01J/changelog",
+      "GET projects/project_01J/changelog?limit=10&before_seq=40",
     );
   });
 
   it("reads the backup target and maps refusals", async () => {
-    const { client, calls } = jsonClient(() => json({ configured: false }));
+    const { client, expectRoutes } = serving({ configured: false });
     await client.getBackupTarget();
-    expect(calls[0]?.url).toBe("https://host.test:8787/api/v1/backup/target");
+    expectRoutes("GET backup/target");
 
-    const denied = jsonClient(() => refused("forbidden", 403));
-    await expect(denied.client.getBackupTarget()).rejects.toThrow(
-      "backup_target_failed:403:forbidden",
-    );
-    await expect(denied.client.projectChangelog("project_01J")).rejects.toThrow(
-      "project_changelog_failed:403:forbidden",
+    const denied = refused("forbidden", 403);
+    await denied.check("backup_target", denied.client.getBackupTarget());
+    await denied.check(
+      "project_changelog",
+      denied.client.projectChangelog("project_01J"),
     );
   });
 });
