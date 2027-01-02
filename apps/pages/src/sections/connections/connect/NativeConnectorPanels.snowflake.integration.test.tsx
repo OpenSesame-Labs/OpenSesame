@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import {
@@ -11,18 +10,11 @@ import {
   snowflakeToken,
 } from "@opensesame/app-core/lib/native-snowflake.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { mountConnectorSettings } from "./connector-mount.test-support.js";
 import {
   connectorIntegration,
   installConnectorIntegration,
@@ -44,30 +36,9 @@ async function oracle(mode = "PROGRAMMATIC_ACCESS_TOKEN") {
   return { ...o, fixture };
 }
 function mount(id?: string) {
-  const onFlash = vi.fn();
-  return {
-    ...render(
-      <MemoryRouter initialEntries={["/settings/connections/snowflake"]}>
-        <ConnectorSettingsPage
-          provider={integrationProvider("snowflake")}
-          providerId="snowflake"
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
+  return mountConnectorSettings(integrationProvider("snowflake"), id);
 }
+const listDatabases = { name: "List databases" };
 async function fill(
   mode = "PROGRAMMATIC_ACCESS_TOKEN",
   token = snowflakeToken,
@@ -86,7 +57,7 @@ async function fill(
 }
 async function connect(mode = "PROGRAMMATIC_ACCESS_TOKEN") {
   await fill(mode);
-  return screen.findByRole("button", { name: "List databases" });
+  return screen.findByRole("button", listDatabases);
 }
 async function listed() {
   const section = await screen.findByRole("region", {
@@ -125,9 +96,7 @@ it.each(["PROGRAMMATIC_ACCESS_TOKEN", "OAUTH"])(
     const restored = await o.fixture.reload();
     expect(restored).toHaveLength(1);
     mount(row.connectionId);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "List databases" }),
-    );
+    await userEvent.click(await screen.findByRole("button", listDatabases));
     await listed();
     expect(o.requests).toHaveLength(3);
     expect(o.origins).toEqual([
@@ -153,7 +122,7 @@ it("actual Settings completes asynchronous202 polling before exposing genuine da
       response.end(JSON.stringify(snowflakePending));
     } else response.end(JSON.stringify(snowflakeData));
   });
-  await userEvent.click(screen.getByRole("button", { name: "List databases" }));
+  await userEvent.click(screen.getByRole("button", listDatabases));
   await listed();
   expect(o.requests.map((request) => request.method)).toEqual([
     "POST",
@@ -167,7 +136,7 @@ it("a wrong actual credential never creates a proved saved connection", async ()
   await fill("PROGRAMMATIC_ACCESS_TOKEN", "controlled-wrong-credential");
   await waitFor(() => expect(ui.onFlash).toHaveBeenCalled());
   expect(readDeviceRows()).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: "List databases" })).toBeNull();
+  expect(screen.queryByRole("button", listDatabases)).toBeNull();
   expect(o.requests).toHaveLength(1);
   expect(o.requests[0]?.authorized).toBe(false);
   expect(JSON.stringify(ui.onFlash.mock.calls)).not.toContain(snowflakeToken);
@@ -185,7 +154,7 @@ it("an HTTP 200 query failure cannot render metadata or reflect the token in the
       }),
     ),
   );
-  await userEvent.click(screen.getByRole("button", { name: "List databases" }));
+  await userEvent.click(screen.getByRole("button", listDatabases));
   await screen.findByRole("img", {
     name: /Provider did not return the expected response/,
   });
@@ -203,9 +172,7 @@ it.each(["activation", "vault"])(
     mount();
     await connect();
     const held = o.hold();
-    await userEvent.click(
-      screen.getByRole("button", { name: "List databases" }),
-    );
+    await userEvent.click(screen.getByRole("button", listDatabases));
     await held.arrived.promise;
     if (owner === "activation") o.fixture.activation.dispose();
     else vaultStore.lock();
@@ -252,7 +219,7 @@ it("retains the caller signal through real shared-driver custody and permits an 
   ).rejects.toThrow();
   expect(o.requests).toHaveLength(2);
   expect(readNativeConnector(row.connectionId)?.status).toBe("connected");
-  await userEvent.click(screen.getByRole("button", { name: "List databases" }));
+  await userEvent.click(screen.getByRole("button", listDatabases));
   await listed();
   expect(o.requests).toHaveLength(3);
 });
