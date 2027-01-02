@@ -33,7 +33,13 @@ describe("the installer", () => {
 
   it("leaves out every test file under --no-tests, and says so", () => {
     const tests = tree(asset).filter((file) => file.endsWith(".test.ts"));
-    expect(tests.length).toBeGreaterThan(10);
+    for (const dir of ["effect/rules", "rules", "shared"]) {
+      const sourceTests = tree(plugin, `${dir}/`).filter((file) =>
+        file.endsWith(".test.ts"),
+      );
+      expect(sourceTests.length).toBeGreaterThan(0);
+      expect(tests).toEqual(expect.arrayContaining(sourceTests));
+    }
     const { status, stdout, target } = install(["--no-tests"]);
     expect(status).toBe(0);
     expect(stdout).toContain(`Copied the anti-slop plugin to ${target}`);
