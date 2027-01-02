@@ -49,123 +49,103 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+type Point = [x: number, y: number];
+
+function drag(
+  el: HTMLElement,
+  [x, y]: Point,
+  [endX, endY]: Point,
+  pointerType = "touch",
+) {
+  el.dispatchEvent(pointer("pointerdown", { x, y, pointerType }));
+  el.dispatchEvent(pointer("pointerup", { x: endX, y: endY, pointerType }));
+}
+
+const pastThreshold = 10 + gestureLimits.swipeMinX + 5;
+
+function listenBack() {
+  const el = mount();
+  const back = vi.fn();
+  const stop = swipeBack(el, back);
+  return { el, back, stop };
+}
+
 describe("swipeBack", () => {
   it("fires on a rightward drag past the threshold", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 100 }));
-    el.dispatchEvent(
-      pointer("pointerup", { x: 10 + gestureLimits.swipeMinX + 5, y: 108 }),
-    );
+    const { el, back } = listenBack();
+    drag(el, [10, 100], [pastThreshold, 108]);
     expect(back).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a vertical drag — that is a scroll, not a swipe", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 100 }));
-    el.dispatchEvent(
-      pointer("pointerup", {
-        x: 10 + gestureLimits.swipeMinX + 5,
-        y: 100 + gestureLimits.swipeMaxY + 10,
-      }),
-    );
+    const { el, back } = listenBack();
+    drag(el, [10, 100], [pastThreshold, 100 + gestureLimits.swipeMaxY + 10]);
     expect(back).not.toHaveBeenCalled();
   });
 
   it("ignores a leftward drag and a short one", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
-    el.dispatchEvent(pointer("pointerdown", { x: 200, y: 50 }));
-    el.dispatchEvent(pointer("pointerup", { x: 100, y: 50 }));
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 50 }));
-    el.dispatchEvent(pointer("pointerup", { x: 30, y: 50 }));
+    const { el, back } = listenBack();
+    drag(el, [200, 50], [100, 50]);
+    drag(el, [10, 50], [30, 50]);
     expect(back).not.toHaveBeenCalled();
   });
 
   it("leaves the mouse alone: a drag with a mouse is a selection", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
-    el.dispatchEvent(
-      pointer("pointerdown", { x: 10, y: 50, pointerType: "mouse" }),
-    );
-    el.dispatchEvent(
-      pointer("pointerup", { x: 300, y: 50, pointerType: "mouse" }),
-    );
+    const { el, back } = listenBack();
+    drag(el, [10, 50], [300, 50], "mouse");
     expect(back).not.toHaveBeenCalled();
   });
 
   it("stops listening once disposed", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back)();
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 50 }));
-    el.dispatchEvent(pointer("pointerup", { x: 300, y: 50 }));
+    const { el, back, stop } = listenBack();
+    stop();
+    drag(el, [10, 50], [300, 50]);
     expect(back).not.toHaveBeenCalled();
   });
 });
 
 describe("longPress", () => {
-  it("fires after the hold", () => {
+  const start = { x: 40, y: 40 };
+  function press({ pointerType = "touch", disposed = false } = {}) {
     vi.useFakeTimers();
     const el = mount();
     const hold = vi.fn();
-    longPress(el, hold);
-    el.dispatchEvent(pointer("pointerdown", { x: 40, y: 40 }));
+    const stop = longPress(el, hold);
+    if (disposed) stop();
+    el.dispatchEvent(pointer("pointerdown", { ...start, pointerType }));
+    return { el, hold };
+  }
+
+  it("fires after the hold", () => {
+    const { hold } = press();
     vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
     expect(hold).toHaveBeenCalledTimes(1);
   });
 
   it("abandons the hold when the finger wanders — that is a scroll", () => {
-    vi.useFakeTimers();
-    const el = mount();
-    const hold = vi.fn();
-    longPress(el, hold);
-    el.dispatchEvent(pointer("pointerdown", { x: 40, y: 40 }));
-    el.dispatchEvent(
-      pointer("pointermove", {
-        x: 40,
-        y: 40 + gestureLimits.longPressSlop + 5,
-      }),
-    );
+    const { el, hold } = press();
+    const y = start.y + gestureLimits.longPressSlop + 5;
+    el.dispatchEvent(pointer("pointermove", { ...start, y }));
     vi.advanceTimersByTime(gestureLimits.longPressMs + 10);
     expect(hold).not.toHaveBeenCalled();
   });
 
   it("abandons the hold when the finger lifts early — that is a tap", () => {
-    vi.useFakeTimers();
-    const el = mount();
-    const hold = vi.fn();
-    longPress(el, hold);
-    el.dispatchEvent(pointer("pointerdown", { x: 40, y: 40 }));
+    const { el, hold } = press();
     vi.advanceTimersByTime(gestureLimits.longPressMs - 50);
-    el.dispatchEvent(pointer("pointerup", { x: 40, y: 40 }));
+    el.dispatchEvent(pointer("pointerup", start));
     vi.advanceTimersByTime(200);
     expect(hold).not.toHaveBeenCalled();
   });
 
   it("leaves the mouse alone: hovering is not holding", () => {
-    vi.useFakeTimers();
-    const el = mount();
-    const hold = vi.fn();
-    longPress(el, hold);
-    el.dispatchEvent(
-      pointer("pointerdown", { x: 40, y: 40, pointerType: "mouse" }),
-    );
+    const { hold } = press({ pointerType: "mouse" });
     vi.advanceTimersByTime(gestureLimits.longPressMs + 50);
     expect(hold).not.toHaveBeenCalled();
   });
 
   it("stops listening once disposed", () => {
-    vi.useFakeTimers();
-    const el = mount();
-    const hold = vi.fn();
-    longPress(el, hold)();
-    el.dispatchEvent(pointer("pointerdown", { x: 40, y: 40 }));
+    const { hold } = press({ disposed: true });
     vi.advanceTimersByTime(gestureLimits.longPressMs + 50);
     expect(hold).not.toHaveBeenCalled();
   });
@@ -193,29 +173,19 @@ describe("two fingers are not a one-finger swipe", () => {
   });
 
   it("hears one finger again once both have lifted", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
+    const { el, back } = listenBack();
     twoFingers(el, 120);
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 100 }));
-    el.dispatchEvent(
-      pointer("pointerup", { x: 10 + gestureLimits.swipeMinX + 5, y: 100 }),
-    );
+    drag(el, [10, 100], [pastThreshold, 100]);
     expect(back).toHaveBeenCalledTimes(1);
   });
 
   it("forgets a finger that was cancelled", () => {
-    const el = mount();
-    const back = vi.fn();
-    swipeBack(el, back);
+    const { el, back } = listenBack();
     el.dispatchEvent(pointer("pointerdown", { x: 100, y: 100, id: 1 }));
     el.dispatchEvent(pointer("pointerdown", { x: 180, y: 100, id: 2 }));
     el.dispatchEvent(pointer("pointercancel", { id: 1 }));
     el.dispatchEvent(pointer("pointercancel", { id: 2 }));
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 100 }));
-    el.dispatchEvent(
-      pointer("pointerup", { x: 10 + gestureLimits.swipeMinX + 5, y: 100 }),
-    );
+    drag(el, [10, 100], [pastThreshold, 100]);
     expect(back).toHaveBeenCalledTimes(1);
   });
 });
@@ -241,12 +211,10 @@ describe("swipe", () => {
     const back = vi.fn();
     swipe(el, "left", left);
     swipeBack(el, back);
-    el.dispatchEvent(pointer("pointerdown", { x: 10, y: 100 }));
-    el.dispatchEvent(pointer("pointerup", { x: 120, y: 100 }));
+    drag(el, [10, 100], [120, 100]);
     expect(left).not.toHaveBeenCalled();
     expect(back).toHaveBeenCalledTimes(1);
-    el.dispatchEvent(pointer("pointerdown", { x: 300, y: 100 }));
-    el.dispatchEvent(pointer("pointerup", { x: 190, y: 100 }));
+    drag(el, [300, 100], [190, 100]);
     expect(left).toHaveBeenCalledTimes(1);
     expect(back).toHaveBeenCalledTimes(1);
   });
@@ -255,98 +223,65 @@ describe("swipe", () => {
     const el = mount();
     const on = vi.fn();
     swipe(el, "left", on);
-    el.dispatchEvent(
-      pointer("pointerdown", { x: 300, y: 100, pointerType: "mouse" }),
-    );
-    el.dispatchEvent(
-      pointer("pointerup", { x: 100, y: 100, pointerType: "mouse" }),
-    );
+    drag(el, [300, 100], [100, 100], "mouse");
     expect(on).not.toHaveBeenCalled();
   });
 });
 
-type Point = { x: number; y: number };
-
-/** A touch event jsdom will dispatch, carrying the fields the claim reads. */
-function touchEvent(type: string, cancelable: boolean, points: Point[]): Event {
-  const event = new Event(type, { bubbles: true, cancelable });
-  Object.defineProperty(event, "touches", {
-    value: points.map((point) => ({ clientX: point.x, clientY: point.y })),
-  });
-  return event;
-}
-
-function touch(type: string, ...points: Point[]): Event {
-  return touchEvent(type, true, points);
-}
-
 describe("claimHorizontalDrags", () => {
-  it("cancels a drag that has gone sideways, so the browser starts no fling", () => {
+  const start: Point = [300, 100];
+  const second: Point = [100, 100];
+  function begin(disposed = false) {
     const el = mount();
-    claimHorizontalDrags(el);
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    const first = touch("touchmove", { x: 260, y: 102 });
-    el.dispatchEvent(first);
-    expect(first.defaultPrevented).toBe(true);
+    const stop = claimHorizontalDrags(el);
+    if (disposed) stop();
+    function send(type: string, points: Point[], cancelable = true) {
+      const event = new Event(type, { bubbles: true, cancelable });
+      const touches = points.map(([clientX, clientY]) => ({
+        clientX,
+        clientY,
+      }));
+      Object.defineProperty(event, "touches", { value: touches });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+    send("touchstart", [start]);
+    return send;
+  }
+
+  it("cancels a drag that has gone sideways, so the browser starts no fling", () => {
+    const send = begin();
+    expect(send("touchmove", [[260, 102]])).toBe(true);
     // Claimed for the rest of the touch, even where it wobbles upward.
-    const wobble = touch("touchmove", { x: 255, y: 150 });
-    el.dispatchEvent(wobble);
-    expect(wobble.defaultPrevented).toBe(true);
+    expect(send("touchmove", [[255, 150]])).toBe(true);
   });
 
   it("leaves a vertical scroll alone, and a drag too small to tell", () => {
-    const el = mount();
-    claimHorizontalDrags(el);
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    const tiny = touch("touchmove", {
-      x: 300 - gestureLimits.dragClaimSlop,
-      y: 100,
-    });
-    el.dispatchEvent(tiny);
-    expect(tiny.defaultPrevented).toBe(false);
-    const scroll = touch("touchmove", { x: 290, y: 180 });
-    el.dispatchEvent(scroll);
-    expect(scroll.defaultPrevented).toBe(false);
+    const send = begin();
+    const tiny: Point = [300 - gestureLimits.dragClaimSlop, 100];
+    expect(send("touchmove", [tiny])).toBe(false);
+    expect(send("touchmove", [[290, 180]])).toBe(false);
     // A scroll that began vertically is not taken over when it drifts.
-    const drift = touch("touchmove", { x: 200, y: 185 });
-    el.dispatchEvent(drift);
-    expect(drift.defaultPrevented).toBe(false);
+    expect(send("touchmove", [[200, 185]])).toBe(false);
   });
 
   it("forgets the claim when the touch ends, and leaves a pinch alone", () => {
-    const el = mount();
-    claimHorizontalDrags(el);
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    el.dispatchEvent(touch("touchmove", { x: 240, y: 100 }));
-    el.dispatchEvent(touch("touchend"));
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    const next = touch("touchmove", { x: 300, y: 160 });
-    el.dispatchEvent(next);
-    expect(next.defaultPrevented).toBe(false);
-    el.dispatchEvent(
-      touch("touchstart", { x: 300, y: 100 }, { x: 100, y: 100 }),
-    );
-    const pinch = touch("touchmove", { x: 200, y: 100 }, { x: 100, y: 100 });
-    el.dispatchEvent(pinch);
-    expect(pinch.defaultPrevented).toBe(false);
+    const send = begin();
+    send("touchmove", [[240, 100]]);
+    send("touchend", []);
+    send("touchstart", [start]);
+    expect(send("touchmove", [[300, 160]])).toBe(false);
+    send("touchstart", [start, second]);
+    expect(send("touchmove", [[200, 100], second])).toBe(false);
   });
 
   it("does not try to cancel what the browser already took", () => {
-    const el = mount();
-    claimHorizontalDrags(el);
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    const late = touchEvent("touchmove", false, [{ x: 200, y: 100 }]);
-    el.dispatchEvent(late);
-    expect(late.defaultPrevented).toBe(false);
+    const send = begin();
+    expect(send("touchmove", [[200, 100]], false)).toBe(false);
   });
 
   it("stands down when disposed", () => {
-    const el = mount();
-    const stop = claimHorizontalDrags(el);
-    stop();
-    el.dispatchEvent(touch("touchstart", { x: 300, y: 100 }));
-    const move = touch("touchmove", { x: 200, y: 100 });
-    el.dispatchEvent(move);
-    expect(move.defaultPrevented).toBe(false);
+    const send = begin(true);
+    expect(send("touchmove", [[200, 100]])).toBe(false);
   });
 });

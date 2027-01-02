@@ -80,13 +80,25 @@ export async function heldResponseServer(
   prefix: string,
   service: (onHeld: () => void) => RequestListener,
 ) {
-  const sockets = new Set<Duplex>();
   let onHeld!: () => void;
   const held = new Promise<void>((resolve) => {
     onHeld = resolve;
   });
   const listener = service(onHeld);
-  const tls = ownedCertificate(prefix);
+  return { ...(await listenTls(ownedCertificate(prefix), listener)), held };
+}
+
+export async function listenTls(
+  tls: ReturnType<typeof loopbackCertificate>,
+  listener: RequestListener,
+  addressSchema: z.ZodType<{ port: number }> = z.object({
+    port: z.number().int().positive(),
+  }),
+) {
+  const sockets = new Set<Duplex>();
+  function assertNoSockets() {
+    if (sockets.size) throw new Error("Owned TLS sockets remain");
+  }
   const cleanup = () => rmSync(tls.directory, { recursive: true, force: true });
   let server: Server;
   try {
@@ -101,15 +113,14 @@ export async function heldResponseServer(
   });
   try {
     await once(server.listen(0, "127.0.0.1"), "listening");
-    const address = z
-      .object({ port: z.number().int().positive() })
-      .parse(server.address());
+    const address = addressSchema.parse(server.address());
     const abort = new AbortController();
     return {
       origin: `https://127.0.0.1:${address.port}`,
       cert: tls.cert,
       abort,
-      held,
+      port: address.port,
+      assertNoSockets,
       async close() {
         abort.abort();
         try {
@@ -117,8 +128,9 @@ export async function heldResponseServer(
           const closed = [...sockets].map((socket) => once(socket, "close"));
           server.close();
           server.closeAllConnections();
+          for (const socket of sockets) socket.destroy();
           await Promise.all([stopped, ...closed]);
-          if (sockets.size) throw new Error("Owned TLS sockets remain");
+          assertNoSockets();
         } finally {
           cleanup();
         }

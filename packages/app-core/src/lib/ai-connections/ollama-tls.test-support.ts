@@ -1,14 +1,10 @@
 /** Independent Ollama-compatible TLS producer: exact saved model, auth and wire shape. */
-import { once } from "node:events";
-import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import type { Duplex } from "node:stream";
 import { z } from "zod";
 import { loopbackCertificate } from "../native-loopback-certificate.test-support.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { listenTls } from "./protocol.test-support.js";
 import type { AiConnectionTransport } from "./types.js";
-
 export const OLLAMA_TEXT = "Actual Ollama-compatible native model answer";
 export const OLLAMA_MODEL = "library/llama3.2:latest";
 export const OLLAMA_KEY = "private-operator-ollama-token";
@@ -130,8 +126,6 @@ export async function ollamaTlsFixture(authenticated = false) {
   const cert = loopbackCertificate("ollama-primary-tls-");
   const records: Exchange[] = [];
   const errors: string[] = [];
-  const sockets = new Set<Duplex>();
-  const lifetime = new AbortController();
   const state = {
     hold: false,
     doneWithoutEOF: false,
@@ -139,20 +133,9 @@ export async function ollamaTlsFixture(authenticated = false) {
     oversized: false,
     reflected: false,
   };
-  const server = createServer(
-    cert,
-    service(authenticated, records, errors, state),
-  );
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = z
-    .object({ port: z.number().int().positive() })
-    .parse(server.address());
-  const baseUrl = `https://127.0.0.1:${address.port}/native/v1`;
+  const listener = service(authenticated, records, errors, state);
+  const { abort: lifetime, origin, close } = await listenTls(cert, listener);
+  const baseUrl = `${origin}/native/v1`;
   const port: AiConnectionTransport = {
     signal: lifetime.signal,
     assertCurrent: () => lifetime.signal.throwIfAborted(),
@@ -162,20 +145,5 @@ export async function ollamaTlsFixture(authenticated = false) {
     },
     fetch: tlsFetch(cert.cert),
   };
-  return {
-    baseUrl,
-    records,
-    errors,
-    lifetime,
-    port,
-    state,
-    async close() {
-      lifetime.abort();
-      for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-      rmSync(cert.directory, { recursive: true, force: true });
-    },
-  };
+  return { baseUrl, records, errors, lifetime, port, state, close };
 }
