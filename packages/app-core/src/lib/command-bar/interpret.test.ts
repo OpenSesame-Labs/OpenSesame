@@ -1,65 +1,57 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadModelProvider } from "../model-provider.js";
+import { loadModelProvider, modelProviderRecord } from "../model-provider.js";
 import { interpretCommand, interpretSeams } from "./interpret.js";
 import { commandModelAvailable } from "./model-availability.js";
+import {
+  type SpeechRecognitionLike,
+  createPushToTalk,
+  detectSpeechRecognition,
+  resetSpeechSeams,
+  speechSeams,
+} from "./speech.js";
 
 describe("interpretCommand", () => {
+  async function withoutModel(text: string) {
+    const generate = vi.fn(async () => {
+      throw new Error("model should not run");
+    });
+    interpretSeams.generateObject = generate;
+    const result = await interpretCommand(text);
+    expect(generate).not.toHaveBeenCalled();
+    return result;
+  }
+
   afterEach(() => {
     interpretSeams.generateObject = null;
     interpretSeams.loadModelProvider = loadModelProvider;
   });
 
   it("prefers the deterministic parser over the model", async () => {
-    let called = false;
-    interpretSeams.generateObject = async () => {
-      called = true;
-      throw new Error("model should not run");
-    };
-
-    const result = await interpretCommand("go to vault");
+    const result = await withoutModel("go to vault");
     expect(result).toEqual({
       source: "parse",
       command: { action: "navigate", path: "/vault" },
     });
-    expect(called).toBe(false);
   });
 
   it("refuses empty input without calling the model", async () => {
-    const result = await interpretCommand("   ");
+    const result = await withoutModel("   ");
     expect(result.source).toBe("none");
   });
 
   it("skips the Prompt API when inference is a local provider", async () => {
-    let called = false;
-    interpretSeams.generateObject = async () => {
-      called = true;
-      throw new Error("model should not run");
-    };
-    interpretSeams.loadModelProvider = () => ({
-      kind: "local",
-      provider: "ollama",
-      endpoint: "http://127.0.0.1:11434",
-      model: "qwen2.5-vl:7b",
-      voice: {
-        provider: "browser-speech",
-        kind: "browser",
-        endpoint: "",
-        model: "en-US",
-      },
-      inference: {
+    interpretSeams.loadModelProvider = () =>
+      modelProviderRecord({
         kind: "local",
         provider: "ollama",
         endpoint: "http://127.0.0.1:11434",
         model: "qwen2.5-vl:7b",
-      },
-    });
-
-    const result = await interpretCommand("please open my vault please");
+      });
+    const result = await withoutModel("please open my vault please");
     expect(result.source).toBe("none");
     if (result.source === "none") {
       expect(result.reason).toMatch(/Settings › Features › On-device model/);
     }
-    expect(called).toBe(false);
   });
 });
 
@@ -97,5 +89,101 @@ describe("passive command assistance detection", () => {
     expect(availability).not.toHaveBeenCalled();
     vi.stubGlobal("LanguageModel", { availability, create: vi.fn() });
     expect(await commandModelAvailable()).toBe(false);
+  });
+});
+
+describe("detectSpeechRecognition", () => {
+  afterEach(resetSpeechSeams);
+
+  it("returns null when the browser has no engine", () => {
+    speechSeams.globals = () => ({});
+    expect(detectSpeechRecognition()).toBeNull();
+    expect(createPushToTalk()).toBeNull();
+  });
+});
+
+describe("createPushToTalk", () => {
+  afterEach(() => {
+    resetSpeechSeams();
+    vi.useRealTimers();
+  });
+
+  function listen(
+    options?: Parameters<typeof createPushToTalk>[0],
+    onStart?: (engine: SpeechRecognitionLike) => void,
+  ) {
+    vi.useFakeTimers();
+    const starts = vi.fn((engine: SpeechRecognitionLike) => onStart?.(engine));
+    class Engine implements SpeechRecognitionLike {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: SpeechRecognitionLike["onresult"] = null;
+      onerror: SpeechRecognitionLike["onerror"] = null;
+      onend: SpeechRecognitionLike["onend"] = null;
+      onstart: SpeechRecognitionLike["onstart"] = null;
+      start() {
+        starts(this);
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    speechSeams.globals = () => ({ SpeechRecognition: Engine });
+    const talk = createPushToTalk(options);
+    if (!talk) throw new Error("Missing speech session");
+    talk.press();
+    const engine = starts.mock.calls[0]?.[0];
+    if (!engine) throw new Error("Speech engine did not start");
+    return { talk, engine, starts };
+  }
+
+  function hear(rec: SpeechRecognitionLike, transcript: string) {
+    rec.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript } }],
+    });
+  }
+
+  it.each([
+    ["press/release collects a final transcript", "go to vault", false],
+    ["keeps a trailing result that arrives after onend", "copy password", true],
+  ] as const)("%s", async (_, transcript, trailing) => {
+    const { talk, engine } = listen({}, (rec) => {
+      rec.onstart?.();
+      if (!trailing) hear(rec, transcript);
+    });
+    const pending = talk.release();
+    if (trailing) hear(engine, transcript);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await pending).toBe(transcript);
+    expect(talk.diagnostics().results).toBeGreaterThan(0);
+  });
+
+  it("reads lang from a getter on each new listen session", async () => {
+    const seen: string[] = [];
+    let lang = "en-US";
+    const { talk } = listen({ lang: () => lang }, (engine) =>
+      seen.push(engine.lang),
+    );
+    const first = talk.release();
+    await vi.advanceTimersByTimeAsync(300);
+    await first;
+    lang = "ja-JP";
+    talk.press();
+    expect(seen).toEqual(["en-US", "ja-JP"]);
+  });
+
+  it("does not restart after a spontaneous end — that would drop the mic", () => {
+    const onEngineEnd = vi.fn();
+    const { talk, engine, starts } = listen({ onEngineEnd });
+    expect(starts).toHaveBeenCalledOnce();
+    hear(engine, "hello");
+    engine.onend?.();
+    vi.advanceTimersByTime(500);
+    expect(starts).toHaveBeenCalledOnce();
+    expect(talk.listening).toBe(false);
+    expect(onEngineEnd).toHaveBeenCalledWith("hello");
   });
 });

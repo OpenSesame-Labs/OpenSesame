@@ -1,4 +1,9 @@
 /** @vitest-environment jsdom */
+import {
+  foldersForKind,
+  uniqueFolderKind,
+} from "@opensesame/app-core/components/vault-rail-model.js";
+import { createItem } from "@opensesame/vault-core";
 import { fireEvent, screen } from "@testing-library/react";
 import { Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,12 +16,19 @@ import {
   selected,
   vault,
 } from "./app-shell.test-harness.js";
+import { nextSectionOpen, rowSelected } from "./PageTreeBranch.js";
+import { selectedRailPath } from "./rail-path.js";
+import { railMoveNavigates as navigates } from "./useRailKeyboard.js";
 
-/**
- * The rail's own behaviour: which entry is selected, what the counts say, and
- * how the keyboard walks the tree. Split from `AppShell.test.tsx`, which keeps
- * the structural contract (which directories, tabs and jumps a plan draws).
- */
+function press(target: HTMLElement, ...keys: string[]) {
+  for (const key of keys) fireEvent.keyDown(target, { key });
+}
+
+const allFilter = (root: HTMLElement) => filterLink(root, "/vault", "all");
+function expectActive(root: HTMLElement, filter: string, label: string) {
+  const link = filterLink(root, `/vault?f=${filter}`, label);
+  expect(link.className).toContain("is-active");
+}
 
 describe("AppShell rail navigation", () => {
   let revokeShell: readonly (() => void)[] = [];
@@ -40,7 +52,7 @@ describe("AppShell rail navigation", () => {
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(row.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(tree, { key: "ArrowRight" });
-    const first = filterLink(container, "/vault", "all");
+    const first = allFilter(container);
     expect(tree.getAttribute("aria-activedescendant")).toBe(first.id);
     expect(first.getAttribute("aria-selected")).toBe("true");
   });
@@ -87,12 +99,8 @@ describe("AppShell rail navigation", () => {
   });
   it("marks the active filter from the query string", () => {
     const { container } = renderShell("/vault?f=favorites");
-    expect(
-      filterLink(container, "/vault?f=favorites", "favorites").className,
-    ).toContain("is-active");
-    expect(filterLink(container, "/vault", "all").className).not.toContain(
-      "is-active",
-    );
+    expectActive(container, "favorites", "favorites");
+    expect(allFilter(container).className).not.toContain("is-active");
   });
   it("marks the active folder and deactivates 'all'", () => {
     const { container } = renderShell("/vault?folder=f1");
@@ -100,15 +108,11 @@ describe("AppShell rail navigation", () => {
     expect(
       container.querySelector('a[href="/vault?f=account&folder=f1"]'),
     ).toBeTruthy();
-    expect(filterLink(container, "/vault", "all").className).not.toContain(
-      "is-active",
-    );
+    expect(allFilter(container).className).not.toContain("is-active");
   });
   it("marks 'all' active only with no filter at all", () => {
     const { container } = renderShell("/vault");
-    expect(filterLink(container, "/vault", "all").className).toContain(
-      "is-active",
-    );
+    expect(allFilter(container).className).toContain("is-active");
     expect(container.querySelector('a[href="/vault/health"]')).toBeNull();
   });
   it("keeps password health out of the tree; on its page the cursor stands on the vault row", () => {
@@ -120,9 +124,7 @@ describe("AppShell rail navigation", () => {
 
     const onHealth = renderShell("/vault/health");
     const tree = screen.getByRole("tree", { name: "Sections" });
-    expect(
-      filterLink(onHealth.container, "/vault", "all").className,
-    ).not.toContain("is-active");
+    expect(allFilter(onHealth.container).className).not.toContain("is-active");
     const cursor = document.getElementById(
       tree.getAttribute("aria-activedescendant") ?? "",
     );
@@ -132,7 +134,7 @@ describe("AppShell rail navigation", () => {
     vault.items = [];
     vault.folders = [];
     const { container } = renderShell("/vault");
-    expect(filterLink(container, "/vault", "all").textContent).toContain("-");
+    expect(allFilter(container).textContent).toContain("-");
   });
   it("captures section shortcuts before the tree can stop propagation", () => {
     renderShell(
@@ -143,11 +145,9 @@ describe("AppShell rail navigation", () => {
     );
     const row = screen.getByRole("button", { name: "tree row" });
     row.focus();
-    fireEvent.keyDown(row, { key: "g" });
-    fireEvent.keyDown(row, { key: "s" });
+    press(row, "g", "s");
     expect(selected("Settings")).toBe("true");
-    fireEvent.keyDown(row, { key: "g" });
-    fireEvent.keyDown(row, { key: "v" });
+    press(row, "g", "v");
     expect(selected("Vault")).toBe("true");
     fireEvent.keyDown(row, { key: "j" });
     expect(selected("Vault")).toBe("false");
@@ -176,18 +176,14 @@ describe("AppShell rail navigation", () => {
     const { container } = renderShell("/vault");
     const tree = screen.getByRole("tree", { name: "Sections" });
     tree.focus();
-    fireEvent.keyDown(tree, { key: "ArrowDown" });
-    expect(
-      filterLink(container, "/vault?f=favorites", "favorites").className,
-    ).toContain("is-active");
-    fireEvent.keyDown(tree, { key: "j" });
-    expect(
-      filterLink(container, "/vault?f=account", "accounts").className,
-    ).toContain("is-active");
-    fireEvent.keyDown(tree, { key: "ArrowUp" });
-    expect(
-      filterLink(container, "/vault?f=favorites", "favorites").className,
-    ).toContain("is-active");
+    for (const [key, filter, label] of [
+      ["ArrowDown", "favorites", "favorites"],
+      ["j", "account", "accounts"],
+      ["ArrowUp", "favorites", "favorites"],
+    ] as const) {
+      press(tree, key);
+      expectActive(container, filter, label);
+    }
   });
   it("walks off the open vault directory onto the next section", () => {
     const { container } = renderShell("/vault?f=trash");
@@ -197,12 +193,9 @@ describe("AppShell rail navigation", () => {
     expect(tree.querySelector('a[href="/connections"]')?.className).toContain(
       "is-active",
     );
-    expect(
-      filterLink(container, "/vault", "all").closest(".railtree__kids"),
-    ).toBeTruthy();
+    expect(allFilter(container).closest(".railtree__kids")).toBeTruthy();
     expect(document.getElementById("connections-tree")).toBeNull();
-    fireEvent.keyDown(tree, { key: "5" });
-    fireEvent.keyDown(tree, { key: "j" });
+    press(tree, "5", "j");
     const wallet = screen.getByRole("treeitem", { name: "Wallet" });
     expect(wallet.getAttribute("aria-selected")).toBe("true");
     expect(wallet.getAttribute("aria-expanded")).toBe("false");
@@ -212,28 +205,158 @@ describe("AppShell rail navigation", () => {
   it("arrows move the rail when the vault tree is not focused", () => {
     const { container } = renderShell("/vault");
     fireEvent.keyDown(window, { key: "ArrowDown", bubbles: true });
-    expect(
-      filterLink(container, "/vault?f=favorites", "favorites").className,
-    ).toContain("is-active");
+    expectActive(container, "favorites", "favorites");
   });
   it("repeats a rail motion by a vim count", () => {
     const { container } = renderShell("/vault");
     fireEvent.click(screen.getByRole("treeitem", { name: "accounts" }));
     const tree = screen.getByRole("tree", { name: "Sections" });
     tree.focus();
-    fireEvent.keyDown(tree, { key: "1" });
-    fireEvent.keyDown(tree, { key: "j" });
-    expect(
-      filterLink(container, "/vault?f=account&folder=f1", "Work").className,
-    ).toContain("is-active");
-    fireEvent.keyDown(tree, { key: "1" });
-    fireEvent.keyDown(tree, { key: "j" });
-    expect(
-      filterLink(container, "/vault?f=passkey", "passkeys").className,
-    ).toContain("is-active");
+    press(tree, "1", "j");
+    expectActive(container, "account&folder=f1", "Work");
+    press(tree, "1", "j");
+    expectActive(container, "passkey", "passkeys");
     fireEvent.keyDown(tree, { key: "0" });
     expect(screen.getByRole("treeitem", { name: "Vault" }).className).toContain(
       "is-active",
+    );
+  });
+});
+
+describe("vault rail folders", () => {
+  const folders = [
+    { id: "work", name: "Work", createdAt: "2026-01-01" },
+    { id: "empty", name: "Empty", createdAt: "2026-01-01" },
+  ];
+  const work = { folderId: "work" };
+  const deletedAt = "2026-01-02";
+  const account = { ...createItem("account"), ...work };
+  const items = [
+    account,
+    { ...createItem("note"), ...work },
+    { ...createItem("account"), deletedAt, folderId: "empty" },
+  ];
+
+  it("places a folder under each kind that has a live item in it", () => {
+    for (const kind of ["account", "note"]) {
+      const matches = foldersForKind(kind, items, folders);
+      expect(matches.map((folder) => folder.id)).toEqual(["work"]);
+    }
+    expect(foldersForKind("card", items, folders)).toEqual([]);
+  });
+
+  it("does not infer a kind when a folder holds more than one", () => {
+    for (const { id } of folders)
+      expect(uniqueFolderKind(items, id)).toBeNull();
+  });
+
+  it("infers account when that is the only live kind in the folder", () => {
+    const onlyAccount = [
+      account,
+      { ...createItem("card"), ...work, deletedAt },
+    ];
+    // The rail names a kind only while that kind is installed.
+    const installed = [
+      { id: "account", segment: "accounts", label: "Account", order: 0 },
+    ];
+    expect(uniqueFolderKind(onlyAccount, "work", installed)).toBe("account");
+    expect(uniqueFolderKind(onlyAccount, "work")).toBeNull();
+  });
+});
+
+const catalog = "/connections#catalog";
+const github = `${catalog}-github`;
+const encryption = `${catalog}-encryption`;
+
+describe("shared rail branch helpers", () => {
+  it("seeds open only by flipping the current section", () => {
+    for (const expanded of [true, false]) {
+      expect(nextSectionOpen(true, expanded)).toBe(!expanded);
+      expect(nextSectionOpen(false, expanded)).toBe(true);
+    }
+  });
+
+  it("selects a row by href or preview path", () => {
+    const href = "/vault?f=login";
+    const connector = { href: "/connections/github", selectTo: github };
+    expect(rowSelected(href, { href })).toBe(true);
+    expect(rowSelected(github, connector)).toBe(true);
+    expect(rowSelected("/vault", { href: "/settings" })).toBe(false);
+  });
+});
+
+describe("the rail path for password health", () => {
+  const pathFor = (path: string, filter = "all") =>
+    selectedRailPath(path, "", null, filter, null, "general");
+
+  it("stands on the health page while that report is open", () => {
+    expect(pathFor("/vault/health")).toBe("/vault/health");
+    expect(pathFor("/vault/health/", "favorites")).toBe("/vault/health");
+  });
+
+  it("keeps a vault filter on its own row", () => {
+    expect(pathFor("/vault")).toBe("/vault");
+    expect(pathFor("/vault", "favorites")).toBe("/vault?f=favorites");
+  });
+});
+
+it("keeps canonical share URLs and legacy access routes on the actual rail entry", () => {
+  const record = (path: string, hash: string, view: string | null = null) =>
+    selectedRailPath(path, hash, view, "all", null, "general");
+  expect(record("/access", "#identity-shares/share-1", "grants")).toBe(
+    "/access?view=grants#share-share-1",
+  );
+  expect(record("/access/sessions", "#local-sessions/session-1")).toBe(
+    "/access?view=sessions#local-sessions",
+  );
+  expect(record("/wallet/budgets", "#budget-1")).toBe(
+    "/wallet/budgets#budget-1",
+  );
+});
+
+function row(level: number, expanded?: boolean) {
+  const node = document.createElement("a");
+  node.setAttribute("aria-level", String(level));
+  if (expanded !== undefined)
+    node.setAttribute("aria-expanded", String(expanded));
+  return node;
+}
+
+describe("railMoveNavigates", () => {
+  function preview(section: string, phone?: boolean) {
+    const root = `/${section}`;
+    const sessions = `${root}?view=sessions`;
+    return navigates(row(2, false), row(1), sessions, root, phone);
+  }
+
+  it("does not index the catalog while a group is collapsed", () => {
+    expect(navigates(row(3, false), row(3), encryption, catalog)).toBe(false);
+  });
+
+  it.each(["access", "identity"])(
+    "keeps a collapsed %s view in the phone tree until expansion",
+    (section) => expect(preview(section, true)).toBe(false),
+  );
+
+  it.each(["access", "identity", "vault"])(
+    "preserves ordinary %s query previews outside a phone record tree",
+    (section) => expect(preview(section)).toBe(true),
+  );
+
+  it("previews an expanded view", () => {
+    const sessions = "/access?view=sessions";
+    const grants = "/access?view=grants";
+    expect(navigates(row(2, true), row(2), sessions, grants)).toBe(true);
+  });
+
+  it("previews a leaf once its group is expanded", () => {
+    expect(navigates(row(4), row(3, true), github, encryption)).toBe(true);
+  });
+
+  it("still opens a collapsed section that is a different page", () => {
+    const dest = row(1, false);
+    expect(navigates(dest, row(2), "/connections", "/vault?f=trash")).toBe(
+      true,
     );
   });
 });

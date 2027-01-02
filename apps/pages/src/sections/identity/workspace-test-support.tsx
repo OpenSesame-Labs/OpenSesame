@@ -1,16 +1,46 @@
+import { IDENTITY_VIEWS } from "@opensesame/app-core/lib/section-view-names.js";
+import {
+  IDENTITY_ROUTES,
+  IDENTITY_TARGETS,
+} from "@opensesame/app-core/tutorial/registry/identity-catalog.js";
+import { IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/identity-goals.js";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router";
+import { beforeEach } from "vitest";
+import { declareTutorialForTest } from "../../modules/tutorial-test-realm.js";
 import { IdentitySection } from "../IdentitySection.js";
+import { contributeDirectoryPanels } from "./directory-panel-slot.js";
+import { DIRECTORY_PANELS } from "./directory-panels.js";
+import { contributeIdentityViews } from "./identity-views.js";
+
+/** Exercise a deployment with local IAM, federation and directory provisioning. */
+export function installIdentityWorkspace() {
+  beforeEach(async ({ onTestFinished }) => {
+    const revokeViews = contributeIdentityViews(IDENTITY_VIEWS);
+    const revokePanels = contributeDirectoryPanels(DIRECTORY_PANELS);
+    onTestFinished(() => {
+      revokeViews();
+      revokePanels();
+    });
+    onTestFinished(
+      await declareTutorialForTest("identity.federation", {
+        targets: IDENTITY_TARGETS,
+        goals: IDENTITY_GOALS,
+        routes: IDENTITY_ROUTES,
+      }),
+    );
+  });
+}
 
 let navigate: NavigateFunction;
 function CaptureNavigation() {
   navigate = useNavigate();
   return <IdentitySection />;
 }
-export function renderIdentity() {
+export function renderIdentity(path = "/identity?view=people") {
   return render(
-    <MemoryRouter initialEntries={["/identity?view=people"]}>
+    <MemoryRouter initialEntries={[path]}>
       <CaptureNavigation />
     </MemoryRouter>,
   );

@@ -3,7 +3,7 @@
  * environment, three ways of ringing, and timers it holds in its hand.
  */
 
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import type { InboxRow } from "../device-inbox.js";
 import type { LocalEnvironment } from "./destinations.js";
 import type { LocalPreference } from "./preference.js";
@@ -15,7 +15,7 @@ import {
 } from "./watch.js";
 
 /** Every place on, as a person who turned the system doorbell on has it. */
-export const ALL_PLACES: LocalPreference = {
+const ALL_PLACES: LocalPreference = {
   version: 1,
   destinations: ["in_app", "tab_title", "system"],
 };
@@ -31,12 +31,6 @@ export function row(ref: string, expiresAt = Date.now() + 300_000): InboxRow {
   };
 }
 
-type RigOptions = {
-  environment?: LocalEnvironment;
-  preference?: LocalPreference;
-  hidden?: boolean;
-};
-
 type RigState = {
   rows: InboxRow[];
   hidden: boolean;
@@ -49,7 +43,9 @@ type RigState = {
   preference: LocalPreference;
 };
 
-export function rig(options: RigOptions = {}) {
+type RigOptions = Partial<Omit<RigState, "reads">> & { aborted?: boolean };
+
+export function rig({ aborted, ...options }: RigOptions = {}) {
   const calls: string[] = [];
   const deliver: Deliveries = {
     inApp: vi.fn((waiting) => calls.push(`inApp:${waiting}`)),
@@ -65,15 +61,16 @@ export function rig(options: RigOptions = {}) {
   };
   const state: RigState = {
     rows: [],
-    hidden: options.hidden ?? false,
+    hidden: false,
     unreadable: false,
     preferenceUnreadable: false,
     reads: 0,
-    environment: options.environment ?? {
+    environment: {
       tabTitle: true,
       system: "granted",
     },
-    preference: options.preference ?? ALL_PLACES,
+    preference: ALL_PLACES,
+    ...options,
   };
   let trigger: ((why: WatchTrigger) => void) | undefined;
   const timers: { action: () => void; ms: number; live: boolean }[] = [];
@@ -106,17 +103,29 @@ export function rig(options: RigOptions = {}) {
     },
   };
   const controller = new AbortController();
+  if (aborted) controller.abort();
   const done = watchInbox(ports, controller.signal);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const stop = () => {
+    controller.abort();
+    return done;
+  };
+  onTestFinished(stop);
+  const pending = () => timers.filter((timer) => timer.live).at(-1);
   return {
     calls,
     deliver,
     state,
     timers,
     done,
-    stop: async () => {
-      controller.abort();
-      await done;
+    stop,
+    pending,
+    async fireTimer() {
+      const timer = pending();
+      if (!timer) throw new Error("No pending watch timer");
+      timer.action();
+      await settle();
+      return timer.ms;
     },
     fire: async (why: WatchTrigger) => {
       trigger?.(why);

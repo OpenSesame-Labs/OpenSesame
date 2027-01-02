@@ -1,273 +1,234 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Reachability = "reachable" | "unreachable";
-type MonitorTestEnvironment = {
-  identity: Reachability;
-  settingsListeners: Set<() => void>;
-  counts: { identity: number };
-};
-
-const env: MonitorTestEnvironment = {
-  identity: "reachable",
-  settingsListeners: new Set<() => void>(),
-  counts: { identity: 0 },
-};
-
+import { isOnline, subscribeConnectivity } from "./connectivity.js";
 import {
   DEGRADED_MS,
   HEALTHY_MS,
   STRIKES_TO_FAIL,
   checkNow,
-  connectivityMonitorDependencies,
   connectivitySnapshot,
+  connectivityMonitorDependencies as deps,
   resetConnectivityMonitorForTests,
   subscribeConnectivityMonitor,
 } from "./connectivity-monitor.js";
 
-Object.assign(connectivityMonitorDependencies, {
-  identityBase: () => "http://127.0.0.1:18788",
-  probeIdentityDetailed: async () => {
-    env.counts.identity += 1;
-    return {
-      health: env.identity,
-      failure: env.identity === "reachable" ? null : "unreachable",
-    };
-  },
-  subscribeSettings: (cb: () => void) => {
-    env.settingsListeners.add(cb);
-    return () => env.settingsListeners.delete(cb);
-  },
+const network = (event: "online" | "offline") =>
+  window.dispatchEvent(new Event(event));
+
+describe("connectivity", () => {
+  it("reports the navigator online state", () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    expect(isOnline()).toBe(true);
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(isOnline()).toBe(false);
+  });
+
+  it("treats a missing navigator as online", () => {
+    vi.stubGlobal("navigator", undefined);
+    expect(isOnline()).toBe(true);
+  });
+
+  it("notifies subscribers on online/offline and stops after unsubscribe", () => {
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeConnectivity((online) => seen.push(online));
+    network("offline");
+    network("online");
+    expect(seen).toEqual([false, true]);
+    unsubscribe();
+    network("offline");
+    expect(seen).toEqual([false, true]);
+  });
 });
 
-/** Let the in-flight probe promises settle without advancing fake timers. */
+const up = { health: "reachable", failure: null } as const;
+const down = { health: "unreachable", failure: "unreachable" } as const;
+type Result = typeof up | typeof down;
+const settingsListeners = new Set<() => void>();
+const probe = vi.fn<typeof deps.probeIdentityDetailed>();
+const checks = () => probe.mock.calls.length;
+const gap = () => (connectivitySnapshot().nextCheckAt ?? 0) - Date.now();
+
+// Let in-flight probes settle without advancing fake timers.
 async function settle() {
   for (let i = 0; i < 6; i += 1) await Promise.resolve();
 }
 
-function watch() {
-  return subscribeConnectivityMonitor(() => {});
+async function checksDuring(ms: number) {
+  const before = checks();
+  await vi.advanceTimersByTimeAsync(ms);
+  return checks() - before;
+}
+
+async function sweep(result: Result) {
+  probe.mockResolvedValue(result);
+  checkNow();
+  await settle();
+}
+
+const stops: (() => void)[] = [];
+function unsubscribeAll() {
+  for (const stop of stops.splice(0)) stop();
+}
+
+async function watch(initial: Result = up, count = 1) {
+  probe.mockResolvedValue(initial);
+  for (let i = 0; i < count; i++)
+    stops.push(subscribeConnectivityMonitor(() => {}));
+  await settle();
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  env.identity = "reachable";
-  env.counts = { identity: 0 };
+  vi.spyOn(deps, "identityBase").mockReturnValue("http://127.0.0.1:18788");
+  vi.spyOn(deps, "probeIdentityDetailed").mockImplementation(probe);
+  vi.spyOn(deps, "subscribeSettings").mockImplementation((listener) => {
+    settingsListeners.add(listener);
+    return () => settingsListeners.delete(listener);
+  });
   resetConnectivityMonitorForTests();
 });
 
 afterEach(() => {
+  unsubscribeAll();
+  vi.unstubAllGlobals();
   resetConnectivityMonitorForTests();
+  vi.restoreAllMocks();
   vi.useRealTimers();
-  env.settingsListeners.clear();
+  settingsListeners.clear();
+  probe.mockClear();
 });
 
 describe("subscription", () => {
   it("probes nothing until something is watching", async () => {
     await settle();
-    expect(env.counts).toEqual({ identity: 0 });
-
-    const off = watch();
-    await settle();
-    expect(env.counts.identity).toBe(1);
-    off();
+    expect(checks()).toBe(0);
+    await watch();
+    expect(checks()).toBe(1);
   });
 
   it("probes once per sweep however many components are watching", async () => {
-    const offs = [watch(), watch(), watch(), watch(), watch(), watch()];
-    await settle();
-    // Six subscribers, one request — this is the whole point of the
-    // supervisor: the old per-component effects made sixteen.
-    expect(env.counts.identity).toBe(1);
-    for (const off of offs) off();
+    await watch(up, 6);
+    expect(checks()).toBe(1);
   });
 
   it("stops scheduling once the last watcher goes away", async () => {
-    const off = watch();
-    await settle();
-    off();
+    await watch();
+    unsubscribeAll();
     expect(connectivitySnapshot().nextCheckAt).toBeNull();
-
-    const before = env.counts.identity;
-    await vi.advanceTimersByTimeAsync(HEALTHY_MS * 3);
-    expect(env.counts.identity).toBe(before);
+    expect(await checksDuring(HEALTHY_MS * 3)).toBe(0);
   });
 });
 
 describe("cadence", () => {
   it("checks rarely while everything is green", async () => {
-    const off = watch();
-    await settle();
-    expect(env.counts.identity).toBe(1);
-
-    // Well inside the healthy interval: still one.
+    await watch();
+    expect(checks()).toBe(1);
     await vi.advanceTimersByTimeAsync(HEALTHY_MS * 0.5);
-    expect(env.counts.identity).toBe(1);
-
+    expect(checks()).toBe(1);
     // Past it (plus the jitter ceiling): a second sweep has run.
     await vi.advanceTimersByTimeAsync(HEALTHY_MS * 0.7);
-    expect(env.counts.identity).toBe(2);
-    off();
+    expect(checks()).toBe(2);
   });
 
   it("tightens the moment something is not green", async () => {
-    env.identity = "unreachable";
-    const off = watch();
-    await settle();
-
-    const after = env.counts.identity;
-    await vi.advanceTimersByTimeAsync(DEGRADED_MS * 1.3);
-    expect(env.counts.identity).toBeGreaterThan(after);
-    off();
+    await watch(down);
+    expect(await checksDuring(DEGRADED_MS * 1.3)).toBeGreaterThan(0);
   });
 
   it("schedules the confirming probe at the tight cadence, not the relaxed one", async () => {
-    const off = watch();
-    await settle();
-    // Healthy: the next sweep is a long way off.
-    const healthyGap = (connectivitySnapshot().nextCheckAt ?? 0) - Date.now();
+    await watch();
+    const healthyGap = gap();
     expect(healthyGap).toBeGreaterThan(DEGRADED_MS * 3);
     expect(healthyGap).toBeGreaterThanOrEqual(HEALTHY_MS * 0.85);
     expect(healthyGap).toBeLessThanOrEqual(HEALTHY_MS * 1.15);
-
-    // The plane dies and takes its first strike. Hysteresis keeps the glyph
-    // green for now — but the cadence must tighten immediately, or the probe
-    // that confirms the outage waits a whole healthy interval. Reading the
-    // damped health here instead of the strike is exactly that bug.
-    env.identity = "unreachable";
-    checkNow();
-    await settle();
+    // Tighten on the first strike, before hysteresis changes the glyph.
+    await sweep(down);
     expect(connectivitySnapshot().identity.health).toBe("reachable");
-
-    const degradedGap = (connectivitySnapshot().nextCheckAt ?? 0) - Date.now();
-    expect(degradedGap).toBeLessThan(DEGRADED_MS * 2);
-
+    expect(gap()).toBeLessThan(DEGRADED_MS * 2);
     await vi.advanceTimersByTimeAsync(DEGRADED_MS * 1.3);
     expect(connectivitySnapshot().identity.health).toBe("unreachable");
-    off();
   });
 
   it("backs off while it stays broken, and resets on recovery", async () => {
-    env.identity = "unreachable";
-    const off = watch();
-    await settle();
-
-    // Six degraded sweeps: with a fixed 5s cadence this window would hold far
-    // more than the backoff ladder allows.
+    await watch(down);
+    // A fixed five-second cadence would exhaust this budget.
     await vi.advanceTimersByTimeAsync(60_000);
-    const whileBroken = env.counts.identity;
-    expect(whileBroken).toBeLessThan(12);
-
-    env.identity = "reachable";
-    checkNow();
-    await settle();
-    // Back to the relaxed cadence: a long window adds few sweeps.
-    const afterRecovery = env.counts.identity;
-    await vi.advanceTimersByTimeAsync(HEALTHY_MS * 1.5);
-    expect(env.counts.identity - afterRecovery).toBeLessThanOrEqual(2);
-    off();
+    expect(checks()).toBeLessThan(12);
+    await sweep(up);
+    expect(await checksDuring(HEALTHY_MS * 1.5)).toBeLessThanOrEqual(2);
   });
 });
 
 describe("hysteresis", () => {
+  async function sequence(
+    initial: Result,
+    ...steps: [probe: Result, displayed: Result][]
+  ) {
+    await watch(initial);
+    expect(connectivitySnapshot().identity.health).toBe(initial.health);
+    for (const [result, expected] of steps) {
+      await sweep(result);
+      expect(connectivitySnapshot().identity.health).toBe(expected.health);
+    }
+  }
+
   it("does not go amber on a single blip", async () => {
-    const off = watch();
-    await settle();
-    expect(connectivitySnapshot().identity.health).toBe("reachable");
-
-    env.identity = "unreachable";
-    checkNow();
-    await settle();
-    // One strike is not an outage.
-    expect(connectivitySnapshot().identity.health).toBe("reachable");
-
-    checkNow();
-    await settle();
-    expect(connectivitySnapshot().identity.health).toBe("unreachable");
+    await sequence(up, [down, up], [down, down]);
     expect(STRIKES_TO_FAIL).toBe(2);
-    off();
   });
-
-  it("reports the very first failure immediately, having nothing to protect", async () => {
-    env.identity = "unreachable";
-    const off = watch();
-    await settle();
-    expect(connectivitySnapshot().identity.health).toBe("unreachable");
-    off();
-  });
-
-  it("restores green on the first success — good news is never damped", async () => {
-    env.identity = "unreachable";
-    const off = watch();
-    await settle();
-    expect(connectivitySnapshot().identity.health).toBe("unreachable");
-
-    env.identity = "reachable";
-    checkNow();
-    await settle();
-    expect(connectivitySnapshot().identity.health).toBe("reachable");
-    off();
-  });
+  it("reports the very first failure immediately, having nothing to protect", () =>
+    sequence(down));
+  it("restores green on the first success — good news is never damped", () =>
+    sequence(down, [up, up]));
 });
 
 describe("offline", () => {
-  it("parks probing and says offline rather than blaming an endpoint", async () => {
-    const off = watch();
-    await settle();
-    const before = env.counts.identity;
-
-    window.dispatchEvent(new Event("offline"));
+  async function goOffline(initial: Result = up) {
+    await watch(initial);
+    const before = checks();
+    network("offline");
     await settle();
     expect(connectivitySnapshot().offline).toBe(true);
     expect(connectivitySnapshot().identity.failure).toBe("offline");
-    expect(connectivitySnapshot().nextCheckAt).toBeNull();
+    return before;
+  }
 
+  it("parks probing and says offline rather than blaming an endpoint", async () => {
+    const before = await goOffline();
+    expect(connectivitySnapshot().nextCheckAt).toBeNull();
     await vi.advanceTimersByTimeAsync(HEALTHY_MS * 3);
-    expect(env.counts.identity).toBe(before);
-    off();
+    expect(checks()).toBe(before);
   });
 
   it("drops the offline stamp when the radio comes back", async () => {
-    env.identity = "unreachable";
-    const off = watch();
-    await settle();
-    window.dispatchEvent(new Event("offline"));
-    await settle();
-    expect(connectivitySnapshot().identity.failure).toBe("offline");
-
-    // Back online, before the triggered sweep has answered: we no longer know
-    // why Identity is failing, and claiming "offline" would contradict the
-    // amber tone the glyph still carries.
-    window.dispatchEvent(new Event("online"));
+    await goOffline(down);
+    // Check before the sweep answers, while the glyph is still amber.
+    network("online");
     expect(connectivitySnapshot().offline).toBe(false);
     expect(connectivitySnapshot().identity.failure).not.toBe("offline");
-    off();
+    // Dropping the last subscriber mid-probe must leave the timer parked.
+    unsubscribeAll();
+    await settle();
+    expect(connectivitySnapshot().nextCheckAt).toBeNull();
   });
 
   it("checks immediately when the network comes back", async () => {
-    const off = watch();
-    await settle();
-    window.dispatchEvent(new Event("offline"));
-    await settle();
-    const before = env.counts.identity;
-
-    window.dispatchEvent(new Event("online"));
+    await goOffline();
+    const before = checks();
+    network("online");
     await settle();
     expect(connectivitySnapshot().offline).toBe(false);
-    expect(env.counts.identity).toBeGreaterThan(before);
-    off();
+    expect(checks()).toBeGreaterThan(before);
   });
 });
 
 describe("settings", () => {
   it("re-checks when a base URL moves, because the old verdict is meaningless", async () => {
-    const off = watch();
+    await watch();
+    const before = checks();
+    for (const listener of settingsListeners) listener();
     await settle();
-    const before = env.counts.identity;
-
-    for (const listener of env.settingsListeners) listener();
-    await settle();
-    expect(env.counts.identity).toBeGreaterThan(before);
-    off();
+    expect(checks()).toBeGreaterThan(before);
   });
 });

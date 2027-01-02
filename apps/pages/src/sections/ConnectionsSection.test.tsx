@@ -2,117 +2,74 @@
 
 import {
   ConnectionsError,
-  type Provider,
   connectionSeams,
 } from "@opensesame/app-core/lib/connections.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
 import * as githubInstallation from "@opensesame/app-core/lib/github-installation-access.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
-import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
-import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
-import { setVercelConnectAuth } from "@opensesame/app-core/lib/vercel-connect.js";
-import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import type { SecretItem } from "@opensesame/vault-core";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { identityHookSeams } from "../bindings/identity.js";
 import { passkeyCeremonyNoteSeams } from "../components/PasskeyCeremonyNote.js";
 import { expectInTray } from "../components/tray.test-support.js";
 import { standInPrompt } from "../lib/command-bar/search.test-support.js";
-import { useOnlineSeams } from "../lib/use-online.js";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import {
   connectorIntegration,
   installConnectorIntegration,
 } from "./connections/connect/native-connector-integration.test-support.js";
-import { installEmbeddedCatalogFixture } from "./connections/embedded-catalog.test-support.js";
 import {
   CONNECTIONS_CATALOG as catalog,
+  installPersonalConnections,
   makeConnection,
   renderAt,
 } from "./connections/section-fixtures.test-support.js";
 import { declareConnectionsTutorial } from "./connections/tutorial.test-support.js";
 
-const online = vi.hoisted(() => ({ value: true }));
-const session: { current: { principalId: string } | null } = vi.hoisted(() => ({
-  current: { principalId: "prn_op" },
-}));
-const connect = vi.hoisted(() => vi.fn());
+declareConnectionsTutorial();
+installConnectorIntegration();
+const { listConnections } = installPersonalConnections();
+
+const connect = vi.fn();
 Object.assign(identityHookSeams, {
-  useConnect: () => ({
-    connect,
-    connecting: false,
-    error: null,
-  }),
-  useIdentitySession: () => session.current,
+  useConnect: () => ({ connect, connecting: false, error: null }),
 });
-
-Object.assign(useOnlineSeams, { useOnline: () => online.value });
-const shouldAutoConnect = vi.hoisted(() => vi.fn(() => true));
-
-Object.assign(settingsSeams, { shouldAutoConnect });
-const vault: { items: SecretItem[]; tomb: string; status: string } = vi.hoisted(
-  () => ({ items: [], tomb: "personal", status: "unlocked" }),
-);
-const addItems = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const saveItem = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-
-const originalVaultHooksSeams = { ...vaultHooksSeams };
+const addItems = vi.fn().mockResolvedValue(undefined);
+const saveItem = vi.fn().mockResolvedValue(undefined);
 Object.assign(vaultHooksSeams, {
-  useVault: () => vault,
   useVaultStore: () => ({ addItems, saveItem }),
 });
-afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
-vi.spyOn(
-  githubInstallation,
-  "loadGithubInstallationSnapshot",
-).mockResolvedValue({ ...githubInstallation.EMPTY_GITHUB_SNAPSHOT });
-vi.spyOn(githubInstallation, "shouldEnsureGithubAccessGrant").mockReturnValue(
-  false,
-);
-vi.spyOn(githubInstallation, "ensureGithubAccessGrant").mockResolvedValue([]);
-const listConnections = vi.hoisted(() => vi.fn());
-const createConnection = vi.hoisted(() => vi.fn());
-const authorizeConnection = vi.hoisted(() => vi.fn());
-const awaitConsent = vi.hoisted(() => vi.fn());
-const revokeConnection = vi.hoisted(() => vi.fn());
-const setConnectionCredential = vi.hoisted(() => vi.fn());
-const setConnectionConfiguration = vi.hoisted(() => vi.fn());
-const listIntegrations = vi.hoisted(() => vi.fn().mockResolvedValue([]));
-const openConsentPopup = vi.hoisted(() => vi.fn(() => null));
-const startGithubAppRegistration = vi.hoisted(() => vi.fn());
-const submitGithubAppManifest = vi.hoisted(() => vi.fn());
-
-const originalConnectionSeams = { ...connectionSeams };
+beforeEach(() => {
+  vi.spyOn(
+    githubInstallation,
+    "loadGithubInstallationSnapshot",
+  ).mockResolvedValue({ ...githubInstallation.EMPTY_GITHUB_SNAPSHOT });
+  vi.spyOn(githubInstallation, "shouldEnsureGithubAccessGrant").mockReturnValue(
+    false,
+  );
+  vi.spyOn(githubInstallation, "ensureGithubAccessGrant").mockResolvedValue([]);
+});
+const createConnection = vi.fn();
+const authorizeConnection = vi.fn();
+const setConnectionCredential = vi.fn();
+const setConnectionConfiguration = vi.fn();
+const startGithubAppRegistration = vi.fn();
+const submitGithubAppManifest = vi.fn();
 Object.assign(connectionSeams, {
-  listConnections,
   createConnection,
   authorizeConnection,
-  awaitConsent,
-  revokeConnection,
+  awaitConsent: vi.fn(),
+  revokeConnection: vi.fn(),
   setConnectionCredential,
   setConnectionConfiguration,
-  listIntegrations,
-  openConsentPopup,
+  openConsentPopup: vi.fn(() => null),
   startGithubAppRegistration,
   submitGithubAppManifest,
 });
-afterAll(() => Object.assign(connectionSeams, originalConnectionSeams));
-let bundled: Provider[] = [];
-vercelCatalogSeams.providers = () => (bundled.length > 0 ? bundled : catalog);
-
-const originalEmbeddedCatalogSeams = installEmbeddedCatalogFixture();
 
 const originalPasskeyCeremonyNoteSeams = { ...passkeyCeremonyNoteSeams };
 Object.assign(passkeyCeremonyNoteSeams, { PasskeyCeremonyNote: () => null });
@@ -120,33 +77,11 @@ afterAll(() =>
   Object.assign(passkeyCeremonyNoteSeams, originalPasskeyCeremonyNoteSeams),
 );
 
-// These screens require the connectors.external tutorial targets.
-declareConnectionsTutorial();
-installConnectorIntegration();
-
 describe("ConnectionsSection gallery", () => {
-  let prompt = standInPrompt();
+  let prompt: ReturnType<typeof standInPrompt>;
   beforeEach(() => {
     prompt = standInPrompt();
-    online.value = true;
-    session.current = { principalId: "prn_op" };
-    shouldAutoConnect.mockReturnValue(true);
-    bundled = catalog;
-    embeddedCatalogSeams.bundledProviders = catalog;
-    listConnections.mockResolvedValue([]);
-    vault.items = [];
-    setVercelConnectAuth({ token: "test_token" });
-    window.history.replaceState({}, "", "/connections");
-  });
-
-  afterEach(() => {
-    cleanup();
-    prompt.stop();
-    clearNotices();
-    setVercelConnectAuth(null);
-    vi.clearAllMocks();
-    embeddedCatalogSeams.bundledProviders =
-      originalEmbeddedCatalogSeams.bundledProviders;
+    return prompt.stop;
   });
 
   it("renders the catalog as one auth-method-tagged list", async () => {
@@ -208,7 +143,6 @@ describe("ConnectionsSection gallery", () => {
     const keyed = [
       { ...catalog[1], missingConfig: ["OPENSESAME_CONNECTION_KEY"] },
     ];
-    bundled = keyed;
     embeddedCatalogSeams.bundledProviders = keyed;
     renderAt("/connections");
     await expectInTray(
@@ -249,34 +183,10 @@ describe("ConnectionsSection gallery", () => {
 
 describe("ConnectionsSection connector page", () => {
   beforeEach(() => {
-    online.value = true;
-    session.current = { principalId: "prn_op" };
-    shouldAutoConnect.mockReturnValue(true);
-    bundled = catalog;
-    embeddedCatalogSeams.bundledProviders = catalog;
-    listConnections.mockResolvedValue([]);
-    vault.items = [];
-    setVercelConnectAuth({ token: "test_token" });
     window.history.replaceState({}, "", "/connections/github");
   });
 
-  afterEach(() => {
-    cleanup();
-    clearNotices();
-    setVercelConnectAuth(null);
-    vi.clearAllMocks();
-    embeddedCatalogSeams.bundledProviders =
-      originalEmbeddedCatalogSeams.bundledProviders;
-  });
-
-  it("reports an unknown connector", async () => {
-    renderAt("/connections/nope");
-    expect(await screen.findByText("Connector not found")).toBeTruthy();
-  });
-
-  it("verifies a GitHub personal token from the connector page without provisioning an App", async () => {
-    const fixture = connectorIntegration();
-    fixture.replies.push({ body: { id: 123, login: "octocat", type: "User" } });
+  async function verifyPersonalToken() {
     renderAt("/connections/github");
     await userEvent.click(
       await screen.findByRole("radio", { name: "Personal access token" }),
@@ -288,6 +198,17 @@ describe("ConnectionsSection connector page", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Verify and connect GitHub" }),
     );
+  }
+
+  it("reports an unknown connector", async () => {
+    renderAt("/connections/nope");
+    expect(await screen.findByText("Connector not found")).toBeTruthy();
+  });
+
+  it("verifies a GitHub personal token from the connector page without provisioning an App", async () => {
+    const fixture = connectorIntegration();
+    fixture.replies.push({ body: { id: 123, login: "octocat", type: "User" } });
+    await verifyPersonalToken();
     await waitFor(() => expect(readDeviceRows()).toHaveLength(1));
     const saved = readDeviceRows()[0];
     if (!saved) throw new Error("Expected verified GitHub connector");
@@ -303,19 +224,7 @@ describe("ConnectionsSection connector page", () => {
   it("reports GitHub token refusal without saving a connection", async () => {
     const fixture = connectorIntegration();
     fixture.replies.push({ status: 401, body: { message: "Bad credentials" } });
-    renderAt("/connections/github");
-    await userEvent.click(
-      await screen.findByRole("radio", { name: "Personal access token" }),
-    );
-    await userEvent.type(
-      await screen.findByLabelText("GitHub personal access token"),
-      "private-browser-token",
-    );
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: "Verify and connect GitHub",
-      }),
-    );
+    await verifyPersonalToken();
     expect(
       await screen.findAllByRole("img", {
         name: /Provider authorization was refused/,
@@ -359,27 +268,6 @@ describe("ConnectionsSection connector page", () => {
 });
 
 describe("ConnectionsSection remaining branches", () => {
-  beforeEach(() => {
-    online.value = true;
-    session.current = { principalId: "prn_op" };
-    shouldAutoConnect.mockReturnValue(true);
-    bundled = catalog;
-    embeddedCatalogSeams.bundledProviders = catalog;
-    listConnections.mockResolvedValue([]);
-    vault.items = [];
-    setVercelConnectAuth({ token: "test_token" });
-    window.history.replaceState({}, "", "/connections");
-  });
-
-  afterEach(() => {
-    cleanup();
-    clearNotices();
-    setVercelConnectAuth(null);
-    vi.clearAllMocks();
-    embeddedCatalogSeams.bundledProviders =
-      originalEmbeddedCatalogSeams.bundledProviders;
-  });
-
   it("describes a broken connection with its status detail", async () => {
     listConnections.mockResolvedValue([
       makeConnection({

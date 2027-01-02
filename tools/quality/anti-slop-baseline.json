@@ -11,8 +11,8 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 117,
-    "violations": 399,
+    "files": 116,
+    "violations": 398,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 13,
@@ -24,7 +24,7 @@
       "anti-slop/no-unknown-parameters": 24,
       "anti-slop/no-unknown-returns": 1,
       "anti-slop/no-unsafe-dictionary-type": 9,
-      "anti-slop/require-safety-comment-for-type-assertion": 73
+      "anti-slop/require-safety-comment-for-type-assertion": 72
     }
   },
   "files": {
@@ -412,9 +412,6 @@
     "packages/oauth-provider/src/mtls/feature.ts": {
       "anti-slop/no-known-value-widening": 4,
       "anti-slop/no-unknown-parameters": 1
-    },
-    "packages/os-domain/src/endpoints.test.ts": {
-      "anti-slop/require-safety-comment-for-type-assertion": 1
     },
     "scripts/lib/mtls-sanitize.mjs": {
       "anti-slop/no-runtime-typeof": 1
