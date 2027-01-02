@@ -3,6 +3,7 @@
 import { registerLegacyShellData } from "@opensesame/app-core/lib/contributions.test-support.js";
 import type { KeymapConfig } from "@opensesame/app-core/lib/keymap/config.js";
 import { saveKeymap } from "@opensesame/app-core/lib/keymap/store.js";
+import { overlapCast } from "@opensesame/os-domain";
 import { expect, onTestFinished, vi } from "vitest";
 import {
   type ListingMotion,
@@ -167,4 +168,27 @@ export function recordingVault(
     favorite: record("favorite"),
     share: record("share"),
   };
+}
+
+export type Finger = { id: number; x: number; y: number; target: EventTarget };
+
+export function touchEvent(
+  type: string,
+  fingers: readonly Finger[],
+  changed: readonly Finger[],
+  cancelable = true,
+): TouchEvent {
+  const event = new Event(type, { bubbles: true, cancelable });
+  const list = (items: readonly Finger[]) =>
+    items.map((f) => ({
+      identifier: f.id,
+      clientX: f.x,
+      clientY: f.y,
+      target: f.target,
+    }));
+  Object.defineProperty(event, "touches", { value: list(fingers) });
+  Object.defineProperty(event, "changedTouches", { value: list(changed) });
+  // jsdom has no Touch constructor; the handlers read only `touches` and
+  // `changedTouches`, which this defines.
+  return overlapCast<Event, TouchEvent>(event);
 }

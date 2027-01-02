@@ -15,32 +15,15 @@ import {
   createGestureHandlers,
   runGesture,
 } from "./gesture-runtime.js";
+import {
+  type Finger,
+  rail,
+  rowIn,
+  touchEvent,
+  vault,
+} from "./keymap.test-harness.js";
 import { createChordState } from "./keymap-chord.js";
 import { registerRailKeymap, registerVaultKeymap } from "./keymap-targets.js";
-import { rail, rowIn, vault } from "./keymap.test-harness.js";
-
-type Finger = { id: number; x: number; y: number; target: EventTarget };
-
-function touchEvent(
-  type: string,
-  fingers: readonly Finger[],
-  changed: readonly Finger[],
-  cancelable = true,
-): TouchEvent {
-  const event = new Event(type, { bubbles: true, cancelable });
-  const list = (items: readonly Finger[]) =>
-    items.map((f) => ({
-      identifier: f.id,
-      clientX: f.x,
-      clientY: f.y,
-      target: f.target,
-    }));
-  Object.defineProperty(event, "touches", { value: list(fingers) });
-  Object.defineProperty(event, "changedTouches", { value: list(changed) });
-  // jsdom has no Touch constructor; the handlers read only `touches` and
-  // `changedTouches`, which this defines.
-  return overlapCast<Event, TouchEvent>(event);
-}
 
 let clock = 0;
 const handlers = (host: Partial<GestureHost> = {}) =>
