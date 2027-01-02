@@ -11,6 +11,7 @@ import {
 } from "./push-enrolment.js";
 import {
   ENROL,
+  type FakeSubscription,
   KEY_BYTES,
   fetchFn,
   installSeams,
@@ -22,6 +23,26 @@ import {
   worker,
 } from "./push-enrolment.test-support.js";
 
+function subscribeWorker(held: FakeSubscription | null) {
+  const mine = subscription();
+  return {
+    ...worker(
+      held,
+      vi.fn(async () => mine),
+    ),
+    mine,
+  };
+}
+
+const conflict = () => json({ error: "endpoint_already_registered" }, 409);
+const limit = () => json({ error: "subscription_limit_reached" }, 409);
+
+function registrationReplies(...replies: Response[]) {
+  fetchFn.mockResolvedValueOnce(keyReply());
+  for (const reply of replies) fetchFn.mockResolvedValueOnce(reply);
+}
+
+const tryEnrolment = () => enablePush(ENROL).catch((caught) => caught);
 beforeEach(installSeams);
 afterEach(restoreSeams);
 
@@ -46,7 +67,7 @@ describe("enrolment", () => {
   it("tells a dismissed prompt from a blocked site", async () => {
     worker(null);
     Object.assign(pushSeams, { requestPermission: async () => "default" });
-    const refusal = await enablePush(ENROL).catch((caught) => caught);
+    const refusal = await tryEnrolment();
     expect(refusal).toMatchObject({ code: "denied" });
     expect(refusal.message).toMatch(/not allowed for this site/);
     expect(refusal.message).not.toMatch(/blocked/);
@@ -63,8 +84,7 @@ describe("enrolment", () => {
       return subscription();
     });
     worker(null, subscribe);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(recorded());
+    registrationReplies(recorded());
 
     const record = await enablePush({
       baseUrl: "https://id.example/",
@@ -94,8 +114,7 @@ describe("enrolment", () => {
   it("reuses a subscription made with the server's current key instead of minting a second", async () => {
     const held = subscription();
     const { subscribe } = worker(held);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(recorded());
+    registrationReplies(recorded());
 
     await enablePush(ENROL);
     expect(subscribe).not.toHaveBeenCalled();
@@ -105,11 +124,8 @@ describe("enrolment", () => {
 
   it("replaces a subscription made with a key the server has since rotated", async () => {
     const stale = subscription([1, 2, 3]);
-    const fresh = subscription();
-    const subscribe = vi.fn(async () => fresh);
-    worker(stale, subscribe);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(recorded());
+    const { subscribe } = subscribeWorker(stale);
+    registrationReplies(recorded());
 
     await enablePush(ENROL);
     expect(stale.unsubscribe).toHaveBeenCalledTimes(1);
@@ -118,8 +134,7 @@ describe("enrolment", () => {
 
   it("keeps a subscription whose browser does not say what key it used", async () => {
     const { subscribe } = worker(subscription(null));
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(recorded());
+    registrationReplies(recorded());
     await enablePush(ENROL);
     expect(subscribe).not.toHaveBeenCalled();
   });
@@ -135,15 +150,10 @@ describe("enrolment", () => {
     ];
     for (const [name, code, message] of cases) {
       const failure = Object.assign(new Error("boom"), { name });
-      worker(
-        null,
-        vi.fn(async () => {
-          throw failure;
-        }),
-      );
+      worker(null, vi.fn().mockRejectedValue(failure));
       fetchFn.mockReset();
       fetchFn.mockResolvedValueOnce(keyReply());
-      const refusal = await enablePush(ENROL).catch((caught) => caught);
+      const refusal = await tryEnrolment();
       expect(refusal, name).toBeInstanceOf(PushError);
       expect(refusal.code, name).toBe(code);
       expect(refusal.message, name).toMatch(message);
@@ -151,36 +161,24 @@ describe("enrolment", () => {
   });
 
   it("takes back a subscription it made when the service did not record it", async () => {
-    const made = subscription();
-    worker(
-      null,
-      vi.fn(async () => made),
-    );
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(json({ error: "boom" }, 500));
+    const { mine } = subscribeWorker(null);
+    registrationReplies(json({ error: "boom" }, 500));
     await expect(enablePush(ENROL)).rejects.toThrow(/refused that \(500\)/);
-    expect(made.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(mine.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a subscription it did not make when the service did not record it", async () => {
     const held = subscription();
     worker(held);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(json({ error: "boom" }, 500));
+    registrationReplies(json({ error: "boom" }, 500));
     await expect(enablePush(ENROL)).rejects.toBeInstanceOf(PushError);
     expect(held.unsubscribe).not.toHaveBeenCalled();
   });
 
   it("takes a fresh subscription when another principal holds this browser's endpoint (409)", async () => {
     const theirs = subscription();
-    const mine = subscription();
-    const subscribe = vi.fn(async () => mine);
-    worker(theirs, subscribe);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(
-      json({ error: "endpoint_already_registered" }, 409),
-    );
-    fetchFn.mockResolvedValueOnce(recorded());
+    const { subscribe, mine } = subscribeWorker(theirs);
+    registrationReplies(conflict(), recorded());
 
     const record = await enablePush(ENROL);
     expect(record.id).toBe("push_1");
@@ -192,32 +190,17 @@ describe("enrolment", () => {
 
   it("leaves nothing subscribed when the fresh subscription is refused too", async () => {
     const theirs = subscription();
-    const mine = subscription();
-    worker(
-      theirs,
-      vi.fn(async () => mine),
-    );
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(
-      json({ error: "endpoint_already_registered" }, 409),
-    );
-    fetchFn.mockResolvedValueOnce(
-      json({ error: "endpoint_already_registered" }, 409),
-    );
+    const { mine } = subscribeWorker(theirs);
+    registrationReplies(conflict(), conflict());
     await expect(enablePush(ENROL)).rejects.toMatchObject({ code: "conflict" });
     expect(theirs.unsubscribe).toHaveBeenCalledTimes(1);
     expect(mine.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("does not resubscribe when the principal is at its subscription limit (409)", async () => {
-    const mine = subscription();
-    const subscribe = vi.fn(async () => mine);
-    worker(null, subscribe);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(
-      json({ error: "subscription_limit_reached" }, 409),
-    );
-    const refusal = await enablePush(ENROL).catch((caught) => caught);
+    const { subscribe, mine } = subscribeWorker(null);
+    registrationReplies(limit());
+    const refusal = await tryEnrolment();
     expect(refusal).toMatchObject({ code: "limit" });
     expect(refusal.message).toMatch(/refused that \(409\)/);
     expect(subscribe).toHaveBeenCalledTimes(1);
@@ -231,10 +214,7 @@ describe("enrolment", () => {
     // would meet the same 409.
     const held = subscription();
     const { subscribe } = worker(held);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(
-      json({ error: "subscription_limit_reached" }, 409),
-    );
+    registrationReplies(limit());
     await expect(enablePush(ENROL)).rejects.toMatchObject({ code: "limit" });
     expect(subscribe).not.toHaveBeenCalled();
     expect(held.unsubscribe).toHaveBeenCalledTimes(1);
@@ -243,8 +223,7 @@ describe("enrolment", () => {
   it("leaves a held subscription alone for a refusal that may have left an enrolment working (401)", async () => {
     const held = subscription();
     worker(held);
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(json({ error: "unauthorized" }, 401));
+    registrationReplies(json({ error: "unauthorized" }, 401));
     await expect(enablePush(ENROL)).rejects.toMatchObject({ code: "failed" });
     expect(held.unsubscribe).not.toHaveBeenCalled();
   });
@@ -258,7 +237,7 @@ describe("enrolment", () => {
         "https://id.example/v1/notification-channels/push/key",
       ),
     );
-    const refusal = await enablePush(ENROL).catch((caught) => caught);
+    const refusal = await tryEnrolment();
     expect(refusal).toMatchObject({ code: "blocked" });
     expect(refusal.message).toMatch(/purpose-not-declared/);
     expect(refusal.message).not.toMatch(/not reachable/);
@@ -276,9 +255,7 @@ describe("enrolment", () => {
 
 describe("the worker that receives the push", () => {
   it("waits for the push worker to take the scope before subscribing", async () => {
-    const made = subscription();
-    const subscribe = vi.fn(async () => made);
-    const { registration } = worker(null, subscribe);
+    const { subscribe, registration } = subscribeWorker(null);
     let checks = 0;
     Object.assign(pushSeams, {
       workerIsPush: () => {
@@ -287,8 +264,7 @@ describe("the worker that receives the push", () => {
       },
       pushWorkerWaitMs: 60_000,
     });
-    fetchFn.mockResolvedValueOnce(keyReply());
-    fetchFn.mockResolvedValueOnce(recorded());
+    registrationReplies(recorded());
     await enablePush(ENROL);
     expect(checks).toBe(4);
     expect(subscribe).toHaveBeenCalledTimes(1);

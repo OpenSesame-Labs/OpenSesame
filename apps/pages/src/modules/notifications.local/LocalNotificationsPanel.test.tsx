@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+
 import { readPreference } from "@opensesame/app-core/lib/local-notifications/preference.js";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { lockAllTombs, unlockTomb } from "@opensesame/app-core/lib/vfs.js";
 import { mintVaultKey } from "@opensesame/vault-core";
 import {
@@ -61,16 +63,51 @@ beforeEach(async () => {
 afterEach(() => {
   vaultHooksSeams.useVault = realUseVault;
   cleanup();
+  clearNotices();
   lockAllTombs();
   vi.unstubAllGlobals();
 });
 
+function show(value: NotificationPermission | undefined, failure?: Error) {
+  permission(value);
+  if (failure) requestPermission.mockRejectedValueOnce(failure);
+  return render(<LocalNotificationsPanel />);
+}
+
+const destinations = async () =>
+  (await readPreference(vault.tomb)).destinations;
+
+function expectDestination(name: string) {
+  return waitFor(async () => expect(await destinations()).toContain(name));
+}
+
+function expectDestinations(...expected: string[]) {
+  return waitFor(async () => expect(await destinations()).toEqual(expected));
+}
+
 const key = (name: string) => screen.findByRole("switch", { name });
 
 describe("the system notification row", () => {
-  it("asks the browser for permission on its key and not before", async () => {
-    permission("default");
+  it("can reopen during a pending read and reports a failed save if the vault locks", async () => {
+    show("granted").unmount();
     render(<LocalNotificationsPanel />);
+    const enable = await key("Turn on system notifications");
+    lockAllTombs();
+    fireEvent.click(enable);
+    await waitFor(() =>
+      expect(listNotices()).toContainEqual(
+        expect.objectContaining({
+          id: "settings:local-notifications",
+          body: "Could not save notification settings. Try again.",
+          tone: "err",
+        }),
+      ),
+    );
+    expect(enable.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("asks the browser for permission on its key and not before", async () => {
+    show("default");
     const allow = await key("Allow system notifications");
     expect(requestPermission).not.toHaveBeenCalled();
     fireEvent.click(allow);
@@ -81,9 +118,7 @@ describe("the system notification row", () => {
   });
 
   it("lets a person retry when the browser cannot open the permission prompt", async () => {
-    permission("default");
-    requestPermission.mockRejectedValueOnce(new Error("not available"));
-    render(<LocalNotificationsPanel />);
+    show("default", new Error("not available"));
     const allow = await key("Allow system notifications");
     fireEvent.click(allow);
     await waitFor(() =>
@@ -98,43 +133,27 @@ describe("the system notification row", () => {
   });
 
   it("is off until the person turns it on, even where the browser already permits it", async () => {
-    permission("granted");
-    render(<LocalNotificationsPanel />);
+    show("granted");
     // Permission is not a choice: the doorbell is the person's to turn on.
     expect(await key("Turn on system notifications")).toBeTruthy();
     expect(
       screen.queryByRole("switch", { name: /Turn off system/ }),
     ).toBeNull();
-    expect((await readPreference(vault.tomb)).destinations).not.toContain(
-      "system",
-    );
+    expect(await destinations()).not.toContain("system");
   });
 
   it("turns on and off again once it is permitted, and the preference follows", async () => {
-    permission("granted");
-    render(<LocalNotificationsPanel />);
+    show("granted");
     fireEvent.click(await key("Turn on system notifications"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toEqual([
-        "in_app",
-        "tab_title",
-        "system",
-      ]),
-    );
+    await expectDestinations("in_app", "tab_title", "system");
     fireEvent.click(await key("Turn off system notifications"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toEqual([
-        "in_app",
-        "tab_title",
-      ]),
-    );
+    await expectDestinations("in_app", "tab_title");
     expect(requestPermission).not.toHaveBeenCalled();
   });
 
   it("is not drawn where the browser refused it or cannot show one: nothing here could change that", async () => {
     for (const value of ["denied", undefined] as const) {
-      permission(value);
-      const { unmount } = render(<LocalNotificationsPanel />);
+      const { unmount } = show(value);
       await key("Turn off tab title and badge");
       expect(screen.queryByText("System notifications")).toBeNull();
       expect(
@@ -147,52 +166,30 @@ describe("the system notification row", () => {
 
 describe("the tab title row", () => {
   it("toggles the place, keeping the rest of the order", async () => {
-    permission("granted");
-    render(<LocalNotificationsPanel />);
+    show("granted");
     fireEvent.click(await key("Turn on system notifications"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toContain(
-        "system",
-      ),
-    );
+    await expectDestination("system");
     fireEvent.click(await key("Turn off tab title and badge"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toEqual([
-        "in_app",
-        "system",
-      ]),
-    );
+    await expectDestinations("in_app", "system");
     fireEvent.click(await key("Turn on tab title and badge"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toEqual([
-        "in_app",
-        "system",
-        "tab_title",
-      ]),
-    );
+    await expectDestinations("in_app", "system", "tab_title");
   });
 });
 
 describe("what the panel is", () => {
   it("has no row for the bell: the inbox is always on, so there is nothing to press", async () => {
-    permission("granted");
-    render(<LocalNotificationsPanel />);
+    show("granted");
     await key("Turn off tab title and badge");
     expect(screen.queryByText(/bell|in.app|inbox/i)).toBeNull();
     // The preference never loses it however the keys are pressed.
     fireEvent.click(await key("Turn on system notifications"));
     fireEvent.click(await key("Turn off system notifications"));
     fireEvent.click(await key("Turn off tab title and badge"));
-    await waitFor(async () =>
-      expect((await readPreference(vault.tomb)).destinations).toContain(
-        "in_app",
-      ),
-    );
+    await expectDestination("in_app");
   });
 
   it("names no service, no push and no relay, and has no disabled key", async () => {
-    permission("default");
-    const { container } = render(<LocalNotificationsPanel />);
+    const { container } = show("default");
     await key("Allow system notifications");
     expect(container.textContent).not.toMatch(
       /push|server|service|relay|identity|connect/i,
@@ -202,8 +199,7 @@ describe("what the panel is", () => {
   });
 
   it("draws every key with its sentence as its name and its title", async () => {
-    permission("default");
-    render(<LocalNotificationsPanel />);
+    show("default");
     await key("Allow system notifications");
     for (const button of screen.getAllByRole("switch"))
       expect(button.getAttribute("title")).toBe(
