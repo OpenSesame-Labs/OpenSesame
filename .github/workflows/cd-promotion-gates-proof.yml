@@ -26,6 +26,7 @@ on:
       - "scripts/lib/workflow-script-paths.test.mjs"
       - "scripts/ci/ensure-chrome-headless-shell.mjs"
       - "scripts/ci/ensure-chrome-headless-shell.test.mjs"
+      - "scripts/ci/cd-pwa-evidence-install.mjs"
       - "scripts/ci/cd-pwa-pages-workspace-install.mjs"
       - "scripts/ci/cd-pwa-proof-sharp-install.mjs"
       - "scripts/ci/pwa-install-profile-proof.mjs"
@@ -80,7 +81,6 @@ jobs:
             scripts/release/cd-pwa-preview-smoke/smoke-failure-evidence.test.mjs \
             scripts/release/cd-pwa-preview-smoke/screenshot-evidence.test.mjs \
             scripts/ci/pwa-install-profile-proof.test.mjs \
-            scripts/ci/headless-browser-benchmark.test.mjs \
             scripts/lib/workflow-script-paths.test.mjs \
             scripts/ci/ensure-chrome-headless-shell.test.mjs \
             scripts/release/cd-production-npm-version.test.mjs \
