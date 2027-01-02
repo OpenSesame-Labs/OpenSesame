@@ -1,99 +1,89 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import * as ui from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type RefObject, useRef } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { type ReactElement, useRef } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { firstControl, keyboardIsIdle, landFocus } from "./focus.js";
 import { useModalFocus } from "./modal-focus.js";
+import { byId, useFocusAfter } from "./use-focus-after.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  ui.cleanup();
+  document.body.replaceChildren();
+});
 
-type Wanted = "field" | "absent";
+const namedButton = (name: string) => ui.screen.getByRole("button", { name });
+const focused = (target: HTMLElement) =>
+  expect(document.activeElement).toBe(target);
 
-function Modal({ wanted, fallback }: { wanted: Wanted; fallback: boolean }) {
+function Modal({ missing = false, fallback = true }) {
   const sheet = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const absent = useRef<HTMLInputElement>(null);
+  const initial = useRef<HTMLInputElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const initial: RefObject<HTMLElement | null> =
-    wanted === "field" ? field : absent;
   useModalFocus(true, sheet, initial, () => {}, fallback ? close : undefined);
   return (
     <div ref={sheet}>
       <button ref={close} type="button">
         Close
       </button>
-      <input ref={field} aria-label="Field" />
+      <input ref={missing ? null : initial} aria-label="Field" />
     </div>
   );
 }
 
 describe("useModalFocus arrival", () => {
   it("focuses the requested element", () => {
-    render(<Modal wanted="field" fallback />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Field"));
+    ui.render(<Modal />);
+    focused(ui.screen.getByLabelText("Field"));
   });
 
   it("falls back when the requested ref holds no element", () => {
-    render(<Modal wanted="absent" fallback />);
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Close" }),
-    );
+    ui.render(<Modal missing />);
+    focused(namedButton("Close"));
   });
 
   it("leaves focus alone when there is no element and no fallback", () => {
-    render(<Modal wanted="absent" fallback={false} />);
-    expect(document.activeElement).toBe(document.body);
+    ui.render(<Modal missing fallback={false} />);
+    focused(document.body);
   });
 });
 
-describe("useModalFocus Tab cycle", () => {
-  it("lets Tab reach an open tutorial coach and come back to the sheet", async () => {
-    const user = userEvent.setup();
-    render(
-      <>
-        <Modal wanted="field" fallback />
-        <div className="coach">
-          <button type="button">Next</button>
-        </div>
-      </>,
-    );
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Next" }),
-    );
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Close" }),
-    );
-  });
+function withCoach(sheet: ReactElement, background = false) {
+  const user = userEvent.setup();
+  ui.render(
+    <>
+      {sheet}
+      {background && <button type="button">Background command</button>}
+      <div className="coach">
+        <button type="button">Next</button>
+      </div>
+    </>,
+  );
+  return async (target: HTMLElement, shift = false) => {
+    await user.tab({ shift });
+    focused(target);
+  };
+}
 
-  it("crosses both boundaries when the shell draws controls between them", async () => {
-    const user = userEvent.setup();
-    render(
-      <>
-        <Modal wanted="field" fallback />
-        <button type="button">Background command</button>
-        <div className="coach">
-          <button type="button">Next</button>
-        </div>
-      </>,
-    );
-    const field = screen.getByRole("textbox", { name: "Field" });
-    const next = screen.getByRole("button", { name: "Next" });
-    const close = screen.getByRole("button", { name: "Close" });
-    expect(document.activeElement).toBe(field);
-    await user.tab();
-    expect(document.activeElement).toBe(next);
-    await user.tab();
-    expect(document.activeElement).toBe(close);
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(next);
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(field);
+describe("useModalFocus Tab cycle", () => {
+  it.each([
+    ["lets Tab reach an open tutorial coach and come back to the sheet", false],
+    [
+      "crosses both boundaries when the shell draws controls between them",
+      true,
+    ],
+  ] as const)("%s", async (_, background) => {
+    const tab = withCoach(<Modal />, background);
+    const field = ui.screen.getByRole("textbox", { name: "Field" });
+    const next = namedButton("Next");
+    focused(field);
+    await tab(next);
+    await tab(namedButton("Close"));
+    await tab(next, true);
+    await tab(field, true);
   });
 
   it("skips controls a closed details or hidden subtree holds", async () => {
-    const user = userEvent.setup();
     function Sheet() {
       const sheet = useRef<HTMLDivElement>(null);
       const first = useRef<HTMLElement>(null);
@@ -113,22 +103,92 @@ describe("useModalFocus Tab cycle", () => {
         </div>
       );
     }
-    render(
-      <>
-        <Sheet />
-        <div className="coach">
-          <button type="button">Next</button>
-        </div>
-      </>,
-    );
+    const tab = withCoach(<Sheet />);
     expect(document.activeElement?.textContent).toBe("Connection setup");
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Save" }),
-    );
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Next" }),
-    );
+    await tab(namedButton("Save"));
+    await tab(namedButton("Next"));
   });
+});
+
+function controls() {
+  document.body.innerHTML = `
+    <button type="button" id="landing">Landing</button>
+    <input aria-label="Elsewhere" />`;
+  const input = ui.screen.getByLabelText("Elsewhere");
+  return { button: namedButton("Landing"), input };
+}
+
+describe("keyboardIsIdle", () => {
+  it("is idle on body and after the focused element leaves the document", () => {
+    expect(keyboardIsIdle()).toBe(true);
+    const { button } = controls();
+    button.focus();
+    expect(keyboardIsIdle()).toBe(false);
+    button.remove();
+    expect(keyboardIsIdle()).toBe(true);
+  });
+});
+
+describe("landFocus", () => {
+  it("lands on a live control and reports it", () => {
+    const { input } = controls();
+    expect(landFocus(input)).toBe(true);
+    focused(input);
+  });
+
+  it("refuses nothing, a detached node, and a disabled control", () => {
+    expect(landFocus(null)).toBe(false);
+    expect(landFocus(document.createElement("button"))).toBe(false);
+    const { button } = controls();
+    button.setAttribute("disabled", "");
+    expect(landFocus(button)).toBe(false);
+    expect(keyboardIsIdle()).toBe(true);
+  });
+});
+
+describe("firstControl", () => {
+  it("skips disabled controls and negative tab stops", () => {
+    document.body.innerHTML = `
+      <div id="root">
+        <button disabled>no</button>
+        <div tabindex="-1">no</div>
+        <a>no href</a>
+        <a href="#x" id="yes">yes</a>
+        <button id="later">later</button>
+      </div>`;
+    expect(firstControl(document.getElementById("root"))?.id).toBe("yes");
+    expect(firstControl(null)).toBeNull();
+  });
+});
+
+function requestFocus(target = byId("landing")) {
+  const fields = controls();
+  const hook = ui.renderHook(useFocusAfter, { initialProps: true });
+  ui.act(() => hook.result.current(target));
+  return { ...fields, settle: () => hook.rerender(false) };
+}
+
+it("lands focus on the named control once the change settles, when focus was lost", () => {
+  const { button, settle } = requestFocus();
+  focused(document.body);
+  settle();
+  focused(button);
+});
+
+it("leaves focus where the person moved it while the change was in flight", () => {
+  const { input, settle } = requestFocus();
+  input.focus();
+  settle();
+  focused(input);
+});
+
+it("asks a lookup for its target only once the change settles", () => {
+  let landing: HTMLElement | null = null;
+  const lookup = vi.fn(() => landing);
+  const { button, settle } = requestFocus(lookup);
+  expect(lookup).not.toHaveBeenCalled();
+  landing = button;
+  settle();
+  expect(lookup).toHaveBeenCalledOnce();
+  focused(landing);
 });
