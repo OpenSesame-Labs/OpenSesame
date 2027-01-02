@@ -58,9 +58,9 @@
     {
       "id": "url-secret-param",
       "description": "A query or fragment parameter whose name says it holds a secret (`#token=osc_clm_…&key=…`, `?code=…`, `?sig=…`).",
-      "pattern": "([?&#;])([a-z0-9_.-]{0,64}(?:token|secret|password|passwd|passphrase|api[_-]?key|apikey|signature|code|state|key|assertion|jwt|credential|sig|session[_-]?id)[a-z0-9_.-]{0,64})=(?:[^&#\\s\"'<>]*\\b(?:(?:bearer|dpop)\\s+[A-Za-z0-9._~+/=-]{20,}|basic\\s+[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/])))[^&#\\s\"'<>]*|[^&#\\s\"'<>]*)",
+      "pattern": "([?&#;])([a-z0-9_.-]{0,64}(?:token|secret|password|passwd|passphrase|api[_-]?key|apikey|signature|code|state|key|assertion|jwt|credential|sig|session[_-]?id)[a-z0-9_.-]{0,64})=(?:[^&#\\s\"'<>]*\\bdpop(\\s+[=:]\\s*)|[^&#\\s\"'<>]*\\b((?:bearer|basic|dpop)\\s+)|[^&#\\s\"'<>]*)",
       "flags": "i",
-      "replace": "$1$2=[REDACTED]"
+      "replace": "$1$2=[REDACTED]$3$4"
     },
     {
       "id": "cookie-line",
@@ -71,8 +71,15 @@
     },
     {
       "id": "labelled-value",
-      "description": "`label: value` or `label=value` (JSON, headers, query text) where the label ends in a secret word. The value may be quoted and may carry an auth scheme (`Authorization: Basic …`). The match starts at the secret word, so `x-api-key` and `myAccessToken` keep their prefix untouched and no scan runs backwards. The separator and a quoted value tolerate backslash-escaped quotes (a JSON document inside a string); an unquoted value runs to whitespace, so `a,b` is one secret; a quote that never closes, escaped or not, redacts to the end of the line. A value that ends in an auth scheme takes the credential after it, so the scheme word is never cut from what it names. An earlier marker is matched first, so the work stays in step with the length of the text.",
-      "pattern": "((?:authorization|cookie|password|passwd|passphrase|secret|secret[_-]?key|access[_-]?key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|bearer[_-]?token|csrf[_-]?token|xsrf[_-]?token|device[_-]?code|user[_-]?code|claim[_-]?token|code[_-]?verifier|private[_-]?key|authorization[_-]?code|assertion|token|client[_-]?secret|dpop|jwt|credentials?|connection[_-]?key|event[_-]?key|encryption[_-]?key|master[_-]?key|signing[_-]?key|mnemonic|recovery[_-]?codes?|proof))(\\\\*[\"']?\\s*[=:]\\s*)(?:(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+)?\\[REDACTED\\]|(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+){0,4}[^\\s&\"']*(?:\\b(?:(?:bearer|dpop)\\s+[A-Za-z0-9._~+/=-]{20,}|basic\\s+[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/])))[^\\s&\"']*)+|(?:(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+)|[^\\s&\"'\\]]+\\b(?:bearer|basic|dpop)\\s+){0,4}(?:\\\\+\"[^\"\\\\]*\\b(?:(?:bearer|dpop)\\s+\\\\+\"[A-Za-z0-9._~+/=-]{20,}|basic\\s+\\\\+\"[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/])))[^\\r\\n]*|\"(?:[^\"\\\\]|\\\\.)*\\b(?:(?:bearer|dpop)\\s+\"[A-Za-z0-9._~+/=-]{20,}|basic\\s+\"[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/])))[^\\r\\n]*|'[^']*\\b(?:(?:bearer|dpop)\\s+'[A-Za-z0-9._~+/=-]{20,}|basic\\s+'[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/])))[^\\r\\n]*|\\\\+\"[^\"\\\\]*\\\\+\"|\\\\+'[^'\\\\]*\\\\+'|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|\\\\*[\"'][^\\r\\n]*)|(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+)?[^\\s&\"']+)",
+      "description": "`label: value` or `label=value` (JSON, headers, query text) where the label ends in a secret word. The value may be quoted and may carry an auth scheme (`Authorization: Basic …`). The match starts at the secret word, so `x-api-key` and `myAccessToken` keep their prefix untouched and no scan runs backwards. The separator and a quoted value tolerate backslash-escaped quotes (a JSON document inside a string); an unquoted value runs to whitespace, so `a,b` is one secret; a quote that never closes, escaped or not, redacts to the end of the line. A value that ends in an auth scheme keeps that word in the text, so the rules after this one still see what it names: a credential, or another label. An earlier marker is matched first, so the work stays in step with the length of the text.",
+      "pattern": "((?:authorization|cookie|password|passwd|passphrase|secret|secret[_-]?key|access[_-]?key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|bearer[_-]?token|csrf[_-]?token|xsrf[_-]?token|device[_-]?code|user[_-]?code|claim[_-]?token|code[_-]?verifier|private[_-]?key|authorization[_-]?code|assertion|token|client[_-]?secret|dpop|jwt|credentials?|connection[_-]?key|event[_-]?key|encryption[_-]?key|master[_-]?key|signing[_-]?key|mnemonic|recovery[_-]?codes?|proof))(\\\\*[\"']?\\s*[=:]\\s*)(?:(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+)?\\[REDACTED\\]|(?:(?:bearer|basic|digest|dpop|negotiate|token)\\s+)?(?:\\\\+\"[^\"\\\\]*\\b((?:bearer|basic|dpop)\\s+\\\\+\")|\"(?:[^\"\\\\]|\\\\.)*\\b((?:bearer|basic|dpop)\\s+\")|'[^']*\\b((?:bearer|basic|dpop)\\s+')|\\\\+\"[^\"\\\\]*\\\\+\"|\\\\+'[^'\\\\]*\\\\+'|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|\\\\*[\"'][^\\r\\n]*\\bdpop([ \\t]*[\\r\\n]\\s*[=:]\\s*)|\\\\*[\"'][^\\r\\n]*\\b((?:bearer|basic|dpop)[ \\t]*[\\r\\n]\\s*)|\\\\*[\"'][^\\r\\n]*|[^\\s&\"']*\\bdpop(\\s+[=:]\\s*)|[^\\s&\"']*\\b((?:bearer|basic|dpop)\\s+)|[^\\s&\"']+))",
+      "flags": "i",
+      "replace": "$1$2[REDACTED]$3$4$5$6$7$8$9"
+    },
+    {
+      "id": "auth-scheme",
+      "description": "A bearer or DPoP credential that lost its header label on the way into a message, quoted or not. It runs before the Basic rule, which would take a scheme word glued to the end of its own credential.",
+      "pattern": "\\b(bearer|dpop)(\\s+\\\\*[\"']?)[A-Za-z0-9._~+/=-]{20,}",
       "flags": "i",
       "replace": "$1$2[REDACTED]"
     },
@@ -80,13 +87,6 @@
       "id": "basic-scheme",
       "description": "A Basic credential that lost its header label, quoted or not. 16 characters is the base64 of a 12-byte `user:password`; a shorter run reads as prose (`basic authentication`).",
       "pattern": "\\b(basic)(\\s+\\\\*[\"']?)[A-Za-z0-9+/]{14,}(?:==|[A-Za-z0-9+/](?:=|[A-Za-z0-9+/]))",
-      "flags": "i",
-      "replace": "$1$2[REDACTED]"
-    },
-    {
-      "id": "auth-scheme",
-      "description": "A bearer or DPoP credential that lost its header label on the way into a message, quoted or not.",
-      "pattern": "\\b(bearer|dpop)(\\s+\\\\*[\"']?)[A-Za-z0-9._~+/=-]{20,}",
       "flags": "i",
       "replace": "$1$2[REDACTED]"
     },
@@ -208,7 +208,7 @@
     {
       "rule": "labelled-value",
       "input": "dpop=\"a Basic \"dXNlcjpwYXNzd29yZA==\" b",
-      "expect": "dpop=[REDACTED]"
+      "expect": "dpop=[REDACTED]Basic \"[REDACTED]\" b"
     },
     {
       "rule": "auth-scheme",
@@ -223,17 +223,17 @@
     {
       "rule": "labelled-value",
       "input": "token=none,bearer \"abcdefghijklmnopqrstuvwx\" ok",
-      "expect": "token=[REDACTED] ok"
+      "expect": "token=[REDACTED]bearer \"[REDACTED]\" ok"
     },
     {
       "rule": "labelled-value",
       "input": "dpop=\"it's DPoP \"abcdefghijklmnopqrstuvwx\" b",
-      "expect": "dpop=[REDACTED]"
+      "expect": "dpop=[REDACTED]DPoP \"[REDACTED]\" b"
     },
     {
       "rule": "labelled-value",
       "input": "auth_token=DPoP Basic \"dXNlcjpwYXNzd29yZA==\" ok",
-      "expect": "auth_token=[REDACTED] ok"
+      "expect": "auth_token=[REDACTED]Basic \"[REDACTED]\" ok"
     },
     {
       "rule": "labelled-value",
@@ -248,22 +248,22 @@
     {
       "rule": "labelled-value",
       "input": "dpop=x,dpop \"abcdefghijklmnopqrstuvwx Basic \"dXNlcjpwYXNzd29yZA==\" ok",
-      "expect": "dpop=[REDACTED]"
+      "expect": "dpop=[REDACTED]dpop \"[REDACTED] Basic \"[REDACTED]\" ok"
     },
     {
       "rule": "labelled-value",
       "input": "token=\"a\\\"b Basic \"dXNlcjpwYXNzd29yZA==\" ok",
-      "expect": "token=[REDACTED]"
+      "expect": "token=[REDACTED]Basic \"[REDACTED]\" ok"
     },
     {
       "rule": "labelled-value",
       "input": "token=abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij,bearer abcdefghijklmnopqrstuvwx ok",
-      "expect": "token=[REDACTED] ok"
+      "expect": "token=[REDACTED]bearer [REDACTED] ok"
     },
     {
       "rule": "labelled-value",
       "input": "token=none,bearer abcdefghijklmnopqrstuvwx ok",
-      "expect": "token=[REDACTED] ok"
+      "expect": "token=[REDACTED]bearer [REDACTED] ok"
     },
     {
       "rule": "labelled-value",
@@ -273,7 +273,7 @@
     {
       "rule": "url-secret-param",
       "input": "GET /cb?auth_token=Basic dXNlcjpwYXNzd29yZA== ok",
-      "expect": "GET /cb?auth_token=[REDACTED] ok"
+      "expect": "GET /cb?auth_token=[REDACTED]Basic [REDACTED] ok"
     },
     {
       "rule": "basic-scheme",
@@ -434,6 +434,36 @@
       "rule": "provider-token",
       "input": "令牌ghp_abcdefghijklmnopqrstuvwxyz0123456789 ok",
       "expect": "令牌[REDACTED] ok"
+    },
+    {
+      "rule": "labelled-value",
+      "input": "token=none,bearer my_service_refresh_token=\"short secret\" ok",
+      "expect": "token=[REDACTED]bearer [REDACTED][REDACTED] ok"
+    },
+    {
+      "rule": "url-secret-param",
+      "input": "/cb?token=none,basic myServiceRefreshToken: 'short secret' ok",
+      "expect": "/cb?token=[REDACTED]basic [REDACTED]: [REDACTED] ok"
+    },
+    {
+      "rule": "labelled-value",
+      "input": "password=\"prefix bearer 'abcdefghijklmnopqrstuvwx' remaining-secret\" ok",
+      "expect": "password=[REDACTED] ok"
+    },
+    {
+      "rule": "labelled-value",
+      "input": "jwt=\"a bearer\nabcdefghijklmnopqrstuvwx ok",
+      "expect": "jwt=[REDACTED]bearer\n[REDACTED] ok"
+    },
+    {
+      "rule": "labelled-value",
+      "input": "token=a,dpop : refresh_token=b ok",
+      "expect": "token=[REDACTED] : refresh_token=[REDACTED] ok"
+    },
+    {
+      "rule": "auth-scheme",
+      "input": "Basic dXNlcjpwYXNzd29yZA/bearer abcdefghijklmnopqrstuvwx ok",
+      "expect": "Basic [REDACTED] [REDACTED] ok"
     }
   ],
   "unchanged": [
