@@ -11,6 +11,7 @@ import {
   makeAccount as makeAccountBase,
 } from "./account.test-support.js";
 import {
+  choose,
   inputByLabel,
   installEditorVault,
   passwordOf,
@@ -18,9 +19,9 @@ import {
   renderMissingEditor,
   saveItem,
   savedItem,
+  shown,
   vault,
 } from "./item-editor-render.test-support.js";
-import { choose, shown } from "./path-field.test-support.js";
 
 function makeAccount(overrides: AccountSeed = {}): AccountItem {
   return makeAccountBase({

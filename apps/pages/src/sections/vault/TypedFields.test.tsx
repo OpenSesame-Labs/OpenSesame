@@ -1,17 +1,6 @@
 import { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  type Folder,
-  type VaultItem,
-  generateItemFormat,
-  syncInstalledTypes,
-} from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { generateItemFormat, syncInstalledTypes } from "@opensesame/vault-core";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { MemoryRouter, Route, Routes } from "react-router";
 import {
@@ -23,6 +12,16 @@ import {
   it,
   vi,
 } from "vitest";
+import { expectInTray } from "../../components/tray.test-support.js";
+import { ItemDetail } from "./ItemDetail.js";
+import {
+  installEditorVault,
+  listedKeys,
+  open as renderEditor,
+  saveItem,
+  vault,
+} from "./item-editor-render.test-support.js";
+
 import { BANK_LOCKER, makeBoxItem } from "./section-items.test-support.js";
 
 /**
@@ -34,43 +33,12 @@ import { BANK_LOCKER, makeBoxItem } from "./section-items.test-support.js";
  * the last place a declared secret could escape into the clear.
  */
 
-type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
-
-const vault = vi.hoisted(
-  (): VaultFixture => ({ current: { items: [], folders: [] } }),
-);
-const saveItem = vi.hoisted(() => vi.fn<(item: VaultItem) => Promise<void>>());
 // The renderer uses the store's real scope contract; only UI saves are recorded.
 const store = new VaultStore();
 const saveItemSpy = vi.spyOn(store, "saveItem").mockImplementation(saveItem);
 
-import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-
-const originalVaultHooksSeams = { ...vaultHooksSeams };
-Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
-  useVaultStore: () => store,
-  useCopySecret: () => vi.fn().mockResolvedValue("copied"),
-});
-
-import { expectInTray } from "../../components/tray.test-support.js";
-import { ItemDetail } from "./ItemDetail.js";
-import { ItemEditor } from "./ItemEditor.js";
-import { listedKeys } from "./path-field.test-support.js";
-
-function renderEditor(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
-        <Route
-          path="/vault/:itemId/edit"
-          element={<ItemEditor mode="edit" />}
-        />
-        <Route path="*" element={<div>navigated away</div>} />
-      </Routes>
-    </MemoryRouter>,
-  );
+function change(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
 function renderDetail(itemId: string) {
@@ -85,19 +53,16 @@ function renderDetail(itemId: string) {
 }
 
 beforeEach(() => {
-  vault.current = { items: [], folders: [] };
   saveItem.mockReset();
-  saveItem.mockResolvedValue();
   syncInstalledTypes({ "safe-deposit": BANK_LOCKER });
 });
 
 afterEach(() => {
-  cleanup();
   syncInstalledTypes({});
 });
 
+installEditorVault({ store });
 afterAll(() => {
-  Object.assign(vaultHooksSeams, originalVaultHooksSeams);
   saveItemSpy.mockRestore();
 });
 
@@ -109,40 +74,34 @@ describe("the editor for a type installed at runtime", () => {
     expect(options).toContain("secret");
   });
 
-  it("names a recognised format without revealing the value", async () => {
-    const token = generateItemFormat("api-credential", {
-      formatId: "api-credential:supabase-pat",
+  it.each([
+    [
+      "names a recognised format without revealing the value",
+      "api-credential",
+      "API key",
+    ],
+    [
+      "names a provider key on an API-key credential",
+      "api-key",
+      "X-Api-Key value",
+    ],
+  ] as const)("%s", async (_, kind, label) => {
+    const token = generateItemFormat(kind, {
+      formatId: `${kind}:supabase-pat`,
     });
     if (!token?.canonical)
       throw new Error("Expected a synthetic Supabase token");
-    renderEditor("/vault/new/api-credential");
-    fireEvent.click(screen.getByRole("button", { name: "Add api key" }));
-    fireEvent.change(screen.getByLabelText("API key"), {
-      target: { value: token.canonical },
-    });
+    renderEditor(`/vault/new/${kind}`);
+    if (kind === "api-credential")
+      fireEvent.click(screen.getByRole("button", { name: "Add api key" }));
+    change(label, token.canonical);
     expect(
       await screen.findByText(
         "Recognised format: Supabase personal access token",
       ),
     ).toBeTruthy();
-    expect(screen.queryByDisplayValue(token.canonical)).toBeTruthy();
-  });
-
-  it("names a provider key on an API-key credential", async () => {
-    const token = generateItemFormat("api-key", {
-      formatId: "api-key:supabase-pat",
-    });
-    if (!token?.canonical)
-      throw new Error("Expected a synthetic Supabase token");
-    renderEditor("/vault/new/api-key");
-    fireEvent.change(screen.getByLabelText("X-Api-Key value"), {
-      target: { value: token.canonical },
-    });
-    expect(
-      await screen.findByText(
-        "Recognised format: Supabase personal access token",
-      ),
-    ).toBeTruthy();
+    if (kind === "api-credential")
+      expect(screen.queryByDisplayValue(token.canonical)).toBeTruthy();
   });
 
   it("draws the fields the definition declares, with no per-type code", () => {
@@ -172,9 +131,7 @@ describe("the editor for a type installed at runtime", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Key code").value).toBe(
       "8891",
     );
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "Renamed" },
-    });
+    change("Name", "Renamed");
     fireEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(saveItem.mock.calls[0]?.[0]).toMatchObject({
@@ -187,9 +144,7 @@ describe("the editor for a type installed at runtime", () => {
     renderEditor("/vault/new/safe-deposit");
     fireEvent.click(screen.getByRole("button", { name: "Add alias" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Alias 1"));
-    fireEvent.change(screen.getByLabelText("Alias 1"), {
-      target: { value: "Spare" },
-    });
+    change("Alias 1", "Spare");
     fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Host"));
     expect(screen.getByLabelText<HTMLInputElement>("Alias 1").value).toBe(
@@ -199,9 +154,7 @@ describe("the editor for a type installed at runtime", () => {
 
   it("refuses to save with a required field empty, as the star promises", async () => {
     renderEditor("/vault/new/safe-deposit");
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "Deposit box" },
-    });
+    change("Name", "Deposit box");
     fireEvent.click(screen.getByRole("button", { name: "Save item" }));
     await expectInTray("Fill in Branch before saving.");
     expect(saveItem).not.toHaveBeenCalled();
@@ -210,15 +163,9 @@ describe("the editor for a type installed at runtime", () => {
   it("saves the values under the type id", async () => {
     renderEditor("/vault/new/safe-deposit");
     fireEvent.click(screen.getByRole("button", { name: "Add key code" }));
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "Deposit box" },
-    });
-    fireEvent.change(screen.getByLabelText("Branch *"), {
-      target: { value: "High Street" },
-    });
-    fireEvent.change(screen.getByLabelText("Key code"), {
-      target: { value: "8891" },
-    });
+    change("Name", "Deposit box");
+    change("Branch *", "High Street");
+    change("Key code", "8891");
     fireEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const saved = saveItem.mock.calls[0]?.[0];

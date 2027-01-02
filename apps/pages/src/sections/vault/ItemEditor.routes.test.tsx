@@ -8,20 +8,22 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { Link, Route } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { activateForTest } from "../../modules/runtime-test-kit.js";
 import * as drops from "../../modules/sharing.drops/runtime.js";
-import { primaryFields } from "./editor-focus.test-support.js";
-import { ItemEditor } from "./ItemEditor.js";
-import { choose, shown } from "./path-field.test-support.js";
+import {
+  choose,
+  primaryFields,
+  open as renderEditor,
+  shown,
+} from "./item-editor-render.test-support.js";
 
 const original = { ...vaultHooksSeams };
 const saveItem = vi.fn();
@@ -57,23 +59,18 @@ afterEach(() => {
 });
 
 function open(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Link to="/vault/new/account">New account</Link>
-      <Link to="/vault/new/card">New card</Link>
-      <Link to="/vault/new/drop">New drop</Link>
-      <Link to="/vault/new">New any type</Link>
-      <Routes>
-        <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
-        <Route
-          path="/vault/:itemId/edit"
-          element={<ItemEditor mode="edit" />}
-        />
-        {/* Saving lands on the item, as the shell's route does. */}
-        <Route path="/vault/:itemId" element={<div>saved</div>} />
-      </Routes>
-    </MemoryRouter>,
-  );
+  return renderEditor(path, {
+    links: (
+      <>
+        <Link to="/vault/new/account">New account</Link>
+        <Link to="/vault/new/card">New card</Link>
+        <Link to="/vault/new/drop">New drop</Link>
+        <Link to="/vault/new">New any type</Link>
+      </>
+    ),
+    // Saving lands on the item, as the shell's route does.
+    destination: <Route path="/vault/:itemId" element={<div>saved</div>} />,
+  });
 }
 
 describe("vault editor route types", () => {
