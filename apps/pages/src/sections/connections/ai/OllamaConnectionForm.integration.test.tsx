@@ -29,6 +29,8 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
+ui.installProviderUI({ tutorial: true });
+
 async function setup(authenticated = false) {
   const vault = await ui.openVault();
   const http = ui.bindFixture(await ollamaTlsFixture(authenticated));
