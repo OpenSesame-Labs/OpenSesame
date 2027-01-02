@@ -138,7 +138,7 @@ records cannot permanently exhaust the enrollment capacity.
 
 | Boundary | Relevant concrete verification |
 | --- | --- |
-| Fresh owner, factors, cancellation and exact result lifetime | `retired-owner-operation.test.ts`, `retired-owner-canary.test.ts`, `store-pending-owner-mutations.test.ts` |
+| Fresh owner, factors, cancellation and exact result lifetime | `retired-owner-operation.test.ts`, `store-pending-owner-mutations.test.ts` |
 | Physical inventory, restored contexts and both collision directions | `retired-owner-duress.test.ts`, `current-credential-retired-guard.test.ts`, `current-credential-retired-store.test.ts`, `browser-rotate-retired.test.ts` |
 | Browser storage and whole owner/reject/synthetic/exit lifecycle | `apps/pages/test/original-browser-physical/native-retired-flow.ts` |
 | Receiver cryptography, authenticated persistence, expiry/replay and actual MCP SDK transport | `node/agent-canary-receiver.test.ts`, `node/agent-canary-http.test.ts`, `agent-canaries/canary-owner-effects.test.ts` |
