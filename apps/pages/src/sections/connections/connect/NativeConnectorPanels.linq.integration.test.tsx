@@ -25,13 +25,15 @@ import { nativeOAuthGuard } from "@opensesame/app-core/lib/native-oauth-session.
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
 import {
   type PrimaryContract,
+  expectClosedWithinTwoSeconds,
+  installPrimaryOracles,
   primaryKey,
-  primaryOracle,
+  savedResource,
 } from "./native-api-primary.test-support.js";
 
 declareConnectionsTutorial();
@@ -65,16 +67,8 @@ const contract: PrimaryContract = {
   operation: "provider.phone-numbers.read",
   resultLabel: "Showing 1 of 1 returned messaging lines",
 };
-const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
-});
-async function oracle() {
-  const owned = await primaryOracle(contract);
-  fixtures.push(owned);
-  return owned;
-}
+const openOracle = installPrimaryOracles(cleanup);
+const oracle = () => openOracle(contract);
 const mount = connectorMount("linq");
 const draft = () => ({
   providerId: "linq",
@@ -82,22 +76,7 @@ const draft = () => ({
   parameters: {},
   credentials: { api_key: primaryKey },
 });
-async function saved() {
-  const view = await configureNativeApiConnector(draft());
-  const driver = nativeConnectorDriver("api-key", "linq");
-  return {
-    view,
-    read: (signal?: AbortSignal) =>
-      driver.invoke(view.connectionId, contract.operation, {}, signal),
-  };
-}
-async function closedWithin(pending: Promise<void>) {
-  let closed = false;
-  void pending.then(() => {
-    closed = true;
-  });
-  await waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
-}
+const saved = () => savedResource(contract, "Partner messaging lines");
 it("appends the official API-key plan without overwriting managed methods or the two existing messaging resources", () => {
   const plan = connectPlan("linq");
   expect(plan?.methods.map((method) => method.kind)).toEqual([
@@ -295,7 +274,7 @@ it.each(["lease", "node", "vault", "caller", "unmount", "revision"])(
     if (kind === "revision")
       await replaceHeldRecord(s.view.connectionId, response);
     if (rejected) await rejected;
-    await closedWithin(held.closed);
+    await expectClosedWithinTwoSeconds(held.closed);
     if (kind === "caller") {
       o.reply(reply);
       expect(await s.read()).toMatchObject({ label: contract.resultLabel });

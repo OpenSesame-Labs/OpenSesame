@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer } from "node:https";
+import { setTimeout as delay } from "node:timers/promises";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { loopbackCertificate } from "@opensesame/app-core/lib/native-loopback-certificate.test-support.js";
@@ -19,7 +20,7 @@ import {
 import { openBrowserNodeState } from "@opensesame/app-core/lib/tailscale/browser-node-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
-import { vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 import { createActivation } from "../../../modules/activation.js";
 import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
@@ -316,10 +317,34 @@ export async function openNativeOracle<
   };
 }
 
-export async function savedResource(contract: PrimaryContract) {
+export function installPrimaryOracles(cleanup: () => void) {
+  const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
+  afterEach(async () => {
+    cleanup();
+    for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
+  });
+  return async (contract: PrimaryContract) => {
+    const fixture = await primaryOracle(contract);
+    fixtures.push(fixture);
+    return fixture;
+  };
+}
+
+export async function expectClosedWithinTwoSeconds(closed: Promise<void>) {
+  const result = await Promise.race([
+    closed.then(() => "closed"),
+    delay(2000, "timeout", { ref: false }),
+  ]);
+  expect(result).toBe("closed");
+}
+
+export async function savedResource(
+  contract: PrimaryContract,
+  displayName = "Owned product resources",
+) {
   const view = await configureNativeApiConnector({
     providerId: contract.id,
-    displayName: "Owned product resources",
+    displayName,
     parameters: contract.parameters,
     credentials: { api_key: primaryKey },
   });
