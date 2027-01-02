@@ -40,7 +40,10 @@ function makeRegistrar(): Map<string, ToolHandler> {
   return handlers;
 }
 
-export function useHandlerFixture() {
+export function useHandlerFixture({ requireErrorFlag = false } = {}) {
+  const schema = requireErrorFlag
+    ? toolResultSchema.required()
+    : toolResultSchema;
   let handlers: ReturnType<typeof makeRegistrar> | undefined;
   beforeEach(() => {
     setTaskContext(null);
@@ -60,7 +63,7 @@ export function useHandlerFixture() {
     handlers ??= makeRegistrar();
     const handler = handlers.get(name);
     assert.isDefined(handler, `tool ${name} registered`);
-    return toolResultSchema.parse(await handler(args));
+    return schema.parse(await handler(args));
   };
 }
 
@@ -78,6 +81,13 @@ export function mockHost(body: BoundaryValue, status = 200) {
     });
   });
   return calls;
+}
+
+/** Resolve with the response callback only once the handler sends its request. */
+export function holdHostRequest() {
+  return new Promise<(response: Response) => void>((sent) => {
+    setFetchForTests(() => new Promise<Response>(sent));
+  });
 }
 
 export function rejectHost(message = "ECONNREFUSED") {
