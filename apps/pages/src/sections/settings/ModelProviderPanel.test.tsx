@@ -23,6 +23,7 @@ import { MemoryRouter } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
+import { AiStep } from "../../screens/setup/steps/AiStep.js";
 import { connectionRecord } from "../connections/section-fixtures.test-support.js";
 import {
   EmbeddedModelProviderPanel,
@@ -32,19 +33,10 @@ import {
 const originalSeams = { ...browserInferenceSeams };
 const originalList = modelSlugSeams.listConnections;
 
-/** A browser whose own model is resident and can be shown a page. */
-function capableBrowser() {
+function browserModel(available: boolean) {
   browserInferenceSeams.isSecureContext = () => true;
-  browserInferenceSeams.languageModel = () => ({
-    availability: async () => "available",
-  });
-  browserInferenceSeams.gpu = () => null;
-}
-
-/** A browser that carries nothing. */
-function barrenBrowser() {
-  browserInferenceSeams.isSecureContext = () => true;
-  browserInferenceSeams.languageModel = () => null;
+  browserInferenceSeams.languageModel = () =>
+    available ? { availability: async () => "available" } : null;
   browserInferenceSeams.gpu = () => null;
 }
 
@@ -144,11 +136,89 @@ describe("command setup", () => {
   });
 });
 
-describe("ModelProviderPanel", () => {
-  it("offers one voice select and one inference select", async () => {
-    capableBrowser();
-    render(<ModelProviderPanel />);
+async function selectVoice(model: string) {
+  await userEvent.selectOptions(
+    await screen.findByLabelText("Voice model"),
+    `browser-speech/${model}`,
+  );
+  await waitFor(() => {
+    expect(loadModelProvider().voice).toEqual({
+      provider: "browser-speech",
+      kind: "browser",
+      endpoint: "",
+      model,
+    });
+  });
+}
 
+async function selectLocalModel(model: string) {
+  await userEvent.selectOptions(
+    await screen.findByLabelText("Inference model"),
+    `ollama/${model}`,
+  );
+  await waitFor(() => {
+    expect(loadModelProvider()).toMatchObject({
+      provider: "ollama",
+      kind: "local",
+      inference: { provider: "ollama", model },
+    });
+  });
+}
+
+function optionValues(select: HTMLElement) {
+  return Array.from(
+    select.querySelectorAll("option"),
+    (option) => option.value,
+  );
+}
+
+describe.each([
+  { name: "AiStep", Picker: AiStep },
+  { name: "ModelProviderPanel", Picker: ModelProviderPanel },
+])("$name", ({ Picker }) => {
+  it("withholds browser inference when the device cannot carry one", async () => {
+    browserModel(false);
+    render(<Picker />);
+    const inference = await screen.findByLabelText("Inference model");
+    expect(optionValues(inference)).not.toContain("browser/");
+  });
+});
+
+describe("AiStep", () => {
+  beforeEach(() => {
+    browserModel(true);
+    render(<AiStep />);
+  });
+  it("offers voice and inference slug selects", async () => {
+    expect(await screen.findByLabelText("Voice model")).toBeTruthy();
+    expect(screen.getByLabelText("Inference model")).toBeTruthy();
+  });
+
+  it("persists a speech language and an inference slug", async () => {
+    await selectVoice("de-DE");
+    await selectLocalModel("qwen2.5-vl:7b");
+  });
+});
+
+const hosted = {
+  kind: "hosted",
+  provider: "openai",
+  endpoint: "https://api.openai.com/v1",
+  model: "gpt-4o",
+};
+
+function hostedNotice() {
+  return screen.findByRole("img", {
+    name: "To use a hosted model, verify the connection and enable Remote AI support and External connectors.",
+  });
+}
+
+describe("ModelProviderPanel", () => {
+  beforeEach(() => browserModel(false));
+
+  it("offers one voice select and one inference select", async () => {
+    browserModel(true);
+    render(<ModelProviderPanel />);
     expect(
       await screen.findByRole("heading", { name: /^Models/ }),
     ).toBeTruthy();
@@ -157,43 +227,17 @@ describe("ModelProviderPanel", () => {
   });
 
   it("records a browser-speech language slug", async () => {
-    capableBrowser();
+    browserModel(true);
     render(<ModelProviderPanel />);
-
-    await userEvent.selectOptions(
-      await screen.findByLabelText("Voice model"),
-      "browser-speech/ja-JP",
-    );
-
-    await waitFor(() => {
-      expect(loadModelProvider().voice).toEqual({
-        provider: "browser-speech",
-        kind: "browser",
-        endpoint: "",
-        model: "ja-JP",
-      });
-    });
+    await selectVoice("ja-JP");
   });
 
   it("records a local inference slug without a harness connection", async () => {
-    barrenBrowser();
     render(<ModelProviderPanel />);
-
-    await userEvent.selectOptions(
-      await screen.findByLabelText("Inference model"),
-      "ollama/llama3.2",
-    );
-
-    await waitFor(() => {
-      expect(loadModelProvider().inference.provider).toBe("ollama");
-      expect(loadModelProvider().inference.model).toBe("llama3.2");
-      expect(loadModelProvider().provider).toBe("ollama");
-      expect(loadModelProvider().kind).toBe("local");
-    });
+    await selectLocalModel("llama3.2");
   });
 
   it("offers hosted harness slugs only after that provider is connected", async () => {
-    barrenBrowser();
     modelSlugSeams.listConnections = async () => [
       connectionRecord({
         connectionId: "c_openai",
@@ -207,45 +251,21 @@ describe("ModelProviderPanel", () => {
     render(<ModelProviderPanel />);
 
     const inference = await screen.findByLabelText("Inference model");
-    expect(
-      Array.from(inference.querySelectorAll("option")).some(
-        (option) => option.value === "openai/gpt-4o",
-      ),
-    ).toBe(true);
-
+    expect(optionValues(inference)).toContain("openai/gpt-4o");
     await userEvent.selectOptions(inference, "openai/gpt-4o");
     await waitFor(() => {
-      expect(loadModelProvider().inference).toEqual({
-        provider: "openai",
-        kind: "hosted",
-        endpoint: "https://api.openai.com/v1",
-        model: "gpt-4o",
-      });
+      expect(loadModelProvider().inference).toEqual(hosted);
     });
   });
 
   it("describes a stored hosted model as selected rather than already running", async () => {
-    barrenBrowser();
-    await kvSetDurable(
-      MODEL_PROVIDER_KEY,
-      JSON.stringify({
-        kind: "hosted",
-        provider: "openai",
-        endpoint: "https://api.openai.com/v1",
-        model: "gpt-4o",
-      }),
-    );
+    await kvSetDurable(MODEL_PROVIDER_KEY, JSON.stringify(hosted));
     render(<ModelProviderPanel />);
-    expect(
-      await screen.findByRole("img", {
-        name: "To use a hosted model, verify the connection and enable Remote AI support and External connectors.",
-      }),
-    ).toBeTruthy();
+    expect(await hostedNotice()).toBeTruthy();
     expect(screen.queryByText(/Running at the provider/)).toBeNull();
   });
 
   it("restores the saved native selection when its credential authority becomes ready", async () => {
-    barrenBrowser();
     const connection: HostedModelConnection = {
       connectionId: "native-ai-saved",
       providerId: "byo-ai",
@@ -277,9 +297,7 @@ describe("ModelProviderPanel", () => {
       );
       render(<ModelProviderPanel />);
       // Wait for the initial option discovery to finish before authority becomes ready.
-      await screen.findByRole("img", {
-        name: "To use a hosted model, verify the connection and enable Remote AI support and External connectors.",
-      });
+      await hostedNotice();
       await waitFor(() => {
         expect(screen.getByLabelText("Inference model")).toHaveProperty(
           "value",
@@ -302,37 +320,19 @@ describe("ModelProviderPanel", () => {
     }
   });
   it("sends a failed save to the tray", async () => {
-    barrenBrowser();
-    const save = modelProviderSeams.saveModelProvider;
-    modelProviderSeams.saveModelProvider = async () => {
-      throw new Error("disk full");
-    };
-    try {
-      render(<ModelProviderPanel />);
-      await userEvent.selectOptions(
-        await screen.findByLabelText("Inference model"),
-        "ollama/llama3.2",
-      );
-      await expectInTray("Could not save this choice on this device.");
-    } finally {
-      modelProviderSeams.saveModelProvider = save;
-    }
-  });
-
-  it("withholds browser inference when the device cannot carry one", async () => {
-    barrenBrowser();
+    vi.spyOn(modelProviderSeams, "saveModelProvider").mockRejectedValue(
+      new Error("disk full"),
+    );
     render(<ModelProviderPanel />);
-
-    const inference = await screen.findByLabelText("Inference model");
-    expect(
-      Array.from(inference.querySelectorAll("option")).some(
-        (option) => option.value === "browser/",
-      ),
-    ).toBe(false);
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Inference model"),
+      "ollama/llama3.2",
+    );
+    await expectInTray("Could not save this choice on this device.");
   });
 
   it("withholds the voice catalog when speech recognition is missing", async () => {
-    capableBrowser();
+    browserModel(true);
     speechSeams.globals = () => ({});
     render(<ModelProviderPanel />);
 
