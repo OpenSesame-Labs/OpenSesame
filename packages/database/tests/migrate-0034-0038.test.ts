@@ -43,12 +43,63 @@ async function rows<T>(sql: string) {
   return (await client.query<T>(sql)).rows;
 }
 
+const organization = `
+  INSERT INTO principals (id, state, assurance) VALUES ('p1', 'active', 'verified');
+  INSERT INTO organizations (id, slug, display_name, state, created_by)
+  VALUES ('org', 'org', 'Organization', 'active', 'p1');
+`;
+
+it("upgrades existing memberships and gives later inserts a new incarnation", async () => {
+  const legacy = {
+    incarnation: "00000000-0000-4000-8000-000000000001",
+    authority_revision: "00000000-0000-4000-8000-000000000002",
+  };
+  await upgrade(33);
+  await client.exec(`
+    ${organization}
+    INSERT INTO principals (id, state, assurance) VALUES ('p2', 'active', 'verified');
+    INSERT INTO organization_memberships (organization_id, principal_id, role)
+    VALUES ('org', 'p1', 'owner'), ('org', 'p2', 'member');
+  `);
+  await upgrade();
+  const existing = await rows(
+    "SELECT principal_id, incarnation, authority_revision FROM organization_memberships ORDER BY principal_id",
+  );
+  expect(existing).toEqual(
+    ["p1", "p2"].map((principal_id) => ({ principal_id, ...legacy })),
+  );
+
+  // An old-version writer omits both columns when recreating the membership.
+  const member = "organization_id = 'org' AND principal_id = 'p2'";
+  const readMember = () =>
+    rows<typeof legacy>(
+      `SELECT incarnation, authority_revision FROM organization_memberships WHERE ${member}`,
+    );
+  await client.exec(`
+    DELETE FROM organization_memberships WHERE ${member};
+    INSERT INTO organization_memberships (organization_id, principal_id, role)
+    VALUES ('org', 'p2', 'member');
+  `);
+  const [replacement] = await readMember();
+  const token = replacement?.incarnation;
+  expect(token).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  expect(token).not.toBe(legacy.incarnation);
+  expect(replacement?.authority_revision).not.toBe(legacy.authority_revision);
+  const staleDelete = await client.query(
+    `DELETE FROM organization_memberships WHERE ${member} AND incarnation = $1 RETURNING principal_id`,
+    [legacy.incarnation],
+  );
+  expect(staleDelete.rows).toHaveLength(0);
+  await upgrade();
+  expect((await readMember())[0]?.incarnation).toBe(token);
+}, 60_000);
+
 it("repairs SCIM objects skipped by an upgrade from migration 0026", async () => {
   await upgrade(26);
   await client.exec(`
-    INSERT INTO principals (id, state, assurance) VALUES ('p1', 'active', 'verified');
-    INSERT INTO organizations (id, slug, display_name, state, created_by)
-    VALUES ('org', 'org', 'Organization', 'active', 'p1');
+    ${organization}
     INSERT INTO scim_users (id, organization_id, user_name, active)
     VALUES ('user', 'org', 'user@example.com', true);
   `);
