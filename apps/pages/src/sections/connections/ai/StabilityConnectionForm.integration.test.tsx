@@ -1,6 +1,4 @@
 /** @vitest-environment jsdom */
-import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
-import { webcrypto } from "node:crypto";
 import { saveAiConnection } from "@opensesame/app-core/lib/ai-connections/runtime.js";
 import {
   STABILITY_SD3_BASE,
@@ -12,42 +10,32 @@ import {
   stabilityTlsFixture,
 } from "@opensesame/app-core/lib/ai-connections/stability-tls.test-support.js";
 import { readAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
-import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import type { AiConnectionDraft } from "@opensesame/app-core/lib/ai-connections/types.js";
-import { DEVICE_CONNECTOR_KEYS } from "@opensesame/app-core/lib/device-connector-records.js";
-import {
-  kvFlush,
-  kvForgetAll,
-  kvHydrate,
-} from "@opensesame/app-core/lib/kv.js";
 import { loadNativeConnectorRecord } from "@opensesame/app-core/lib/native-connector-store.js";
-import {
-  runtimeFixture,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
-import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import {
   act,
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AiConnectionForm } from "./AiConnectionForm.js";
+import {
+  bindFixture,
+  button,
+  cold,
+  expectCleared,
+  field,
+  installProviderUI,
+  installUploadRealm,
+  openVault,
+} from "./provider-ui.test-support.js";
 import { useAiConnection } from "./useAiConnection.js";
 
-const closes: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const close of closes.splice(0).reverse()) await close();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+installProviderUI();
 function Configuration({
   providerId,
   id,
@@ -60,34 +48,16 @@ function Configuration({
   const state = useAiConnection(providerId, id, onFlash);
   return <AiConnectionForm {...state} saved={state.hasSavedCredentials} />;
 }
-function field(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label, { exact: true }), {
-    target: { value },
-  });
-}
-function button(name: string) {
-  return screen.getByRole("button", { name });
-}
 async function setup(providerId: "stability" | "byo-ai" = "stability") {
-  const form = await new Response("x=y", {
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-  }).formData();
-  vi.stubGlobal("FormData", form.constructor);
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
-  vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture(sealRuntimeVault);
-  closes.push(vault.close);
+  await installUploadRealm();
+  const vault = await openVault();
   const baseUrl =
     providerId === "stability"
       ? STABILITY_SD3_BASE
       : "https://operator.example/custom/images";
   const model =
     providerId === "stability" ? STABILITY_SD3_MODEL : "custom-medium";
-  const http = await stabilityTlsFixture(baseUrl, model);
-  closes.push(http.close);
-  const release = bindAiConnectionTransport(http.port);
-  closes.push(async () => release());
+  const http = bindFixture(await stabilityTlsFixture(baseUrl, model));
   const draft: AiConnectionDraft = {
     providerId,
     name: "Saved image configuration",
@@ -127,7 +97,7 @@ it.each(["stability", "byo-ai"] as const)(
     ).toContain("Charges may apply even if you cancel");
     expect(screen.queryByLabelText("Authentication")).toBeNull();
     expect(screen.queryByLabelText("Output token parameter")).toBeNull();
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expectCleared("API key");
     field("Verification image prompt", STABILITY_PROMPT);
     expect(button("Test AI connection")).toHaveProperty("disabled", false);
     fireEvent.click(button("Test AI connection"));
@@ -149,7 +119,7 @@ it.each(["stability", "byo-ai"] as const)(
         "",
       ),
     );
-    expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+    expectCleared("API key");
     expect(readAiConnection(f.saved.connectionId)?.baseUrl).toBe(
       f.draft.baseUrl,
     );
@@ -167,16 +137,7 @@ it.each(["stability", "byo-ai"] as const)(
 it("cold restored shared configuration retains a sealed key and requires new transient verification input", async () => {
   const f = await setup();
   f.view.unmount();
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  await kvFlush();
-  vaultStore.lock();
-  await vfsFlush();
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlockWithPasskey();
-  await initializeVaultCredentialCustody();
+  await cold();
   render(
     <Configuration
       providerId="stability"
@@ -184,11 +145,7 @@ it("cold restored shared configuration retains a sealed key and requires new tra
       onFlash={f.onFlash}
     />,
   );
-  expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
-  expect(screen.getByLabelText("Verification image prompt")).toHaveProperty(
-    "value",
-    "",
-  );
+  expectCleared("API key", "Verification image prompt");
   field("Verification image prompt", STABILITY_PROMPT);
   fireEvent.click(button("Test AI connection"));
   await waitFor(() => expect(f.http.records).toHaveLength(2));
@@ -202,11 +159,7 @@ it("changing image binding clears the old key/prompt without changing the saved 
   const before = loadNativeConnectorRecord(f.saved.connectionId);
   field("Verification image prompt", STABILITY_PROMPT);
   field("API base URL", "https://operator.example/another/images");
-  expect(screen.getByLabelText("Verification image prompt")).toHaveProperty(
-    "value",
-    "",
-  );
-  expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+  expectCleared("Verification image prompt", "API key");
   field("Verification image prompt", STABILITY_PROMPT);
   expect(button("Test AI connection")).toHaveProperty("disabled", true);
   expect(button("Save AI connection")).toHaveProperty("disabled", true);

@@ -43,6 +43,8 @@ import {
 import { expect, it, vi } from "vitest";
 import * as ui from "./provider-ui.test-support.js";
 
+ui.installProviderUI({ tutorial: true });
+
 const current = () => {};
 async function setup(providerId = "deepgram", model = "nova-3") {
   const vault = await ui.openSpeechVault();
@@ -91,14 +93,7 @@ it.each([
       apiKey: "",
     });
     expect(aiDelegationAvailable(id)).toBe(false);
-    expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-      "value",
-      "",
-    );
-    expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-      "value",
-      "",
-    );
+    ui.expectCleared("API key", "Verification audio");
     expect(JSON.stringify(readDeviceRows())).not.toContain(DEEPGRAM_TOKEN);
     expect([...f.vault.files.values()].join(" ")).not.toContain(DEEPGRAM_TOKEN);
     expect(JSON.stringify(readDeviceRows())).not.toContain("owned.wav");
@@ -191,10 +186,7 @@ it.each(["cancel", "unmount", "lock", "provider", "route"])(
       screen.queryByRole("region", { name: "Model inference" }),
     ).toBeNull();
     if (end === "cancel" || end === "lock")
-      expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-        "value",
-        "",
-      );
+      ui.expectCleared("Verification audio");
   },
 );
 it("saved workspace Cancel physically closes only its operation and preserves the saved connection", async () => {
@@ -211,10 +203,7 @@ it("saved workspace Cancel physically closes only its operation and preserves th
     apiKey: "",
   });
   expect(screen.getByLabelText("Transcript").textContent).toBe("");
-  expect(screen.getByLabelText("Audio to transcribe")).toHaveProperty(
-    "value",
-    "",
-  );
+  ui.expectCleared("Audio to transcribe");
 });
 it.each(["caller", "lock", "route", "revision", "credential", "forget"])(
   "%s withdrawal prevents a held saved transcript and subsequent stale authentication",
@@ -281,10 +270,7 @@ it.each(["API base URL", "Model ID"])(
       label,
       label === "Model ID" ? "nova-2" : "https://other.example/v1",
     );
-    expect(screen.getByLabelText("Verification audio")).toHaveProperty(
-      "value",
-      "",
-    );
+    ui.expectCleared("Verification audio");
     await f.user.upload(
       screen.getByLabelText("Verification audio"),
       ui.audioFile(),
