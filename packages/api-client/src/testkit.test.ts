@@ -1,11 +1,12 @@
 import { getEventListeners } from "node:events";
 import {
+  type HostApiStub,
   composeStubFetch,
   createHostApiStub,
 } from "@opensesame/api-client/testkit";
 import type { JsonObject } from "@opensesame/os-domain";
 import { withTestResources } from "@opensesame/testing";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createApiClient } from "./index.js";
 
 type Transport = "direct" | "composed";
@@ -35,30 +36,36 @@ async function checkBody(transport: Transport, path: string, text: string) {
 const listenerCount = (signal: AbortSignal) =>
   getEventListeners(signal, "abort").length;
 
+/** Wait for the request to enter the handler before disturbing it. */
+function stall(host: HostApiStub, path: string) {
+  return new Promise<{
+    signal: AbortSignal;
+    listeners: number;
+    resolve: (value: Response) => void;
+    reject: (error: Error) => void;
+  }>((announce) => {
+    const handler = ({ signal }: Request) =>
+      new Promise<Response>((resolve, reject) => {
+        const listeners = listenerCount(signal);
+        announce({ signal, listeners, resolve, reject });
+      });
+    host.route("GET", path, handler);
+  });
+}
+
 async function checkCancellation(transport: Transport, action: Action) {
   const host = stub();
   const direct = transport === "direct";
   const fetcher = direct ? host.fetchImpl : composeStubFetch(host);
   const path = direct ? "/health/live" : "/stalled";
   const controller = new AbortController();
-  let listeners = 0;
-  let failLate = (_error: Error) => {};
-  const stalled = new Promise<Response>((_, reject) => {
-    failLate = reject;
-  });
-  const started = new Promise<AbortSignal>((announce) => {
-    host.route("GET", path, ({ signal }) => {
-      listeners = listenerCount(signal);
-      announce(signal);
-      return stalled;
-    });
-  });
+  const started = stall(host, path);
   const init =
     direct && action !== "abort" ? undefined : { signal: controller.signal };
   const pending = fetcher(`${host.baseUrl}${path}`, init);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const { signal, listeners, reject: failLate } = await started;
   try {
-    const signal = await started;
     const reason = new Error("request canceled");
     const timeout = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, 1000);
@@ -123,8 +130,7 @@ describe("Host API stub", () => {
         }),
       );
       const client = createApiClient({
-        baseUrl: host.baseUrl,
-        fetchImpl: host.fetchImpl,
+        ...host,
         accessToken: "test-capability",
       });
       await expect(
@@ -154,118 +160,74 @@ describe("Host API stub", () => {
   });
 
   it("adversarial: fails closed for unregistered routes, methods and foreign origins", async () => {
-    const host = createHostApiStub("https://host.example.test/prefix/");
+    const host = stub("https://host.example.test/prefix/");
     host.route("GET", "/health/live", () => new Response("ok"));
-    const client = createApiClient({
-      baseUrl: host.baseUrl,
-      fetchImpl: host.fetchImpl,
-    });
-    try {
-      await expect(client.health()).resolves.toEqual({ ok: true, body: "ok" });
-      await expect(client.whoami()).rejects.toThrow(
-        "unhandled_host_stub_request",
-      );
-      await expect(
-        host.fetchImpl(`${host.baseUrl}/health/live`, { method: "POST" }),
-      ).rejects.toThrow("unhandled_host_stub_request");
-      await expect(
-        host.fetchImpl("https://elsewhere.example.test/health/live"),
-      ).rejects.toThrow("host_stub_foreign_origin");
-      await expect(
-        host.fetchImpl("https://host.example.test/health/live"),
-      ).rejects.toThrow("unhandled_host_stub_request");
-    } finally {
-      await host.close();
-    }
+    const client = createApiClient(host);
+    await expect(client.health()).resolves.toEqual({ ok: true, body: "ok" });
+    await expect(client.whoami()).rejects.toThrow(
+      "unhandled_host_stub_request",
+    );
+    await expect(
+      host.fetchImpl(`${host.baseUrl}/health/live`, { method: "POST" }),
+    ).rejects.toThrow("unhandled_host_stub_request");
+    await expect(
+      host.fetchImpl("https://elsewhere.example.test/health/live"),
+    ).rejects.toThrow("host_stub_foreign_origin");
+    await expect(
+      host.fetchImpl("https://host.example.test/health/live"),
+    ).rejects.toThrow("unhandled_host_stub_request");
   });
 
   it("contract: can script a denial and a successful response for separate clients", async () => {
-    const host = createHostApiStub();
+    const host = stub();
     host.route("GET", "/api/v1/connections", (request) =>
       request.headers.get("authorization") === "Bearer allowed-for-this-test"
         ? Response.json({ connections: [] })
         : Response.json({ error: "forbidden" }, { status: 403 }),
     );
-    const client = (accessToken: string) =>
-      createApiClient({
-        baseUrl: host.baseUrl,
-        fetchImpl: host.fetchImpl,
-        accessToken,
-      });
-    try {
-      await expect(
-        client("allowed-for-this-test").listConnections(),
-      ).resolves.toEqual({
-        connections: [],
-      });
-      await expect(
-        client("denied-for-this-test").listConnections(),
-      ).rejects.toThrow("connections_failed:403:forbidden");
-    } finally {
-      await host.close();
-    }
+    const list = (accessToken: string) =>
+      createApiClient({ ...host, accessToken }).listConnections();
+    await expect(list("allowed-for-this-test")).resolves.toEqual({
+      connections: [],
+    });
+    await expect(list("denied-for-this-test")).rejects.toThrow(
+      "connections_failed:403:forbidden",
+    );
   });
 
   it("contract: passes query parameters and request bodies to the handler", async () => {
-    const host = createHostApiStub();
+    const host = stub();
     host.route("get", "/api/v1/sync-targets", (request) => {
       expect(new URL(request.url).searchParams.get("project_id")).toBe("a/b");
       return Response.json({ sync_targets: [] });
     });
-    const client = createApiClient({
-      baseUrl: host.baseUrl,
-      fetchImpl: host.fetchImpl,
-    });
-    try {
-      await expect(
-        client.listSyncTargets({ projectId: "a/b" }),
-      ).resolves.toEqual({
+    const client = createApiClient(host);
+    await expect(client.listSyncTargets({ projectId: "a/b" })).resolves.toEqual(
+      {
         sync_targets: [],
-      });
-      expect(() =>
-        host.route("GET", "/api/v1/sync-targets", () => new Response()),
-      ).toThrow("duplicate_host_stub_route");
-      expect(() =>
-        host.route("GET", "/path?query=1", () => new Response()),
-      ).toThrow("invalid_host_stub_route");
-      expect(() =>
-        host.route("GET", "/a/../path", () => new Response()),
-      ).toThrow("invalid_host_stub_route");
-    } finally {
-      await host.close();
-    }
+      },
+    );
+    expect(() =>
+      host.route("GET", "/api/v1/sync-targets", () => new Response()),
+    ).toThrow("duplicate_host_stub_route");
+    for (const path of ["/path?query=1", "/a/../path"])
+      expect(() => host.route("GET", path, () => new Response())).toThrow(
+        "invalid_host_stub_route",
+      );
   });
 
   it("chaos: reset isolates instances and invalidates a pending response", async () => {
     const first = createHostApiStub();
     const second = createHostApiStub();
-    let release = () => {};
-    let announce = () => {};
-    const waiting = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const started = new Promise<void>((resolve) => {
-      announce = resolve;
-    });
-    first.route("GET", "/health/live", async () => {
-      announce();
-      await waiting;
-      return new Response("old");
-    });
+    const started = stall(first, "/health/live");
     second.route("GET", "/health/live", () => new Response("separate"));
-    const a = createApiClient({
-      baseUrl: first.baseUrl,
-      fetchImpl: first.fetchImpl,
-    });
-    const b = createApiClient({
-      baseUrl: second.baseUrl,
-      fetchImpl: second.fetchImpl,
-    });
+    const a = createApiClient(first);
+    const b = createApiClient(second);
     try {
       const pending = a.health();
-      await started;
+      const { resolve } = await started;
       first.reset();
-      release();
+      resolve(new Response("old"));
       await expect(pending).rejects.toThrow("host_stub_request_invalidated");
       await expect(a.health()).rejects.toThrow("unhandled_host_stub_request");
       await expect(b.health()).resolves.toEqual({ ok: true, body: "separate" });
@@ -284,11 +246,8 @@ describe("Host API stub", () => {
 
   it("adversarial: does not run a handler for an already aborted request", async () => {
     const host = stub();
-    let called = false;
-    host.route("GET", "/health/live", () => {
-      called = true;
-      return new Response("ok");
-    });
+    const handler = vi.fn(() => new Response("ok"));
+    host.route("GET", "/health/live", handler);
     const controller = new AbortController();
     controller.abort();
     await expect(
@@ -296,7 +255,7 @@ describe("Host API stub", () => {
         signal: controller.signal,
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
-    expect(called).toBe(false);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it("chaos: abort rejects a stalled handler and handles its late rejection", () =>
@@ -311,11 +270,8 @@ describe("Host API stub", () => {
     const host = stub();
     const seen: { signal: AbortSignal; listeners: number }[] = [];
     const failure = new Error("handler failed");
-    const recordSignal = (request: Request) => {
-      seen.push({
-        signal: request.signal,
-        listeners: listenerCount(request.signal),
-      });
+    const recordSignal = ({ signal }: Request) => {
+      seen.push({ signal, listeners: listenerCount(signal) });
     };
     host.route("GET", "/ok", (request) => {
       recordSignal(request);
@@ -336,6 +292,83 @@ describe("Host API stub", () => {
 });
 
 describe("composed service stubs", () => {
+  it("contract: the real client reaches Host and daemon stubs without sharing its token", async () => {
+    const host = stub();
+    const daemon = stub("http://127.0.0.1:18790");
+    host.route("POST", "/api/v1/sync/push", async (request) => {
+      expect(request.headers.get("authorization")).toBe("Bearer test-only");
+      expect(await request.json()).toEqual({
+        blobs: [{ id: "blob-a", epoch: 1, ciphertext: [1, 2, 3] }],
+      });
+      return Response.json({ accepted: 1 });
+    });
+    daemon.route("GET", "/health", (request) => {
+      expect(request.headers.get("authorization")).toBeNull();
+      return Response.json({ ok: true, daemon: "test" });
+    });
+    const client = createApiClient({
+      baseUrl: host.baseUrl,
+      accessToken: "test-only",
+      fetchImpl: composeStubFetch(host, daemon),
+    });
+
+    await expect(
+      client.syncPush([{ id: "blob-a", epoch: 1, ciphertextB64: "AQID" }]),
+    ).resolves.toEqual({ accepted: 1 });
+    await expect(client.probeDaemon(daemon.baseUrl)).resolves.toEqual({
+      available: true,
+      url: daemon.baseUrl,
+      health: { ok: true, daemon: "test" },
+    });
+  });
+
+  it("adversarial: refuses unregistered and ambiguous origins without network fallback", async () => {
+    const host = stub("https://example.test/prefix");
+    const duplicate = stub("https://example.test/other");
+    const nativeFetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("network fetch should never run"));
+    onTestFinished(() => {
+      nativeFetch.mockRestore();
+    });
+    expect(() => composeStubFetch(host, duplicate)).toThrow(
+      "duplicate_stub_origin",
+    );
+    expect(() =>
+      composeStubFetch({
+        baseUrl: "http://outside.example",
+        fetchImpl: host.fetchImpl,
+      }),
+    ).toThrow("invalid_stub_origin");
+    const fetcher = composeStubFetch(host);
+    await expect(
+      fetcher("https://foreign.example.test/health"),
+    ).rejects.toThrow("unhandled_stub_origin");
+    await expect(fetcher("https://example.test/health")).rejects.toThrow(
+      "unhandled_host_stub_request",
+    );
+    expect(nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it("contract: resets and closes each service independently", async () => {
+    const host = stub();
+    const daemon = stub("http://127.0.0.1:18790");
+    const fetcher = composeStubFetch(host, daemon);
+    const health = async () =>
+      (await fetcher(`${host.baseUrl}/health/live`)).text();
+    const daemonHealth = async () =>
+      (await fetcher(`${daemon.baseUrl}/health`)).text();
+    host.route("GET", "/health/live", () => new Response("host"));
+    daemon.route("GET", "/health", () => new Response("daemon"));
+    expect(await health()).toBe("host");
+    host.reset();
+    await expect(health()).rejects.toThrow("unhandled_host_stub_request");
+    expect(await daemonHealth()).toBe("daemon");
+    await host.close();
+    await expect(health()).rejects.toThrow("host_stub_closed");
+    expect(await daemonHealth()).toBe("daemon");
+  });
+
   it("contract: reset leaves a response body already handed to the caller intact", () =>
     checkBody("composed", "/stream", "body"));
 
