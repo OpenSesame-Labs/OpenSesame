@@ -1,26 +1,32 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { main } from "./server.js";
+import { connectStdio } from "./transports/stdio.js";
 
-/**
- * server.ts is the stdio entrypoint: it builds the McpServer, wraps it with
- * telemetry (a no-op without OPENSESAME_TELEMETRY_KEY), registers the host
- * tools, and connects a stdio transport. Importing the module executes all of
- * that; a boot failure (bad registration, transport error) rejects the import.
- */
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+async function expectStdio(server: McpServer, start: () => Promise<void>) {
+  const connect = vi.spyOn(server, "connect").mockResolvedValue();
+  await start();
+  expect(connect).toHaveBeenCalledOnce();
+  expect(connect.mock.calls[0]?.[0]).toBeInstanceOf(StdioServerTransport);
+}
+
 describe("mcp-host entrypoint", () => {
-  const savedKey = process.env.OPENSESAME_TELEMETRY_KEY;
-
-  afterEach(() => {
-    if (savedKey === undefined) {
-      // biome-ignore lint/performance/noDelete: must actually unset, `= undefined` stringifies
-      delete process.env.OPENSESAME_TELEMETRY_KEY;
-    } else {
-      process.env.OPENSESAME_TELEMETRY_KEY = savedKey;
-    }
-  });
-
   it("boots: registers tools and connects stdio without throwing", async () => {
-    // biome-ignore lint/performance/noDelete: telemetry must stay a no-op here
-    delete process.env.OPENSESAME_TELEMETRY_KEY;
-    await expect(import("./server.js")).resolves.toBeDefined();
+    vi.stubEnv("OPENSESAME_TELEMETRY_KEY", undefined);
+    vi.stubEnv("OPENSESAME_MCP_TRANSPORT", undefined);
+    await expectStdio(McpServer.prototype, main);
   }, 15_000);
+});
+
+describe("connectStdio", () => {
+  it("hands the server a stdio transport to connect", async () => {
+    const server = new McpServer({ name: "test", version: "0.0.0" });
+    await expectStdio(server, () => connectStdio(server));
+  });
 });
