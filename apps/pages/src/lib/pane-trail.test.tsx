@@ -1,17 +1,21 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { useState } from "react";
 import {
-  BrowserRouter,
-  MemoryRouter,
-  useLocation,
-  useNavigate,
-  useNavigationType,
-} from "react-router";
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useLayoutEffect, useState } from "react";
+import * as router from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UpLink } from "../components/UpLink.js";
 import { runCommand } from "./keymap-commands.js";
-import { type Ascend, usePaneTrail } from "./pane-trail.js";
+import { type Ascend, AscendProvider, usePaneTrail } from "./pane-trail.js";
 import { vaultPane } from "./vault-list-path.js";
+
+const { BrowserRouter, MemoryRouter } = router;
 
 type Handle = {
   ascend: Ascend;
@@ -26,9 +30,8 @@ type Handle = {
 /** Mounts the hook where a phone's vault would, and hands back its controls. */
 function mount(
   entries: string[],
-  index = entries.length - 1,
-  native = false,
-  basename = "/",
+  basename?: string,
+  onList?: (ascend: Ascend) => void,
 ): Handle {
   const handle: Handle = {
     ascend: () => undefined,
@@ -40,39 +43,36 @@ function mount(
     remount: () => undefined,
   };
   function Probe() {
-    const { pathname, search, hash } = useLocation();
-    const navigate = useNavigate();
-    const type = useNavigationType();
-    const ascend = usePaneTrail(
-      vaultPane(pathname, new URLSearchParams(search)),
-    );
+    const { pathname, search, hash } = router.useLocation();
+    const navigate = router.useNavigate();
+    const type = router.useNavigationType();
+    const pane = vaultPane(pathname, new URLSearchParams(search));
+    const ascend = usePaneTrail(pane);
+    useLayoutEffect(() => {
+      if (pane === "list") onList?.(ascend);
+    }, [ascend, pane]);
     handle.ascend = ascend;
     handle.go = (to) => navigate(to);
     handle.back = () => navigate(-1);
     handle.at = () => pathname + search + hash;
     handle.type = () => type;
-    return null;
+    return onList ? <p>{pathname + search}</p> : null;
   }
   function Workspace() {
     const [version, setVersion] = useState(0);
     handle.remount = () => setVersion((value) => value + 1);
     return <Probe key={version} />;
   }
-  if (native)
-    window.history.replaceState(
-      null,
-      "",
-      `${basename === "/" ? "" : basename}${entries[index]}`,
-    );
+  if (basename) {
+    const prefix = basename === "/" ? "" : basename;
+    window.history.replaceState(null, "", prefix + entries[0]);
+  }
+  const workspace = <Workspace />;
   const view = render(
-    native ? (
-      <BrowserRouter basename={basename}>
-        <Workspace />
-      </BrowserRouter>
+    basename ? (
+      <BrowserRouter basename={basename}>{workspace}</BrowserRouter>
     ) : (
-      <MemoryRouter initialEntries={entries} initialIndex={index}>
-        <Workspace />
-      </MemoryRouter>
+      <MemoryRouter initialEntries={entries}>{workspace}</MemoryRouter>
     ),
   );
   handle.close = view.unmount;
@@ -107,11 +107,39 @@ function retainNativePop() {
   return () => go(target - window.history.length);
 }
 
+function queueSettings(
+  vault: Handle,
+  change?: () => void,
+  list = "/vault?f=all",
+) {
+  act(() => {
+    vault.ascend("list", list);
+    jump(vault, "settings");
+    change?.();
+  });
+}
+
+async function openItem(vault = mount(["/vault"], "/")) {
+  await run(() => vault.go("/vault?f=all"));
+  await run(() => vault.go("/vault/a?f=all"));
+  return vault;
+}
+
+it("takes a second Back as soon as the pane it returned to is drawn", async () => {
+  // The second press arrives during layout, before Preact runs passive effects.
+  let climbing = false;
+  const vault = mount(["/vault"], "/", (ascend) => {
+    if (climbing) ascend("tree", "/vault");
+  });
+  await openItem(vault);
+  climbing = true;
+  await run(() => vault.ascend("list", "/vault?f=all"));
+  expect(await screen.findByText("/vault")).toBeTruthy();
+});
+
 describe("usePaneTrail", () => {
   it("does not queue two climbs from the same rendered entry", async () => {
-    const vault = mount(["/", "/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/", "/vault"]));
     await run(() => {
       vault.ascend("list", "/vault?f=all");
       vault.ascend("list", "/vault?f=all");
@@ -122,9 +150,7 @@ describe("usePaneTrail", () => {
   });
 
   it("executes the latest explicit section jump after the pending pane arrives", async () => {
-    const vault = mount(["/", "/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/", "/vault"]));
     await run(() => {
       vault.ascend("list", "/vault?f=all");
       vault.ascend("list", "/vault?f=all");
@@ -137,9 +163,7 @@ describe("usePaneTrail", () => {
   });
 
   it("does not let an unknown section replace a valid queued jump", async () => {
-    const vault = mount(["/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/vault"]));
     await run(() => {
       vault.ascend("list", "/vault?f=all");
       jump(vault, "settings");
@@ -149,9 +173,7 @@ describe("usePaneTrail", () => {
   });
 
   it("holds the latest jump before native POP, then preserves ordinary Back", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem();
     act(() => {
       vault.ascend("list", "/vault?f=all");
       jump(vault, "vault");
@@ -164,26 +186,16 @@ describe("usePaneTrail", () => {
     await waitFor(() => expect(vault.at()).toBe("/vault?f=all"));
   });
 
-  it("holds a jump arriving between native POP and React's arrival", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
-    const onPop = () => jump(vault, "settings");
-    window.addEventListener("popstate", onPop, { once: true });
-    try {
-      await run(() => vault.ascend("list", "/vault?f=all"));
-      await waitFor(() => expect(vault.at()).toBe("/settings"));
-    } finally {
-      window.removeEventListener("popstate", onPop);
-    }
-  });
-
-  it("acknowledges native POP even when a push replaces that React arrival", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+  it.each([
+    ["holds a jump arriving between native POP and React's arrival", false],
+    [
+      "acknowledges native POP even when a push replaces that React arrival",
+      true,
+    ],
+  ] as const)("%s", async (_, replaceArrival) => {
+    const vault = await openItem();
     const onPop = () => {
-      vault.go("/vault?f=secret");
+      if (replaceArrival) vault.go("/vault?f=secret");
       jump(vault, "settings");
     };
     window.addEventListener("popstate", onPop, { once: true });
@@ -196,32 +208,19 @@ describe("usePaneTrail", () => {
   });
 
   it("cancels a queued jump when its workspace unmounts", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
-    act(() => {
-      vault.ascend("list", "/vault?f=all");
-      jump(vault, "settings");
-      vault.close();
-    });
-    const replacement = mount(["/vault/a?f=all"], 0, true);
+    const vault = await openItem();
+    queueSettings(vault, vault.close);
+    const replacement = mount(["/vault/a?f=all"], "/");
     await waitFor(() => expect(replacement.at()).toBe("/vault?f=all"));
     await run(() => jump(replacement, "settings"));
     expect(replacement.at()).toBe("/settings");
   });
 
   it("waits for actual POP despite an intervening same-workspace push", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem();
     const release = retainNativePop();
-    act(() => {
-      vault.ascend("list", "/vault?f=all");
-      jump(vault, "settings");
-    });
-    await run(() => {
-      vault.go("/vault?f=secret");
-    });
+    queueSettings(vault);
+    await run(() => vault.go("/vault?f=secret"));
     expect(vault.at()).toBe("/vault?f=secret");
     release();
     await waitFor(() => expect(vault.at()).toBe("/settings"));
@@ -235,30 +234,17 @@ describe("usePaneTrail", () => {
     "ignores unrelated hash POP before target ($base initial=$initial)",
     async ({ initial, base }) => {
       const search = initial ? "?f=all" : "?f=a b";
-      const vault = mount(
-        [initial ? `/vault${search}` : "/vault"],
-        0,
-        true,
-        base,
-      );
+      const vault = mount([initial ? `/vault${search}` : "/vault"], base);
       if (!initial) await run(() => vault.go(`/vault${search}`));
       await run(() => vault.go(`/vault/a${search}`));
       const release = retainNativePop();
-      act(() => {
-        vault.ascend("list", `/vault${search}`);
-        jump(vault, "settings");
-      });
+      queueSettings(vault, undefined, `/vault${search}`);
       try {
         window.location.hash = "unrelated";
-        const expected = new URL(
-          `/vault/a${search}#unrelated`,
-          window.location.href,
-        );
-        await waitFor(() =>
-          expect(vault.at()).toBe(
-            expected.pathname + expected.search + expected.hash,
-          ),
-        );
+        const path = `/vault/a${search}#unrelated`;
+        const url = new URL(path, window.location.href);
+        const expected = url.pathname + url.search + url.hash;
+        await waitFor(() => expect(vault.at()).toBe(expected));
       } finally {
         release();
         await waitFor(() => expect(vault.at()).toBe("/settings"));
@@ -267,15 +253,9 @@ describe("usePaneTrail", () => {
   );
 
   it("does not retain the old owner's command while a replacement jumps before POP", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem();
     const release = retainNativePop();
-    act(() => {
-      vault.ascend("list", "/vault?f=all");
-      jump(vault, "settings");
-      vault.remount();
-    });
+    queueSettings(vault, vault.remount);
     await run(() => vault.ascend("tree", "/vault"));
     expect(vault.at()).toBe("/vault/a?f=all");
     await run(() => jump(vault, "vault"));
@@ -286,30 +266,19 @@ describe("usePaneTrail", () => {
   });
 
   it("clears an unowned traversal when native POP arrives before a new workspace", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem();
     const release = retainNativePop();
-    act(() => {
-      vault.ascend("list", "/vault?f=all");
-      jump(vault, "settings");
-      vault.close();
-    });
+    queueSettings(vault, vault.close);
     release();
-    await waitFor(() =>
-      expect(window.location.pathname + window.location.search).toBe(
-        "/vault?f=all",
-      ),
-    );
-    const replacement = mount(["/vault"], 0, true);
+    const route = () => window.location.pathname + window.location.search;
+    await waitFor(() => expect(route()).toBe("/vault?f=all"));
+    const replacement = mount(["/vault"], "/");
     await run(() => jump(replacement, "settings"));
     expect(replacement.at()).toBe("/settings");
   });
 
   it("releases the barrier when the native traversal request throws", async () => {
-    const vault = mount(["/vault"], 0, true);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem();
     vi.spyOn(window.history, "go").mockImplementation(() => {
       throw new Error("native traversal refused");
     });
@@ -342,9 +311,7 @@ describe("usePaneTrail", () => {
   });
 
   it("climbs from an item to the list it came from, not the one before", async () => {
-    const vault = mount(["/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/vault"]));
     await run(() => vault.ascend("list", "/vault?f=all"));
     expect(vault.at()).toBe("/vault?f=all");
     await run(() => vault.ascend("tree", "/vault"));
@@ -359,9 +326,7 @@ describe("usePaneTrail", () => {
   });
 
   it("learns an entry it returns to by the system Back button", async () => {
-    const vault = mount(["/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/vault"]));
     await run(() => vault.back());
     expect(vault.at()).toBe("/vault?f=all");
     await run(() => vault.ascend("tree", "/vault"));
@@ -370,9 +335,7 @@ describe("usePaneTrail", () => {
   });
 
   it("does nothing from a pane that is not below the target", async () => {
-    const vault = mount(["/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/vault"]));
     await run(() => vault.go("/vault"));
     await run(() => vault.ascend("list", "/vault?f=all"));
     expect(vault.at()).toBe("/vault");
@@ -382,9 +345,7 @@ describe("usePaneTrail", () => {
   });
 
   it("takes no pop from a screen the router has already left", async () => {
-    const vault = mount(["/vault"]);
-    await run(() => vault.go("/vault?f=all"));
-    await run(() => vault.go("/vault/a?f=all"));
+    const vault = await openItem(mount(["/vault"]));
     window.history.replaceState({ key: "ahead", idx: 9 }, "");
     try {
       await run(() => vault.ascend("list", "/vault?f=all"));
@@ -394,5 +355,46 @@ describe("usePaneTrail", () => {
     }
     await run(() => vault.ascend("list", "/vault?f=all"));
     expect(vault.at()).toBe("/vault?f=all");
+  });
+});
+
+describe("UpLink", () => {
+  // Suppress jsdom navigation after React handles the click.
+  const stopNavigation = (event: Event) => event.preventDefault();
+  afterEach(() => document.removeEventListener("click", stopNavigation));
+  function renderLink(ascend: Ascend | null) {
+    document.addEventListener("click", stopNavigation);
+    const view = render(
+      <MemoryRouter initialEntries={["/vault?f=all"]}>
+        <AscendProvider value={ascend}>
+          <UpLink pane="tree" to="/vault">
+            up
+          </UpLink>
+        </AscendProvider>
+      </MemoryRouter>,
+    );
+    return view.getByRole("link", { name: "up" });
+  }
+  it("climbs through the trail where the panes are drilled into", () => {
+    const ascend = vi.fn();
+    fireEvent.click(renderLink(ascend));
+    expect(ascend).toHaveBeenCalledWith("tree", "/vault");
+  });
+
+  it("keeps its address, so it can still open in a new tab", () => {
+    expect(renderLink(vi.fn()).getAttribute("href")).toBe("/vault");
+  });
+
+  it("leaves a modified click to the browser", () => {
+    const ascend = vi.fn();
+    fireEvent.click(renderLink(ascend), { ctrlKey: true });
+    expect(ascend).not.toHaveBeenCalled();
+  });
+
+  it("is an ordinary link where there is no trail", () => {
+    const link = renderLink(null);
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(event);
+    expect(link.getAttribute("href")).toBe("/vault");
   });
 });
