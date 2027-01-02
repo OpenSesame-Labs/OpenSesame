@@ -11,7 +11,7 @@ import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-s
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type TestContext, beforeEach, describe, expect, it, vi } from "vitest";
 import { identityHookSeams } from "../bindings/identity.js";
 import { passkeyCeremonyNoteSeams } from "../components/PasskeyCeremonyNote.js";
 import { expectInTray } from "../components/tray.test-support.js";
@@ -31,19 +31,44 @@ import { declareConnectionsTutorial } from "./connections/tutorial.test-support.
 
 declareConnectionsTutorial();
 installConnectorIntegration();
-const { listConnections } = installPersonalConnections();
+const { online, listConnections } = installPersonalConnections();
 
-const connect = vi.fn();
-Object.assign(identityHookSeams, {
-  useConnect: () => ({ connect, connecting: false, error: null }),
-});
-const addItems = vi.fn().mockResolvedValue(undefined);
-const saveItem = vi.fn().mockResolvedValue(undefined);
-Object.assign(vaultHooksSeams, {
-  useVaultStore: () => ({ addItems, saveItem }),
-});
-
-beforeEach(() => {
+const actions = {
+  createConnection: vi.fn(),
+  authorizeConnection: vi.fn(),
+  awaitConsent: vi.fn(),
+  revokeConnection: vi.fn(),
+  setConnectionCredential: vi.fn(),
+  setConnectionConfiguration: vi.fn(),
+  openConsentPopup: vi.fn(() => null),
+  startGithubAppRegistration: vi.fn(),
+  submitGithubAppManifest: vi.fn(),
+};
+function mockPage({ onTestFinished }: TestContext) {
+  for (const seam of [
+    identityHookSeams,
+    vaultHooksSeams,
+    connectionSeams,
+    passkeyCeremonyNoteSeams,
+  ]) {
+    const original = { ...seam };
+    onTestFinished(() => {
+      Object.assign(seam, original);
+    });
+  }
+  const connect = vi.fn();
+  Object.assign(identityHookSeams, {
+    useConnect: () => ({ connect, connecting: false, error: null }),
+  });
+  const addItems = vi.fn().mockResolvedValue(undefined);
+  const saveItem = vi.fn().mockResolvedValue(undefined);
+  Object.assign(vaultHooksSeams, {
+    useVaultStore: () => ({ addItems, saveItem }),
+  });
+  Object.assign(connectionSeams, actions);
+  Object.assign(passkeyCeremonyNoteSeams, {
+    PasskeyCeremonyNote: () => null,
+  });
   vi.spyOn(
     githubInstallation,
     "loadGithubInstallationSnapshot",
@@ -52,34 +77,20 @@ beforeEach(() => {
     false,
   );
   vi.spyOn(githubInstallation, "ensureGithubAccessGrant").mockResolvedValue([]);
-});
-const createConnection = vi.fn();
-const authorizeConnection = vi.fn();
-const setConnectionCredential = vi.fn();
-const setConnectionConfiguration = vi.fn();
-const startGithubAppRegistration = vi.fn();
-const submitGithubAppManifest = vi.fn();
-Object.assign(connectionSeams, {
-  createConnection,
-  authorizeConnection,
-  awaitConsent: vi.fn(),
-  revokeConnection: vi.fn(),
-  setConnectionCredential,
-  setConnectionConfiguration,
-  openConsentPopup: vi.fn(() => null),
-  startGithubAppRegistration,
-  submitGithubAppManifest,
-});
-
-const originalPasskeyCeremonyNoteSeams = { ...passkeyCeremonyNoteSeams };
-Object.assign(passkeyCeremonyNoteSeams, { PasskeyCeremonyNote: () => null });
-afterAll(() =>
-  Object.assign(passkeyCeremonyNoteSeams, originalPasskeyCeremonyNoteSeams),
-);
+}
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+async function selectPersonalToken(radio?: HTMLElement) {
+  await userEvent.click(
+    radio ??
+      (await screen.findByRole("radio", { name: "Personal access token" })),
+  );
+  return screen.findByLabelText("GitHub personal access token");
+}
 
 describe("ConnectionsSection gallery", () => {
   let prompt: ReturnType<typeof standInPrompt>;
-  beforeEach(() => {
+  beforeEach((context) => {
+    mockPage(context);
     prompt = standInPrompt();
     return prompt.stop;
   });
@@ -114,9 +125,7 @@ describe("ConnectionsSection gallery", () => {
     expect(container.querySelectorAll(".conn-tile").length).toBe(1);
     act(() => prompt.type("/? zzzz"));
     expect(screen.getByText("No matching connectors")).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /Clear search/i }),
-    );
+    await userEvent.click(button(/Clear search/i));
     // Featured rows and deduplicated API families also return after clearing.
     // fal.ai, Higgsfield, Obsidian and Polar are catalog rows, which this
     // fixture's catalog does not hold, so the page draws none of them.
@@ -165,9 +174,7 @@ describe("ConnectionsSection gallery", () => {
     ).toBeGreaterThanOrEqual(1);
     // Repair happens in place now: the primary finishes the authorization
     // here, and only the quiet Details link goes to the connector page.
-    expect(
-      screen.getByRole("button", { name: /Finish authorization/i }),
-    ).toBeTruthy();
+    expect(button(/Finish authorization/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Details/i })).toBeTruthy();
   });
 
@@ -182,22 +189,15 @@ describe("ConnectionsSection gallery", () => {
 });
 
 describe("ConnectionsSection connector page", () => {
-  beforeEach(() => {
+  beforeEach((context) => {
+    mockPage(context);
     window.history.replaceState({}, "", "/connections/github");
   });
 
   async function verifyPersonalToken() {
     renderAt("/connections/github");
-    await userEvent.click(
-      await screen.findByRole("radio", { name: "Personal access token" }),
-    );
-    await userEvent.type(
-      await screen.findByLabelText("GitHub personal access token"),
-      "private-browser-token",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Verify and connect GitHub" }),
-    );
+    await userEvent.type(await selectPersonalToken(), "private-browser-token");
+    await userEvent.click(button("Verify and connect GitHub"));
   }
 
   it("reports an unknown connector", async () => {
@@ -217,8 +217,8 @@ describe("ConnectionsSection connector page", () => {
       identity: { id: "123", label: "octocat" },
     });
     expect(fixture.requests[0]?.url).toBe("https://api.github.com/user");
-    expect(submitGithubAppManifest).not.toHaveBeenCalled();
-    expect(startGithubAppRegistration).not.toHaveBeenCalled();
+    expect(actions.submitGithubAppManifest).not.toHaveBeenCalled();
+    expect(actions.startGithubAppRegistration).not.toHaveBeenCalled();
   });
 
   it("reports GitHub token refusal without saving a connection", async () => {
@@ -231,7 +231,7 @@ describe("ConnectionsSection connector page", () => {
       }),
     ).toBeTruthy();
     expect(readDeviceRows()).toEqual([]);
-    expect(startGithubAppRegistration).not.toHaveBeenCalled();
+    expect(actions.startGithubAppRegistration).not.toHaveBeenCalled();
   });
 
   it("opens Better Auth shared configuration without the legacy unsupported refusal", async () => {
@@ -243,9 +243,7 @@ describe("ConnectionsSection connector page", () => {
       "readOnly",
       true,
     );
-    expect(
-      screen.getByRole("button", { name: "Save identity connection" }),
-    ).toBeTruthy();
+    expect(button("Save identity connection")).toBeTruthy();
     expect(
       screen.queryByText(
         /OpenSesame has no browser connection for Better Auth/,
@@ -260,14 +258,15 @@ describe("ConnectionsSection connector page", () => {
       "value",
       "https://auth.example.com/api/auth",
     );
-    expect(createConnection).not.toHaveBeenCalled();
-    expect(setConnectionConfiguration).not.toHaveBeenCalled();
-    expect(setConnectionCredential).not.toHaveBeenCalled();
-    expect(authorizeConnection).not.toHaveBeenCalled();
+    expect(actions.createConnection).not.toHaveBeenCalled();
+    expect(actions.setConnectionConfiguration).not.toHaveBeenCalled();
+    expect(actions.setConnectionCredential).not.toHaveBeenCalled();
+    expect(actions.authorizeConnection).not.toHaveBeenCalled();
   });
 });
 
 describe("ConnectionsSection remaining branches", () => {
+  beforeEach(mockPage);
   it("describes a broken connection with its status detail", async () => {
     listConnections.mockResolvedValue([
       makeConnection({
@@ -281,5 +280,114 @@ describe("ConnectionsSection remaining branches", () => {
     expect(
       await screen.findAllByText("The provider returned an error."),
     ).not.toHaveLength(0);
+  });
+});
+
+describe("ConnectionsSection deeper branches", () => {
+  it("renders the offline note and disables reload", async () => {
+    online.value = false;
+    renderAt("/connections");
+    await expectInTray(
+      "Reconnect to the internet to view or change connections.",
+    );
+    expect(button("Reload connections").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("shows sentences for reauth and expired connections", async () => {
+    listConnections.mockResolvedValue([
+      makeConnection({
+        connectionId: "con_reauth",
+        displayName: "Reauth me",
+        status: "needs_reauth",
+        statusDetail: "Renewal refused by GitHub.",
+      }),
+      makeConnection({
+        connectionId: "con_expired",
+        displayName: "Expired one",
+        status: "expired",
+        refreshable: false,
+      }),
+    ]);
+    renderAt("/connections");
+    // The sentence shows in both the inbox and the services list.
+    expect(
+      (await screen.findAllByText("Renewal refused by GitHub.")).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/The access token expired and there is no refresh/)
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  async function openAppRedirect(result: string, notice: string) {
+    const fixture = connectorIntegration();
+    window.history.replaceState(
+      {},
+      "",
+      `/connections/github?github_app=${result}`,
+    );
+    renderAt("/connections/github");
+    await expectInTray(notice);
+    return fixture;
+  }
+
+  async function choosePersonalToken() {
+    expect(window.location.search).toBe("");
+    const radio = screen.getByRole("radio", { name: "Personal access token" });
+    expect(await selectPersonalToken(radio)).toBeTruthy();
+  }
+
+  it("does not interpret a legacy App error redirect as native token authorization", async () => {
+    const name = "GitHub App registration failed.";
+    const fixture = await openAppRedirect("error&reason=denied", name);
+    expect(screen.getByRole("img", { name })).toBeTruthy();
+    await choosePersonalToken();
+    expect(fixture.requests).toHaveLength(0);
+    expect(readDeviceRows()).toEqual([]);
+  });
+
+  it("does not interpret a legacy App success redirect as native token verification", async () => {
+    await openAppRedirect(
+      "registered",
+      "GitHub App registration could not be verified.",
+    );
+    await choosePersonalToken();
+    expect(
+      screen.queryByRole("img", {
+        name: /GitHub App registered|GitHub App ready|Connected/,
+      }),
+    ).toBeNull();
+    expect(readDeviceRows()).toEqual([]);
+  });
+
+  it("keeps native token verification available when a legacy App was registered from this browser", async () => {
+    connectorIntegration();
+    localStorage.setItem(
+      "opensesame.github-app.public",
+      JSON.stringify({
+        id: "123",
+        key: "github-oauth",
+        displayName: "Org App",
+        htmlUrl: "https://github.com/apps/org-app",
+        ownerLogin: "acme",
+        ownerType: "Organization",
+        installedByLogin: null,
+        installations: [],
+      }),
+    );
+    try {
+      renderAt("/connections/github");
+      expect(await selectPersonalToken()).toBeTruthy();
+      expect(screen.queryByTestId("github-app-presence")).toBeNull();
+      expect(
+        screen.queryByRole("img", { name: "GitHub App ready" }),
+      ).toBeNull();
+      expect(readDeviceRows()).toEqual([]);
+      expect(
+        screen.queryByRole("button", { name: /Authorize with GitHub/i }),
+      ).toBeNull();
+    } finally {
+      localStorage.removeItem("opensesame.github-app.public");
+    }
   });
 });
