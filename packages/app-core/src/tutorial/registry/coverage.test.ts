@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { keymapCommands } from "../../lib/keymap/commands.js";
 import { unlockMethodsSeams } from "../../lib/vault/unlock-methods.js";
 import { AUTHORED_GUIDE_TARGETS, AUTHORED_HELP_TOPICS } from "./authored.js";
@@ -21,12 +21,10 @@ import {
  * Every control and every key is taught by a tutorial, or the debt ledger
  * names it with a reason (ADR 0163 §6). The ledger only falls.
  */
-let revoke = () => {};
 beforeAll(() => {
   registerGuidePredicates();
-  revoke = registerTutorialRealm();
+  return registerTutorialRealm();
 });
-afterAll(() => revoke());
 
 function collectTargets(guide: string, pointed: Set<string>): void {
   for (const match of guide.matchAll(/(?:focus|wait target) "([^"]+)"/g)) {

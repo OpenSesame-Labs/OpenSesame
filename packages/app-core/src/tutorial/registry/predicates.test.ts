@@ -2,15 +2,7 @@
 
 import { isBoolean } from "@opensesame/os-domain";
 import { createItem } from "@opensesame/vault-core";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accountSeams } from "../../lib/account.js";
 import { deviceIdentitySeams } from "../../lib/device-identity.js";
@@ -38,11 +30,7 @@ import { mountGuideTarget } from "./targets.js";
 
 // Connections, Identity and their routes are contributions; these facts
 // only exist on a deployment whose plan approved those capabilities.
-let revokeRealm = () => {};
-beforeAll(() => {
-  revokeRealm = registerTutorialRealm();
-});
-afterAll(() => revokeRealm());
+beforeAll(registerTutorialRealm);
 
 function goTo(path: string): void {
   window.history.pushState({}, "", path);
