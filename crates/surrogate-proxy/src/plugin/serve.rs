@@ -124,7 +124,15 @@ where
     W: AsyncWrite + Unpin,
     S: Future<Output = ()>,
 {
-    let mut run = match start(admitted, &options, &mut input).await {
+    // `stop` is polled first, so a signal is caught before the run exists: it
+    // ends the plugin here, or `wait` sees it once the run is up.
+    tokio::pin!(stop);
+    let started = tokio::select! {
+        biased;
+        () = &mut stop => return Ok(Stopped::Signalled),
+        started = start(admitted, &options, &mut input) => started,
+    };
+    let mut run = match started {
         Ok(run) => run,
         Err(error) => {
             let _ = write_line(

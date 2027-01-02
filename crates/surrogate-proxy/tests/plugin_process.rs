@@ -7,7 +7,7 @@ use std::net::TcpStream as StdTcp;
 use std::path::Path;
 use std::time::Duration;
 
-use plugin_support::{proxy_parts, through_proxy, wait_for_lines, Install};
+use plugin_support::{proxy_parts, through_proxy, wait_for_lines, Install, Plugin};
 
 const REFUSED: i32 = 3;
 
@@ -105,20 +105,50 @@ fn the_run_ends_itself_at_its_ttl() {
 }
 
 #[cfg(unix)]
-#[test]
-fn sigterm_ends_the_run() {
-    let install = Install::pinned(true);
-    let mut plugin = install.spawn(&[]);
-    plugin.send(&install.spec("dev-run-d4", 60));
-    let reply = plugin.reply();
-    let ca_path = reply["ca_pem_path"].as_str().unwrap().to_owned();
-    let pid = plugin.child.id().to_string();
-    std::process::Command::new("kill")
-        .args(["-TERM", &pid])
+fn terminate(plugin: &Plugin) {
+    let sent = std::process::Command::new("kill")
+        .args(["-TERM", &plugin.child.id().to_string()])
         .status()
         .unwrap();
+    assert!(sent.success());
+}
+
+/// The parent may stop the run as soon as it has the reply. Ten runs, because
+/// a handler that is set up after the reply loses that race only sometimes.
+#[cfg(unix)]
+#[test]
+fn sigterm_ends_the_run_however_soon_it_comes() {
+    let install = Install::pinned(true);
+    for run in 0..10 {
+        let mut plugin = install.spawn(&[]);
+        plugin.send(&install.spec(&format!("dev-run-d{run}"), 60));
+        let reply = plugin.reply();
+        let ca_path = reply["ca_pem_path"].as_str().unwrap().to_owned();
+        terminate(&plugin);
+        assert_eq!(plugin.exit_within(Duration::from_secs(10)), Some(0));
+        assert!(!Path::new(&ca_path).exists());
+    }
+}
+
+/// Without a spec there is no run to end, and the plugin must not wait for one.
+#[cfg(target_os = "linux")]
+#[test]
+fn sigterm_before_the_spec_ends_the_plugin() {
+    let install = Install::pinned(true);
+    let mut plugin = install.spawn(&[]);
+    let status = format!("/proc/{}/status", plugin.child.id());
+    let handles_sigterm = || {
+        let text = std::fs::read_to_string(&status).unwrap();
+        let caught = text.lines().find_map(|l| l.strip_prefix("SigCgt:"));
+        u64::from_str_radix(caught.unwrap().trim(), 16).unwrap() & (1 << 14) != 0
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !handles_sigterm() {
+        assert!(std::time::Instant::now() < deadline, "no SIGTERM handler");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    terminate(&plugin);
     assert_eq!(plugin.exit_within(Duration::from_secs(10)), Some(0));
-    assert!(!Path::new(&ca_path).exists());
 }
 
 #[test]
