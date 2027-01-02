@@ -11,16 +11,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import {
+  CARGO_SHARD_COUNT,
+  applyCargoShard,
   buildCommand,
+  cargoPlanMembers,
+  featurePairsInManifest,
+  loadCargoFeaturePairs,
+  partitionCargoMembers,
   planBuildCrates,
   planBuildPackages,
   readBuildPlan,
+  shardIndexesForPlan,
 } from "./ci-affected-builds.mjs";
 import {
   loadCrateNodes,
   loadPackageNodes,
   repoRootFromHere,
 } from "./ci-affected-graph.mjs";
+
+const workspace = repoRootFromHere();
+const packageNodes = loadPackageNodes(workspace);
+const crateNodes = loadCrateNodes(workspace);
+const packagePlan = (...paths) => planBuildPackages(paths, packageNodes);
+const cratePlan = (path) => planBuildCrates([path], crateNodes);
+const turboBuild = ["exec", "--", "turbo", "run", "build", "--concurrency=4"];
 
 const graph = [
   { name: "shared", dir: "packages/shared", deps: [] },
@@ -36,12 +50,7 @@ test("builds changed packages and transitive consumers, leaving unrelated work o
   const command = buildCommand("packages", plan);
   assert.equal(command.command, "npm");
   assert.deepEqual(command.args, [
-    "exec",
-    "--",
-    "turbo",
-    "run",
-    "build",
-    "--concurrency=4",
+    ...turboBuild,
     "--filter=app",
     "--filter=service",
     "--filter=shared",
@@ -49,10 +58,8 @@ test("builds changed packages and transitive consumers, leaving unrelated work o
 });
 
 test("a Pages push keeps its planned build even when origin/main has advanced", () => {
-  const nodes = loadPackageNodes(repoRootFromHere());
-  const plan = planBuildPackages(
-    ["apps/pages/src/components/record-workspace-state.ts"],
-    nodes,
+  const plan = packagePlan(
+    "apps/pages/src/components/record-workspace-state.ts",
   );
   assert.equal(plan.scope, "packages");
   const { args } = buildCommand("packages", plan);
@@ -61,66 +68,46 @@ test("a Pages push keeps its planned build even when origin/main has advanced", 
 });
 
 test("CD-only paths do not select trunk TypeScript builds", () => {
-  const root = repoRootFromHere();
-  const nodes = loadPackageNodes(root);
-  const plan = planBuildPackages(
-    [
-      "scripts/release/cd-pwa-preview-smoke/run.mjs",
-      "apps/pages/scripts/duress/find-chromium.mjs",
-      "scripts/ci/ensure-chrome-headless-shell.mjs",
-    ],
-    nodes,
+  const plan = packagePlan(
+    "scripts/release/cd-pwa-preview-smoke/run.mjs",
+    "apps/pages/scripts/duress/find-chromium.mjs",
+    "scripts/ci/ensure-chrome-headless-shell.mjs",
   );
   assert.equal(plan.scope, "none");
   assert.deepEqual(plan.packages, []);
 });
 
 test("a browser SDK pin change rebuilds Pages and invalidates its cache", () => {
-  const root = repoRootFromHere();
   const pins = "scripts/lib/ai-browser-sdk.json";
-  const plan = planBuildPackages([pins], loadPackageNodes(root));
+  const plan = packagePlan(pins);
   assert.equal(plan.scope, "packages");
   assert.ok(plan.packages.includes("@opensesame/pages"));
-  const turbo = JSON.parse(readFileSync(join(root, "turbo.json"), "utf8"));
+  const turbo = JSON.parse(readFileSync(join(workspace, "turbo.json"), "utf8"));
   assert.ok(turbo.globalDependencies.includes(pins));
 });
 
 test("network harness, budgets and core transport changes select the Pages gate", () => {
-  const nodes = loadPackageNodes(repoRootFromHere());
   for (const path of [
     "apps/pages/scripts/lib/static-origin-harness.mjs",
     "apps/pages/scripts/lib/network-budgets.mjs",
     "packages/app-core/src/lib/network-transport.ts",
   ]) {
-    assert.ok(
-      planBuildPackages([path], nodes).packages.includes("@opensesame/pages"),
-      path,
-    );
+    assert.ok(packagePlan(path).packages.includes("@opensesame/pages"), path);
   }
 });
 
 test("the real package and Cargo graphs include downstream deployables", () => {
-  const root = repoRootFromHere();
-  const packages = planBuildPackages(
-    ["packages/app-core/src/lib/vaults.ts"],
-    loadPackageNodes(root),
-  );
+  const packages = packagePlan("packages/app-core/src/lib/vaults.ts");
   assert.ok(packages.packages.includes("@opensesame/pages"));
   assert.ok(!packages.packages.includes("@opensesame/control-plane"));
-  const crates = planBuildCrates(
-    ["crates/sealed-store/src/lib.rs"],
-    loadCrateNodes(root),
-  );
+  const crates = cratePlan("crates/sealed-store/src/lib.rs");
   assert.ok(crates.packages.includes("opensesame-cli"));
   assert.ok(crates.packages.includes("opensesame-gateway"));
   assert.ok(!crates.packages.includes("opensesame-domain"));
 });
 
 test("the SQL workspace alias reaches storage and its transitive consumers", () => {
-  const plan = planBuildCrates(
-    ["crates/sql/src/lib.rs"],
-    loadCrateNodes(repoRootFromHere()),
-  );
+  const plan = cratePlan("crates/sql/src/lib.rs");
   for (const name of [
     "opensesame-sql",
     "opensesame-storage",
@@ -133,32 +120,38 @@ test("the SQL workspace alias reaches storage and its transitive consumers", () 
 
 test("Cargo dependency aliases resolve inline, dotted and target-specific table declarations", () => {
   const root = mkdtempSync(join(tmpdir(), "affected-crate-aliases-"));
-  const manifests = {
-    engine: '[package]\nname = "opensesame-engine"\n',
-    inline:
-      '[package]\nname = "opensesame-inline"\n[dependencies]\nsqlx = { workspace = true }\n',
-    dotted:
-      '[package]\nname = "opensesame-dotted"\n[build-dependencies]\nsqlx.workspace = true\n',
+  const dependencies = {
+    engine: "",
+    inline: "[dependencies]\nsqlx = { workspace = true }\n",
+    dotted: "[build-dependencies]\nsqlx.workspace = true\n",
     table:
-      '[package]\nname = "opensesame-table"\n[target.\'cfg(unix)\'.dependencies.local_database]\npackage = "opensesame-engine"\npath = "../engine"\n',
+      '[target.\'cfg(unix)\'.dependencies.local_database]\npackage = "opensesame-engine"\npath = "../engine"\n',
     direct:
-      '[package]\nname = "opensesame-direct"\n[dev-dependencies]\ndatabase = { package = "opensesame-engine", path = "../engine" }\n',
+      '[dev-dependencies]\ndatabase = { package = "opensesame-engine", path = "../engine" }\n',
     inherited:
-      "[package]\nname = \"opensesame-inherited\"\n[target.'cfg(unix)'.build-dependencies.database]\nworkspace = true\n",
-    unrelated: '[package]\nname = "opensesame-unrelated"\n',
+      "[target.'cfg(unix)'.build-dependencies.database]\nworkspace = true\n",
+    unrelated: "",
   };
   try {
+    const members = Object.keys(dependencies).map((name) => `"crates/${name}"`);
     writeFileSync(
       join(root, "Cargo.toml"),
-      `[workspace]\nmembers = [${Object.keys(manifests)
-        .map((dir) => `"crates/${dir}"`)
-        .join(
-          ", ",
-        )}]\n[workspace.dependencies]\nsqlx = { package = "opensesame-engine", path = "crates/engine" }\n[workspace.dependencies.database]\npackage = "opensesame-engine"\npath = "crates/engine"\n`,
+      `[workspace]
+members = [${members.join(", ")}]
+[workspace.dependencies]
+sqlx = { package = "opensesame-engine", path = "crates/engine" }
+[workspace.dependencies.database]
+package = "opensesame-engine"
+path = "crates/engine"
+`,
     );
-    for (const [dir, text] of Object.entries(manifests)) {
-      mkdirSync(join(root, "crates", dir), { recursive: true });
-      writeFileSync(join(root, "crates", dir, "Cargo.toml"), text);
+    for (const [name, deps] of Object.entries(dependencies)) {
+      const dir = join(root, "crates", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "Cargo.toml"),
+        `[package]\nname = "opensesame-${name}"\n${deps}`,
+      );
     }
     const plan = planBuildCrates(
       ["crates/engine/src/lib.rs"],
@@ -184,10 +177,7 @@ test("Cargo compilation selects reverse dependents without test targets", () => 
     command: "cargo",
     args: ["build", "--locked", "-p", "app", "-p", "service", "-p", "shared"],
   });
-  assert.deepEqual(buildCommand("cargo", { scope: "all", packages: [] }), {
-    command: "cargo",
-    args: ["build", "--locked", "--workspace"],
-  });
+  assertWorkspaceBuild();
 });
 
 test("docs, CI plumbing and lint-only configuration do not start builds", () => {
@@ -235,16 +225,15 @@ test("shared compiler, dependency and embedded-spec inputs compile the whole gra
   }
   assert.deepEqual(buildCommand("packages", { scope: "all", packages: [] }), {
     command: "npm",
-    args: ["exec", "--", "turbo", "run", "build", "--concurrency=4"],
+    args: turboBuild,
   });
 });
 
 test("workspace builds do not hide a separate no-emit typecheck", () => {
-  const root = repoRootFromHere();
-  for (const node of loadPackageNodes(root)) {
-    const pkg = JSON.parse(
-      readFileSync(join(root, node.dir, "package.json"), "utf8"),
-    );
+  const manifest = (dir) =>
+    JSON.parse(readFileSync(join(workspace, dir, "package.json"), "utf8"));
+  for (const node of packageNodes) {
+    const pkg = manifest(node.dir);
     if (!pkg.scripts?.build) continue;
     assert.doesNotMatch(pkg.scripts.build, /\btsc\b[^&]*--noEmit/, node.name);
     assert.doesNotMatch(
@@ -254,9 +243,7 @@ test("workspace builds do not hide a separate no-emit typecheck", () => {
     );
   }
   for (const dir of ["apps/pages", "examples/rp-alpha", "examples/rp-beta"]) {
-    const pkg = JSON.parse(
-      readFileSync(join(root, dir, "package.json"), "utf8"),
-    );
+    const pkg = manifest(dir);
     assert.match(pkg.scripts.typecheck, /tsc\s+--noEmit/, dir);
   }
 });
@@ -287,23 +274,18 @@ test("removed package manifests trigger compilation instead of disappearing from
       { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     ).trim();
   try {
-    mkdirSync(join(root, "packages/shared"), { recursive: true });
-    mkdirSync(join(root, "packages/service"), { recursive: true });
     writeFileSync(
       join(root, "pnpm-workspace.yaml"),
       'packages:\n  - "packages/*"\n',
     );
-    writeFileSync(
-      join(root, "packages/shared/package.json"),
-      JSON.stringify({ name: "shared" }),
-    );
-    writeFileSync(
-      join(root, "packages/service/package.json"),
-      JSON.stringify({
-        name: "service",
-        dependencies: { shared: "workspace:*" },
-      }),
-    );
+    for (const pkg of [
+      { name: "shared" },
+      { name: "service", dependencies: { shared: "workspace:*" } },
+    ]) {
+      const dir = join(root, "packages", pkg.name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+    }
     git("init");
     git("add", ".");
     git("commit", "-m", "fixture base");
@@ -321,4 +303,90 @@ test("removed package manifests trigger compilation instead of disappearing from
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+function assertWorkspaceBuild() {
+  assert.deepEqual(buildCommand("cargo", { scope: "all", packages: [] }), {
+    command: "cargo",
+    args: ["build", "--locked", "--workspace"],
+  });
+}
+
+// Exercise the planner exports used by the trunk workflow.
+function checkShards(plan, names, pairs) {
+  const count = CARGO_SHARD_COUNT;
+  const parts = partitionCargoMembers([...names], count, pairs);
+  const members = parts.flat();
+  assert.deepEqual(members.toSorted(), names.toSorted());
+  const seen = new Set();
+  for (const name of members) {
+    assert.equal(seen.has(name), false, name);
+    seen.add(name);
+  }
+  const shard = (index) => applyCargoShard(plan, names, index, count, pairs);
+  return {
+    parts,
+    shard,
+    indexes: shardIndexesForPlan(plan, names, count, pairs),
+    shardOf: (name) => parts.findIndex((part) => part.includes(name)),
+  };
+}
+
+function builtMembers(command) {
+  assert.equal(command.args.includes("--workspace"), false);
+  return command.args.flatMap((arg, at) =>
+    arg === "-p" ? [command.args[at + 1]] : [],
+  );
+}
+
+test("cargo shards cover today's package set and keep feature edges together", () => {
+  const all = { scope: "all", packages: [], bitwarden: true };
+  const names = ["app", "lib", "other", "solo"];
+  const { parts, shard, shardOf, indexes } = checkShards(all, names, [
+    ["lib", "app"],
+  ]);
+  assert.equal(parts.length, CARGO_SHARD_COUNT);
+  assert.equal(parts[shardOf("app")].includes("lib"), true);
+  assert.equal(indexes.includes(0), true);
+  const built = indexes.flatMap((index) => {
+    const command = buildCommand("cargo", shard(index));
+    return command ? builtMembers(command) : [];
+  });
+  assert.deepEqual(built.sort(), names);
+  assertWorkspaceBuild();
+  assert.equal(shard(3).scope, "none");
+  assert.equal(buildCommand("cargo", shard(3)), undefined);
+});
+
+test("dev-dependency features are not cargo-build edges", () => {
+  const members = new Set(["app", "lib", "devlib"]);
+  const manifest = `# leading note so the name is not in the preamble
+[package]
+name = "app"
+[dependencies]
+lib = { path = "../lib", features = ["extra"] }
+[dev-dependencies]
+devlib = { path = "../devlib", features = ["only-dev"] }
+`;
+  const pairs = featurePairsInManifest(manifest, members);
+  assert.deepEqual(pairs, [["app", "lib"]]);
+});
+
+test("the workspace partition builds every member exactly once", () => {
+  const pairs = loadCargoFeaturePairs(workspace);
+  const plan = planBuildCrates(["Cargo.toml"], crateNodes);
+  assert.equal(plan.scope, "all");
+  const names = cargoPlanMembers(plan, crateNodes, workspace);
+  assert.ok(names.includes("opensesame-nats-callout"));
+  assert.ok(names.length >= crateNodes.length);
+  const { indexes, shardOf, shard } = checkShards(plan, names, pairs);
+  for (const [left, right] of pairs) {
+    assert.equal(shardOf(left), shardOf(right), `${left} -> ${right}`);
+  }
+  const selected = indexes.flatMap((index) => {
+    const command = buildCommand("cargo", shard(index));
+    assert.notEqual(command, undefined);
+    return builtMembers(command);
+  });
+  assert.deepEqual(selected.sort(), names.toSorted());
 });
