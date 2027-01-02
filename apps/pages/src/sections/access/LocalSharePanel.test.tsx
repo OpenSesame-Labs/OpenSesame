@@ -7,39 +7,25 @@ import { registerTutorialRealm } from "@opensesame/app-core/tutorial/registry/op
 /** @vitest-environment jsdom */
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { LocalRequestsPanel } from "./LocalRequestsPanel.js";
 import { LocalSharePanel } from "./LocalSharePanel.js";
 import { renderAccess as render } from "./workspace-test-support.js";
 
-async function pickIdentity(name: string): Promise<void> {
-  await userEvent.selectOptions(
-    screen.getByLabelText("Identity"),
-    within(screen.getByLabelText("Identity")).getByRole("option", { name }),
+const identity = () => screen.getByLabelText("Identity");
+const identityOption = (name: string) =>
+  within(identity()).queryByRole("option", { name });
+function pickIdentity(name: string) {
+  const select = identity();
+  return userEvent.selectOptions(
+    select,
+    within(select).getByRole("option", { name }),
   );
-}
-
-function identityOption(name: string): Element | null {
-  return within(screen.getByLabelText("Identity")).queryByRole("option", {
-    name,
-  });
 }
 
 // The share + and its form are the Access walkthrough's targets, which the
 // access capability declares when it activates.
-let revokeRealm = () => {};
-beforeAll(() => {
-  revokeRealm = registerTutorialRealm();
-});
-afterAll(() => revokeRealm());
+beforeAll(registerTutorialRealm);
 
 beforeEach(() => {
   vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);
@@ -52,40 +38,73 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shares a vault with a person from the grants command", async () => {
-  const fixture = await localRequestFixture();
-  render(
-    <LocalSharePanel tomb={fixture.tomb} />,
-    "/access?view=grants#identity-shares",
+const grantsPath = "/access?view=grants#identity-shares";
+const button = (name: string) => screen.getByRole("button", { name });
+function waitForGrant(grant: HTMLElement) {
+  return waitFor(() =>
+    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true),
   );
-  const grant = screen.getByRole("button", { name: "Grant identity share" });
-  await waitFor(() => {
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true);
-  });
+}
+
+async function panel(tomb: string, path?: string) {
+  render(<LocalSharePanel tomb={tomb} />, path);
+  const grant = button("Grant identity share");
+  await waitForGrant(grant);
+  return grant;
+}
+
+async function personGrant(path?: string) {
+  const { tomb } = await localRequestFixture();
+  const grant = await panel(tomb, path);
   await userEvent.click(grant);
-  await waitFor(() => screen.getByLabelText("Identity"));
+  await waitFor(identity);
+  return { tomb, grant };
+}
+
+async function requestAgent(path?: string) {
+  const fixture = await localRequestFixture();
+  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
+  await signInLocalIdentity(fixture.tomb, fixture.personId);
+  const grant = await panel(fixture.tomb, path);
+  await userEvent.click(grant);
+  await screen.findByLabelText("Identity");
+  await waitFor(() => expect(identityOption("Helper")).toBeTruthy());
+  await pickIdentity("Helper");
+  await userEvent.click(button("Request approval"));
+  return { grant, tomb: fixture.tomb };
+}
+
+async function approve(tomb: string, name: string) {
+  await waitFor(() =>
+    expect(screen.getByRole("img", { name: "Awaiting approval" })).toBeTruthy(),
+  );
+  const principal = (await readLocalDirectory(tomb)).entries.find(
+    (row) => row.name === name,
+  );
+  const shared = async () => {
+    const shares = await listLocalShares(tomb);
+    return shares.some((share) => share.principalId === principal?.id);
+  };
+  expect(await shared()).toBe(false);
+  await userEvent.click(button(`Approve ${name}`));
+  await waitFor(async () => expect(await shared()).toBe(true));
+}
+
+it("shares a vault with a person from the grants command", async () => {
+  const { grant } = await personGrant(grantsPath);
   await userEvent.selectOptions(screen.getByLabelText("Resource"), "Vault");
   await userEvent.selectOptions(screen.getByLabelText("Policy"), "Open");
   await userEvent.selectOptions(screen.getByLabelText("Duration"), "1 hour");
-  await userEvent.click(screen.getByRole("button", { name: "Grant" }));
+  await userEvent.click(button("Grant"));
   await waitFor(() =>
     expect(screen.getByRole("heading", { name: /→ / })).toBeTruthy(),
   );
-  await waitFor(() =>
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true),
-  );
+  await waitForGrant(grant);
 });
 
 it("offers a new application and grants it a vault", async () => {
   const fixture = await localRequestFixture();
-  render(
-    <LocalSharePanel tomb={fixture.tomb} />,
-    "/access?view=grants#identity-shares",
-  );
-  const grant = screen.getByRole("button", { name: "Grant identity share" });
-  await waitFor(() => {
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true);
-  });
+  const grant = await panel(fixture.tomb, grantsPath);
   await fixture.change({
     action: "create",
     kind: "application",
@@ -99,129 +118,40 @@ it("offers a new application and grants it a vault", async () => {
     expect(identityOption("Payroll")).toBeTruthy();
     expect(identityOption("Test application")).toBeTruthy();
   });
-  expect(
-    within(screen.getByLabelText("Resource")).getByRole("option", {
-      name: "Folder",
-    }),
-  ).toBeTruthy();
-  expect(
-    within(screen.getByLabelText("Resource")).getByRole("option", {
-      name: "Item",
-    }),
-  ).toBeTruthy();
+  const resource = within(screen.getByLabelText("Resource"));
+  for (const name of ["Folder", "Item"])
+    expect(resource.getByRole("option", { name })).toBeTruthy();
   await pickIdentity("Payroll");
   await userEvent.selectOptions(screen.getByLabelText("Resource"), "Vault");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Request approval" }),
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("img", { name: "Awaiting approval" })).toBeTruthy(),
-  );
-  const payroll = (await readLocalDirectory(fixture.tomb)).entries.find(
-    (row) => row.name === "Payroll",
-  );
-  expect(
-    (await listLocalShares(fixture.tomb)).some(
-      (share) => share.principalId === payroll?.id,
-    ),
-  ).toBe(false);
-  await userEvent.click(
-    screen.getByRole("button", { name: "Approve Payroll" }),
-  );
-  await waitFor(async () => {
-    expect(
-      (await listLocalShares(fixture.tomb)).some(
-        (share) => share.principalId === payroll?.id,
-      ),
-    ).toBe(true);
-  });
+  await userEvent.click(button("Request approval"));
+  await approve(fixture.tomb, "Payroll");
 });
 
 it("asks twice before revoking an active share", async () => {
-  const fixture = await localRequestFixture();
-  render(<LocalSharePanel tomb={fixture.tomb} />);
-  const grant = screen.getByRole("button", { name: "Grant identity share" });
-  await waitFor(() => {
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true);
-  });
-  await userEvent.click(grant);
-  await waitFor(() => screen.getByLabelText("Identity"));
-  await userEvent.click(screen.getByRole("button", { name: "Grant" }));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Revoke" })).toBeTruthy(),
-  );
-  await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
-  expect(screen.getByRole("button", { name: "Confirm revoke" })).toBeTruthy();
-  expect((await listLocalShares(fixture.tomb)).length).toBe(1);
-  await userEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+  const { tomb } = await personGrant();
+  await userEvent.click(button("Grant"));
+  await waitFor(() => expect(button("Revoke")).toBeTruthy());
+  await userEvent.click(button("Revoke"));
+  expect(button("Confirm revoke")).toBeTruthy();
+  expect((await listLocalShares(tomb)).length).toBe(1);
+  await userEvent.click(button("Confirm revoke"));
   await waitFor(async () =>
-    expect((await listLocalShares(fixture.tomb)).length).toBe(0),
+    expect((await listLocalShares(tomb)).length).toBe(0),
   );
 });
 
 it("lists a pending agent grant on the requests tab", async () => {
-  const fixture = await localRequestFixture();
-  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
-  await signInLocalIdentity(fixture.tomb, fixture.personId);
-  render(<LocalSharePanel tomb={fixture.tomb} />);
-  const grant = screen.getByRole("button", { name: "Grant identity share" });
-  await waitFor(() => {
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true);
-  });
-  await userEvent.click(grant);
-  await screen.findByLabelText("Identity");
-  await waitFor(() => expect(identityOption("Helper")).toBeTruthy());
-  await pickIdentity("Helper");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Request approval" }),
-  );
+  const { tomb } = await requestAgent();
   cleanup();
   render(
-    <LocalRequestsPanel tomb={fixture.tomb} />,
+    <LocalRequestsPanel tomb={tomb} />,
     "/access?view=requests#local-requests",
   );
   await screen.findByRole("treeitem", { name: /Helper →/ });
 });
 
 it("asks for approval before an agent share is active", async () => {
-  const fixture = await localRequestFixture();
-  await fixture.change({ action: "create", kind: "agent", name: "Helper" });
-  await signInLocalIdentity(fixture.tomb, fixture.personId);
-  render(
-    <LocalSharePanel tomb={fixture.tomb} />,
-    "/access?view=grants#identity-shares",
-  );
-  const grant = screen.getByRole("button", { name: "Grant identity share" });
-  await waitFor(() => {
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true);
-  });
-  await userEvent.click(grant);
-  await screen.findByLabelText("Identity");
-  await waitFor(() => expect(identityOption("Helper")).toBeTruthy());
-  await pickIdentity("Helper");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Request approval" }),
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("img", { name: "Awaiting approval" })).toBeTruthy(),
-  );
-  const helper = (await readLocalDirectory(fixture.tomb)).entries.find(
-    (row) => row.name === "Helper",
-  );
-  expect(
-    (await listLocalShares(fixture.tomb)).some(
-      (share) => share.principalId === helper?.id,
-    ),
-  ).toBe(false);
-  await userEvent.click(screen.getByRole("button", { name: "Approve Helper" }));
-  await waitFor(async () => {
-    expect(
-      (await listLocalShares(fixture.tomb)).some(
-        (share) => share.principalId === helper?.id,
-      ),
-    ).toBe(true);
-  });
-  await waitFor(() =>
-    expect(grant instanceof HTMLButtonElement && !grant.disabled).toBe(true),
-  );
+  const { tomb, grant } = await requestAgent(grantsPath);
+  await approve(tomb, "Helper");
+  await waitForGrant(grant);
 });
