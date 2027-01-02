@@ -28,26 +28,37 @@ function run(extra = {}) {
   };
 }
 
-function succeededJobs() {
+function jobs(overrides = {}) {
   return REQUIRED_CHECK_NAMES.map((name) => ({
     name,
     status: "completed",
-    conclusion: "success",
+    conclusion: overrides[name] ?? "success",
   }));
 }
 
-function jsonResponse(body) {
-  return { ok: true, status: 200, json: async () => body };
-}
-
-function config(extra = {}) {
+function ci(runs, checks, laterRuns = runs) {
+  const calls = { lists: 0, sleeps: 0 };
+  const fetcher = async (url) => {
+    if (String(url).includes("/jobs")) {
+      if (!checks) throw new Error("Unexpected job lookup");
+      return Response.json({ jobs: checks });
+    }
+    const poll = ++calls.lists;
+    return Response.json({
+      workflow_runs: poll === 1 ? runs : laterRuns,
+    });
+  };
+  const config = { token: "test-token", repository, sha, intervalMs: 0 };
+  const wait = (attempts = 2) =>
+    waitForMainCi({ ...config, attempts }, fetcher, async () => {
+      if (attempts === 1) throw new Error("should not sleep");
+      calls.sleeps++;
+    });
   return {
-    token: "test-token",
-    repository,
-    sha,
-    attempts: 2,
-    intervalMs: 0,
-    ...extra,
+    calls,
+    wait,
+    resolve: () =>
+      resolveAdmittedMainCiRun({ ...config, attempts: 2 }, fetcher),
   };
 }
 
@@ -60,26 +71,24 @@ test("required check names stay the merge-queue contexts", () => {
 });
 
 test("requireMainBranchRef fails fast off main", () => {
-  assert.throws(
-    () =>
-      requireMainBranchRef(
-        "refs/heads/cursor/cd-npm-cli-mise-vendor-ee3b-signed",
-      ),
-    /requires GITHUB_REF refs\/heads\/main/,
-  );
-  assert.throws(
-    () => requireMainBranchRef("refs/pull/2541/merge"),
-    /requires GITHUB_REF refs\/heads\/main/,
-  );
+  for (const ref of [
+    "refs/heads/cursor/cd-npm-cli-mise-vendor-ee3b-signed",
+    "refs/pull/2541/merge",
+  ]) {
+    assert.throws(
+      () => requireMainBranchRef(ref),
+      /requires GITHUB_REF refs\/heads\/main/,
+    );
+  }
   assert.doesNotThrow(() => requireMainBranchRef("refs/heads/main"));
   assert.doesNotThrow(() => requireMainBranchRef(undefined));
 });
 
 test("gate config reads GH_TOKEN and rejects a short sha", () => {
+  const env = { GITHUB_REPOSITORY: repository, GITHUB_SHA: sha };
   const parsed = readGateConfig({
+    ...env,
     GH_TOKEN: "token",
-    GITHUB_REPOSITORY: repository,
-    GITHUB_SHA: sha,
     CI_GATE_ATTEMPTS: "3",
     CI_GATE_INTERVAL_MS: "0",
   });
@@ -87,20 +96,11 @@ test("gate config reads GH_TOKEN and rejects a short sha", () => {
   assert.equal(parsed.attempts, 3);
   assert.equal(parsed.intervalMs, 0);
   assert.throws(
-    () =>
-      readGateConfig({
-        GITHUB_REPOSITORY: repository,
-        GITHUB_SHA: sha,
-      }),
+    () => readGateConfig(env),
     /GH_TOKEN or GITHUB_TOKEN is required/,
   );
   assert.throws(
-    () =>
-      readGateConfig({
-        GITHUB_TOKEN: "token",
-        GITHUB_REPOSITORY: repository,
-        GITHUB_SHA: "abc",
-      }),
+    () => readGateConfig({ ...env, GITHUB_TOKEN: "token", GITHUB_SHA: "abc" }),
     /40 lowercase hex/,
   );
 });
@@ -128,30 +128,19 @@ test("classifyRuns keeps a completed successful main push for this sha", () => {
 });
 
 test("classifyRuns treats a cancelled main push as non-terminal", () => {
-  const cancelledOnly = classifyRuns(
-    [run({ id: 1, conclusion: "cancelled" })],
-    sha,
-    repository,
-  );
-  assert.deepEqual(cancelledOnly.successful, []);
-  assert.equal(cancelledOnly.completedFailure, false);
-  assert.equal(cancelledOnly.pending, false);
-
-  const cancelledAndSuccess = classifyRuns(
-    [run({ id: 1, conclusion: "cancelled" }), run({ id: 2 })],
-    sha,
-    repository,
-  );
-  assert.deepEqual(
-    cancelledAndSuccess.successful.map((entry) => entry.id),
-    [2],
-  );
-  assert.equal(cancelledAndSuccess.completedFailure, false);
-  assert.equal(cancelledAndSuccess.pending, false);
-
+  const cancelled = run({ id: 1, conclusion: "cancelled" });
+  for (const runs of [[cancelled], [cancelled, run({ id: 2 })]]) {
+    const result = classifyRuns(runs, sha, repository);
+    assert.deepEqual(
+      result.successful.map(({ id }) => id),
+      runs.length === 1 ? [] : [2],
+    );
+    assert.equal(result.completedFailure, false);
+    assert.equal(result.pending, false);
+  }
   for (const conclusion of ["failure", "timed_out", "action_required"]) {
     const classified = classifyRuns(
-      [run({ id: 1, conclusion: "cancelled" }), run({ id: 3, conclusion })],
+      [cancelled, run({ id: 3, conclusion })],
       sha,
       repository,
     );
@@ -161,16 +150,10 @@ test("classifyRuns treats a cancelled main push as non-terminal", () => {
 });
 
 test("failedChecks requires every required job to succeed", () => {
-  assert.deepEqual(failedChecks(succeededJobs()), []);
-  assert.match(
-    failedChecks(succeededJobs().filter((job) => job.name !== "Rust")).join(
-      " ",
-    ),
-    /Rust missing/,
-  );
-  const skipped = succeededJobs().map((job) =>
-    job.name === "Bundle budgets" ? { ...job, conclusion: "skipped" } : job,
-  );
+  assert.deepEqual(failedChecks(jobs()), []);
+  const missing = jobs().filter(({ name }) => name !== "Rust");
+  assert.match(failedChecks(missing).join(" "), /Rust missing/);
+  const skipped = jobs({ "Bundle budgets": "skipped" });
   assert.match(
     failedChecks(skipped).join(" "),
     /Bundle budgets completed\/skipped/,
@@ -178,135 +161,52 @@ test("failedChecks requires every required job to succeed", () => {
 });
 
 test("waitForMainCi admits the sha after the push run succeeds", async () => {
-  let lists = 0;
-  const fetcher = async (url) => {
-    if (String(url).includes("/jobs"))
-      return jsonResponse({ jobs: succeededJobs() });
-    lists += 1;
-    if (lists === 1) {
-      return jsonResponse({
-        workflow_runs: [run({ status: "in_progress", conclusion: null })],
-      });
-    }
-    return jsonResponse({ workflow_runs: [run({ id: 42 })] });
-  };
-  let slept = 0;
-  const admitted = await waitForMainCi(config(), fetcher, async () => {
-    slept += 1;
-  });
-  assert.deepEqual(admitted, { runId: "42", sha });
-  assert.equal(slept, 1);
+  const pending = run({ status: "in_progress", conclusion: null });
+  const { wait, calls } = ci([pending], jobs(), [run({ id: 42 })]);
+  assert.deepEqual(await wait(), { runId: "42", sha });
+  assert.equal(calls.sleeps, 1);
 });
 
 test("waitForMainCi keeps polling when the only matching run was cancelled", async () => {
-  let lists = 0;
-  let slept = 0;
-  const fetcher = async () => {
-    lists += 1;
-    return jsonResponse({
-      workflow_runs: [run({ conclusion: "cancelled" })],
-    });
-  };
-  await assert.rejects(
-    () =>
-      waitForMainCi(config({ attempts: 3 }), fetcher, async () => {
-        slept += 1;
-      }),
-    /did not succeed/,
-  );
-  assert.equal(lists, 3);
-  assert.equal(slept, 2);
+  const { wait, calls } = ci([run({ conclusion: "cancelled" })]);
+  await assert.rejects(wait(3), /did not succeed/);
+  assert.equal(calls.lists, 3);
+  assert.equal(calls.sleeps, 2);
 });
 
 test("waitForMainCi admits a later successful run when an earlier one was cancelled", async () => {
-  const fetcher = async (url) => {
-    if (String(url).includes("/jobs"))
-      return jsonResponse({ jobs: succeededJobs() });
-    return jsonResponse({
-      workflow_runs: [run({ id: 1, conclusion: "cancelled" }), run({ id: 77 })],
-    });
-  };
-  const admitted = await waitForMainCi(
-    config({ attempts: 1 }),
-    fetcher,
-    async () => {
-      throw new Error("should not sleep");
-    },
-  );
-  assert.deepEqual(admitted, { runId: "77", sha });
+  const cancelled = run({ id: 1, conclusion: "cancelled" });
+  const { wait } = ci([cancelled, run({ id: 77 })], jobs());
+  assert.deepEqual(await wait(1), { runId: "77", sha });
 });
 
 test("waitForMainCi fails closed when a real failure accompanies a cancelled run", async () => {
-  let slept = 0;
-  const fetcher = async () =>
-    jsonResponse({
-      workflow_runs: [
-        run({ id: 1, conclusion: "cancelled" }),
-        run({ id: 2, conclusion: "failure" }),
-      ],
-    });
-  await assert.rejects(
-    () =>
-      waitForMainCi(config({ attempts: 3 }), fetcher, async () => {
-        slept += 1;
-      }),
-    /completed without success/,
-  );
-  assert.equal(slept, 0);
+  const { wait, calls } = ci([
+    run({ id: 1, conclusion: "cancelled" }),
+    run({ id: 2, conclusion: "failure" }),
+  ]);
+  await assert.rejects(wait(3), /completed without success/);
+  assert.equal(calls.sleeps, 0);
 });
 
 test("waitForMainCi fails closed when the main push completed unsuccessfully", async () => {
-  let slept = 0;
-  const fetcher = async () =>
-    jsonResponse({
-      workflow_runs: [run({ conclusion: "failure" })],
-    });
-  await assert.rejects(
-    () =>
-      waitForMainCi(config(), fetcher, async () => {
-        slept += 1;
-      }),
-    /completed without success/,
-  );
-  assert.equal(slept, 0);
+  const { wait, calls } = ci([run({ conclusion: "failure" })]);
+  await assert.rejects(wait(), /completed without success/);
+  assert.equal(calls.sleeps, 0);
 });
 
 test("waitForMainCi rejects a successful run whose required check failed", async () => {
-  const fetcher = async (url) => {
-    if (String(url).includes("/jobs")) {
-      return jsonResponse({
-        jobs: succeededJobs().map((job) =>
-          job.name === "TypeScript" ? { ...job, conclusion: "failure" } : job,
-        ),
-      });
-    }
-    return jsonResponse({ workflow_runs: [run()] });
-  };
-  await assert.rejects(
-    () => waitForMainCi(config({ attempts: 3 }), fetcher, async () => {}),
-    /TypeScript completed\/failure/,
-  );
+  const { wait } = ci([run()], jobs({ TypeScript: "failure" }));
+  await assert.rejects(wait(3), /TypeScript completed\/failure/);
 });
 
 test("waitForMainCi keeps polling when no ci.yml run exists yet", async () => {
-  let lists = 0;
-  const fetcher = async () => {
-    lists += 1;
-    return jsonResponse({ workflow_runs: [] });
-  };
-  await assert.rejects(
-    () => waitForMainCi(config({ attempts: 2 }), fetcher, async () => {}),
-    /did not succeed/,
-  );
-  assert.equal(lists, 2);
+  const { wait, calls } = ci([]);
+  await assert.rejects(wait(), /did not succeed/);
+  assert.equal(calls.lists, 2);
 });
 
 test("resolveAdmittedMainCiRun returns the admitted run id in one pass", async () => {
-  const fetcher = async (url) => {
-    if (String(url).includes("/jobs"))
-      return jsonResponse({ jobs: succeededJobs() });
-    return jsonResponse({ workflow_runs: [run({ id: 99 })] });
-  };
-  const admitted = await resolveAdmittedMainCiRun(config(), fetcher);
-  assert.deepEqual(admitted, { runId: "99", sha });
+  const { resolve } = ci([run({ id: 99 })], jobs());
+  assert.deepEqual(await resolve(), { runId: "99", sha });
 });
