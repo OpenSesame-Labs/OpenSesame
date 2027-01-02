@@ -37,13 +37,14 @@ import { useOnlineSeams } from "../../../lib/use-online.js";
 import { statusFixture } from "../../../modules/networking.tailnet/browser/authorization.test-support.js";
 import { ConnectionsSection } from "../../ConnectionsSection.js";
 import { ConnectionCard } from "../ConnectionCard.js";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
-import { nativeConnectorHeaderStatus } from "../SettingsPageNativeStatus.js";
 import { connectedPageItems } from "../page-tree.js";
+import { settingsPage } from "../SettingsPage.roads.test-support.js";
+import { nativeConnectorHeaderStatus } from "../SettingsPageNativeStatus.js";
 import { makeConnection } from "../section-fixtures.test-support.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { TailscaleBrowserNode } from "./TailscaleBrowserNode.js";
 import { currentTailscaleConnections } from "./useTailscaleConnectionState.js";
+
 const catalog = catalogProvider("tailscale");
 if (!catalog) throw new Error("Missing Tailscale catalog entry");
 const provider: Provider = {
@@ -64,25 +65,9 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await fixture.close();
 });
-function header(connection: Connection | null = null) {
+function header() {
   const result = render(
-    <MemoryRouter>
-      <ConnectorSettingsPage
-        provider={provider}
-        providerId="tailscale"
-        connection={connection}
-        connections={connection ? [connection] : []}
-        loading={false}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
+    settingsPage(provider, { path: "/", providerId: "tailscale" }),
   );
   const node = result.container.querySelector<HTMLElement>(
     "header.conn-settings__head",
@@ -121,6 +106,12 @@ function home(list: () => Promise<Connection[]>) {
     </MemoryRouter>,
   );
   return connectionSeams.listConnections;
+}
+function waitForConnection(name: string) {
+  return waitFor(() => expect(connected().getByText(name)).toBeTruthy());
+}
+function connectedNavigation() {
+  return screen.getByLabelText("Connected navigation").textContent;
 }
 function connected() {
   const panel = screen
@@ -218,28 +209,20 @@ it("keeps home and its navigation current using only local SDK notifications", a
     connectionRef: "imported/tailscale",
   });
   const list = home(async () => [pending, ordinary, imported]);
-  await waitFor(() =>
-    expect(connected().getByText("Ordinary sibling")).toBeTruthy(),
-  );
+  await waitForConnection("Ordinary sibling");
   expect(connected().queryByText(pending.displayName)).toBeNull();
   const count = vi.mocked(list).mock.calls.length;
   await act(async () => {
     await fixture.connect();
   });
-  await waitFor(() =>
-    expect(connected().getByText(pending.displayName)).toBeTruthy(),
-  );
-  expect(screen.getByLabelText("Connected navigation").textContent).toContain(
-    pending.connectionId,
-  );
+  await waitForConnection(pending.displayName);
+  expect(connectedNavigation()).toContain(pending.connectionId);
   expect(connected().getByText("Imported sibling")).toBeTruthy();
   act(() => fixture.node.stop());
   await waitFor(() =>
     expect(connected().queryByText(pending.displayName)).toBeNull(),
   );
-  expect(
-    screen.getByLabelText("Connected navigation").textContent,
-  ).not.toContain(pending.connectionId);
+  expect(connectedNavigation()).not.toContain(pending.connectionId);
   expect(connected().getByText("Ordinary sibling")).toBeTruthy();
   expect(connected().getByText("Imported sibling")).toBeTruthy();
   expect(vi.mocked(list).mock.calls).toHaveLength(count);
@@ -261,13 +244,9 @@ it("reprojects an older async list result and removes deleted local rows without
   await act(async () => {
     delayed.resolve([old, imported]);
   });
-  await waitFor(() =>
-    expect(connected().getByText("Imported retained")).toBeTruthy(),
-  );
+  await waitForConnection("Imported retained");
   expect(connected().queryByText(old.displayName)).toBeNull();
-  expect(
-    screen.getByLabelText("Connected navigation").textContent,
-  ).not.toContain(`connected-${old.connectionId}`);
+  expect(connectedNavigation()).not.toContain(`connected-${old.connectionId}`);
   expect(currentTailscaleConnections([old, imported])).toEqual([imported]);
 });
 it("updates header and home while a real encrypted SDK write is pending, then recovers on settlement", async () => {
@@ -330,13 +309,9 @@ it("keeps current live browser and local Git entries when an older asynchronous 
     await act(async () => {
       reject(new Error("Old list request failed"));
     });
-    await waitFor(() =>
-      expect(connected().getByText(connection.displayName)).toBeTruthy(),
-    );
+    await waitForConnection(connection.displayName);
     expect(connected().getByText(git.displayName)).toBeTruthy();
-    expect(screen.getByLabelText("Connected navigation").textContent).toContain(
-      connection.connectionId,
-    );
+    expect(connectedNavigation()).toContain(connection.connectionId);
   } finally {
     await forgetAllLocalGitRemotes();
   }
