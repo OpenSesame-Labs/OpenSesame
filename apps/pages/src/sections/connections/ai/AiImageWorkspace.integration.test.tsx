@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { webcrypto } from "node:crypto";
 import {
   coldSavedImageVault,
@@ -25,38 +24,28 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AiConnectionPanels } from "./AiConnectionPanels.js";
 import { AiInferenceWorkspace } from "./AiInferenceWorkspace.js";
 import { previewHost } from "./image-preview.test-support.js";
 
-const closes: (() => Promise<void> | void)[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const close of closes.splice(0).reverse()) await close();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-function field(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label, { exact: true }), {
-    target: { value },
-  });
-}
-function button(name: string) {
-  return screen.getByRole("button", { name });
-}
+import {
+  button,
+  closeAfterTest,
+  expectCleared,
+  field,
+  installProviderUI,
+  installUploadRealm,
+} from "./provider-ui.test-support.js";
+
+installProviderUI();
 async function setup(provider: "stability" | "byo-ai" = "stability") {
-  const form = await new Response("x=y", {
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-  }).formData();
-  vi.stubGlobal("FormData", form.constructor);
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
+  await installUploadRealm();
   vi.stubGlobal("crypto", webcrypto);
   const f = await savedImageFixture(provider);
-  closes.push(f.close);
+  closeAfterTest(f.close);
   const host = previewHost();
-  closes.push(host.close);
+  closeAfterTest(host.close);
   return { ...f, host };
 }
 async function workspace() {
@@ -81,7 +70,7 @@ async function withdraw(f: Fixture, kind: string) {
     const token = vaultStore
       .getSnapshot()
       .items.find((item) => item.kind === "credential");
-    if (!token || token.kind !== "credential" || token.method.type !== "token")
+    if (token?.kind !== "credential" || token.method.type !== "token")
       throw new Error("Expected saved token");
     await vaultStore.saveItem({
       ...token,
@@ -143,14 +132,7 @@ it.each(["stability", "byo-ai"] as const)(
       apiKey: "",
       model: f.draft.model,
     });
-    expect(screen.getByLabelText("Verification image prompt")).toHaveProperty(
-      "value",
-      "",
-    );
-    expect(screen.getByLabelText("API key", { exact: true })).toHaveProperty(
-      "value",
-      "",
-    );
+    expectCleared("Verification image prompt", "API key");
     cleanup();
     await act(coldSavedImageVault);
     const view = render(
