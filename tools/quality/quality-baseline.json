@@ -138,7 +138,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/sections/IdentitySection.test.tsx": {
-      "max-lines": 814
+      "max-lines": 766
     },
     "apps/pages/src/sections/IdentitySection.tsx": {
       "max-lines": 797,
