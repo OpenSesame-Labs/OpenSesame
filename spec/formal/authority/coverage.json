@@ -309,7 +309,7 @@
     },
     {
       "path": "spec/formal/authority/Cargo.lock",
-      "sha256": "8b3ce83fa91fd0452c9bcb0f225bcff9a14c52230c81c5fbbe4f39276ef981da"
+      "sha256": "d4a722b7fbee57ade9f3502377da7c252c30f8f25dbf06355df7cc7ed13092e0"
     },
     {
       "path": "spec/formal/authority/conformance.rs",
