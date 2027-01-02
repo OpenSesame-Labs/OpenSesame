@@ -277,7 +277,7 @@ test("real local sources and regressions fail on source drift", (t) => {
     `${lib}trusted-unlock-access-legacy.test.ts`,
     `${lib}vfs-guarded-commit.test.ts`,
     `${vault}store-unlock-deadman-lifetime.test.ts`,
-    `${vault}store-unlock-registration-lifetime.test.ts`,
+    `${vault}store-unlock-cache-lifetime.test.ts`,
     `${lib}tailnet-sync/devices.fixture.ts`,
     `${lib}tailnet-sync/devices-lifecycle.test.ts`,
     "packages/app-core/src/browser/oidc/oidc.test-support.ts",

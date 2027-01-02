@@ -171,7 +171,6 @@ export const LOCAL_VAULT_CONTRACT = Object.freeze({
       "store-unlock-cache-lifetime",
       "store-unlock-device-lifetime",
       "store-unlock-deadman-lifetime",
-      "store-unlock-registration-lifetime",
       "store-unlock-trusted-custody",
       "store-unlock-lifecycle",
       "store-second-step",
