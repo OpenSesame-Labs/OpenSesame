@@ -1,4 +1,6 @@
 import {
+  type BackupStatus,
+  type BackupTargetView,
   backupSeams,
   deleteBackupTarget,
   putBackupTarget,
@@ -22,50 +24,49 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BackupSyncControls } from "./BackupSyncControls.js";
+import { gitProvider } from "./embedded-catalog.test-support.js";
 import { settingsPage } from "./SettingsPage.roads.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 const originalBackup = { ...backupSeams };
 
-// The connector settings page mounts guide targets `connectors.external`
-// contributes; these cases describe a deployment that approved it.
-declareConnectionsTutorial();
+const repository = { installationId: "99", owner: "acme", repo: "vault" };
+const target: BackupTargetView = {
+  ...repository,
+  kind: "github_app",
+  providerId: null,
+  connectionId: null,
+  integrationId: "int_1",
+  branch: "main",
+  enabled: true,
+  status: "ok",
+  lastCommitSha: null,
+  lastSyncedAt: null,
+  lastError: null,
+  config: null,
+};
+const synced: BackupTargetView = {
+  ...target,
+  connectionId: "conn_1",
+  lastCommitSha: "abc",
+  lastSyncedAt: "2026-09-20T12:00:00.000Z",
+};
+
+function mockBackup(status: BackupStatus, enabledTarget = target) {
+  backupSeams.getBackupStatus = vi.fn(async () => status);
+  backupSeams.setBackupTargetEnabled = vi.fn(async (enabled: boolean) => ({
+    ...enabledTarget,
+    enabled,
+  }));
+}
 
 afterEach(() => {
   cleanup();
-  stopVaultBackupObserver();
-  clearLocalBackupTarget();
   Object.assign(backupSeams, originalBackup);
-  const settings = loadSettings();
-  saveSettings({
-    ...settings,
-    capabilityConnectors: {
-      ...settings.capabilityConnectors,
-      history: { providerId: "github", selections: [] },
-    },
-  });
 });
 
-beforeEach(() => {
-  Object.assign(backupSeams, {
-    getBackupStatus: vi.fn(async () => ({ target: null, pendingEvents: 0 })),
-    setBackupTargetEnabled: vi.fn(async (enabled: boolean) => ({
-      kind: "github_app",
-      providerId: null,
-      connectionId: null,
-      integrationId: "int_1",
-      installationId: "99",
-      owner: "acme",
-      repo: "vault",
-      branch: "main",
-      enabled,
-      status: "ok",
-      lastCommitSha: null,
-      lastSyncedAt: null,
-      lastError: null,
-      config: null,
-    })),
-  });
+function selectGithub(selected: boolean) {
   const settings = loadSettings();
   saveSettings({
     ...settings,
@@ -73,41 +74,41 @@ beforeEach(() => {
       ...settings.capabilityConnectors,
       history: {
         providerId: "github",
-        selections: [{ providerId: "github", group: "git" }],
+        selections: selected ? [{ providerId: "github", group: "git" }] : [],
       },
     },
   });
-});
+}
 
-function githubProvider(): Provider {
-  return {
-    id: "github",
-    displayName: "GitHub",
-    category: "backup_recovery",
+function renderBackupSwitch() {
+  const github: Provider = {
+    ...gitProvider("github", "GitHub"),
     docsUrl: "https://docs.github.com",
     authKind: "oauth2_authorization_code",
-    supportsRefresh: false,
     configured: true,
-    autoConfigurable: false,
-    missingConfig: [],
-    callbackUrl: null,
-    scopes: [],
     egress: {
       scheme: "https",
       authorities: ["api.github.com"],
       pathPrefixes: [],
     },
     operations: [],
-    configurationFields: [],
   };
-}
-
-function renderBackupSwitch() {
-  render(settingsPage(githubProvider()));
+  render(settingsPage(github));
   return screen.getByRole("switch", { name: "GitHub backup" });
 }
 
 describe("ConnectorSettingsPage backup switch", () => {
+  declareConnectionsTutorial();
+  beforeEach(({ onTestFinished }) => {
+    mockBackup({ target: null, pendingEvents: 0 });
+    selectGithub(true);
+    onTestFinished(() => {
+      stopVaultBackupObserver();
+      clearLocalBackupTarget();
+      selectGithub(false);
+    });
+  });
+
   it("keeps backup off and allows setup when a legacy selection has no repository", async () => {
     const toggle = renderBackupSwitch();
     expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -129,11 +130,7 @@ describe("ConnectorSettingsPage backup switch", () => {
     const toggle = renderBackupSwitch();
     expect(toggle).toHaveProperty("disabled", true);
     await act(async () => {
-      await putBackupTarget({
-        installationId: "99",
-        owner: "acme",
-        repo: "vault",
-      });
+      await putBackupTarget(repository);
     });
     await waitFor(() => expect(toggle).toHaveProperty("disabled", false));
     expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -152,4 +149,66 @@ describe("ConnectorSettingsPage backup switch", () => {
     });
     await waitFor(() => expect(toggle).toHaveProperty("disabled", true));
   });
+});
+
+function renderControls(bound = synced, pendingEvents = 2) {
+  mockBackup({ target: { ...bound }, pendingEvents }, synced);
+  backupSeams.resyncBackup = vi.fn(async () => undefined);
+  return render(<BackupSyncControls providerId="github" />);
+}
+
+describe("BackupSyncControls", () => {
+  it("keeps a Git remote's controls out of the GitHub App summary", async () => {
+    const view = renderControls({
+      ...synced,
+      kind: "git_remote",
+      providerId: "github",
+    });
+    await screen.findByTestId("backup-sync-controls");
+    view.rerender(<BackupSyncControls providerId="github" kind="github_app" />);
+    expect(screen.queryByTestId("backup-sync-controls")).toBeNull();
+    view.rerender(<BackupSyncControls providerId="github" kind="git_remote" />);
+    expect(screen.getByTestId("backup-sync-controls")).toBeTruthy();
+  });
+
+  it("runs a manual sync when the backup target is enabled", async () => {
+    renderControls();
+    const sync = await screen.findByRole("button", {
+      name: "Sync vault backup now",
+    });
+    expect(screen.getByText("acme/vault")).toBeTruthy();
+    fireEvent.click(sync);
+    await waitFor(() => expect(backupSeams.resyncBackup).toHaveBeenCalled());
+    expect(await screen.findByRole("img", { name: "Synced" })).toBeTruthy();
+  });
+
+  it("surfaces the last sync error on the status mark", async () => {
+    const lastError = "GitHub App signing key is not available on this device.";
+    renderControls(
+      { ...target, providerId: "github", status: "error", lastError },
+      1,
+    );
+    expect(await screen.findByRole("img", { name: lastError })).toBeTruthy();
+  });
+});
+
+it("offers explicit recovery or initial write without automatically syncing a newly bound App target", async () => {
+  renderControls({ ...target, connectionId: "conn_1", status: "pending" });
+  const firstWrite = await screen.findByRole("button", {
+    name: "Back up this vault and enable automatic backups",
+  });
+  expect(
+    screen.getByRole("button", { name: "Read encrypted vault backup" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("img", { name: "Automatic backups have not started" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Sync vault backup now" }),
+  ).toBeNull();
+  expect(backupSeams.resyncBackup).not.toHaveBeenCalled();
+  fireEvent.click(firstWrite);
+  await waitFor(() =>
+    expect(backupSeams.resyncBackup).toHaveBeenCalledExactlyOnceWith("github"),
+  );
 });
