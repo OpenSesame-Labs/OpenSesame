@@ -7,8 +7,9 @@ import { NativeConnectorForm } from "./NativeConnectorForm.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
 import type { NativeField, NativeScopeGroup } from "./native-connector-ui.js";
 import {
-  nativeUiController,
+  nativeSummaryProps,
   nativeUiDescriptor,
+  nativeUiProps,
   nativeUiView,
 } from "./native-connector-ui.test-support.js";
 
@@ -22,16 +23,8 @@ const password = () =>
   screen.getByLabelText(apiKey, { selector: 'input[type="password"]' });
 
 type View = ReturnType<typeof nativeUiView>;
-function props<V extends View | undefined>(
-  view: V,
-  descriptor = nativeUiDescriptor(),
-) {
-  const controller = nativeUiController(view);
-  return { view, descriptor, controller, onChanged: vi.fn(), onFlash: vi.fn() };
-}
-
 function form(view: View | undefined, descriptor = nativeUiDescriptor()) {
-  const options = props(view, descriptor);
+  const options = nativeUiProps(view, descriptor);
   render(<NativeConnectorForm {...options} />);
   const { configure, remove } = options.controller;
   async function submit(target = button()) {
@@ -110,7 +103,7 @@ it("initializes the saved public OAuth client ID from its dedicated configuratio
 });
 
 it("renders an identity-only provider action result without inventing an empty resource count", async () => {
-  const options = props(nativeUiView());
+  const options = nativeSummaryProps();
   const label = "Read verified access";
   const id = "provider.read";
   options.descriptor.actions = [
@@ -119,9 +112,7 @@ it("renders an identity-only provider action result without inventing an empty r
   const result = "Restricted integration access verified";
   const { invoke } = options.controller;
   invoke.mockResolvedValue({ label: result, items: [] });
-  const { container } = render(
-    <NativeConnectorSummary {...options} onRemoved={vi.fn()} />,
-  );
+  const { container } = render(<NativeConnectorSummary {...options} />);
   await userEvent.click(button(label));
   expect(await screen.findByText(result, { selector: "output" })).toBeTruthy();
   expect(container.textContent).not.toContain("none found");
