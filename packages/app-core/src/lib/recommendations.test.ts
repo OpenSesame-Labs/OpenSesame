@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FEATURES } from "./capabilities/features.js";
 import { INTEGRATIONS } from "./capabilities/integrations.js";
+import * as guidance from "./guidance.js";
 import {
   CORE_RECOMMENDATIONS,
   RECOMMENDATIONS,
@@ -27,11 +28,22 @@ function facts(over: Partial<RecommendationFacts> = {}): RecommendationFacts {
   };
 }
 
-const pick = (
-  trigger: RecommendationTrigger,
-  given = facts(),
-  made: ReadonlySet<string> = new Set(),
-) => pickRecommendation(trigger, given, made, RECOMMENDATIONS);
+function pick(trigger: RecommendationTrigger, given = facts()) {
+  const made = new Set(guidance.loadGuidance().recommendations);
+  return pickRecommendation(trigger, given, made, RECOMMENDATIONS);
+}
+
+beforeEach(() => {
+  const original = { ...guidance.guidanceSeams };
+  let stored: string | null = null;
+  guidance.guidanceSeams.read = () => stored;
+  guidance.guidanceSeams.write = (value) => {
+    stored = value;
+  };
+  return () => {
+    Object.assign(guidance.guidanceSeams, original);
+  };
+});
 
 describe("the recommendation registry", () => {
   it("wants only the core ones where no optional feature ships", () => {
@@ -90,20 +102,20 @@ describe("what an act recommends", () => {
     expect(pick("password.generated")?.id).toBe("password-reset");
   });
 
-  function blockedBy(passwordResetBlocker: "runtime" | "model") {
+  it.each([
+    ["moves on to the runtime once the feature is on but not ready", "runtime"],
+    [
+      "names the model, not the runtime, when a model is what is missing",
+      "model",
+    ],
+  ] as const)("%s", (_, passwordResetBlocker) => {
     const on = facts({
       featureOn: (id) => id === "password-reset",
       passwordResetBlocker,
     });
-    return pick("password.generated", on)?.id;
-  }
-
-  it("moves on to the runtime once the feature is on but not ready", () => {
-    expect(blockedBy("runtime")).toBe("password-reset-runtime");
-  });
-
-  it("names the model, not the runtime, when a model is what is missing", () => {
-    expect(blockedBy("model")).toBe("password-reset-model");
+    expect(pick("password.generated", on)?.id).toBe(
+      `password-reset-${passwordResetBlocker}`,
+    );
   });
 
   it("recommends nothing about password reset once it can run", () => {
@@ -133,8 +145,8 @@ describe("what an act recommends", () => {
   });
 
   it("offers backups on opening the vault only the first time", () => {
-    const made = new Set(["backups"]);
-    expect(pick("vault.opened", facts(), made)).toBeNull();
+    guidance.rememberRecommendationMade("backups");
+    expect(pick("vault.opened")).toBeNull();
   });
 
   it("asks for a recovery key before anything else, until there is one", () => {
@@ -144,10 +156,11 @@ describe("what an act recommends", () => {
   });
 
   it("makes each recommendation once", () => {
-    const made = new Set(["backups", "breach-checks"]);
-    expect(pick("item.saved", facts(), made)?.id).toBe("autofill");
-    made.add("autofill");
-    expect(pick("item.saved", facts(), made)).toBeNull();
+    guidance.rememberRecommendationMade("backups");
+    guidance.rememberRecommendationMade("breach-checks");
+    expect(pick("item.saved")?.id).toBe("autofill");
+    guidance.rememberRecommendationMade("autofill");
+    expect(pick("item.saved")).toBeNull();
   });
 
   it("never names a feature this build cannot switch on", () => {
@@ -170,5 +183,98 @@ describe("signals", () => {
     signalRecommendation("item.saved");
     expect(heard).toHaveBeenCalledTimes(1);
     expect(heard).toHaveBeenCalledWith("item.saved");
+  });
+});
+
+describe("guidance record", () => {
+  const { loadGuidance, setGuidanceMode } = guidance;
+  const empty = { mode: "auto", chosen: false, tours: [], recommendations: [] };
+
+  it("starts empty, starting tours itself, with nothing chosen", () => {
+    expect(loadGuidance()).toEqual(empty);
+    expect(guidance.DEFAULT_GUIDANCE_MODE).toBe("auto");
+  });
+
+  it("keeps a mode only when somebody chose it", () => {
+    // Written beside the first answer, before anyone touched the setting.
+    guidance.rememberTourAnswered("vault.lock");
+    expect(loadGuidance().chosen).toBe(false);
+    expect(
+      guidance.parseGuidance(JSON.stringify({ mode: "offer", tours: [] })).mode,
+    ).toBe(guidance.DEFAULT_GUIDANCE_MODE);
+    for (const mode of ["offer", "off", "auto"] as const) {
+      setGuidanceMode(mode);
+      expect(loadGuidance()).toMatchObject({ mode, chosen: true });
+    }
+  });
+
+  it("lets tips speak unless somebody chose off", () => {
+    // The default keeps tours on demand; it must not silence helpful tips.
+    expect(guidance.tipsMaySpeak(loadGuidance())).toBe(true);
+    for (const mode of ["offer", "auto", "off"] as const) {
+      setGuidanceMode(mode);
+      expect(guidance.tipsMaySpeak(loadGuidance())).toBe(mode !== "off");
+    }
+    guidance.resetGuidanceMode();
+    expect(loadGuidance()).toMatchObject({ mode: "auto", chosen: false });
+    expect(guidance.tipsMaySpeak(loadGuidance())).toBe(true);
+  });
+
+  it("remembers an answered tour once", () => {
+    guidance.rememberTourAnswered("vault.item.first");
+    guidance.rememberTourAnswered("vault.item.first");
+    expect(loadGuidance().tours).toEqual(["vault.item.first"]);
+    expect(JSON.parse(guidance.guidanceSeams.read() ?? "{}").tours).toEqual([
+      "vault.item.first",
+    ]);
+  });
+
+  it("remembers a recommendation that was made", () => {
+    guidance.rememberRecommendationMade("backups");
+    expect(loadGuidance().recommendations).toEqual(["backups"]);
+  });
+
+  it("keeps ids only", () => {
+    guidance.rememberTourAnswered("how do I reset my bank password?");
+    expect(loadGuidance().tours).toEqual([]);
+    expect(
+      guidance.parseGuidance(
+        JSON.stringify({ mode: "loud", tours: ["ok.id", 4, "Not An Id"] }),
+      ),
+    ).toEqual({ ...empty, tours: ["ok.id"] });
+  });
+
+  it("treats a corrupt record as empty", () => {
+    expect(guidance.parseGuidance("{")).toEqual(guidance.parseGuidance(null));
+    expect(guidance.parseGuidance("[]")).toEqual(guidance.parseGuidance(null));
+  });
+
+  it("changes mode and tells subscribers", () => {
+    const heard = vi.fn();
+    const stop = guidance.subscribeGuidance(heard);
+    setGuidanceMode("offer");
+    setGuidanceMode("offer");
+    stop();
+    setGuidanceMode("off");
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(loadGuidance().mode).toBe("off");
+  });
+
+  it("forgets answers and keeps the mode", () => {
+    setGuidanceMode("auto");
+    guidance.rememberTourAnswered("vault.export");
+    guidance.rememberRecommendationMade("backups");
+    guidance.forgetGuidanceAnswers();
+    expect(loadGuidance()).toEqual({ ...empty, chosen: true });
+  });
+
+  it("survives storage that throws", () => {
+    const unavailable = () => {
+      throw new Error("no storage");
+    };
+    guidance.guidanceSeams.read = unavailable;
+    guidance.guidanceSeams.write = unavailable;
+    expect(() => guidance.rememberTourAnswered("vault.lock")).not.toThrow();
+    expect(loadGuidance().mode).toBe("auto");
   });
 });

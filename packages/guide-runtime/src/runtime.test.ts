@@ -5,6 +5,7 @@ import type {
   GuidePredicateId,
   GuideProgram,
   GuideRouteId,
+  GuideSide,
   GuideTargetId,
 } from "@opensesame/guide-lang";
 import { GUIDE_LANG_VERSION, GUIDE_LIMITS } from "@opensesame/guide-lang";
@@ -78,6 +79,26 @@ function guide(
   return { version: GUIDE_LANG_VERSION, goal, instructions };
 }
 
+function focus(
+  message: string,
+  target: GuideTargetId = "nav.connections",
+  side: GuideSide | null = null,
+): GuideInstruction {
+  return { kind: "focus", target, message, side };
+}
+
+const openConnections = () => focus("Open Connections.");
+
+function waitForActivation(timeoutMs = 30_000): GuideInstruction {
+  return {
+    kind: "wait",
+    subject: "target",
+    target: "nav.connections",
+    event: "activate",
+    timeoutMs,
+  };
+}
+
 /** Let every continuation the runtime chained run, without moving the clock. */
 async function catchUp(clock: TestGuideClock): Promise<void> {
   await clock.advance(0);
@@ -117,12 +138,7 @@ describe("createGuideRuntime", () => {
     const outcome = await runtime.start(
       guide([
         { kind: "say", message: "Connections is where a provider is added." },
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections to begin.",
-          side: "right",
-        },
+        focus("Open Connections to begin.", "nav.connections", "right"),
         { kind: "scroll", target: "connections.add" },
         {
           kind: "hint",
@@ -161,18 +177,8 @@ describe("createGuideRuntime", () => {
     {
       subject: "target",
       instructions: [
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "This never renders.",
-          side: null,
-        },
-        {
-          kind: "focus",
-          target: "nav.ghost",
-          message: "Nor does this.",
-          side: null,
-        },
+        focus("This never renders."),
+        focus("Nor does this.", "nav.ghost"),
       ],
       code: "UNKNOWN_TARGET",
       detail: "nav.ghost",
@@ -253,12 +259,7 @@ describe("createGuideRuntime", () => {
     const { renderer, runtime } = createHarness();
     const padding: GuideInstruction = { kind: "say", message: "Padding." };
     const instructions: readonly GuideInstruction[] = [
-      {
-        kind: "focus",
-        target: "nav.connections",
-        message: "This never renders.",
-        side: null,
-      },
+      focus("This never renders."),
       ...Array.from({ length: GUIDE_LIMITS.maxInstructions }, () => padding),
     ];
     expect(instructions.length).toBe(GUIDE_LIMITS.maxInstructions + 1);
@@ -278,19 +279,8 @@ describe("createGuideRuntime", () => {
 
     const outcome = await runtime.start(
       guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "This never renders.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: GUIDE_LIMITS.maxTimeoutMs + 1,
-        },
+        focus("This never renders."),
+        waitForActivation(GUIDE_LIMITS.maxTimeoutMs + 1),
       ]),
     );
 
@@ -306,14 +296,7 @@ describe("createGuideRuntime", () => {
     const { renderer, runtime } = createHarness();
 
     const outcome = await runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "x".repeat(GUIDE_LIMITS.maxMessageChars + 1),
-          side: null,
-        },
-      ]),
+      guide([focus("x".repeat(GUIDE_LIMITS.maxMessageChars + 1))]),
     );
 
     expect(outcome).toEqual({
@@ -329,12 +312,7 @@ describe("createGuideRuntime", () => {
 
     const outcome = await runtime.start(
       guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
+        openConnections(),
         {
           kind: "hint",
           target: "connections.add",
@@ -356,21 +334,7 @@ describe("createGuideRuntime", () => {
     const { clock, runtime, targets } = createHarness();
     let settled: GuideOutcome | null = null;
     const running = runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-      ]),
+      guide([openConnections(), waitForActivation()]),
     );
     running.then(
       (outcome) => {
@@ -401,21 +365,7 @@ describe("createGuideRuntime", () => {
   it("continues when the wait is satisfied before the deadline", async () => {
     const { clock, renderer, runtime, targets } = createHarness();
     const running = runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-      ]),
+      guide([openConnections(), waitForActivation()]),
     );
     await catchUp(clock);
 
@@ -436,12 +386,7 @@ describe("createGuideRuntime", () => {
     const { clock, routes, runtime } = createHarness();
     const running = runtime.start(
       guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
+        openConnections(),
         {
           kind: "wait",
           subject: "route",
@@ -526,40 +471,16 @@ describe("createGuideRuntime", () => {
 
     const first = runtime.start(
       guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "First trajectory.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-        {
-          kind: "focus",
-          target: "nav.vault",
-          message: "Must never render.",
-          side: null,
-        },
+        focus("First trajectory."),
+        waitForActivation(),
+        focus("Must never render.", "nav.vault"),
       ]),
     );
     await catchUp(clock);
 
     const second = runtime.start(
       guide(
-        [
-          {
-            kind: "focus",
-            target: "connections.add",
-            message: "Second trajectory.",
-            side: null,
-          },
-          { kind: "end" },
-        ],
+        [focus("Second trajectory.", "connections.add"), { kind: "end" }],
         "vault.unlock",
       ),
     );
@@ -601,25 +522,9 @@ describe("createGuideRuntime", () => {
 
     const running = runtime.start(
       guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-        {
-          kind: "focus",
-          target: "nav.vault",
-          message: "Must never render.",
-          side: null,
-        },
+        openConnections(),
+        waitForActivation(),
+        focus("Must never render.", "nav.vault"),
       ]),
     );
     await catchUp(clock);
@@ -644,15 +549,7 @@ describe("createGuideRuntime", () => {
   it("pause leaves the overlays standing and end tears them down", async () => {
     const paused = createHarness();
     const pausedOutcome = await paused.runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        { kind: "pause" },
-      ]),
+      guide([openConnections(), { kind: "pause" }]),
     );
     expect(pausedOutcome).toEqual({ kind: "paused", goal: GOAL });
     expect(paused.renderer.sequence()).toEqual(["focus"]);
@@ -660,15 +557,7 @@ describe("createGuideRuntime", () => {
 
     const ended = createHarness();
     const endedOutcome = await ended.runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        { kind: "end" },
-      ]),
+      guide([openConnections(), { kind: "end" }]),
     );
     expect(endedOutcome).toEqual({ kind: "completed", goal: GOAL });
     expect(ended.renderer.sequence()).toEqual(["focus", "clear"]);
@@ -677,21 +566,7 @@ describe("createGuideRuntime", () => {
   it("pauses a wait from outside, leaving the overlays up", async () => {
     const { clock, renderer, runtime } = createHarness();
     const running = runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-      ]),
+      guide([openConnections(), waitForActivation()]),
     );
     await catchUp(clock);
 
@@ -713,15 +588,7 @@ describe("createGuideRuntime", () => {
     expect(runtime.snapshot().status).toBe("idle");
 
     const outcome = await runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        { kind: "pause" },
-      ]),
+      guide([openConnections(), { kind: "pause" }]),
     );
     expect(outcome).toEqual({ kind: "paused", goal: GOAL });
     // A lock tears overlays down even when the last run left them up.
@@ -754,19 +621,8 @@ describe("createGuideRuntime", () => {
     const running = runtime.start(
       guide([
         { kind: "say", message: "Here is the plan." },
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
+        openConnections(),
+        waitForActivation(),
         { kind: "success", message: "Done." },
         { kind: "end" },
       ]),
@@ -800,16 +656,7 @@ describe("createGuideRuntime", () => {
   it("carries the failure into the snapshot", async () => {
     const { runtime } = createHarness();
 
-    await runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.ghost",
-          message: "Nowhere.",
-          side: null,
-        },
-      ]),
-    );
+    await runtime.start(guide([focus("Nowhere.", "nav.ghost")]));
 
     expect(runtime.snapshot().status).toBe("failed");
     expect(runtime.snapshot().error).toEqual({
@@ -820,15 +667,7 @@ describe("createGuideRuntime", () => {
 
   it("leaves no armed deadline and no abort listener behind", async () => {
     const { clock, runtime, targets } = createHarness();
-    const program = guide([
-      {
-        kind: "wait",
-        subject: "target",
-        target: "nav.connections",
-        event: "activate",
-        timeoutMs: 30_000,
-      },
-    ]);
+    const program = guide([waitForActivation()]);
 
     const timedOut = runtime.start(program);
     await catchUp(clock);
@@ -863,21 +702,9 @@ describe("createGuideRuntime", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const { clock, runtime, targets } = createHarness();
-      const waiting = guide([
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-      ]);
+      const waiting = guide([waitForActivation()]);
 
-      await runtime.start(
-        guide([
-          { kind: "focus", target: "nav.ghost", message: "No.", side: null },
-        ]),
-      );
+      await runtime.start(guide([focus("No.", "nav.ghost")]));
 
       const timedOut = runtime.start(waiting);
       await catchUp(clock);
@@ -923,17 +750,7 @@ describe("createGuideRuntime", () => {
       clock: createTestClock(),
     });
 
-    const outcome = await runtime.start(
-      guide([
-        {
-          kind: "wait",
-          subject: "target",
-          target: "nav.connections",
-          event: "activate",
-          timeoutMs: 30_000,
-        },
-      ]),
-    );
+    const outcome = await runtime.start(guide([waitForActivation()]));
 
     expect(outcome).toEqual({
       kind: "observed",
@@ -959,16 +776,7 @@ describe("createGuideRuntime", () => {
       clock: createTestClock(),
     });
 
-    const outcome = await runtime.start(
-      guide([
-        {
-          kind: "focus",
-          target: "nav.connections",
-          message: "Open Connections.",
-          side: null,
-        },
-      ]),
-    );
+    const outcome = await runtime.start(guide([openConnections()]));
 
     expect(outcome).toEqual({
       kind: "failed",

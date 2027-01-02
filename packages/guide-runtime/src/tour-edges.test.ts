@@ -3,6 +3,7 @@ import type {
   GuideInstruction,
   GuideProgram,
   GuideRouteId,
+  GuideSide,
   GuideTargetId,
   GuideWaitEvent,
 } from "@opensesame/guide-lang";
@@ -28,12 +29,13 @@ function program(instructions: readonly GuideInstruction[]): GuideProgram {
 }
 
 const end: GuideInstruction = { kind: "end" };
-const focus = (message: string, target = "vault.create"): GuideInstruction => ({
-  kind: "focus",
-  target,
-  message,
-  side: null,
-});
+function focus(
+  message: string,
+  target = "vault.create",
+  side: GuideSide | null = null,
+): GuideInstruction {
+  return { kind: "focus", target, message, side };
+}
 const wait = (
   event: GuideWaitEvent,
   target = "vault.create",
@@ -51,14 +53,9 @@ const success = (message: string): GuideInstruction => ({
 
 const POINTING: readonly GuideInstruction[] = [
   { kind: "say", message: "Items are sealed on this device." },
-  {
-    kind: "focus",
-    target: "vault.create",
-    message: "This opens the editor.",
-    side: "bottom",
-  },
-  { kind: "success", message: "That is the tour." },
-  { kind: "end" },
+  focus("This opens the editor.", "vault.create", "bottom"),
+  success("That is the tour."),
+  end,
 ];
 
 function harness(

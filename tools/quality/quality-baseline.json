@@ -18,7 +18,7 @@
   "totals": {
     "files": 419,
     "violations": 672,
-    "oversizedLines": 198691
+    "oversizedLines": 198451
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1124,7 +1124,7 @@
       "max-statements": 1
     },
     "packages/guide-runtime/src/runtime.test.ts": {
-      "max-lines": 979
+      "max-lines": 787
     },
     "packages/guide-runtime/src/runtime.ts": {
       "max-lines-per-function": 1
