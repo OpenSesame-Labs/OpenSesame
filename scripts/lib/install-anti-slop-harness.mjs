@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Shared by install-anti-slop.test.mjs and install-anti-slop-verify.test.mjs:
+// Shared by the installer and verifier cases in install-anti-slop-verify.test.mjs:
 // the paths of the skill, a scratch directory per test file, and the installer
 // and verifier run as child processes, the way a consuming repository runs them.
 

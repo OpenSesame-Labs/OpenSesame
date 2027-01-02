@@ -2,6 +2,7 @@ import {
   cpSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -13,6 +14,7 @@ import {
   fresh,
   generator,
   install,
+  installer,
   plugin,
   root,
   run,
@@ -24,6 +26,149 @@ import {
 // Each case spawns Node a few times; a loaded CI runner needs more than 5 s.
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(cleanup);
+
+const copied = (target) =>
+  `Copied the anti-slop plugin to ${target}\nConfigure Oxlint with: ${target}/index.ts\n`;
+const read = (dir, file) => readFileSync(join(dir, file), "utf8");
+const testFile = "rules/no-reflect-get.test.ts";
+const modified = (file) =>
+  `Modified file: ${file} does not match the digest in MANIFEST.sha256.`;
+const missing = (file) =>
+  `Missing file: ${file} is listed in MANIFEST.sha256 but is not installed.`;
+const extra = (file) =>
+  `Extra file: ${file} is installed but is not listed in MANIFEST.sha256.`;
+function expectFailure(target, message, args = []) {
+  const result = verify(target, args);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`${message}\n`);
+  return result;
+}
+
+describe("the installer", () => {
+  it("copies the asset, tests included, and prints exactly what it printed before", () => {
+    const { status, stdout, target } = install();
+    expect(status).toBe(0);
+    expect(stdout).toBe(copied(target));
+    expect(tree(target)).toEqual(tree(asset));
+    expect(tree(target)).toContain(testFile);
+    expect(read(target, "verify.mjs")).toBe(read(asset, "verify.mjs"));
+  });
+
+  it("leaves out every test file under --no-tests, and says so", () => {
+    const tests = tree(asset).filter((file) => file.endsWith(".test.ts"));
+    for (const dir of ["effect/rules", "rules", "shared"]) {
+      const sourceTests = tree(plugin, `${dir}/`).filter((file) =>
+        file.endsWith(".test.ts"),
+      );
+      expect(sourceTests.length).toBeGreaterThan(0);
+      expect(tests).toEqual(expect.arrayContaining(sourceTests));
+    }
+    const { status, stdout, target } = install(["--no-tests"]);
+    expect(status).toBe(0);
+    expect(stdout).toContain(`Copied the anti-slop plugin to ${target}`);
+    expect(stdout).toContain(
+      `Left out ${tests.length} test files (--no-tests).`,
+    );
+    expect(stdout).toContain(`node ${target}/verify.mjs --no-tests`);
+    expect(tree(target)).toEqual(
+      tree(asset).filter((file) => !tests.includes(file)),
+    );
+    expect(tree(target)).toContain("verify.mjs");
+    expect(tree(target)).toContain("MANIFEST.sha256");
+  });
+
+  it("still refuses to replace an existing destination", () => {
+    const first = install();
+    const again = run(installer, ["plugin"], first.cwd);
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain("Refusing to overwrite");
+  });
+});
+
+describe("the installer refuses what it does not understand", () => {
+  const unknown = (flag) =>
+    `Unknown option "${flag}"; the accepted options are --force and --no-tests.\n`;
+
+  it.each([
+    [["plugin", "--no-test"], unknown("--no-test")],
+    [["--no-tests=1", "plugin"], unknown("--no-tests=1")],
+    [["-f", "plugin"], unknown("-f")],
+    [["--help"], unknown("--help")],
+    [
+      ["one", "two"],
+      'Unexpected extra argument "two"; install.mjs takes at most one destination.\n',
+    ],
+    [
+      [""],
+      "The destination is an empty string; pass a path or leave it out.\n",
+    ],
+  ])("%j exits 2 with one sentence and installs nothing", (args, message) => {
+    const cwd = fresh("repo");
+    const result = run(installer, args, cwd);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(message);
+    expect(readdirSync(cwd)).toEqual([]);
+  });
+
+  it("names the first offending argument when there are several", () => {
+    const args = ["--nope", "--nada", "a", "b"];
+    const result = run(installer, args, fresh("repo"));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toBe(unknown("--nope"));
+  });
+
+  it("still takes its options before or after the destination, and defaults the destination", () => {
+    const cwd = fresh("repo");
+    expect(run(installer, ["--no-tests", "--force", "a"], cwd).status).toBe(0);
+    expect(run(installer, ["b", "--no-tests"], cwd).status).toBe(0);
+    expect(tree(join(cwd, "a"))).toEqual(tree(join(cwd, "b")));
+    const bare = run(installer, [], cwd);
+    const target = join(cwd, "tools", "oxlint", "anti-slop");
+    expect(bare.status).toBe(0);
+    expect(bare.stdout).toBe(copied(target));
+  });
+});
+
+describe("the license", () => {
+  const text = (dir) => read(dir, "LICENSE");
+
+  it("is the in-repo copy's text, byte for byte", () => {
+    expect(text(asset)).toBe(text(plugin));
+    expect(text(asset)).toContain("MIT License");
+  });
+
+  it("makes a full install the in-repo plugin plus the two files only an install carries", () => {
+    const onlyHere = (file) =>
+      file === "package.json" || file === "vitest.config.ts";
+    const built = (file) =>
+      file.startsWith("node_modules/") || file.startsWith(".turbo/");
+    const expected = [
+      ...tree(plugin).filter((file) => !onlyHere(file) && !built(file)),
+      "MANIFEST.sha256",
+      "verify.mjs",
+    ].sort();
+    expect(tree(asset)).toEqual(expected);
+    expect(tree(asset)).toContain("LICENSE");
+  });
+
+  it("is installed by a full install and by --no-tests", () => {
+    for (const args of [[], ["--no-tests"]]) {
+      const { target } = install(args);
+      expect(text(target)).toBe(text(asset));
+    }
+  });
+
+  it("is listed in the manifest, which a changed license no longer matches", () => {
+    const manifest = read(asset, "MANIFEST.sha256");
+    expect(manifest.split("\n")[0]).toMatch(/^[0-9a-f]{64} {2}LICENSE$/u);
+    const { target } = install();
+    writeFileSync(join(target, "LICENSE"), `${text(target)}\n`);
+    expectFailure(target, modified("LICENSE"));
+    unlinkSync(join(target, "LICENSE"));
+    expect(verify(target).stderr).toBe(`${missing("LICENSE")}\n`);
+  });
+});
 
 describe("verify.mjs on an install", () => {
   it("accepts a default install", () => {
@@ -46,42 +191,29 @@ describe("verify.mjs on an install", () => {
 
     const refused = verify(target);
     expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain(
-      "Missing file: rules/no-reflect-get.test.ts is listed in MANIFEST.sha256 but is not installed.",
-    );
+    expect(refused.stderr).toContain(missing(testFile));
     expect(refused.stderr).toContain("node verify.mjs --no-tests");
   });
 
   it("names a file with one changed byte", () => {
     const { target } = install();
-    const file = join(target, "rules", "no-reflect-get.ts");
-    writeFileSync(file, `${readFileSync(file, "utf8")} `);
-    const result = verify(target);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe(
-      "Modified file: rules/no-reflect-get.ts does not match the digest in MANIFEST.sha256.\n",
-    );
+    const file = "rules/no-reflect-get.ts";
+    writeFileSync(join(target, file), `${read(target, file)} `);
+    const result = expectFailure(target, modified(file));
     expect(result.stdout).toBe("");
   });
 
   it("names a deleted file", () => {
     const { target } = install();
-    unlinkSync(join(target, "shared", "dictionary-types.ts"));
-    const result = verify(target);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe(
-      "Missing file: shared/dictionary-types.ts is listed in MANIFEST.sha256 but is not installed.\n",
-    );
+    const file = "shared/dictionary-types.ts";
+    unlinkSync(join(target, file));
+    expectFailure(target, missing(file));
   });
 
   it("names an added file", () => {
     const { target } = install();
     writeFileSync(join(target, "rules", "added.ts"), "export {};\n");
-    const result = verify(target);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe(
-      "Extra file: rules/added.ts is installed but is not listed in MANIFEST.sha256.\n",
-    );
+    expectFailure(target, extra("rules/added.ts"));
   });
 
   it("reports every problem, one sentence each", () => {
@@ -91,9 +223,9 @@ describe("verify.mjs on an install", () => {
     writeFileSync(join(target, "shared", "reflect-method.ts"), "export {};\n");
     const lines = verify(target).stderr.trimEnd().split("\n");
     expect(lines).toEqual([
-      "Missing file: index.ts is listed in MANIFEST.sha256 but is not installed.",
-      "Modified file: shared/reflect-method.ts does not match the digest in MANIFEST.sha256.",
-      "Extra file: extra.ts is installed but is not listed in MANIFEST.sha256.",
+      missing("index.ts"),
+      modified("shared/reflect-method.ts"),
+      extra("extra.ts"),
     ]);
   });
 });
@@ -101,24 +233,20 @@ describe("verify.mjs on an install", () => {
 describe("verify.mjs on a profile, a manifest or an argument it cannot use", () => {
   it("treats a test file in a --no-tests install as extra", () => {
     const { target } = install(["--no-tests"]);
-    cpSync(
-      join(asset, "rules", "no-reflect-get.test.ts"),
-      join(target, "rules", "no-reflect-get.test.ts"),
-    );
-    const result = verify(target, ["--no-tests"]);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe(
-      "Extra file: rules/no-reflect-get.test.ts is a test file, which an install with --no-tests does not contain.\n",
+    cpSync(join(asset, testFile), join(target, testFile));
+    expectFailure(
+      target,
+      `Extra file: ${testFile} is a test file, which an install with --no-tests does not contain.`,
+      ["--no-tests"],
     );
   });
 
   it("fails when the manifest is missing", () => {
     const { target } = install();
     unlinkSync(join(target, "MANIFEST.sha256"));
-    const result = verify(target);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toBe(
-      "MANIFEST.sha256 is missing, so nothing can be verified.\n",
+    expectFailure(
+      target,
+      "MANIFEST.sha256 is missing, so nothing can be verified.",
     );
   });
 
@@ -159,7 +287,7 @@ describe("verify.mjs on a profile, a manifest or an argument it cannot use", () 
 
 describe("MANIFEST.sha256", () => {
   it("is one sorted `<sha256>  <path>` line per shipped file, LF only, none for itself", () => {
-    const lines = readFileSync(join(asset, "MANIFEST.sha256"), "utf8");
+    const lines = read(asset, "MANIFEST.sha256");
     expect(lines.endsWith("\n")).toBe(true);
     expect(lines).not.toContain("\r");
     const rows = lines.slice(0, -1).split("\n");
