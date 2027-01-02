@@ -10,58 +10,130 @@ import {
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
-import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
-import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
+import {
+  nativeApiFingerprint,
+  nativeApiTarget,
+} from "@opensesame/app-core/lib/native-api-target.js";
+import {
+  loadNativeConnectorRecord,
+  readNativeConnector,
+  updateNativeConnector,
+} from "@opensesame/app-core/lib/native-connector-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { mountContract as mount } from "./connector-mount.test-support.js";
 import {
   type PrimaryContract,
+  expectClosedWithinTwoSeconds,
+  installPrimaryOracles,
   primaryKey,
-  primaryOracle,
+  savedResource,
 } from "./native-api-primary.test-support.js";
-import {
-  tinybirdContracts as contracts,
-  fill,
-  mount,
-  stageOldContract,
-} from "./native-api-tinybird.test-support.js";
 
 declareConnectionsTutorial();
-const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
-afterEach(async () => {
-  cleanup();
-  for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
-});
-async function oracle(contract: PrimaryContract) {
-  const result = await primaryOracle(contract);
-  fixtures.push(result);
-  return result;
+const oracle = installPrimaryOracles(cleanup);
+
+const contracts: PrimaryContract[] = [
+  "api.tinybird.co",
+  "api.us-east.tinybird.co",
+].map((host) => ({
+  id: "tinybird",
+  name: "Tinybird",
+  origin: `https://${host}`,
+  authorization: `Bearer ${primaryKey}`,
+  parameters: { api_host: host },
+  verifyPath: "/v0/datasources?attrs=name",
+  readPath: "/v0/datasources?attrs=name",
+  verifyReply: { datasources: [] },
+  reply: {
+    datasources: Array.from({ length: 37 }, (_, i) => ({
+      name: i === 0 ? "<img src=x onerror=alert(1)>" : `source_${i}`,
+      headers: { authorization: "private-token" },
+      columns: [{ name: "private-column" }],
+      statistics: { rows: 100 },
+      url: "https://untrusted.example",
+    })),
+  },
+  action: "List data sources",
+  operation: "provider.datasources.read",
+  resultLabel: "Showing 20 of 37 returned data sources",
+}));
+
+async function savedWorkspace() {
+  const c = contracts[0];
+  const o = await oracle(c);
+  const s = await savedResource(c, "Workspace data sources");
+  return { c, o, s };
 }
-async function saved(contract: PrimaryContract) {
-  const view = await configureNativeApiConnector({
-    providerId: contract.id,
-    displayName: "Workspace data sources",
-    parameters: contract.parameters,
-    credentials: { api_key: primaryKey },
-  });
-  const driver = nativeConnectorDriver("api-key", contract.id);
-  return {
-    view,
-    driver,
-    read: (signal?: AbortSignal) =>
-      driver.invoke(view.connectionId, contract.operation, {}, signal),
+
+async function fill(contract: PrimaryContract) {
+  const method = screen.queryByRole("radio", { name: "API Key" });
+  if (method) await userEvent.click(method);
+  await userEvent.selectOptions(
+    screen.getByLabelText(/Data region$/),
+    contract.parameters.api_host,
+  );
+  await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
+  await userEvent.click(
+    screen.getByRole("button", { name: /^Verify and connect / }),
+  );
+  return screen.findByRole("button", { name: contract.action });
+}
+/** Reproduce the exact historical fixed-EU metadata in the real sealed ledger. */
+async function stageOldContract(id: string) {
+  const record = loadNativeConnectorRecord(id);
+  if (!record) throw new Error("Missing saved Tinybird record");
+  const target = nativeApiTarget("tinybird", {});
+  if (!target.profile.verify) throw new Error("Missing Tinybird verification");
+  const classification = {
+    publicParameters: [],
+    privateCredentials: ["api_key"],
   };
-}
-async function physicallyClosed(pending: Promise<void>) {
-  let closed = false;
-  void pending.then(() => {
-    closed = true;
+  const fingerprint = await nativeApiFingerprint({
+    ...target,
+    parameters: {},
+    classification,
+    profile: {
+      ...target.profile,
+      templateParams: [],
+      verify: {
+        ...target.profile.verify,
+        url: "https://api.tinybird.co/v0/sql?q=SELECT+1",
+        requiredFields: [],
+      },
+    },
   });
-  await waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
+  await updateNativeConnector(
+    id,
+    {
+      revision: record.revision,
+      fingerprint: record.configuration.fingerprint,
+    },
+    classification,
+    (current) => {
+      current.configuration.parameters = {};
+      current.configuration.fingerprint = fingerprint;
+      for (const grant of Object.values(current.privateState.grants))
+        grant.fingerprint = fingerprint;
+      if (current.privateState.verification)
+        current.privateState.verification.fingerprint = fingerprint;
+      return current;
+    },
+  );
+  const old = loadNativeConnectorRecord(id);
+  if (!old) throw new Error("Historical Tinybird connection disappeared");
+  return old;
 }
+
+async function clickAction(contract: PrimaryContract) {
+  await userEvent.click(
+    await screen.findByRole("button", { name: contract.action }),
+  );
+}
+
 it.each(contracts)(
   "$origin common region form, actual list and sealed cold UI retain the selected workspace",
   async (c) => {
@@ -111,9 +183,7 @@ it.each(contracts)(
       c.parameters.api_host,
     );
     expect(screen.getByLabelText(/API key$/)).toHaveProperty("value", "");
-    await userEvent.click(
-      await screen.findByRole("button", { name: c.action }),
-    );
+    await clickAction(c);
     await screen.findByRole("region", { name: c.resultLabel });
     expect(o.requests.map((request) => request.path)).toEqual([
       c.verifyPath,
@@ -130,14 +200,10 @@ it.each(contracts)(
 it.each([403, 401])(
   "actual Tinybird HTTP%s does not become an empty resource success",
   async (status) => {
-    const c = contracts[0];
-    const o = await oracle(c);
-    const s = await saved(c);
+    const { c, o, s } = await savedWorkspace();
     const page = mount(c, s.view.connectionId);
     o.reply({ error: primaryKey }, status);
-    await userEvent.click(
-      await screen.findByRole("button", { name: c.action }),
-    );
+    await clickAction(c);
     if (status === 403)
       await screen.findByRole("img", {
         name: /Provider permissions do not allow/,
@@ -157,9 +223,7 @@ it.each([403, 401])(
 it.each(["malformed", "credential", "response-limit"])(
   "real TLS %s replies are refused instead of rendered",
   async (kind) => {
-    const c = contracts[0];
-    const o = await oracle(c);
-    const s = await saved(c);
+    const { c, o, s } = await savedWorkspace();
     o.reply(
       kind === "malformed"
         ? { datasources: [], error: "denied" }
@@ -170,9 +234,7 @@ it.each(["malformed", "credential", "response-limit"])(
           },
     );
     const page = mount(c, s.view.connectionId);
-    await userEvent.click(
-      await screen.findByRole("button", { name: c.action }),
-    );
+    await clickAction(c);
     await screen.findByRole("img", {
       name: /Provider did not return the expected response/,
     });
@@ -199,9 +261,7 @@ it("wrong bearer key fails independent TLS authentication without saving a conne
   expect(readDeviceRows().some((row) => row.providerId === c.id)).toBe(false);
 });
 it("blank credentials retain only the same region; changed region and stale revision never dispatch", async () => {
-  const c = contracts[0];
-  const o = await oracle(c);
-  const s = await saved(c);
+  const { c, o, s } = await savedWorkspace();
   const renamed = await configureNativeApiConnector({
     providerId: c.id,
     connectionId: s.view.connectionId,
@@ -242,9 +302,7 @@ it("blank credentials retain only the same region; changed region and stale revi
   expect(await s.read()).toMatchObject({ label: c.resultLabel });
 });
 it("historical fixed-EU proof retains its secret references but must be explicitly reverified on the same ID", async () => {
-  const c = contracts[0];
-  const o = await oracle(c);
-  const s = await saved(c);
+  const { c, o, s } = await savedWorkspace();
   const old = await stageOldContract(s.view.connectionId);
   const before = readDeviceRows();
   const count = o.requests.length;
@@ -285,9 +343,7 @@ it("historical fixed-EU proof retains its secret references but must be explicit
 it.each(["caller", "lease", "node", "vault", "unmount"])(
   "held real TLS data-source response physically closes within 2s on %s withdrawal",
   async (kind) => {
-    const c = contracts[0];
-    const o = await oracle(c);
-    const s = await saved(c);
+    const { c, o, s } = await savedWorkspace();
     const page = mount(c, s.view.connectionId);
     const caller = new AbortController();
     const held = o.hold();
@@ -297,10 +353,7 @@ it.each(["caller", "lease", "node", "vault", "unmount"])(
     });
     const pending = kind === "unmount" ? null : s.read(caller.signal);
     const rejected = pending ? expect(pending).rejects.toThrow() : null;
-    if (!pending)
-      await userEvent.click(
-        await screen.findByRole("button", { name: c.action }),
-      );
+    if (!pending) await clickAction(c);
     await held.arrived;
     await delay(250);
     expect(closed).toBe(false);
@@ -310,7 +363,7 @@ it.each(["caller", "lease", "node", "vault", "unmount"])(
     if (kind === "vault") vaultStore.lock({ recordLastVault: false });
     if (kind === "unmount") page.unmount();
     if (rejected) await rejected;
-    await physicallyClosed(held.closed);
+    await expectClosedWithinTwoSeconds(held.closed);
     expect(page.onChanged).not.toHaveBeenCalled();
     expect(page.onFlash).not.toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: c.resultLabel })).toBeNull();
