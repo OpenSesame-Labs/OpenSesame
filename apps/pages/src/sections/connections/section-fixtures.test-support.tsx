@@ -6,13 +6,24 @@
  * need no `vi.hoisted`.
  */
 
-import type {
-  Connection,
-  Provider,
+import {
+  type Connection,
+  type Provider,
+  connectionSeams,
 } from "@opensesame/app-core/lib/connections.js";
-import { render } from "@testing-library/react";
+import { embeddedCatalogSeams } from "@opensesame/app-core/lib/embedded-catalog.js";
+import { clearNotices } from "@opensesame/app-core/lib/notices.js";
+import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
+import { setVercelConnectAuth } from "@opensesame/app-core/lib/vercel-connect.js";
+import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
+import { cleanup, render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { afterAll, afterEach, beforeEach, vi } from "vitest";
+import { identityHookSeams } from "../../bindings/identity.js";
+import { useOnlineSeams } from "../../lib/use-online.js";
+import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { ConnectionsSection } from "../ConnectionsSection.js";
+import { installEmbeddedCatalogFixture } from "./embedded-catalog.test-support.js";
 
 /** Six bundled providers, one per catalog branch the suites exercise. */
 export const CONNECTIONS_CATALOG: Provider[] = (() => {
@@ -265,4 +276,54 @@ export function backendConnection(overrides: Partial<Connection>): Connection {
     updatedAt: "",
     ...overrides,
   });
+}
+
+/** Personal vault with a signed-in operator and a fresh connection list per test. */
+export function installPersonalConnections() {
+  const online = { value: true };
+  const listConnections = vi.fn();
+  const seams = [
+    connectionSeams,
+    settingsSeams,
+    identityHookSeams,
+    useOnlineSeams,
+    vaultHooksSeams,
+    vercelCatalogSeams,
+  ];
+  for (const seam of seams) {
+    const original = { ...seam };
+    afterAll(() => {
+      Object.assign(seam, original);
+    });
+  }
+  const originalCatalog = installEmbeddedCatalogFixture();
+  afterAll(() => {
+    Object.assign(embeddedCatalogSeams, originalCatalog);
+  });
+  vercelCatalogSeams.providers = () => embeddedCatalogSeams.bundledProviders;
+  Object.assign(connectionSeams, {
+    listConnections,
+    listIntegrations: vi.fn().mockResolvedValue([]),
+  });
+  Object.assign(useOnlineSeams, { useOnline: () => online.value });
+  Object.assign(settingsSeams, { shouldAutoConnect: vi.fn(() => true) });
+  beforeEach(() => {
+    online.value = true;
+    const session = { principalId: "prn_op" };
+    const vault = { items: [], tomb: "personal", status: "unlocked" };
+    Object.assign(identityHookSeams, { useIdentitySession: () => session });
+    Object.assign(vaultHooksSeams, { useVault: () => vault });
+    embeddedCatalogSeams.bundledProviders = CONNECTIONS_CATALOG;
+    listConnections.mockResolvedValue([]);
+    setVercelConnectAuth({ token: "test_token" });
+    window.history.replaceState({}, "", "/connections");
+  });
+  afterEach(() => {
+    cleanup();
+    clearNotices();
+    setVercelConnectAuth(null);
+    vi.clearAllMocks();
+    embeddedCatalogSeams.bundledProviders = originalCatalog.bundledProviders;
+  });
+  return { online, listConnections };
 }
