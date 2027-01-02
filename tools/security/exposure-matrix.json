@@ -1285,6 +1285,7 @@
         "packages/app-core/src/lib/native-oauth-http.ts",
         "packages/app-core/src/lib/native-browser-policy.ts",
         "packages/app-core/src/lib/vault-credential-custody.ts",
+        "packages/app-core/src/lib/kv.entry-lifecycle.test-support.ts",
         "packages/app-core/src/lib/native-oauth-client.test-support.ts",
         "packages/app-core/src/lib/native-s3-backup.test-support.ts",
         "packages/app-core/src/lib/secret-backends/runtime.test-support.ts",
@@ -1310,7 +1311,6 @@
         "packages/app-core/src/lib/native-connector-binding.records.test.ts",
         "packages/app-core/src/lib/native-connector-lifetime.records.test.ts",
         "packages/app-core/src/lib/native-connector-records.storage.test.ts",
-        "packages/app-core/src/lib/native-connector-local-registration.test.ts",
         "packages/app-core/src/lib/native-bridge.test.ts",
         "packages/app-core/src/lib/connector-bridge-client.test.ts",
         "packages/app-core/src/lib/native-aws.test.ts",
@@ -6137,14 +6137,14 @@
       "4f12a056"
     ],
     "packages/app-core/src/lib/native-connector-lifetime.records.test.ts": [
-      "4233d021",
-      "4bb24b45",
-      "2aef118b",
-      "2fa3402f",
-      "80a96986",
-      "9390d69d",
-      "9e249de8",
-      "42e9c235"
+      "23e4a066",
+      "9c22a137",
+      "ce99ca2a",
+      "542fd09d",
+      "139d1fb0",
+      "15b76b38",
+      "9c584b19",
+      "27e17956"
     ],
     "packages/app-core/src/lib/native-connector-records.storage.test.ts": [
       "56ce5b56",
@@ -6155,16 +6155,6 @@
       "88940d72",
       "79f6b4c5",
       "4e88a7f6"
-    ],
-    "packages/app-core/src/lib/native-connector-local-registration.test.ts": [
-      "658f08ad",
-      "2a72e1e2",
-      "2a7aeb13",
-      "51bde0f6",
-      "d36fdaa6",
-      "adbe6db5",
-      "17364075",
-      "166ab7da"
     ],
     "packages/app-core/src/lib/native-bridge.test.ts": [
       "7ea07ba7",
