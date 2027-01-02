@@ -13,32 +13,21 @@ import { typePassword } from "../account.test-support.js";
 import { kvSeams } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
 import { newItemDraft } from "./new-draft.js";
-import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
-import { VaultStore } from "./store.js";
-import { clearVault } from "./store-ops.fixture.js";
+import { testVaultKey } from "./passkey.test-support.js";
+import type { VaultStore } from "./store.js";
+import {
+  installStoreOperationsFixture,
+  passkeyStore,
+} from "./store-ops.fixture.js";
 
-const stores: VaultStore[] = [];
-
+installStoreOperationsFixture();
+let store: VaultStore;
 beforeEach(async () => {
-  await vfsFlush();
-  clearVault();
+  store = await passkeyStore();
 });
-
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
-  for (const store of stores) {
-    await store.flushPendingWrites();
-    store.lock();
-  }
-  stores.length = 0;
 });
-
-async function openStore(): Promise<VaultStore> {
-  const store = new VaultStore();
-  stores.push(store);
-  await sealTestVault(store);
-  return store;
-}
 
 function accountDraft(name: string): AccountItem {
   const item = newItemDraft("account", name);
@@ -46,7 +35,7 @@ function accountDraft(name: string): AccountItem {
   return item;
 }
 
-async function sealedBody(store: VaultStore): Promise<VaultBody> {
+async function sealedBody(): Promise<VaultBody> {
   await store.flushPendingWrites();
   await vfsFlush();
   const header = store.getSnapshot().header;
@@ -64,7 +53,6 @@ describe("creating an account through the application draft", () => {
   it.each(["generated", "entered"] as const)(
     "keeps the %s password as one bound password item through a lock and unlock",
     async (source) => {
-      const store = await openStore();
       const account = accountDraft("Billing");
       const method = passwordMethod(account);
       if (!method) throw new Error("Draft has no password");
@@ -92,7 +80,7 @@ describe("creating an account through the application draft", () => {
       });
       if (!credential) throw new Error("Password item was not created");
       expect(itemTypeId(credential)).toBe("password");
-      expect((await sealedBody(store)).items).toEqual(raw);
+      expect((await sealedBody()).items).toEqual(raw);
 
       store.lock();
       expect(store.getSnapshot().items).toEqual([]);
@@ -109,7 +97,6 @@ describe("creating an account through the application draft", () => {
   );
 
   it("creates only the account when its draft password is removed", async () => {
-    const store = await openStore();
     const account = accountDraft("Passwordless");
     account.methods = [];
     await store.saveItem(account);
@@ -127,11 +114,10 @@ describe("creating an account through the application draft", () => {
   });
 
   it("leaves neither an account nor an orphan password after a refused sealed write", async () => {
-    const store = await openStore();
     const kept = accountDraft("Kept");
     await store.saveItem(kept);
     const previous = store.getSnapshot().rawItems;
-    const before = await sealedBody(store);
+    const before = await sealedBody();
     const lost = accountDraft("Lost");
     const failure = vi
       .spyOn(kvSeams, "kvSetDurable")
@@ -142,7 +128,7 @@ describe("creating an account through the application draft", () => {
     failure.mockRestore();
 
     expect(store.getSnapshot().rawItems).toEqual(previous);
-    expect((await sealedBody(store)).items).toEqual(before.items);
+    expect((await sealedBody()).items).toEqual(before.items);
     store.lock();
     await store.unlockWithPasskey();
     expect(store.getSnapshot().rawItems).toEqual(previous);
