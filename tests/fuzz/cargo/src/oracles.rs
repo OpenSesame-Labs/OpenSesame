@@ -3,19 +3,16 @@
 use opensesame_domain::{CapabilitySet, Grant};
 use serde_json::Value;
 
-const SECRET_KEY_NEEDLES: &[&str] = &[
+/// Words that make a field secret when its name ends in one. `tokenType` only
+/// contains one, and stays readable.
+const SECRET_KEY_ENDINGS: &[&str] = &[
     "password",
     "secret",
     "token",
     "authorization",
-    "refresh_token",
-    "access_token",
-    "client_secret",
-    "private_key",
-    "device_code",
-    "claim_token",
+    "privatekey",
+    "devicecode",
     "cookie",
-    "set-cookie",
 ];
 
 pub fn assert_intersection_subset(a: &CapabilitySet, b: &CapabilitySet, inter: &CapabilitySet) {
@@ -159,8 +156,8 @@ pub fn assert_summary_carries_no_value(summary: &Value) {
 }
 
 fn is_secret_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    SECRET_KEY_NEEDLES.iter().any(|n| lower.contains(n))
+    let name = key.to_lowercase().replace(['_', '-', '.', ' '], "");
+    SECRET_KEY_ENDINGS.iter().any(|word| name.ends_with(word))
 }
 
 #[cfg(test)]
@@ -176,6 +173,16 @@ mod tests {
             .into_grant();
         grant.constraints.audiences = audiences.iter().map(|a| (*a).to_owned()).collect();
         grant
+    }
+
+    #[test]
+    fn a_field_is_secret_when_its_name_ends_in_a_secret_word() {
+        for name in ["set-cookie", "Access_Token", "db.password", "privateKey"] {
+            assert!(is_secret_key(name), "{name}");
+        }
+        for name in ["tokenType", "cookiekivqnh", "secretary"] {
+            assert!(!is_secret_key(name), "{name}");
+        }
     }
 
     #[test]
