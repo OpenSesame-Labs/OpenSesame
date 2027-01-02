@@ -1,8 +1,13 @@
+/** @vitest-environment node */
+
 import { ok } from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { setImmediate } from "node:timers/promises";
 import { overlapCast } from "@opensesame/os-domain";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { freePort, listenOnLoopback, onFreePort } from "./free-port.js";
 import {
   PINNED_POSTGRES_IMAGE,
   startEphemeralPostgres,
@@ -102,5 +107,60 @@ describe("postgres testcontainer defaults", () => {
     await Promise.all([result.close(), result.stop(), result.close()]);
     for (const method of [start, getConnectionUri, stop])
       expect(method).toHaveBeenCalledOnce();
+  });
+});
+
+describe("binding a loopback port under contention", () => {
+  function probe() {
+    const server = createServer();
+    onTestFinished(async () => {
+      if (server.listening) await server[Symbol.asyncDispose]();
+    });
+    return server;
+  }
+
+  async function bind(port: number) {
+    const server = probe();
+    await once(server.listen(port, "127.0.0.1"), "listening");
+    expect(server.listening).toBe(true);
+    const address = server.address();
+    ok(address instanceof Object && "port" in address);
+    return address.port;
+  }
+
+  it("gives back a port that can be listened on", async () => {
+    const port = await freePort();
+    expect(await bind(port)).toBe(port);
+  });
+
+  it("rejects when a probe cannot bind instead of hanging", async () => {
+    const port = await bind(0);
+    await expect(listenOnLoopback(probe(), port)).rejects.toMatchObject({
+      code: "EADDRINUSE",
+    });
+  });
+
+  it("takes another port when the first is gone by the time we bind", async () => {
+    const stolen = await bind(await freePort());
+    // Force a real collision once, then bind the port the retry offers.
+    const attempt = vi.fn(bind).mockImplementationOnce(() => bind(stolen));
+    expect(await onFreePort(attempt)).not.toBe(stolen);
+  });
+
+  it("rethrows anything that is not the port being taken", async () => {
+    const message = "the issuer is not a URL";
+    const attempt = vi.fn(bind).mockRejectedValue(new Error(message));
+    await expect(onFreePort(attempt)).rejects.toThrow(message);
+    expect(attempt).toHaveBeenCalledOnce();
+  });
+
+  it("gives up rather than looping forever, and says why", async () => {
+    const code = "EADDRINUSE";
+    const taken = Object.assign(new Error(`listen ${code}`), { code });
+    const attempt = vi.fn(bind).mockRejectedValue(taken);
+    await expect(onFreePort(attempt)).rejects.toThrow(
+      /no free loopback port after \d+ attempts/,
+    );
+    expect(attempt).toHaveBeenCalledTimes(10);
   });
 });
