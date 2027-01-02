@@ -1,39 +1,15 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import test from "node:test";
-import { inventory } from "./lib/candidate-model.mjs";
-import { POLICY, hash } from "./lib/candidate-policy.mjs";
+import { manifest as candidateManifest } from "./candidate.test.fixtures.mjs";
+import { hash } from "./lib/candidate-policy.mjs";
 import {
   publishedInventory,
   samePublishedPayload,
 } from "./lib/candidate-published.mjs";
 import { EVIDENCE_ASSETS, productAssets } from "./stage-release.mjs";
 
-function manifest(run = "100") {
-  const source = "a".repeat(40);
-  return {
-    format: "opensesame-candidate",
-    schema_version: 1,
-    source_sha: source,
-    candidate_id: `${source}-${run}-1`,
-    version: "1.2.3",
-    producer: {
-      run_id: run,
-      run_attempt: "1",
-      workflow_sha: "b".repeat(40),
-      workflow_ref: `${POLICY.repository}/.github/workflows/dev-nightly.yml@refs/heads/main`,
-      recipe_path: ".github/workflows/candidate-build.yml",
-    },
-    source_ci: { run_id: "10", run_attempt: "1" },
-    payloads: [...inventory("1.2.3")].map(([path, [role, target]]) => ({
-      path,
-      role,
-      target,
-      sha256: hash(path),
-      size: Buffer.byteLength(path),
-    })),
-  };
-}
+const manifest = (run) => candidateManifest({ run, ciAttempt: "1" });
 
 function publicationFixture() {
   const candidate = manifest();
