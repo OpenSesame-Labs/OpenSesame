@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { CommandAssistContribution } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { resetSpeechSeams } from "@opensesame/app-core/lib/command-bar/speech.js";
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import {
@@ -9,26 +10,35 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import type { ReactNode } from "react";
+import {
+  MemoryRouter,
+  type MemoryRouterProps,
+  useLocation,
+} from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommandBar } from "./CommandBar.js";
 import { CommandBarVoice } from "./command-bar-voice.js";
 import { installFakeSpeech } from "./command-bar-voice.test-support.js";
 import { expectInTray, inTray } from "./tray.test-support.js";
 
+const button = (name: string) => screen.getByRole("button", { name });
+const startListening = () => fireEvent.click(button("Start listening"));
+
 describe("command-bar-voice", () => {
-  const mount = (setNotice: (text: string | null) => void = vi.fn()) =>
-    render(
-      <CommandBarVoice
-        setValue={vi.fn()}
-        setNotice={setNotice}
-        run={vi.fn(async () => {})}
-        busy={false}
-      />,
-    );
+  function mount(announceStart = true) {
+    const { engines } = installFakeSpeech(announceStart);
+    const handlers = {
+      setNotice: vi.fn(),
+      setValue: vi.fn(),
+      run: vi.fn(async () => {}),
+    };
+    render(<CommandBarVoice {...handlers} busy={false} />);
+    return { ...handlers, engines };
+  }
 
   async function pressAndRelease() {
-    fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+    startListening();
     fireEvent.click(
       await screen.findByRole("button", { name: "Stop listening" }),
     );
@@ -41,20 +51,10 @@ describe("command-bar-voice", () => {
     });
 
     it("drops trailing speech when Escape cancels after stop", async () => {
-      const { engines } = installFakeSpeech(true);
-      const setValue = vi.fn();
-      const run = vi.fn(async () => {});
-      render(
-        <CommandBarVoice
-          setValue={setValue}
-          setNotice={vi.fn()}
-          run={run}
-          busy={false}
-        />,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      const { setValue, run, engines } = mount();
+      startListening();
       act(() => engines[0]?.hear("open settings"));
-      fireEvent.click(screen.getByRole("button", { name: "Stop listening" }));
+      fireEvent.click(button("Stop listening"));
       fireEvent.keyDown(window, { key: "Escape" });
       await act(async () => {
         engines[0]?.hear("stale transcript");
@@ -66,24 +66,19 @@ describe("command-bar-voice", () => {
     });
 
     it("sends a blocked microphone to the tray and marks the mic key", async () => {
-      const { engines } = installFakeSpeech(true);
-      mount();
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      const { engines } = mount();
+      startListening();
       act(() => engines[0]?.fail("not-allowed"));
-      await expectInTray("Microphone permission is blocked for this site.");
-      expect(
-        screen.getByRole("img", {
-          name: "Microphone permission is blocked for this site.",
-        }),
-      ).toBeTruthy();
+      const name = "Microphone permission is blocked for this site.";
+      await expectInTray(name);
+      expect(screen.getByRole("img", { name })).toBeTruthy();
       expect(document.querySelector(".status-mark")?.className).toContain(
         "status-mark--err",
       );
     });
 
     it("sends an engine that never started to the tray, with a mark", async () => {
-      installFakeSpeech(false);
-      mount();
+      mount(false);
       await pressAndRelease();
       await expectInTray("Voice input didn’t start");
       expect(
@@ -92,9 +87,7 @@ describe("command-bar-voice", () => {
     });
 
     it("keeps the speak-again guidance in the status line, not the tray", async () => {
-      installFakeSpeech(true);
-      const setNotice = vi.fn();
-      mount(setNotice);
+      const { setNotice } = mount();
       await pressAndRelease();
       await waitFor(() =>
         expect(setNotice).toHaveBeenCalledWith(
@@ -121,30 +114,40 @@ describe("live", () => {
     resetSpeechSeams();
   });
 
+  const noMatch = (reason: string) =>
+    vi.fn(async () => ({ source: "none" as const, reason }));
+  function liveBar(
+    interpret: CommandAssistContribution["interpret"],
+    children?: ReactNode,
+    router?: MemoryRouterProps,
+  ) {
+    const { engines } = installFakeSpeech(true);
+    release = registerContributionForTest("command-assist", {
+      id: "test-model",
+      order: 0,
+      interpret,
+      Voice: CommandBarVoice,
+    });
+    render(
+      <MemoryRouter {...router}>
+        <CommandBar />
+        {children}
+      </MemoryRouter>,
+    );
+    return { engines, interpret };
+  }
+
   describe("CommandBar with voice input", () => {
     it("uses the same local focus path from speech and keyboard without asking a model", async () => {
-      const { engines } = installFakeSpeech(true);
-      const interpret = vi.fn(async () => ({
-        source: "none" as const,
-        reason: "No match",
-      }));
-      release = registerContributionForTest("command-assist", {
-        id: "test-model",
-        order: 0,
-        interpret,
-        Voice: CommandBarVoice,
-      });
-      render(
-        <MemoryRouter>
-          <CommandBar />
-          <button type="button">Add item</button>
-        </MemoryRouter>,
+      const { engines, interpret } = liveBar(
+        noMatch("No match"),
+        <button type="button">Add item</button>,
       );
       const field = screen.getByRole("combobox");
-      const add = screen.getByRole("button", { name: "Add item" });
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      const add = button("Add item");
+      startListening();
       act(() => engines[0]?.hear("focus Add item"));
-      fireEvent.click(screen.getByRole("button", { name: "Stop listening" }));
+      fireEvent.click(button("Stop listening"));
       await waitFor(() => expect(document.activeElement).toBe(add));
       act(() => field.focus());
       fireEvent.change(field, { target: { value: "/focus add item" } });
@@ -154,34 +157,21 @@ describe("live", () => {
     });
 
     it("restores a typed draft after cancellation and settles a spoken link exactly once on Enter", async () => {
-      const { engines } = installFakeSpeech(true);
-      const interpret = vi.fn(async () => ({
-        source: "none" as const,
-        reason: "no match",
-      }));
-      release = registerContributionForTest("command-assist", {
-        id: "test-model",
-        order: 0,
-        interpret,
-        Voice: CommandBarVoice,
-      });
-      render(
-        <MemoryRouter
-          initialEntries={["/OpenSesame/vault"]}
-          basename="/OpenSesame"
-        >
-          <CommandBar />
+      const { engines, interpret } = liveBar(
+        noMatch("no match"),
+        <>
           <RouteProbe />
           <a href="/OpenSesame/vault/new">New item</a>
-        </MemoryRouter>,
+        </>,
+        { initialEntries: ["/OpenSesame/vault"], basename: "/OpenSesame" },
       );
       const field = screen.getByRole<HTMLInputElement>("combobox");
       fireEvent.change(field, { target: { value: "draft" } });
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      startListening();
       act(() => engines[0]?.hear("wrong"));
       fireEvent.keyDown(window, { key: "Escape" });
       expect(field.value).toBe("draft");
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      startListening();
       act(() => engines[1]?.hear("click new item"));
       expect(field.readOnly).toBe(true);
       fireEvent.keyDown(field, { key: "Enter" });
@@ -194,48 +184,26 @@ describe("live", () => {
       expect(interpret).not.toHaveBeenCalled();
     });
     it("lets a touch user cancel partial speech without a command or a lost draft", () => {
-      const { engines } = installFakeSpeech(true);
-      const interpret = vi.fn();
-      release = registerContributionForTest("command-assist", {
-        id: "test-model",
-        order: 0,
-        interpret,
-        Voice: CommandBarVoice,
-      });
-      render(
-        <MemoryRouter>
-          <CommandBar />
-        </MemoryRouter>,
-      );
+      const { engines, interpret } = liveBar(vi.fn());
       const field = screen.getByRole<HTMLInputElement>("combobox");
       fireEvent.change(field, { target: { value: "unfinished" } });
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      startListening();
       act(() => engines[0]?.hear("/search "));
       expect(screen.queryByRole("listbox")).toBeNull();
       expect(screen.getByRole("status").textContent).toContain("Listening");
-      fireEvent.click(screen.getByRole("button", { name: "Cancel listening" }));
+      fireEvent.click(button("Cancel listening"));
       expect(engines[0]?.aborted).toBe(true);
       expect(interpret).not.toHaveBeenCalled();
       expect(field.value).toBe("unfinished");
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Start listening" }),
-      );
+      expect(document.activeElement).toBe(button("Start listening"));
     });
 
     it("keeps one live push-to-talk while interim words re-render the bar", () => {
-      const { engines } = installFakeSpeech(true);
-      release = registerContributionForTest("command-assist", {
-        id: "test-model",
-        order: 0,
-        interpret: async () => ({ source: "none", reason: "Empty command." }),
-        Voice: CommandBarVoice,
-      });
-      render(
-        <MemoryRouter>
-          <CommandBar />
-        </MemoryRouter>,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Start listening" }));
+      const { engines } = liveBar(async () => ({
+        source: "none",
+        reason: "Empty command.",
+      }));
+      startListening();
       act(() => engines[0]?.hear("go to"));
       act(() => engines[0]?.hear("go to vault"));
       expect(
