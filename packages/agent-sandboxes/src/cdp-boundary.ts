@@ -1,7 +1,7 @@
 /**
  * The CDP network boundary: which destinations a driven browser may
  * reach, and the pre-script lockdown for channels the Fetch domain
- * cannot intercept (WebSocket handshakes, WebRTC).
+ * cannot intercept (WebSocket handshakes, WebRTC, WebTransport).
  */
 
 import { z } from "zod";
@@ -56,9 +56,9 @@ export function embedJsonInPageScript(
 
 /**
  * Injected before any page or worker script runs: the Fetch domain
- * does not intercept WebSocket handshakes or WebRTC, so those
- * constructors are bound to the same hostname allowlist (WebRTC has
- * no hostname destination to allowlist and is refused outright).
+ * does not intercept WebSocket handshakes, WebRTC or WebTransport.
+ * WebSocket and EventSource are bound to the same hostname allowlist;
+ * WebRTC, which has no hostname to check, and the rest are refused.
  */
 export function cdpLockdownScript(allowedDomains: readonly string[]): string {
   return `(() => {
@@ -77,34 +77,38 @@ export function cdpLockdownScript(allowedDomains: readonly string[]): string {
       try { Object.defineProperty(globalThis, name, { value, writable: false, configurable: false }); }
       catch { globalThis[name] = value; }
     };
-    if (globalThis.WebSocket) {
-      const Native = globalThis.WebSocket;
-      const Patched = function (url, protocols) {
+    // Every road back to the native constructor leads to the checked
+    // one: instance.constructor, and the native prototype's own.
+    const own = (proto, value) =>
+      Object.defineProperty(proto, "constructor", { value, writable: false, configurable: false });
+    const bind = (name, statics) => {
+      const Native = globalThis[name];
+      if (!Native) return;
+      const Patched = function (url, options) {
         const target = validated(url);
-        const instance = protocols === undefined ? new Native(target) : new Native(target, protocols);
-        // Instances must not reach the native constructor through
-        // instance.constructor / WebSocket.prototype.constructor.
+        const instance = options === undefined ? new Native(target) : new Native(target, options);
         Object.setPrototypeOf(instance, Patched.prototype);
         return instance;
       };
       Patched.prototype = Object.create(Native.prototype);
-      Object.defineProperty(Patched.prototype, "constructor", { value: Patched, writable: false, configurable: false });
-      Patched.CONNECTING = 0; Patched.OPEN = 1; Patched.CLOSING = 2; Patched.CLOSED = 3;
-      seal("WebSocket", Patched);
-    }
-    if (globalThis.EventSource) {
-      const NativeES = globalThis.EventSource;
-      const PatchedES = function (url, config) {
-        const instance = new NativeES(validated(url), config);
-        Object.setPrototypeOf(instance, PatchedES.prototype);
-        return instance;
-      };
-      PatchedES.prototype = Object.create(NativeES.prototype);
-      Object.defineProperty(PatchedES.prototype, "constructor", { value: PatchedES, writable: false, configurable: false });
-      seal("EventSource", PatchedES);
-    }
-    if (globalThis.RTCPeerConnection) {
-      seal("RTCPeerConnection", function () { throw new Error("opensesame: WebRTC blocked"); });
+      own(Patched.prototype, Patched);
+      own(Native.prototype, Patched);
+      Object.assign(Patched, statics);
+      seal(name, Patched);
+    };
+    bind("WebSocket", { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+    bind("EventSource", { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
+    // Two names can share one constructor, which is locked only once.
+    const refused = new Map();
+    for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport", "WebSocketStream"]) {
+      const Native = globalThis[name];
+      if (!Native) continue;
+      if (!refused.has(Native)) {
+        const Refused = function () { throw new Error("opensesame: " + name + " blocked"); };
+        own(Native.prototype, Refused);
+        refused.set(Native, Refused);
+      }
+      seal(name, refused.get(Native));
     }
   })();`;
 }
