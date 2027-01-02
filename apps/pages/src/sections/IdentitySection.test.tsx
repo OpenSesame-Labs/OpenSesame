@@ -4,18 +4,10 @@ import {
   listIdpRegistrations,
   registerIdp,
 } from "@opensesame/app-core/lib/idp-registry.js";
-import { IDENTITY_VIEWS } from "@opensesame/app-core/lib/section-view-names.js";
-import {
-  IDENTITY_ROUTES,
-  IDENTITY_TARGETS,
-} from "@opensesame/app-core/tutorial/registry/identity-catalog.js";
-import { IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/identity-goals.js";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../components/tray.test-support.js";
-import { declareTutorialForTest } from "../modules/tutorial-test-realm.js";
-import { contributeIdentityForTests } from "./identity/identity-test-support.js";
 import { expectProseBudget, makeClient } from "./identity/test-fixtures.js";
 import {
   ByoError,
@@ -34,6 +26,15 @@ import {
   session,
 } from "./identity/test-seams.js";
 
+import {
+  firstButton,
+  installIdentityWorkspace,
+  mark,
+  openProviderCeremony,
+  openTab,
+  renderIdentity,
+} from "./identity/workspace-test-support.js";
+
 function makeRecord(overrides: Partial<IdpRecord> = {}): IdpRecord {
   return {
     id: "google",
@@ -45,28 +46,28 @@ function makeRecord(overrides: Partial<IdpRecord> = {}): IdpRecord {
   };
 }
 
-import {
-  firstButton,
-  mark,
-  openProviderCeremony,
-  openTab,
-  renderIdentity,
-} from "./identity/workspace-test-support.js";
+function renderWithGoogle() {
+  registerIdp(makeRecord());
+  return renderIdentity();
+}
+
+function renderLinkedIdentity() {
+  directory.listLinkedIdentities.mockResolvedValue([
+    {
+      id: "xid_1",
+      kind: "oidc",
+      issuer: "https://accounts.google.com",
+      displayHint: "ada@example.com",
+      assurance: "verified",
+      linkedAt: "2026-08-03T00:00:00Z",
+    },
+  ]);
+  renderWithGoogle();
+}
 
 describe("IdentitySection", () => {
-  // The Identity tabs belong to three capabilities (local IAM, federation,
-  // directory provisioning), and each contributes its own view. These cases
-  // describe a deployment that approved them, so they register the same
-  // contributions the modules make at activation.
-  let revokeIdentityViews: (() => void) | null = null;
-  let undeclareTutorial: (() => void) | null = null;
-  beforeEach(async () => {
-    revokeIdentityViews = contributeIdentityForTests(IDENTITY_VIEWS);
-    undeclareTutorial = await declareTutorialForTest("identity.federation", {
-      targets: IDENTITY_TARGETS,
-      goals: IDENTITY_GOALS,
-      routes: IDENTITY_ROUTES,
-    });
+  installIdentityWorkspace();
+  beforeEach(() => {
     online.value = true;
     registry.raw = null;
     session.current = {
@@ -137,10 +138,6 @@ describe("IdentitySection", () => {
     cleanup();
     vi.clearAllMocks();
     deviceIdentitySeams.remoteIdentityApi = originalRemoteIdentityApi;
-    undeclareTutorial?.();
-    undeclareTutorial = null;
-    revokeIdentityViews?.();
-    revokeIdentityViews = null;
   });
 
   it("opens administration without an upstream binding and offers an explicit provider ceremony", async () => {
@@ -376,8 +373,7 @@ describe("IdentitySection", () => {
   });
 
   it("navigates the subtree list and record buffer without top tabs", async () => {
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(await screen.findByRole("treeitem", { name: /You/ })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "You" })).toBeNull();
@@ -393,8 +389,7 @@ describe("IdentitySection", () => {
 
   it("shows a connect note in People when there is no session", async () => {
     session.current = null;
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     expect(
       await screen.findByText("Connect to manage identities"),
     ).toBeTruthy();
@@ -404,18 +399,7 @@ describe("IdentitySection", () => {
   });
 
   it("shows the me card and linked identities with a session", async () => {
-    directory.listLinkedIdentities.mockResolvedValue([
-      {
-        id: "xid_1",
-        kind: "oidc",
-        issuer: "https://accounts.google.com",
-        displayHint: "ada@example.com",
-        assurance: "verified",
-        linkedAt: "2026-08-03T00:00:00Z",
-      },
-    ]);
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderLinkedIdentity();
 
     await userEvent.click(await screen.findByRole("treeitem", { name: /You/ }));
     expect(await mark("active")).toBeTruthy();
@@ -438,8 +422,7 @@ describe("IdentitySection", () => {
       createdAt: "2026-08-01T00:00:00Z",
       version: 1,
     });
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await userEvent.click(await screen.findByRole("treeitem", { name: /You/ }));
     expect((await mark("Guest")).className).toContain("status-mark--warn");
     expect(
@@ -451,18 +434,7 @@ describe("IdentitySection", () => {
   });
 
   it("unlinks an identity only after confirmation", async () => {
-    directory.listLinkedIdentities.mockResolvedValue([
-      {
-        id: "xid_1",
-        kind: "oidc",
-        issuer: "https://accounts.google.com",
-        displayHint: "ada@example.com",
-        assurance: "verified",
-        linkedAt: "2026-08-03T00:00:00Z",
-      },
-    ]);
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderLinkedIdentity();
     await userEvent.click(
       await screen.findByRole("treeitem", { name: /ada@example.com/ }),
     );
@@ -516,8 +488,7 @@ describe("IdentitySection", () => {
 
   it("creates, rotates, and revokes OAuth clients in Applications", async () => {
     directory.listOAuthClients.mockResolvedValue([makeClient()]);
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await openTab("Applications");
 
     await userEvent.click(
@@ -584,8 +555,7 @@ describe("IdentitySection", () => {
   });
 
   it("shows the empty service-identities state", async () => {
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await openTab("Applications");
     expect(
       await screen.findByRole("heading", { name: "Nothing here" }),
@@ -593,8 +563,7 @@ describe("IdentitySection", () => {
   });
 
   it("validates the org slug client-side before calling the API", async () => {
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await openTab("Organizations");
     await userEvent.click(
       screen.getByRole("button", { name: "New organization" }),
@@ -651,8 +620,7 @@ describe("IdentitySection", () => {
   });
 
   it("approves a device from the Devices tab with a focused code field", async () => {
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await openTab("Devices");
 
     const field = await screen.findByLabelText(/User code/i);
@@ -669,67 +637,52 @@ describe("IdentitySection", () => {
     expect(screen.getByRole("button", { name: /Approve device/ })).toBeTruthy();
   });
 
-  it("renders the unknown-code one-liner on a 404 from the Host", async () => {
-    directory.approveDevice.mockRejectedValueOnce(
-      new DirectoryError(
-        404,
-        "host_approval_failed",
+  for (const { title, status, reason, message, code, notice } of [
+    {
+      title: "renders the unknown-code one-liner on a 404 from the Host",
+      status: 404,
+      reason: "host_approval_failed",
+      message:
         "No device is waiting on that code — check the code the device shows and try again.",
-      ),
-    );
-    registerIdp(makeRecord());
-    renderIdentity();
-    await openTab("Devices");
-
-    await userEvent.type(await screen.findByLabelText(/User code/i), "NOPE");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Approve device/i }),
-    );
-    expect(await mark(/No device is waiting on that code/)).toBeTruthy();
-  });
-
-  it("renders the unreachable one-liner when the Host is down", async () => {
-    directory.approveDevice.mockRejectedValueOnce(
-      new DirectoryError(
-        502,
-        "host_api_unreachable",
+      code: "NOPE",
+      notice: /No device is waiting on that code/,
+    },
+    {
+      title: "renders the unreachable one-liner when the Host is down",
+      status: 502,
+      reason: "host_api_unreachable",
+      message:
         "Approval could not be delivered. Try again when the service is reachable.",
-      ),
-    );
-    registerIdp(makeRecord());
-    renderIdentity();
-    await openTab("Devices");
-
-    await userEvent.type(await screen.findByLabelText(/User code/i), "CODE");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Approve device/i }),
-    );
-    expect(await mark(/could not be delivered/)).toBeTruthy();
-  });
-
-  it("renders the operator note when approval is unconfigured", async () => {
-    directory.approveDevice.mockRejectedValueOnce(
-      new DirectoryError(
-        503,
-        "operator_token_unconfigured",
+      code: "CODE",
+      notice: /could not be delivered/,
+    },
+    {
+      title: "renders the operator note when approval is unconfigured",
+      status: 503,
+      reason: "operator_token_unconfigured",
+      message:
         "Device approval is not enabled on this Identity service — the operator sets OPENSESAME_OPERATOR_TOKEN.",
-      ),
-    );
-    registerIdp(makeRecord());
-    renderIdentity();
-    await openTab("Devices");
-
-    await userEvent.type(await screen.findByLabelText(/User code/i), "CODE");
-    await userEvent.click(
-      screen.getByRole("button", { name: /Approve device/i }),
-    );
-    expect(await mark(/operator sets OPENSESAME_OPERATOR_TOKEN/)).toBeTruthy();
-  });
+      code: "CODE",
+      notice: /operator sets OPENSESAME_OPERATOR_TOKEN/,
+    },
+  ]) {
+    it(title, async () => {
+      directory.approveDevice.mockRejectedValueOnce(
+        new DirectoryError(status, reason, message),
+      );
+      renderWithGoogle();
+      await openTab("Devices");
+      await userEvent.type(await screen.findByLabelText(/User code/i), code);
+      await userEvent.click(
+        screen.getByRole("button", { name: /Approve device/i }),
+      );
+      expect(await mark(notice)).toBeTruthy();
+    });
+  }
 
   it("shows a connect note in Devices when there is no session", async () => {
     session.current = null;
-    registerIdp(makeRecord());
-    renderIdentity();
+    renderWithGoogle();
     await openTab("Devices");
     expect(
       await screen.findByText("Connect to manage identities"),
@@ -780,8 +733,7 @@ describe("IdentitySection", () => {
   });
 
   it("keeps every tab within the one-sentence prose budget", async () => {
-    registerIdp(makeRecord());
-    const { container } = renderIdentity();
+    const { container } = renderWithGoogle();
 
     await userEvent.click(await screen.findByRole("treeitem", { name: /You/ }));
     await screen.findByText("prn_op");
