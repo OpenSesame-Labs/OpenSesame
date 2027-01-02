@@ -69,6 +69,31 @@ function show() {
   return render(<PushPanel baseUrl={() => "https://id.example"} />);
 }
 
+async function expectHidden() {
+  const view = show();
+  await Promise.resolve();
+  expect(view.container.textContent).toBe("");
+  return view;
+}
+
+type Direction = "on" | "off";
+const toggleName = (direction: Direction) => ({
+  name: `Turn ${direction} push on this device`,
+});
+const toggle = (direction: Direction) =>
+  screen.findByRole("button", toggleName(direction));
+function clickNow(direction: Direction) {
+  fireEvent.click(screen.getByRole("button", toggleName(direction)));
+}
+
+const pushNotice = () =>
+  listNotices().find((notice) => notice.id === "push-on-this-device");
+
+function queueRegistration(id: string) {
+  fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
+  fetchFn.mockResolvedValueOnce(reply(JSON.stringify({ id, createdAt: "x" })));
+}
+
 beforeEach(() => {
   held = null;
   subscribed.count = 0;
@@ -93,20 +118,15 @@ afterEach(() => {
 
 describe("Push on this device", () => {
   it("turns push on with one key, remembers the id, and turns it off again", async () => {
-    fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
-    fetchFn.mockResolvedValueOnce(reply('{"id":"push_1","createdAt":"x"}'));
+    queueRegistration("push_1");
     show();
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Turn on push on this device" }),
-    );
+    clickNow("on");
     expect(await screen.findByRole("img", { name: "On" })).toBeTruthy();
     expect(kvGet(PUSH_SUBSCRIPTION_KEY)).toBe("push_1");
 
     fetchFn.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Turn off push on this device" }),
-    );
+    clickNow("off");
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
     expect(String(fetchFn.mock.calls.at(-1)?.[0])).toBe(
       "https://id.example/v1/notification-channels/push/subscriptions/push_1",
@@ -128,9 +148,7 @@ describe("Push on this device", () => {
     const view = show();
     expect(await screen.findByRole("img", { name: "On" })).toBeTruthy();
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Turn off push on this device" }),
-    );
+    clickNow("off");
     await waitFor(() =>
       expect(SUBSCRIPTION.unsubscribe).toHaveBeenCalledTimes(1),
     );
@@ -138,25 +156,19 @@ describe("Push on this device", () => {
     expect(kvGet(PUSH_SUBSCRIPTION_KEY)).toBeNull();
     // Off with nothing to turn it on again: the row is gone, and says why.
     await waitFor(() => expect(view.container.textContent).toBe(""));
-    expect(
-      listNotices().find((notice) => notice.id === "push-on-this-device"),
-    ).toMatchObject({ tone: "warn" });
+    expect(pushNotice()).toMatchObject({ tone: "warn" });
   });
 
   it("says the service was not told when the subscription's id is not known", async () => {
     held = SUBSCRIPTION;
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn off push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("off"));
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
     expect(SUBSCRIPTION.unsubscribe).toHaveBeenCalledTimes(1);
     expect(fetchFn).not.toHaveBeenCalled();
-    expect(
-      listNotices().find((notice) => notice.id === "push-on-this-device")?.body,
-    ).toMatch(/wasn’t notified and may still list this device/);
+    expect(pushNotice()?.body).toMatch(
+      /wasn’t notified and may still list this device/,
+    );
   });
 
   it("says nothing when the service was told", async () => {
@@ -164,11 +176,7 @@ describe("Push on this device", () => {
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
     fetchFn.mockResolvedValueOnce(new Response(null, { status: 204 }));
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn off push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("off"));
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
     expect(listNotices()).toEqual([]);
   });
@@ -176,16 +184,9 @@ describe("Push on this device", () => {
   it("reports a refusal as a tray notice and leaves the row's mark true", async () => {
     Object.assign(pushSeams, { requestPermission: async () => "denied" });
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn on push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("on"));
     await waitFor(() =>
-      expect(
-        listNotices().find((notice) => notice.id === "push-on-this-device")
-          ?.body,
-      ).toMatch(/blocked for this site/),
+      expect(pushNotice()?.body).toMatch(/blocked for this site/),
     );
     expect(screen.getByRole("img", { name: "Off" })).toBeTruthy();
     expect(document.querySelector(".note")).toBeNull();
@@ -193,34 +194,23 @@ describe("Push on this device", () => {
 
   it("draws nothing without an Identity API, without a session, or in a browser that cannot receive push", async () => {
     deviceIdentitySeams.remoteIdentityApi = () => "";
-    const none = show();
-    await Promise.resolve();
-    expect(none.container.textContent).toBe("");
-    none.unmount();
+    (await expectHidden()).unmount();
 
     deviceIdentitySeams.remoteIdentityApi = () => "https://id.example";
     identityHookSeams.useIdentitySession = () => null;
-    const signedOut = show();
-    await Promise.resolve();
-    expect(signedOut.container.textContent).toBe("");
-    signedOut.unmount();
+    (await expectHidden()).unmount();
 
     identityHookSeams.useIdentitySession = () =>
       overlapCast({ accessToken: "t", issuerOrigin: "https://id.example" });
     install({ supported: false });
-    const unsupported = show();
-    await Promise.resolve();
-    expect(unsupported.container.textContent).toBe("");
+    await expectHidden();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("turns push on once however fast the key is pressed", async () => {
-    fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
-    fetchFn.mockResolvedValueOnce(reply('{"id":"push_1","createdAt":"x"}'));
+    queueRegistration("push_1");
     show();
-    const key = await screen.findByRole("button", {
-      name: "Turn on push on this device",
-    });
+    const key = await toggle("on");
     fireEvent.click(key);
     fireEvent.click(key);
     fireEvent.click(key);
@@ -233,15 +223,12 @@ describe("Push on this device", () => {
     fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
     fetchFn.mockResolvedValueOnce(new Response("{}", { status: 500 }));
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn on push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("on"));
     await waitFor(() =>
-      expect(
-        listNotices().find((notice) => notice.id === "push-on-this-device"),
-      ).toMatchObject({ tone: "err", body: expect.stringMatching(/500/) }),
+      expect(pushNotice()).toMatchObject({
+        tone: "err",
+        body: expect.stringMatching(/500/),
+      }),
     );
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
     expect(SUBSCRIPTION.unsubscribe).toHaveBeenCalledTimes(1);
@@ -250,15 +237,10 @@ describe("Push on this device", () => {
 
   it("asks the service to forget an id the browser no longer holds when push is turned on again", async () => {
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_old");
-    fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
-    fetchFn.mockResolvedValueOnce(reply('{"id":"push_new","createdAt":"x"}'));
+    queueRegistration("push_new");
     fetchFn.mockResolvedValueOnce(new Response(null, { status: 204 }));
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn on push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("on"));
     expect(await screen.findByRole("img", { name: "On" })).toBeTruthy();
     expect(kvGet(PUSH_SUBSCRIPTION_KEY)).toBe("push_new");
     const [url, init] = fetchFn.mock.calls.at(-1) ?? [];
@@ -273,11 +255,7 @@ describe("Push on this device", () => {
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_1");
     fetchFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const view = show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn off push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("off"));
     expect(await screen.findByRole("img", { name: "Off" })).toBeTruthy();
     expect(kvGet(PUSH_SUBSCRIPTION_KEY)).toBeNull();
     expect(pendingPushForgets()).toEqual(["push_1"]);
@@ -294,15 +272,10 @@ describe("Push on this device", () => {
 
   it("keeps a stale id to forget when the first attempt fails, instead of losing it", async () => {
     kvSet(PUSH_SUBSCRIPTION_KEY, "push_old");
-    fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
-    fetchFn.mockResolvedValueOnce(reply('{"id":"push_new","createdAt":"x"}'));
+    queueRegistration("push_new");
     fetchFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Turn on push on this device",
-      }),
-    );
+    fireEvent.click(await toggle("on"));
     expect(await screen.findByRole("img", { name: "On" })).toBeTruthy();
     expect(kvGet(PUSH_SUBSCRIPTION_KEY)).toBe("push_new");
     expect(pendingPushForgets()).toEqual(["push_old"]);
@@ -313,20 +286,13 @@ describe("Push on this device", () => {
     subscribed.hang = true;
     fetchFn.mockResolvedValue(reply('{"publicKey":"cHVibGlja2V5"}'));
     show();
-    const key = await screen.findByRole("button", {
-      name: "Turn on push on this device",
-    });
+    const key = await toggle("on");
     fireEvent.click(key);
     expect(key.getAttribute("aria-busy")).toBe("true");
-    await waitFor(() =>
-      expect(
-        listNotices().find((notice) => notice.id === "push-on-this-device"),
-      ).toMatchObject({ tone: "err" }),
-    );
+    await waitFor(() => expect(pushNotice()).toMatchObject({ tone: "err" }));
     await waitFor(() => expect(key.getAttribute("aria-busy")).toBeNull());
     subscribed.hang = false;
-    fetchFn.mockResolvedValueOnce(reply('{"publicKey":"cHVibGlja2V5"}'));
-    fetchFn.mockResolvedValueOnce(reply('{"id":"push_1","createdAt":"x"}'));
+    queueRegistration("push_1");
     fireEvent.click(key);
     expect(await screen.findByRole("img", { name: "On" })).toBeTruthy();
   });
