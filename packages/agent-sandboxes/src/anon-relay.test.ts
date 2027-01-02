@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { deployAnonymousCloudflareRelay } from "./cloudflare-anon-relay.js";
 import type { CloudflareTemporaryAccount } from "./cloudflare-provisioning.js";
+import {
+  VercelAnonProvider,
+  deployAnonymousVercelRelay,
+} from "./vercel-anon-relay.js";
+
 import { WasmRelayProvider } from "./wasm-provider.js";
 
 const ACCOUNT: CloudflareTemporaryAccount = {
@@ -131,23 +136,120 @@ describe("anonymous Cloudflare relay deployment", () => {
   });
 
   it("provider deploys once per allocation and tears it down on close", async () => {
-    const { deployRelay, close, relayUrl } = deployment();
-    const relayFetch = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", relayFetch);
-    const provider = new WasmRelayProvider({
-      anonymousCloudflare: true,
-      deployRelay,
-    });
-    const sandbox = await provider.allocate(request);
-    expect(deployRelay).toHaveBeenCalledTimes(1);
-    await sandbox.close();
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(relayFetch).toHaveBeenCalledWith(
-      `${relayUrl}/close`,
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ sessionId: sandbox.session }),
-      }),
-    );
+    await verifyTeardown("cloudflare");
   });
+});
+
+async function verifyTeardown(vendor: "cloudflare" | "vercel") {
+  const { deployRelay, close, relayUrl } = deployment(
+    vendor === "vercel" ? "https://relay.example.test/api" : undefined,
+  );
+  const relayFetch = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", relayFetch);
+  const provider =
+    vendor === "vercel"
+      ? new VercelAnonProvider({ deployRelay })
+      : new WasmRelayProvider({ anonymousCloudflare: true, deployRelay });
+  const sandbox = await provider.allocate(request);
+  if (vendor === "vercel") expect(sandbox.provider).toBe("vercel");
+  expect(deployRelay).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  await sandbox.close();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(relayFetch).toHaveBeenCalledWith(
+    `${relayUrl}/close`,
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ sessionId: sandbox.session }),
+    }),
+  );
+}
+
+function vercel(state: "ready" | "stuck" | "malformed" = "ready") {
+  const id = state === "stuck" ? "dpl_stuck" : "dpl_test";
+  const deployment = { id, url: "opensesame-relay-abc.vercel.app" };
+  let deploymentBody = "";
+  let uploadAuth = "";
+  const { fetchImpl, calls } = recordApi((url, init) => {
+    if (url.includes("/v1/anonymous/projects"))
+      return Response.json({
+        token: "anon-token",
+        projectId: "prj_test",
+        claimUrl: "https://vercel.com/claim-deployment?code=x",
+        expiresAt: Date.now() + 3_600_000,
+      });
+    if (state === "ready" && url.includes(".tmp.now"))
+      return new Response("unauthorized", { status: 401 });
+    if (url.includes("/v2/files")) {
+      uploadAuth = String(
+        new Headers(init?.headers).get("authorization") ?? "",
+      );
+      return new Response(null, { status: 200 });
+    }
+    if (url.includes("/v13/deployments") && init?.method === "POST") {
+      deploymentBody = String(init.body ?? "");
+      return Response.json({
+        ...deployment,
+        alias: ["opensesame-relay-abc-anon.vercel.app"],
+      });
+    }
+
+    if (url.endsWith("/v13/deployments/dpl_test") && init.method !== "DELETE") {
+      if (state === "malformed") return new Response("{");
+      return Response.json({
+        ...deployment,
+        alias: ["calm-breeze-123.tmp.now"],
+      });
+    }
+    return Response.json({});
+  });
+  return {
+    deploy: () =>
+      deployAnonymousVercelRelay({
+        fetchImpl,
+        readyTimeoutMs: state === "stuck" ? 1 : 5000,
+      }),
+    expectDeleted: () =>
+      expect(calls.some((c) => c.startsWith("DELETE ") && c.includes(id))).toBe(
+        true,
+      ),
+    deploymentBody: () => deploymentBody,
+    uploadAuth: () => uploadAuth,
+  };
+}
+describe("anonymous Vercel relay deployment", () => {
+  it("deletes the deployment when the tmp.now alias never arrives", async () => {
+    const fake = vercel("stuck");
+    await expect(fake.deploy()).rejects.toThrow("tmp.now");
+    fake.expectDeleted();
+  });
+
+  it("deletes the deployment if a readiness response is malformed", async () => {
+    const fake = vercel("malformed");
+    await expect(fake.deploy()).rejects.toThrow();
+    fake.expectDeleted();
+  });
+
+  it("bootstraps an anonymous project and deploys the relay with no claim step", async () => {
+    const fake = vercel();
+    const deployed = await fake.deploy();
+    expect(deployed.relayUrl).toBe("https://calm-breeze-123.tmp.now/api");
+    expect(deployed.relayToken.length).toBeGreaterThan(16);
+    expect(fake.uploadAuth()).toBe("Bearer anon-token");
+    const body = z
+      .object({
+        files: z.array(z.object({ file: z.string() })),
+        env: z.record(z.string(), z.string()),
+      })
+      .passthrough()
+      .parse(JSON.parse(fake.deploymentBody()));
+    const paths = body.files.map((f) => f.file);
+    expect(paths).toContain(".vercel/output/functions/api/fetch.func/index.js");
+    expect(paths).toContain(".vercel/output/config.json");
+    expect(body.env.RELAY_TOKEN).toBe(deployed.relayToken);
+    await deployed.close();
+    fake.expectDeleted();
+  });
+  it("provider allocates with provider id vercel and tears down on close", () =>
+    verifyTeardown("vercel"));
 });
