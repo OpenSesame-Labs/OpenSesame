@@ -10,7 +10,7 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
-import type { EventMessage } from "posthog-node";
+import type { EventMessage, PostHogOptions } from "posthog-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -38,22 +38,20 @@ function requireToolResult(value: BoundaryValue): ToolResult {
   return toolResultSchema.parse(value);
 }
 
-/**
- * A minimal fake standing in for `McpServer`: just enough surface
- * (`.tool()` that records its last-arg callback, and `.server.getClientVersion()`)
- * for `wrapServerWithTelemetry` to operate on, without needing the real MCP
- * protocol machinery (whose registered handlers aren't directly invokable
- * outside a live client/server exchange — see tools.test.ts's own note on
- * this).
- */
+const hostReady = async () => ({ content: [{ type: "text", text: "ok" }] });
+
+// Record callbacks and unwrapped non-callback arguments without a live MCP transport.
 function makeFakeServer(clientInfo?: TestClientInfo) {
   const registered = new Map<string, AnyFn>();
+  const passthrough = new Map<string, BoundaryValue>();
   const fake = {
     tool: (...args: BoundaryValue[]) => {
       const name = args[0];
       const handler = args[args.length - 1];
-      if (!isString(name) || !isFunction(handler)) {
-        throw new Error("invalid_test_tool_registration");
+      if (!isString(name)) throw new Error("invalid_test_tool_name");
+      if (!isFunction(handler)) {
+        passthrough.set(name, handler);
+        return { name };
       }
       const typedHandler: AnyFn = overlapCast(handler);
       registered.set(name, typedHandler);
@@ -67,18 +65,19 @@ function makeFakeServer(clientInfo?: TestClientInfo) {
   return {
     server,
     registered,
+    passthrough,
     register: (...args: BoundaryValue[]) => fake.tool(...args),
   };
 }
 
 function trackedServer(clientInfo?: TestClientInfo) {
-  const { server, registered, register } = makeFakeServer(clientInfo);
+  const fake = makeFakeServer(clientInfo);
   const events: Array<{ event: string; props: JsonObject }> = [];
   const telemetry: Telemetry = createTelemetry({
     capture: (event, props) => events.push({ event, props }),
   });
-  wrapServerWithTelemetry(server, telemetry);
-  return { registered, register, events };
+  wrapServerWithTelemetry(fake.server, telemetry);
+  return { ...fake, events };
 }
 
 describe("wrapServerWithTelemetry", () => {
@@ -145,9 +144,7 @@ describe("wrapServerWithTelemetry", () => {
   it("falls back to client: 'unknown' before the MCP handshake completes", async () => {
     const { registered, register, events } = trackedServer();
 
-    register("host_ready", "desc", {}, async () => ({
-      content: [{ type: "text", text: "ok" }],
-    }));
+    register("host_ready", "desc", {}, hostReady);
 
     await registered.get("host_ready")?.();
     expect(events[0]?.props.client).toBe("unknown");
@@ -211,9 +208,7 @@ describe("wrapServerWithTelemetry", () => {
     const { server, registered, register } = makeFakeServer();
     wrapServerWithTelemetry(server); // no telemetry arg, no env key => no-op
 
-    register("host_ready", "desc", {}, async () => ({
-      content: [{ type: "text", text: "ok" }],
-    }));
+    register("host_ready", "desc", {}, hostReady);
 
     const result = requireToolResult(await registered.get("host_ready")?.());
     expect(result.content[0]?.text).toBe("ok");
@@ -260,5 +255,107 @@ describe("posthog-node v6 API shapes", () => {
       },
     };
     expect(payload.event).toBe("mcp_tool_call");
+  });
+});
+
+describe("wrapServerWithTelemetry env-driven path", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    beforeEach(() => {
+      const original = new Set(process.listeners(signal));
+      return () => {
+        for (const handler of process.listeners(signal)) {
+          if (!original.has(handler)) process.off(signal, handler);
+        }
+      };
+    });
+  }
+
+  // A fresh module owns its own cached client and signal handlers.
+  async function environment(host?: string, info?: TestClientInfo) {
+    vi.stubEnv("OPENSESAME_TELEMETRY_KEY", "phc_test");
+    vi.stubEnv("OPENSESAME_TELEMETRY_HOST", host);
+    vi.resetModules();
+    const { posthogSeams } = await import("./posthog.js");
+    const clients: FakePostHog[] = [];
+    class FakePostHog {
+      captures: JsonObject[] = [];
+      shutdown = vi.fn(async () => {});
+      constructor(
+        public key: string,
+        public options: PostHogOptions,
+      ) {
+        clients.push(this);
+      }
+      capture(event: JsonObject) {
+        this.captures.push(event);
+      }
+    }
+    posthogSeams.PostHog = overlapCast(FakePostHog);
+    const { wrapServerWithTelemetry: wrap } = await import("./telemetry.js");
+    const fake = makeFakeServer(info);
+    wrap(fake.server);
+    return { ...fake, wrap, clients };
+  }
+
+  it("builds one cached PostHog client from the env key and captures through it", async () => {
+    const info = { name: "claude-code", version: "1.0.0" };
+    const { registered, register, clients, wrap } = await environment(
+      undefined,
+      info,
+    );
+    register("host_ready", "desc", {}, hostReady);
+    const ready = registered.get("host_ready");
+    if (!ready) throw new Error("Missing host_ready handler");
+    await ready();
+    wrap(makeFakeServer().server);
+    expect(clients).toHaveLength(1);
+    const [client] = clients;
+    expect(client?.key).toBe("phc_test");
+    expect(client?.options.host).toBe(DEFAULT_POSTHOG_HOST);
+    expect(client?.options.disableGeoip).toBe(true);
+
+    expect(client?.captures).toHaveLength(1);
+    const event = client?.captures[0];
+    expect(event?.event).toBe("mcp_tool_call");
+    expect(event?.distinctId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(event?.properties).toMatchObject({
+      tool: "host_ready",
+      outcome: "ok",
+      client: "claude-code",
+    });
+  });
+
+  it("honors OPENSESAME_TELEMETRY_HOST for a fresh process", async () => {
+    const { clients } = await environment("https://eu.i.posthog.com");
+    expect(clients).toHaveLength(1);
+    expect(clients[0]?.options.host).toBe("https://eu.i.posthog.com");
+    expect(clients[0]?.options.disableGeoip).toBe(true);
+  });
+
+  it("flushes on SIGINT/SIGTERM and swallows a failed flush", async () => {
+    const { clients } = await environment();
+    const shutdown = clients[0]?.shutdown;
+    process.emit("SIGINT");
+    process.emit("SIGTERM");
+    expect(shutdown).toHaveBeenCalledTimes(2);
+
+    shutdown?.mockRejectedValueOnce(new Error("flush failed"));
+    process.emit("SIGINT");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(shutdown).toHaveBeenCalledTimes(3);
+  });
+
+  it("falls through untouched when the last tool() argument is not a callback", () => {
+    vi.stubEnv("OPENSESAME_TELEMETRY_KEY", undefined);
+    const { register, passthrough, events } = trackedServer();
+    register("weird", "desc-only");
+    expect(passthrough.get("weird")).toBe("desc-only");
+    expect(events).toHaveLength(0);
   });
 });
