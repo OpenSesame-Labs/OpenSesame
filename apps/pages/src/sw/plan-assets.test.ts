@@ -13,12 +13,15 @@ import {
   FIXTURE_GRAPH,
   LAZY_JS,
   LAZY_WASM,
+  MAIN_CSS,
+  MAIN_JS,
   ON_DEMAND_JS,
   PLAN_DIGEST,
   RELEASE_ID,
   RELEASE_MANIFEST,
   SHARED_JS,
   SHELL_ICON,
+  VENDOR_JS,
 } from "./test-fixtures.js";
 
 const SCOPE_PATH = "/OpenSesame/";
@@ -47,20 +50,34 @@ async function ready(): Promise<Ready> {
   return { env, page, shell };
 }
 
+const release = { releaseId: RELEASE_ID, planDigest: PLAN_DIGEST };
+const complete = { ...release, type: "OFFLINE_READY" };
+const partial = { ...release, type: "OFFLINE_PARTIAL", missing: 1 };
+
 function plan(
-  moduleIds: readonly string[],
+  moduleIds: string[] = [CONNECTORS_MODULE],
   releaseId = RELEASE_ID,
 ): JsonObject {
-  return {
-    type: "PLAN_ASSETS",
-    releaseId,
-    planDigest: PLAN_DIGEST,
-    moduleIds: [...moduleIds],
-  };
+  return { type: "PLAN_ASSETS", releaseId, planDigest: PLAN_DIGEST, moduleIds };
+}
+
+function expectRejections(page: FakeClient, ...reasons: string[]) {
+  expect(page.messages).toEqual(
+    reasons.map((reason) => ({ type: "PLAN_REJECTED", reason })),
+  );
 }
 
 function abs(env: FakeWorkerEnv, file: string): string {
   return new URL(file, env.scope).href;
+}
+
+function cachedUrls(
+  env: FakeWorkerEnv,
+  shell: string,
+  files: readonly string[] = [],
+) {
+  const assets = [GRAPH_FILE, ...files].map((file) => abs(env, file));
+  return [shell, ...assets].sort();
 }
 
 function versionedFixture(): JsonObject {
@@ -89,12 +106,12 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
   it("saves and reuses a version 2 graph without fetching denied or on-demand assets", async () => {
     const { env, page } = await ready();
     env.serve(GRAPH_FILE, JSON.stringify(versionedFixture()));
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     expect(page.messages.at(-1)?.type).toBe("OFFLINE_READY");
     expect(env.fetched).not.toContain(abs(env, EXCLUDED_JS));
     expect(env.fetched).not.toContain(abs(env, ON_DEMAND_JS));
     env.offline(GRAPH_FILE);
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     expect(page.messages.at(-1)?.type).toBe("OFFLINE_READY");
   });
 
@@ -106,27 +123,17 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
       throw new Error("fixture needs a chunk");
     chunks[0].modules = [];
     env.serve(GRAPH_FILE, JSON.stringify(graph));
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    expect(page.messages).toEqual([
-      { type: "PLAN_REJECTED", reason: "graph-unavailable" },
-    ]);
+    await env.message(page, plan());
+    expectRejections(page, "graph-unavailable");
     expect(env.fetched).toEqual([abs(env, GRAPH_FILE)]);
   });
 
   it("saves the module's static and shared lazy closure, assets, CSS and core entry", async () => {
     const { env, page, shell } = await ready();
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    expect(page.messages).toEqual([
-      { type: "OFFLINE_READY", releaseId: RELEASE_ID, planDigest: PLAN_DIGEST },
-    ]);
+    await env.message(page, plan());
+    expect(page.messages).toEqual([complete]);
     const own = await env.cacheStorage.open(CURRENT);
-    expect(own.urls()).toEqual(
-      [
-        shell,
-        abs(env, GRAPH_FILE),
-        ...CONNECTORS_PLAN_FILES.map((f) => abs(env, f)),
-      ].sort(),
-    );
+    expect(own.urls()).toEqual(cachedUrls(env, shell, CONNECTORS_PLAN_FILES));
     expect(env.fetched).not.toContain(abs(env, EXCLUDED_JS));
     expect(env.fetched).not.toContain(abs(env, ON_DEMAND_JS));
     expect(await env.cacheStorage.has(STAGING)).toBe(false);
@@ -134,12 +141,11 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
 
   it("serves shell icons, a first-use lazy parser and its WASM offline after readiness", async () => {
     const { env, page } = await ready();
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    env.offline(LAZY_JS);
-    env.offline(LAZY_WASM);
-    env.offline(SHELL_ICON);
+    await env.message(page, plan());
+    const files = [LAZY_JS, LAZY_WASM, SHELL_ICON];
+    for (const file of files) env.offline(file);
     env.fetched.length = 0;
-    for (const file of [LAZY_JS, LAZY_WASM, SHELL_ICON]) {
+    for (const file of files) {
       const response = await env.fetchEvent(new Request(abs(env, file)));
       expect(await response?.text()).toBe(`body of ${file}`);
     }
@@ -149,15 +155,11 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
 
   it("does not fetch again what the release cache already holds", async () => {
     const { env, page } = await ready();
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     const before = env.fetched.length;
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     expect(env.fetched.slice(before)).toEqual([]);
-    expect(page.messages.at(-1)).toEqual({
-      type: "OFFLINE_READY",
-      releaseId: RELEASE_ID,
-      planDigest: PLAN_DIGEST,
-    });
+    expect(page.messages.at(-1)).toEqual(complete);
   });
 
   it("an empty plan still saves the core entry chunks", async () => {
@@ -165,14 +167,7 @@ describe("PLAN_ASSETS caches only the plan's chunks (PWA-05)", () => {
     await env.message(page, plan([]));
     const own = await env.cacheStorage.open(CURRENT);
     expect(own.urls()).toEqual(
-      [
-        shell,
-        abs(env, GRAPH_FILE),
-        abs(env, "assets/main-abc.js"),
-        abs(env, "assets/main-abc.css"),
-        abs(env, "assets/vendor-111.js"),
-        abs(env, SHELL_ICON),
-      ].sort(),
+      cachedUrls(env, shell, [MAIN_JS, MAIN_CSS, VENDOR_JS, SHELL_ICON]),
     );
   });
 });
@@ -181,17 +176,10 @@ describe("readiness protocol (PWA-07)", () => {
   it("reports partial instead of ready when an unvisited shared lazy asset is unavailable", async () => {
     const { env, page, shell } = await ready();
     env.offline(LAZY_WASM);
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    expect(page.messages).toEqual([
-      {
-        type: "OFFLINE_PARTIAL",
-        releaseId: RELEASE_ID,
-        planDigest: PLAN_DIGEST,
-        missing: 1,
-      },
-    ]);
+    await env.message(page, plan());
+    expect(page.messages).toEqual([partial]);
     expect((await env.cacheStorage.open(CURRENT)).urls()).toEqual(
-      [shell, abs(env, GRAPH_FILE)].sort(),
+      cachedUrls(env, shell),
     );
     expect(await env.cacheStorage.has(STAGING)).toBe(false);
   });
@@ -201,17 +189,10 @@ describe("readiness protocol (PWA-07)", () => {
     const previousShell = abs(env, "index.html");
     await env.cacheStorage.seed(PREVIOUS, { [previousShell]: "PREVIOUS" });
     env.offline(SHARED_JS);
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    expect(page.messages).toEqual([
-      {
-        type: "OFFLINE_PARTIAL",
-        releaseId: RELEASE_ID,
-        planDigest: PLAN_DIGEST,
-        missing: 1,
-      },
-    ]);
+    await env.message(page, plan());
+    expect(page.messages).toEqual([partial]);
     const own = await env.cacheStorage.open(CURRENT);
-    expect(own.urls()).toEqual([shell, abs(env, GRAPH_FILE)].sort());
+    expect(own.urls()).toEqual(cachedUrls(env, shell));
     const previous = await env.cacheStorage.open(PREVIOUS);
     expect(await (await previous.match(previousShell))?.text()).toBe(
       "PREVIOUS",
@@ -230,15 +211,8 @@ describe("readiness protocol (PWA-07)", () => {
     Object.defineProperty(redirected, "redirected", { value: true });
     env.routes.set(abs(env, target), () => redirected);
 
-    await env.message(page, plan([CONNECTORS_MODULE]));
-    expect(page.messages).toEqual([
-      {
-        type: "OFFLINE_PARTIAL",
-        releaseId: RELEASE_ID,
-        planDigest: PLAN_DIGEST,
-        missing: 1,
-      },
-    ]);
+    await env.message(page, plan());
+    expect(page.messages).toEqual([partial]);
     const own = await env.cacheStorage.open(CURRENT);
     expect(own.urls()).not.toContain(abs(env, target));
   });
@@ -246,15 +220,9 @@ describe("readiness protocol (PWA-07)", () => {
   it("a quota refusal is reported as storage unavailable, never thrown", async () => {
     const { env, page } = await ready();
     env.quotaBytes = 40;
-    await expect(
-      env.message(page, plan([CONNECTORS_MODULE])),
-    ).resolves.toBeUndefined();
+    await expect(env.message(page, plan())).resolves.toBeUndefined();
     expect(page.messages).toEqual([
-      {
-        type: "OFFLINE_STORAGE_UNAVAILABLE",
-        releaseId: RELEASE_ID,
-        planDigest: PLAN_DIGEST,
-      },
+      { ...release, type: "OFFLINE_STORAGE_UNAVAILABLE" },
     ]);
     expect(await env.cacheStorage.has(STAGING)).toBe(false);
   });
@@ -264,7 +232,7 @@ describe("readiness protocol (PWA-07)", () => {
     const url = abs(env, GRAPH_FILE);
     await env.cacheStorage.seed(CURRENT, { [url]: "invalid" });
     await env.message(page, plan([]));
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     expect(env.fetched.filter((entry) => entry === url)).toHaveLength(1);
     expect(page.messages.at(-1)?.type).toBe("OFFLINE_READY");
   });
@@ -273,7 +241,7 @@ describe("readiness protocol (PWA-07)", () => {
     const { env, page } = await ready();
     await env.message(page, plan([]));
     env.offline(GRAPH_FILE);
-    await env.message(page, plan([CONNECTORS_MODULE]));
+    await env.message(page, plan());
     expect(page.messages.at(-1)?.type).toBe("OFFLINE_READY");
   });
 });
@@ -282,28 +250,20 @@ describe("forged messages are refused (PWA-09)", () => {
   it("rejects a plan for another release without touching the network or storage", async () => {
     const { env, page } = await ready();
     await env.message(page, plan([CONNECTORS_MODULE], "someother"));
-    expect(page.messages).toEqual([
-      { type: "PLAN_REJECTED", reason: "release-mismatch" },
-    ]);
+    expectRejections(page, "release-mismatch");
     expect(env.fetched).toEqual([]);
     expect(env.cacheStorage.deleted).toEqual([]);
   });
 
   it("rejects URLs wherever they hide", async () => {
     const { env, page } = await ready();
-    await env.message(page, plan(["https://evil.test/steal.js"]));
+    const external = "https://evil.test/steal.js";
+    await env.message(page, plan([external]));
     await env.message(page, plan(["/OpenSesame/assets/main-abc.js"]));
     await env.message(page, plan(["assets/main-abc.js"]));
-    await env.message(page, {
-      ...plan([]),
-      urls: ["https://evil.test/steal.js"],
-    });
-    expect(page.messages).toEqual([
-      { type: "PLAN_REJECTED", reason: "carries-url" },
-      { type: "PLAN_REJECTED", reason: "carries-url" },
-      { type: "PLAN_REJECTED", reason: "carries-url" },
-      { type: "PLAN_REJECTED", reason: "malformed" },
-    ]);
+    await env.message(page, { ...plan([]), urls: [external] });
+    const reason = "carries-url";
+    expectRejections(page, reason, reason, reason, "malformed");
     expect(env.fetched).toEqual([]);
     expect(env.cacheStorage.deleted).toEqual([]);
   });
@@ -311,34 +271,23 @@ describe("forged messages are refused (PWA-09)", () => {
   it("rejects ids the graph does not know after reading only the graph", async () => {
     const { env, page } = await ready();
     await env.message(page, plan(["identity.siop/runtime"]));
-    expect(page.messages).toEqual([
-      { type: "PLAN_REJECTED", reason: "unknown-module" },
-    ]);
+    expectRejections(page, "unknown-module");
     expect(env.fetched).toEqual([abs(env, GRAPH_FILE)]);
     expect(env.cacheStorage.deleted).toEqual([]);
   });
 
   it("drops a plan from an uncontrolled, foreign-scope or non-window client silently", async () => {
     const { env } = await ready();
-    const uncontrolled = env.clients.add({
-      id: "u",
-      url: env.scope,
-      controlled: false,
-    });
-    const foreign = env.clients.add({
-      id: "f",
-      url: "https://example.test/other-scope/",
-    });
-    const worker = env.clients.add({
-      id: "k",
-      url: env.scope,
-      type: "worker",
-    });
-    for (const sender of [uncontrolled, foreign, worker]) {
-      await env.message(sender, plan([CONNECTORS_MODULE]));
+    const senders = [
+      { id: "u", url: env.scope, controlled: false },
+      { id: "f", url: "https://example.test/other-scope/" },
+      { id: "k", url: env.scope, type: "worker" },
+    ].map((client) => env.clients.add(client));
+    for (const sender of senders) {
+      await env.message(sender, plan());
       expect(sender.messages).toEqual([]);
     }
-    await env.message(null, plan([CONNECTORS_MODULE]));
+    await env.message(null, plan());
     expect(env.fetched).toEqual([]);
     expect(env.cacheStorage.deleted).toEqual([]);
   });
